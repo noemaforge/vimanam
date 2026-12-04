@@ -134,7 +134,8 @@ response fields has inferred AIP-158 pagination. Gaining/losing this shape emits
 Vimanam provides no runtime gRPC reflection or clients.
 
 The public library surface is `contract::protobuf::{Document, adapt, diff,
-documentation, write_diff}` and is available with `default-features = false`.
+documentation, write_diff}` and is available with
+`default-features = false, features = ["protobuf"]`.
 `Document::decode` does not invoke external programs and retains original bytes.
 `documentation` returns the existing renderer IR; its `RPC` and `result` labels
 are protobuf-native and should not be interpreted as HTTP methods/statuses.

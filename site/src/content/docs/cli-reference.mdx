@@ -59,8 +59,8 @@ Conversion flags cannot be combined with subcommands (`diff`, `completions`, `ma
 | `--include-examples` | `false` | Include request/response examples (effective only at `--detail full`) |
 | `--include-auth` | `false` | Include servers and security schemes |
 | `--max-tokens <N>` | — | Fit single-file output to approximate token budget (using `--token-estimator`), stepping detail down |
-| `--token-estimator <default\|claude>` | `default` | Token estimation preset (`default` / `o200k` = `chars / 4`; `claude` = `chars / 2.4`, ~1.65x default on Markdown; conflicts with `--chars-per-token`) |
-| `--chars-per-token <FLOAT>` | — | Custom finite positive characters-per-token divisor for budgets, `--stats`, `--costs`, and Skill hubs (conflicts with `--token-estimator`) |
+| `--token-estimator <default\|claude>` | `default` | Token estimation preset (`default` / `o200k` = `chars / 4`; `claude` = `chars / 2.4`, calibrated for Claude Markdown tokenization; conflicts with `--chars-per-token`) |
+| `--chars-per-token <FLOAT>` | — | Custom finite characters-per-token divisor (`>= 0.01`) for budgets, `--stats`, `--costs`, and Skill hubs (conflicts with `--token-estimator`) |
 | `--no-report` | `false` | Omit the trailing Spec Hygiene Report |
 | `-I, --proto-path <DIR>` | — | Protobuf import search root (repeatable) |
 
@@ -68,7 +68,7 @@ Conversion flags cannot be combined with subcommands (`diff`, `completions`, `ma
 
 | Flag | Description |
 |---|---|
-| `--stats` | Print per-service endpoint counts and estimated tokens (`chars / 4`) plus `TOTAL` |
+| `--stats` | Print per-service endpoint counts and estimated tokens (`chars / 4` by default, configurable via `--token-estimator` / `--chars-per-token`) plus `TOTAL` |
 | `--costs` | Print per-endpoint slice costs, per-schema amplification, and top hotspots |
 
 ## Subcommand: `vimanam diff`
@@ -92,7 +92,9 @@ Conversion flags cannot be combined with subcommands (`diff`, `completions`, `ma
 | `--exclude-extension <KEY=VALUE>` | — | OpenAPI-only: exclude operations whose vendor extension matches `KEY=VALUE` before diffing (repeatable; `VALUE` parsed as JSON scalar or plain string) |
 | `--include-extensions <KEY[,...]>` | — | OpenAPI v2 JSON only: attach selected `x-*` operation vendor extensions to operation `entities` and `changes` (`before`/`after`) without affecting `ve2_`/`vc2_` IDs or severities |
 | `--context` | `false` | GraphQL Markdown-only: append focused docs for affected new-schema root fields |
-| `--max-tokens <N>` | — | Token budget for GraphQL `--context` output |
+| `--max-tokens <N>` | — | Token budget for GraphQL `--context` output (requires `--context`) |
+| `--token-estimator <default\|claude>` | `default` | Token estimation preset for GraphQL `--context` budgets (requires `--context`; conflicts with `--chars-per-token`) |
+| `--chars-per-token <FLOAT>` | — | Custom finite characters-per-token divisor (`>= 0.01`) for GraphQL `--context` budgets (requires `--context`; conflicts with `--token-estimator`) |
 | `--report` | `false` | Append hygiene/count and token deltas |
 | `--fail-on-breaking` | `false` | Exit with status `3` after writing the full report if breaking changes exist |
 | `-o, --output <FILE>` | stdout | Write diff report to `<FILE>` |

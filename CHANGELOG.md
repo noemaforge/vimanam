@@ -13,6 +13,21 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
 **Change ID impact:** None — existing `ve2_` entity IDs and `vc2_` change IDs
 are unchanged across OpenAPI, GraphQL, and Protocol Buffers.
 
+### Library API breaks
+
+- `default-features = false` now disables optional format and transport
+  adapters (`openapi`, `yaml`, `protobuf`, `graphql`, `gitrefs`) so library
+  and `wasm32-unknown-unknown` embedders pull only the adapters they need
+  (#214). Add the required features explicitly (for example
+  `default-features = false, features = ["openapi", "yaml"]`); `default` and
+  `cli` still enable every adapter.
+- New fields on non-`#[non_exhaustive]` public structs (code building these
+  types as struct literals or matching all fields without `..` must update):
+  `Endpoint::extensions`, `contract::Entity::extensions`,
+  `contract::Change::extensions`, and internal
+  `ApiDocumentation::declared_services` (#215); and
+  `DocConfig::token_estimator` (#165).
+
 ## [2.3.0] - 2026-11-27
 
 ### Library API breaks

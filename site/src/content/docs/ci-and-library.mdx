@@ -70,21 +70,49 @@ Because `--fail-on-breaking` exits with status `3` only on breaking changes, non
 
 ## Embed Vimanam as a Rust library
 
-Add Vimanam with default features off to import the core parsers, Markdown/Skill renderers, Git-ref resolver, and neutral contract v2 differ without `clap`, shell completion generators, or `env_logger`:
+Vimanam splits optional format and transport adapters into opt-in Cargo features while keeping `default` and `cli` backwards-compatible:
+
+| Feature | Enables |
+|---|---|
+| `openapi` | OpenAPI/Swagger JSON parser, schema differ, and neutral OpenAPI v2 adapter |
+| `yaml` | Pure-Rust YAML 1.2 parsing (`serde-saphyr`) alongside `openapi` |
+| `protobuf` | Pure-Rust `.proto` compiler (`protox`) and `FileDescriptorSet` decoder/differ |
+| `graphql` | GraphQL SDL (`apollo-parser`) and introspection JSON parser/differ |
+| `gitrefs` | Git-ref blob loading and rename-following history resolver |
+| `cli` | Binary CLI (`clap`, shell completions, man pages, `env_logger`) plus all adapters above |
+
+Add Vimanam with default features off and enable only the adapters you need (omitting `clap`, shell completion generators, `env_logger`, and unused parsers from your dependency graph):
 
 ```bash
-cargo add vimanam --no-default-features
+# OpenAPI JSON + YAML library embed (no CLI, Protobuf, GraphQL, or Git-ref deps)
+cargo add vimanam --no-default-features --features openapi,yaml
+
+# Lean OpenAPI JSON-only embed (also compiles to wasm32-unknown-unknown)
+cargo add vimanam --no-default-features --features openapi
 ```
 
-Cargo records the current release with a caret requirement, which accepts later minor releases. A minor release can change the library API: 2.3.0 added fields to several public types. If your code builds Vimanam's types as struct literals or matches their fields without `..`, pin the minor version you use with a tilde requirement (`version = "~MAJOR.MINOR"` in the `vimanam` entry of `Cargo.toml`), and check the changelog's library API notes before upgrading.
+For `wasm32-unknown-unknown` targets, configure `Cargo.toml` with `openapi` (and optionally `yaml`):
+
+```toml
+[dependencies]
+vimanam = { version = "...", default-features = false, features = ["openapi"] }
+```
+
+```bash
+cargo check --target wasm32-unknown-unknown --no-default-features --features openapi
+```
+
+Cargo records the current release with a caret requirement, which accepts later minor releases. A minor release can change the library API: check the changelog's `### Library API breaks` notes before upgrading. If your code builds Vimanam's types as struct literals or matches their fields without `..`, pin the minor version you use with a tilde requirement (`version = "~MAJOR.MINOR"` in the `vimanam` entry of `Cargo.toml`).
 
 Core library modules never write to stdout or stderr; diagnostics return as structured values so callers control output and logging.
 
 ### Parse, adapt, and diff OpenAPI in Rust
 
+Requires `features = ["openapi", "yaml"]` (or `features = ["openapi"]` for JSON-only specs):
+
 ```rust
 use vimanam::{
-    contract::{json, openapi},
+    contract::json,
     diff::EndpointMatching,
     parse_openapi,
 };
@@ -96,10 +124,10 @@ fn main() -> anyhow::Result<()> {
     let report = json::openapi_with(
         &old,
         &new,
-        EndpointMatching::Moves,
         None,
         "old-sha",
         "new-sha",
+        EndpointMatching::Moves,
     )?;
 
     println!(
@@ -114,6 +142,8 @@ fn main() -> anyhow::Result<()> {
 
 ### Compile `.proto` or parse GraphQL directly
 
+Requires `features = ["protobuf", "graphql"]`:
+
 ```rust
 use std::path::Path;
 use vimanam::contract::{graphql, protobuf};
@@ -126,8 +156,8 @@ fn inspect_contracts() -> anyhow::Result<()> {
     println!("protobuf facts: {}", proto_changes.len());
 
     // GraphQL SDL or introspection
-    let gql_old = graphql::Document::from_path(Path::new("old.graphql"))?;
-    let gql_new = graphql::Document::from_path(Path::new("new.graphql"))?;
+    let gql_old = graphql::Document::read(Path::new("old.graphql"))?;
+    let gql_new = graphql::Document::read(Path::new("new.graphql"))?;
     let gql_changes = graphql::diff(&gql_old, &gql_new)?;
     println!("graphql facts: {}", gql_changes.len());
     Ok(())
@@ -135,7 +165,7 @@ fn inspect_contracts() -> anyhow::Result<()> {
 ```
 
 <Aside type="note" title="Minimum supported Rust version">
-  Vimanam's MSRV is Rust `1.96` (edition 2024). CI verifies `cargo build --locked` on Rust `1.96` and runs the core library suite with `--no-default-features` on every pull request.
+  Vimanam's MSRV is Rust `1.96` (edition 2024). CI verifies `cargo build --locked` on Rust `1.96`, runs the core library suite with `--no-default-features` and `--no-default-features --features openapi`, and checks `wasm32-unknown-unknown` builds on every pull request.
 </Aside>
 
 ## Next steps

@@ -20,7 +20,8 @@ vimanam diff old.yaml new.yaml --format json -o diff.json
 vimanam diff old.proto new.proto -I proto --breaking wire --fail-on-breaking
 
 # GraphQL schema diff with token-budgeted affected-operation context
-vimanam diff old.graphql new.graphql --context --max-tokens 2000
+# (add --token-estimator claude or --chars-per-token <FLOAT> for model-aware sizing)
+vimanam diff old.graphql new.graphql --context --max-tokens 2000 --token-estimator claude
 ```
 
 Vimanam validates both inputs before creating or truncating any `-o` output file.
