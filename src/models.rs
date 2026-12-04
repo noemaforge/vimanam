@@ -551,6 +551,9 @@ pub struct Endpoint {
     pub untagged: bool,
 }
 
+/// Method names used by GraphQL root operations in [`Endpoint::method`].
+pub(crate) const GRAPHQL_OPERATION_METHODS: [&str; 3] = ["QUERY", "MUTATION", "SUBSCRIPTION"];
+
 /// Configuration for documentation generation
 #[derive(Debug, Clone)]
 pub struct DocConfig {

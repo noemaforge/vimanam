@@ -3,11 +3,16 @@
 //! OpenAPI is the first adapter. GraphQL and protobuf native locations are
 //! representable without making HTTP concepts part of neutral identity.
 
+#[cfg(feature = "graphql")]
 pub mod graphql;
 pub mod json;
+#[cfg(feature = "openapi")]
 pub mod openapi;
+#[cfg(feature = "protobuf")]
 pub mod protobuf;
-use crate::diff::json::{CanonicalField, canonical_json, canonical_object_sha256_hex};
+#[cfg(feature = "openapi")]
+use crate::diff::json::canonical_json;
+use crate::diff::json::{CanonicalField, canonical_object_sha256_hex};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -446,6 +451,7 @@ fn removed(kind: EntityKind) -> ChangeKind {
 }
 
 // Strip descriptive annotations only at schema objects, not named property keys.
+#[cfg(feature = "openapi")]
 pub(super) fn semantic_attributes(value: &Value) -> Value {
     const SCHEMA_MAPS: &[&str] = &["properties", "patternProperties", "definitions", "$defs"];
     const SCHEMA_CHILDREN: &[&str] = &[

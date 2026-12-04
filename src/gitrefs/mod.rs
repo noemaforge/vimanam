@@ -4,14 +4,17 @@
 //! are repository-relative; refs name commits (tags and revision expressions work).
 //! Discovery reads committed blobs, so untracked, ignored and uncommitted files
 //! do not affect candidates. Candidate sniffing validates syntax and a small
-//! OpenAPI header, not operations or schemas; use [`crate::parse_openapi_bytes`]
+//! OpenAPI header, not operations or schemas; use `parse_openapi_bytes`
 //! for complete parsing.
 //!
 //! ```no_run
 //! # fn main() -> anyhow::Result<()> {
+//! # #[cfg(all(feature = "openapi", feature = "yaml"))]
+//! # {
 //! let repo = vimanam::gitrefs::Repository::discover("api/openapi.yaml")?;
 //! let snapshot = repo.materialize("v1.0.0", "api/openapi.yaml")?;
 //! let api = vimanam::parse_openapi_bytes(&snapshot.bytes, "yaml", Some(&snapshot.path))?;
+//! # }
 //! # Ok(())
 //! # }
 //! ```
@@ -84,7 +87,7 @@ pub struct MaterializedSpec {
     pub commit: String,
     /// The actual repository-relative path at that commit.
     pub path: PathBuf,
-    /// Exact blob bytes, reusable for hashing and [`crate::parse_openapi_bytes`].
+    /// Exact blob bytes, reusable for hashing and `parse_openapi_bytes`.
     pub bytes: Vec<u8>,
 }
 
@@ -1116,9 +1119,12 @@ struct Info {
 
 fn sniff(bytes: &[u8], extension: &str) -> bool {
     let json = || serde_json::from_slice::<Header>(bytes).ok();
+    #[cfg(feature = "yaml")]
     let yaml = || {
-        serde_saphyr::from_slice_with_options::<Header>(bytes, crate::parser::yaml_options()).ok()
+        serde_saphyr::from_slice_with_options::<Header>(bytes, crate::utils::yaml_options()).ok()
     };
+    #[cfg(not(feature = "yaml"))]
+    let yaml = || -> Option<Header> { None };
     let header = if extension.eq_ignore_ascii_case("json") {
         json().or_else(yaml)
     } else {

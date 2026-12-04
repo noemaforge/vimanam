@@ -58,7 +58,7 @@ pub(super) fn write_endpoint<W: Write>(
     }
 
     // RPCs and GraphQL root fields use native input/result labels.
-    let graphql = crate::contract::graphql::OPERATION_METHODS.contains(&endpoint.method.as_str());
+    let graphql = crate::models::GRAPHQL_OPERATION_METHODS.contains(&endpoint.method.as_str());
     let native_result = endpoint.method == "RPC" || graphql;
 
     // Only include detailed information if detail level is not basic

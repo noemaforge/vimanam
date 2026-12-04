@@ -23,7 +23,7 @@ pub(crate) fn decode_json_pointer_token(token: &str) -> std::borrow::Cow<'_, str
 /// Resolves a JSON reference within a pre-serialized OpenAPI specification.
 ///
 /// `spec_json` is the spec serialized to a [`serde_json::Value`] once by the
-/// caller (see [`parse_openapi`](crate::parser::parse_openapi)); resolution
+/// caller (see `parse_openapi`); resolution
 /// only navigates it, so it never re-serializes the spec per `$ref`.
 pub(crate) fn resolve_ref(
     spec_json: &serde_json::Value,
@@ -353,6 +353,31 @@ pub(crate) fn extract_content_type(response: &Response) -> Option<String> {
     }
 
     None
+}
+
+/// Shared YAML 1.2 deserialization options for OpenAPI specs and Git candidate
+/// sniffing. Enables strict YAML 1.2 booleans (solving the YAML 1.1 "Norway
+/// problem" so unquoted `NO`/`yes`/`on`/`off` remain strings), keeps leading-zero
+/// and underscored scalars as strings in untyped values to match JSON/OpenAPI
+/// semantics, and keeps anti-DoS budgets sized for large multi-MB OpenAPI specs.
+/// `enforce_alias_anchor_ratio` is disabled because real OpenAPI specs routinely
+/// reuse a handful of shared response/parameter anchors across 100+ endpoints;
+/// `AliasLimits::default()` plus `max_aliases`, `max_merge_keys`,
+/// `max_recorded_anchor_events`, `max_events`, `max_nodes`, and `max_depth`
+/// remain active to guard against alias bombs.
+#[cfg(all(feature = "yaml", any(feature = "openapi", feature = "gitrefs")))]
+pub(crate) fn yaml_options() -> serde_saphyr::Options {
+    serde_saphyr::options! {
+        strict_booleans: true,
+        leading_zero_numbers_as_strings: true,
+        underscored_numbers_as_strings: true,
+        budget: serde_saphyr::budget! {
+            max_events: 5_000_000,
+            max_nodes: 2_500_000,
+            max_depth: 128,
+            enforce_alias_anchor_ratio: false,
+        },
+    }
 }
 
 #[cfg(test)]

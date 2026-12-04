@@ -2394,7 +2394,7 @@ pub fn diff(old: &Document, new: &Document) -> Result<Vec<Change>> {
 // Rendering
 
 /// Operation methods used by the renderer IR for GraphQL root fields.
-pub const OPERATION_METHODS: [&str; 3] = ["QUERY", "MUTATION", "SUBSCRIPTION"];
+pub const OPERATION_METHODS: [&str; 3] = crate::models::GRAPHQL_OPERATION_METHODS;
 
 fn schema_for(doc: &Document, ty: &TypeRef) -> crate::Schema {
     use crate::Schema;

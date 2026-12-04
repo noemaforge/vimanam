@@ -1,9 +1,8 @@
 //! JSON v2 envelope around neutral surfaces and facts.
 use super::{Change, Contract, Severity};
-use crate::diff::{
-    Deltas,
-    json::{JsonDeltas, JsonGenerator},
-};
+#[cfg(feature = "openapi")]
+use crate::diff::Deltas;
+use crate::diff::json::{JsonDeltas, JsonGenerator};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -144,6 +143,7 @@ impl JsonDiffWithoutSurfaces {
 /// Build an OpenAPI neutral v2 comparison; input hashes come from exact parsed bytes.
 ///
 /// Propagates duplicate entity IDs from the surface comparison instead of panicking.
+#[cfg(feature = "openapi")]
 pub fn openapi(
     old: &crate::ApiDocumentation,
     new: &crate::ApiDocumentation,
@@ -163,6 +163,7 @@ pub fn openapi(
 
 /// [`openapi`] with explicit operation matching; `Moves` pairs operations
 /// moved across a path change (see [`super::openapi::diff_with`]).
+#[cfg(feature = "openapi")]
 pub fn openapi_with(
     old: &crate::ApiDocumentation,
     new: &crate::ApiDocumentation,
@@ -185,6 +186,7 @@ pub fn openapi_with(
 
 /// [`openapi_with`] over an endpoint diff the caller already computed for the
 /// same specs (and also renders), so operation moves are paired once.
+#[cfg(feature = "openapi")]
 pub(crate) fn openapi_from(
     old: &crate::ApiDocumentation,
     new: &crate::ApiDocumentation,

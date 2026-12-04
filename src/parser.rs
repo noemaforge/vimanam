@@ -151,38 +151,26 @@ where
     })
 }
 
-/// Shared YAML 1.2 deserialization options for OpenAPI specs and Git candidate
-/// sniffing. Enables strict YAML 1.2 booleans (solving the YAML 1.1 "Norway
-/// problem" so unquoted `NO`/`yes`/`on`/`off` remain strings), keeps leading-zero
-/// and underscored scalars as strings in untyped values to match JSON/OpenAPI
-/// semantics, and keeps anti-DoS budgets sized for large multi-MB OpenAPI specs.
-/// `enforce_alias_anchor_ratio` is disabled because real OpenAPI specs routinely
-/// reuse a handful of shared response/parameter anchors across 100+ endpoints;
-/// `AliasLimits::default()` plus `max_aliases`, `max_merge_keys`,
-/// `max_recorded_anchor_events`, `max_events`, `max_nodes`, and `max_depth`
-/// remain active to guard against alias bombs.
-pub(crate) fn yaml_options() -> serde_saphyr::Options {
-    serde_saphyr::options! {
-        strict_booleans: true,
-        leading_zero_numbers_as_strings: true,
-        underscored_numbers_as_strings: true,
-        budget: serde_saphyr::budget! {
-            max_events: 5_000_000,
-            max_nodes: 2_500_000,
-            max_depth: 128,
-            enforce_alias_anchor_ratio: false,
-        },
-    }
-}
-
 /// Parse YAML content as OpenAPI spec with enhanced error messages.
+#[cfg(feature = "yaml")]
 fn parse_yaml_spec(content: &str) -> Result<OpenApiSpec> {
     parse_spec(
         content,
-        |s| serde_saphyr::from_str_with_options(s, yaml_options()).map_err(anyhow::Error::new),
-        |s| serde_saphyr::from_str_with_options(s, yaml_options()).map_err(anyhow::Error::new),
+        |s| {
+            serde_saphyr::from_str_with_options(s, crate::utils::yaml_options())
+                .map_err(anyhow::Error::new)
+        },
+        |s| {
+            serde_saphyr::from_str_with_options(s, crate::utils::yaml_options())
+                .map_err(anyhow::Error::new)
+        },
         "YAML",
     )
+}
+
+#[cfg(not(feature = "yaml"))]
+fn parse_yaml_spec(_content: &str) -> Result<OpenApiSpec> {
+    anyhow::bail!("YAML support requires the `yaml` Cargo feature")
 }
 
 /// Parse JSON content as OpenAPI spec with enhanced error messages.
@@ -540,5 +528,23 @@ mod tests {
         std::fs::write(temp.path(), "not json or yaml").unwrap();
         let res = parse_openapi(temp.path());
         assert_matches!(res, Err(_));
+    }
+
+    #[test]
+    fn test_yaml_feature_behavior() {
+        let yaml = b"openapi: 3.0.3\ninfo:\n  title: Demo\n  version: '1.0'\npaths: {}\n";
+        #[cfg(feature = "yaml")]
+        {
+            let doc = parse_openapi_bytes(yaml, "yaml", None).unwrap();
+            assert_eq!(doc.title, "Demo");
+        }
+        #[cfg(not(feature = "yaml"))]
+        {
+            let err = parse_openapi_bytes(yaml, "yaml", None).unwrap_err();
+            assert!(
+                err.to_string().contains("yaml"),
+                "expected clear yaml feature message, got: {err}"
+            );
+        }
     }
 }

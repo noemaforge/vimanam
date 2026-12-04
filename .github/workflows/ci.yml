@@ -65,6 +65,7 @@ jobs:
         with:
           toolchain: stable
           components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
 
       - run: cargo fmt --check
 
@@ -87,9 +88,16 @@ jobs:
           cargo build --locked --lib --no-default-features
           cargo clippy --locked --lib --no-default-features -- -D warnings
           cargo test --locked --no-default-features
+          cargo test --locked --no-default-features --features openapi
           RUSTDOCFLAGS='-D warnings' cargo doc --locked --no-default-features --no-deps
-          if cargo tree --locked --no-default-features --edges normal --prefix none | grep -E '^(clap|clap_complete|clap_complete_nushell|clap_mangen|env_logger) '; then
-            echo "CLI-only dependency found in the core library graph"
+          RUSTDOCFLAGS='-D warnings' cargo doc --locked --no-default-features --features openapi --no-deps
+          cargo check --locked --target wasm32-unknown-unknown --no-default-features --features openapi
+          if cargo tree --locked --no-default-features --edges normal --prefix none | grep -E '^(clap|clap_complete|clap_complete_nushell|clap_mangen|env_logger|serde-saphyr|prost|prost-types|prost-reflect|protox|apollo-parser) '; then
+            echo "Optional dependency found in the minimal core library graph"
+            exit 1
+          fi
+          if cargo tree --locked --no-default-features --features openapi --edges normal --prefix none | grep -E '^(clap|clap_complete|clap_complete_nushell|clap_mangen|env_logger|serde-saphyr|prost|prost-types|prost-reflect|protox|apollo-parser) '; then
+            echo "Non-OpenAPI optional dependency found in the openapi-only library graph"
             exit 1
           fi
 

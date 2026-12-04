@@ -29,7 +29,9 @@ use crate::models::{ApiDocumentation, DetailLevel, DocConfig, GroupBy};
 // document's.
 pub(crate) use views::{removing_filters, service_is_visible, visible_endpoints};
 // `diff` compares the response schema the renderer would document.
-pub(crate) use schema::{PREFER_REF_DESCRIPTION_EXT, response_schema};
+#[cfg(feature = "protobuf")]
+pub(crate) use schema::PREFER_REF_DESCRIPTION_EXT;
+pub(crate) use schema::response_schema;
 // The `--costs` analysis measures schema use sites and per-schema renders.
 #[cfg(feature = "cli")]
 pub(crate) use schema::INLINE_MEASURE_ROW_BUDGET;
@@ -447,7 +449,7 @@ pub(crate) fn detail_level_name(level: &DetailLevel) -> &'static str {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "openapi"))]
 mod tests {
     use super::*;
 

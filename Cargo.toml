@@ -30,15 +30,70 @@ name = "split"
 path = "tests/split.rs"
 required-features = ["cli"]
 
+[[test]]
+name = "diff_omit_surfaces"
+path = "tests/diff_omit_surfaces.rs"
+required-features = ["cli"]
+
+[[test]]
+name = "protobuf_cli"
+path = "tests/protobuf_cli.rs"
+required-features = ["cli"]
+
+[[test]]
+name = "graphql_cli"
+path = "tests/graphql_cli.rs"
+required-features = ["cli"]
+
+[[test]]
+name = "protobuf"
+path = "tests/protobuf.rs"
+required-features = ["protobuf"]
+
+[[test]]
+name = "graphql"
+path = "tests/graphql.rs"
+required-features = ["graphql"]
+
+[[test]]
+name = "gitrefs"
+path = "tests/gitrefs.rs"
+required-features = ["gitrefs", "openapi", "yaml"]
+
+[[test]]
+name = "library"
+path = "tests/library.rs"
+required-features = ["openapi"]
+
+[[test]]
+name = "neutral_contract"
+path = "tests/neutral_contract.rs"
+required-features = ["openapi"]
+
+[[test]]
+name = "openapi_evolution"
+path = "tests/openapi_evolution.rs"
+required-features = ["openapi"]
+
 [features]
-default = ["cli"]
+default = ["cli", "openapi", "yaml", "protobuf", "graphql", "gitrefs"]
 cli = [
     "dep:clap",
     "dep:clap_complete",
     "dep:clap_complete_nushell",
     "dep:clap_mangen",
     "dep:env_logger",
+    "openapi",
+    "yaml",
+    "protobuf",
+    "graphql",
+    "gitrefs",
 ]
+openapi = []
+yaml = ["dep:serde-saphyr"]
+protobuf = ["dep:prost", "dep:prost-types", "dep:prost-reflect", "dep:protox"]
+graphql = ["dep:apollo-parser"]
+gitrefs = []
 
 [dependencies]
 # Command line argument parsing
@@ -56,7 +111,7 @@ serde = { version = "1.0", features = ["derive"] }
 # resolution preserve declaration order rather than sorting alphabetically.
 serde_json = { version = "1.0", features = ["preserve_order"] }
 # Pure-Rust, unsafe-free YAML 1.2 deserializer with parsing budgets (#4)
-serde-saphyr = { version = "2.2", default-features = false, features = ["deserialize"] }
+serde-saphyr = { version = "2.2", default-features = false, features = ["deserialize"], optional = true }
 
 # Insertion-order-preserving maps for deterministic output
 indexmap = { version = "2.14", features = ["serde"] }
@@ -70,13 +125,13 @@ sha2 = "0.11"
 # Logging
 log = "0.4"
 env_logger = { version = "0.11", optional = true }
-prost = "0.14"
-prost-types = "0.14"
-prost-reflect = { version = "0.16", features = ["serde"] }
+prost = { version = "0.14", optional = true }
+prost-types = { version = "0.14", optional = true }
+prost-reflect = { version = "0.16", features = ["serde"], optional = true }
 # Pure-Rust .proto source compiler for the Protobuf adapter (#126)
-protox = { version = "0.10", default-features = false }
+protox = { version = "0.10", default-features = false, optional = true }
 # GraphQL SDL and literal parsing for the GraphQL adapter (#125)
-apollo-parser = "0.8"
+apollo-parser = { version = "0.8", optional = true }
 
 [dev-dependencies]
 # Testing
