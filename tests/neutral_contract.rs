@@ -1425,4 +1425,89 @@ fn exclude_extensions_prunes_undeclared_services_and_recomputes_untagged_default
         "untagged surviving op must not emit service/constraint drift, got: {:#?}",
         doc2.changes
     );
+
+    // Scenario 3: no top-level `tags`; earlier excluded op shares undeclared tag
+    // `"Billing"` with a later public op, while `"Users"` appears before the public
+    // `"Billing"` op and untagged `GET /health` follows. Deleting the excluded op must
+    // rebuild `services` in post-filter order `["Users", "Billing"]` so `GET /health`
+    // gets default `"Users"` on both sides (zero changes, zero token delta).
+    let s3_old = parse(&json!({
+        "openapi": "3.0.3",
+        "info": {"title": "OrderCheck", "version": "1.0.0"},
+        "paths": {
+            "/admin/billing": {"get": {
+                "tags": ["Billing"],
+                "x-internal": true,
+                "responses": {"200": {"description": "ok"}}
+            }},
+            "/users": {"get": {
+                "tags": ["Users"],
+                "responses": {"200": {"description": "ok"}}
+            }},
+            "/billing": {"get": {
+                "tags": ["Billing"],
+                "responses": {"200": {"description": "ok"}}
+            }},
+            "/health": {"get": {
+                "operationId": "healthCheck",
+                "responses": {"200": {"description": "ok"}}
+            }}
+        }
+    }));
+    let s3_new = parse(&json!({
+        "openapi": "3.0.3",
+        "info": {"title": "OrderCheck", "version": "1.0.0"},
+        "paths": {
+            "/users": {"get": {
+                "tags": ["Users"],
+                "responses": {"200": {"description": "ok"}}
+            }},
+            "/billing": {"get": {
+                "tags": ["Billing"],
+                "responses": {"200": {"description": "ok"}}
+            }},
+            "/health": {"get": {
+                "operationId": "healthCheck",
+                "responses": {"200": {"description": "ok"}}
+            }}
+        }
+    }));
+    let f3_old = exclude_extensions(&s3_old, &filter);
+    let f3_new = exclude_extensions(&s3_new, &filter);
+    let old_svc_names: Vec<&str> = f3_old.services.iter().map(|s| s.name.as_str()).collect();
+    let new_svc_names: Vec<&str> = f3_new.services.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(old_svc_names, vec!["Users", "Billing"]);
+    assert_eq!(new_svc_names, vec!["Users", "Billing"]);
+    let old_health = f3_old
+        .endpoints
+        .iter()
+        .find(|e| e.path == "/health")
+        .unwrap();
+    assert_eq!(old_health.services, vec!["Users"]);
+
+    let deltas3 = compute_deltas(&f3_old, &f3_new).unwrap();
+    assert!(
+        deltas3.hygiene.iter().all(|(_, old, new)| old == new),
+        "hygiene deltas must stay identical after service-order rebuild: {:?}",
+        deltas3.hygiene
+    );
+    assert_eq!(
+        deltas3.tokens_old, deltas3.tokens_new,
+        "token delta must be 0 after service-order rebuild"
+    );
+
+    let doc3 = contract::json::openapi_with(
+        &f3_old,
+        &f3_new,
+        Some(&deltas3),
+        "00",
+        "11",
+        EndpointMatching::Moves,
+    )
+    .unwrap();
+    assert!(
+        doc3.changes.is_empty(),
+        "deleting excluded op sharing a later tag must not emit constraint/service drift, got: {:#?}",
+        doc3.changes
+    );
 }

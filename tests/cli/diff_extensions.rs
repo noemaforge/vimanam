@@ -561,4 +561,113 @@ fn exclude_extension_cli_does_not_leak_excluded_undeclared_tags_or_shift_untagge
         json2["deltas"]["tokens"]["old"],
         json2["deltas"]["tokens"]["new"]
     );
+
+    // Case 3: excluded op appears before `"Users"` and shares undeclared tag `"Billing"`
+    // with a later public op, while untagged `GET /health` survives. Deleting the excluded
+    // op must rebuild post-filter service order `["Users", "Billing"]`, producing zero
+    // diff changes and a 0 token delta under `--exclude-extension x-internal=true --report`.
+    let old3 = dir.path().join("order_old.json");
+    let new3 = dir.path().join("order_new.json");
+    fs::write(
+        &old3,
+        serde_json::to_vec_pretty(&json!({
+            "openapi": "3.0.3",
+            "info": {"title": "OrderCheck", "version": "1.0.0"},
+            "paths": {
+                "/admin/billing": {"get": {
+                    "tags": ["Billing"],
+                    "x-internal": true,
+                    "responses": {"200": {"description": "ok"}}
+                }},
+                "/users": {"get": {
+                    "tags": ["Users"],
+                    "responses": {"200": {"description": "ok"}}
+                }},
+                "/billing": {"get": {
+                    "tags": ["Billing"],
+                    "responses": {"200": {"description": "ok"}}
+                }},
+                "/health": {"get": {
+                    "operationId": "getHealth",
+                    "responses": {"200": {"description": "ok"}}
+                }}
+            }
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    fs::write(
+        &new3,
+        serde_json::to_vec_pretty(&json!({
+            "openapi": "3.0.3",
+            "info": {"title": "OrderCheck", "version": "1.0.0"},
+            "paths": {
+                "/users": {"get": {
+                    "tags": ["Users"],
+                    "responses": {"200": {"description": "ok"}}
+                }},
+                "/billing": {"get": {
+                    "tags": ["Billing"],
+                    "responses": {"200": {"description": "ok"}}
+                }},
+                "/health": {"get": {
+                    "operationId": "getHealth",
+                    "responses": {"200": {"description": "ok"}}
+                }}
+            }
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let out3 = vimanam()
+        .args(["diff"])
+        .arg(&old3)
+        .arg(&new3)
+        .args([
+            "--format",
+            "json",
+            "--exclude-extension",
+            "x-internal=true",
+            "--report",
+            "--fail-on-breaking",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out3.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&out3.stderr)
+    );
+    let json3: Value = serde_json::from_slice(&out3.stdout).unwrap();
+    assert_eq!(json3["changes"], json!([]));
+    for row in json3["deltas"]["hygiene"].as_array().unwrap() {
+        assert_eq!(row["old"], row["new"], "hygiene drift on {row}");
+    }
+    let tokens_old = json3["deltas"]["tokens"]["old"].as_u64().unwrap();
+    let tokens_new = json3["deltas"]["tokens"]["new"].as_u64().unwrap();
+    assert_eq!(tokens_new as i64 - tokens_old as i64, 0);
+
+    let md3 = vimanam()
+        .args(["diff"])
+        .arg(&old3)
+        .arg(&new3)
+        .args([
+            "--exclude-extension",
+            "x-internal=true",
+            "--report",
+            "--fail-on-breaking",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        md3.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&md3.stderr)
+    );
+    let md3_text = String::from_utf8(md3.stdout).unwrap();
+    assert!(
+        md3_text.contains(&format!("{tokens_old} → {tokens_new} (0)")),
+        "expected zero token delta in Markdown report, got:\n{md3_text}"
+    );
 }

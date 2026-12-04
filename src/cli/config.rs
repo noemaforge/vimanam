@@ -150,14 +150,14 @@ pub struct Cli {
     /// needed; what was trimmed is reported on stderr. The budget covers the
     /// documentation body only: the spec hygiene report is still appended
     /// outside it (add --no-report to drop it). Uses --token-estimator (`chars/4`
-    /// by default; `claude` uses `chars/2.4`, ~1.65x default on Markdown)
+    /// by default; `claude` uses `chars/2.4`, ~1.67x default)
     #[arg(long, value_name = "N")]
     pub max_tokens: Option<usize>,
 
     /// Token estimation preset for --max-tokens, --overview-max-tokens,
     /// --stats, --costs, and Skill hub read estimates (`default` uses chars/4,
-    /// tracking o200k_base within ~3%; `claude` uses chars/2.4, calibrated to
-    /// the empirical ~1.65x Claude API token multiplier on Vimanam Markdown)
+    /// tracking o200k_base within ~3%; `claude` uses chars/2.4, ~1.67x default,
+    /// calibrated to the empirical 1.61x Claude-to-o200k_base Markdown median)
     #[arg(long, value_enum, default_value_t = TokenEstimatorArg::Default, conflicts_with = "chars_per_token")]
     pub token_estimator: TokenEstimatorArg,
 
@@ -516,7 +516,7 @@ pub enum TokenEstimatorArg {
     /// Default chars/4 heuristic (~o200k_base)
     #[value(alias = "o200k")]
     Default,
-    /// Calibrated Claude preset (chars/2.4, ~1.65x default on Markdown)
+    /// Calibrated Claude preset (chars/2.4, ~1.67x default; 1.61x vs o200k_base median)
     Claude,
 }
 

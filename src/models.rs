@@ -625,8 +625,9 @@ pub enum TokenEstimator {
     /// on Vimanam Markdown).
     #[default]
     Default,
-    /// Calibrated Anthropic Claude estimator (`chars / 2.4`, rounded up,
-    /// matching the empirical ~1.65x Claude-to-`o200k_base` Markdown median).
+    /// Calibrated Anthropic Claude estimator (`chars / 2.4`, rounded up —
+    /// `~1.67x` default `chars / 4`, calibrated to the empirical `1.61x`
+    /// Claude-to-`o200k_base` Vimanam Markdown median).
     Claude,
     /// Custom positive finite characters-per-token divisor (`chars / r`,
     /// rounded up).
@@ -851,10 +852,12 @@ pub struct ApiDocumentation {
     // Reusable examples (`components/examples`), keyed by name for `$ref` lookups.
     /// Named source examples in declaration order.
     pub examples: IndexMap<String, Example>,
-    // Service names declared at top-level `spec.tags`, so `diff::exclude_extensions`
-    // can prune services inferred solely from excluded operations while keeping
-    // explicitly declared top-level tags.
-    pub(crate) declared_services: IndexSet<String>,
+    /// Service names explicitly declared at top-level `spec.tags` (or format
+    /// equivalent), so [`crate::diff::exclude_extensions`] keeps declared
+    /// services while pruning services inferred solely from excluded
+    /// operations. Callers constructing `ApiDocumentation` directly may leave
+    /// this empty or populate it with declared service names.
+    pub declared_services: IndexSet<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

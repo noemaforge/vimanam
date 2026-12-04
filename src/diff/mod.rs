@@ -1873,8 +1873,9 @@ impl std::str::FromStr for ExtensionFilter {
     }
 }
 
-/// Returns `doc` with any operation matching `exclude` removed, pruning
-/// inferred services that only came from excluded operations and recomputing
+/// Returns `doc` with any operation matching `exclude` removed, rebuilding
+/// `services` in post-filter declaration and first-appearance order (matching
+/// `parser::extract_services` without the excluded operations) and recomputing
 /// the default service of surviving untagged operations. Borrows `doc` without
 /// cloning when `exclude` is empty.
 pub fn exclude_extensions<'a>(
@@ -1889,23 +1890,46 @@ pub fn exclude_extensions<'a>(
         .endpoints
         .retain(|endpoint| !exclude.iter().any(|filter| filter.matches(endpoint)));
 
-    let referenced_services: HashSet<&str> = filtered
-        .endpoints
-        .iter()
-        .filter(|endpoint| !endpoint.untagged)
-        .flat_map(|endpoint| endpoint.services.iter().map(String::as_str))
-        .collect();
-    filtered.services.retain(|service| {
-        filtered.declared_services.contains(&service.name)
-            || referenced_services.contains(service.name.as_str())
-    });
+    let mut descriptions: HashMap<&str, &Option<String>> = HashMap::new();
+    for service in &doc.services {
+        descriptions
+            .entry(service.name.as_str())
+            .or_insert(&service.description);
+    }
 
-    if filtered.services.is_empty() {
-        filtered.services.push(Service {
+    let mut new_services = Vec::new();
+    let mut seen: IndexSet<String> = IndexSet::new();
+
+    for service in &doc.services {
+        if doc.declared_services.contains(&service.name) && seen.insert(service.name.clone()) {
+            new_services.push(service.clone());
+        }
+    }
+
+    for endpoint in &filtered.endpoints {
+        if endpoint.untagged {
+            continue;
+        }
+        for tag in &endpoint.services {
+            if seen.insert(tag.clone()) {
+                new_services.push(Service {
+                    name: tag.clone(),
+                    description: descriptions
+                        .get(tag.as_str())
+                        .and_then(|desc| (*desc).clone()),
+                });
+            }
+        }
+    }
+
+    if new_services.is_empty() {
+        new_services.push(Service {
             name: "API".to_string(),
             description: None,
         });
     }
+
+    filtered.services = new_services;
 
     let default_service = filtered.services[0].name.clone();
     for endpoint in &mut filtered.endpoints {

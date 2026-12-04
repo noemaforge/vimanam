@@ -24,9 +24,8 @@ are unchanged across OpenAPI, GraphQL, and Protocol Buffers.
 - New fields on non-`#[non_exhaustive]` public structs (code building these
   types as struct literals or matching all fields without `..` must update):
   `Endpoint::extensions`, `contract::Entity::extensions`,
-  `contract::Change::extensions`, and internal
-  `ApiDocumentation::declared_services` (#215); and
-  `DocConfig::token_estimator` (#165).
+  `contract::Change::extensions`, and `ApiDocumentation::declared_services`
+  (#215); and `DocConfig::token_estimator` (#165).
 
 ## [2.3.0] - 2026-11-27
 
