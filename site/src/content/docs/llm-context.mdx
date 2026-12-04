@@ -134,6 +134,31 @@ vimanam openapi.yaml --service-filter Payments --detail full --max-tokens 6000 -
 - Explicit `--schema` and `--schema-field` selections stay intact even when over budget and emit an overage notice on stderr and in Markdown.
 - Use `--output-mode skill` instead of `--max-tokens` when an agent should load full schemas selectively across files.
 
+## Model-aware token estimation (`default` vs `claude`)
+
+By default, Vimanam estimates token counts as `chars / 4` (`--token-estimator default`, alias `o200k`), keeping zero runtime tokenizer bloat or network fetches. Empirical calibration across 24 payloads `>= 1 KB` (`scripts/eval-context-accuracy-results.json`) comparing Anthropic Claude API input token deltas against `tiktoken` (`o200k_base`) shows that while `chars / 4` tracks `o200k_base` within ~3% on Vimanam Markdown, Claude's tokenizer consumes **~1.65x** more tokens on Markdown tables and paths:
+
+| Content format | Samples (`>= 1 KB`) | Median chars / `o200k_base` | Median chars / Claude token | Median Claude / `o200k_base` |
+|---|---:|---:|---:|---:|
+| **Vimanam Markdown** | `16` | `4.11` | **`2.40`** | **`1.65x`** |
+| **GraphQL SDL** | `2` | `3.83` | `2.38` | `1.60x` |
+| **Protobuf / gRPC** | `3` | `4.26` | `2.72` | `1.57x` |
+| **OpenAPI YAML** | `3` | `4.89` | `3.38` | `1.45x` |
+
+Pass `--token-estimator claude` (`chars / 2.4`, rounded up) or a custom `--chars-per-token <FLOAT>` divisor whenever sizing slices or generating Skill hubs for Claude agents:
+
+```bash
+# Step detail down against a 6,000-token Claude context budget
+vimanam openapi.yaml --detail full --max-tokens 6000 --token-estimator claude --no-report
+
+# Measure per-service and per-schema costs with Claude-calibrated estimates
+vimanam openapi.yaml --stats --token-estimator claude
+vimanam openapi.yaml --costs --detail full --include-schemas --token-estimator claude
+
+# Emit SKILL.md and directory hubs with Claude-calibrated ~tokens read costs
+vimanam openapi.yaml --output-mode skill -o ./api-skill --token-estimator claude
+```
+
 ## Next steps
 
 - See [Split trees & Skill mode](/vimanam/split-and-skills/) to generate multi-file agent directories with per-file token budgets.

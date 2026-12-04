@@ -2,7 +2,9 @@ use clap::{ArgGroup, Args, Command, Parser, Subcommand, ValueEnum, ValueHint};
 use std::io::Write;
 use std::path::PathBuf;
 
-use crate::models::{DetailLevel, DocConfig, GroupBy, OperationRef, OperationSelector, SortMethod};
+use crate::models::{
+    DetailLevel, DocConfig, GroupBy, OperationRef, OperationSelector, SortMethod, TokenEstimator,
+};
 
 #[derive(Parser, Debug)]
 #[command(name = "vimanam", version)]
@@ -147,9 +149,23 @@ pub struct Cli {
     /// Fit output to a token budget, stepping detail down (full → summary) as
     /// needed; what was trimmed is reported on stderr. The budget covers the
     /// documentation body only: the spec hygiene report is still appended
-    /// outside it (add --no-report to drop it)
+    /// outside it (add --no-report to drop it). Uses --token-estimator (`chars/4`
+    /// by default; `claude` uses `chars/2.4`, ~1.65x default on Markdown)
     #[arg(long, value_name = "N")]
     pub max_tokens: Option<usize>,
+
+    /// Token estimation preset for --max-tokens, --overview-max-tokens,
+    /// --stats, --costs, and Skill hub read estimates (`default` uses chars/4,
+    /// tracking o200k_base within ~3%; `claude` uses chars/2.4, calibrated to
+    /// the empirical ~1.65x Claude API token multiplier on Vimanam Markdown)
+    #[arg(long, value_enum, default_value_t = TokenEstimatorArg::Default, conflicts_with = "chars_per_token")]
+    pub token_estimator: TokenEstimatorArg,
+
+    /// Custom positive finite characters-per-token divisor for token estimates
+    /// and budgets (conflicts with --token-estimator; e.g. 2.4 for Claude,
+    /// 4.0 for o200k_base)
+    #[arg(long, value_name = "FLOAT", value_parser = parse_chars_per_token, conflicts_with = "token_estimator")]
+    pub chars_per_token: Option<f64>,
 
     /// Skip the spec hygiene report appended after the documentation
     #[arg(long)]
@@ -463,6 +479,24 @@ pub enum SortArg {
     None,
 }
 
+#[derive(Copy, Clone, PartialEq, Eq, ValueEnum, Debug)]
+pub enum TokenEstimatorArg {
+    /// Default chars/4 heuristic (~o200k_base)
+    #[value(alias = "o200k")]
+    Default,
+    /// Calibrated Claude preset (chars/2.4, ~1.65x default on Markdown)
+    Claude,
+}
+
+impl From<TokenEstimatorArg> for TokenEstimator {
+    fn from(arg: TokenEstimatorArg) -> Self {
+        match arg {
+            TokenEstimatorArg::Default => TokenEstimator::Default,
+            TokenEstimatorArg::Claude => TokenEstimator::Claude,
+        }
+    }
+}
+
 impl From<GroupByArg> for GroupBy {
     fn from(arg: GroupByArg) -> Self {
         match arg {
@@ -556,6 +590,10 @@ pub fn build_config(cli: &Cli, notice: &mut dyn FnMut(&str)) -> DocConfig {
         include_toc: cli.toc || !cli.no_toc,
         sort_method: cli.sort.into(),
         max_tokens: cli.max_tokens,
+        token_estimator: cli
+            .chars_per_token
+            .map(TokenEstimator::CharsPerToken)
+            .unwrap_or_else(|| cli.token_estimator.into()),
         include_report: !cli.no_report
             && cli.schema_names.is_empty()
             && cli.schema_fields.is_empty(),
@@ -594,6 +632,18 @@ pub fn build_config(cli: &Cli, notice: &mut dyn FnMut(&str)) -> DocConfig {
     }
 
     config
+}
+
+fn parse_chars_per_token(raw: &str) -> Result<f64, String> {
+    let value: f64 = raw
+        .parse()
+        .map_err(|_| format!("expected a positive number of characters per token, got {raw:?}"))?;
+    if !value.is_finite() || value <= 0.0 {
+        return Err(format!(
+            "expected a finite positive number of characters per token, got {raw:?}"
+        ));
+    }
+    Ok(value)
 }
 
 /// Parses an `--operation` value: a method and a path separated by the first
@@ -683,6 +733,8 @@ mod tests {
             no_toc: false,
             sort: SortArg::Alpha,
             max_tokens: None,
+            token_estimator: TokenEstimatorArg::Default,
+            chars_per_token: None,
             no_report: false,
             stats: false,
             costs: false,

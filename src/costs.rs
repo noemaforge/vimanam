@@ -35,12 +35,12 @@ use indexmap::IndexSet;
 
 use crate::markdown::{
     AutoBound, ResolvedConfig, SchemaUse, definition_section_tokens, detail_level_name,
-    estimate_tokens, inline_expansion_tokens, render_resolved, resolve_schema_depth,
+    estimate_tokens_with, inline_expansion_tokens, render_resolved, resolve_schema_depth,
     service_is_visible, short_schema_reference, visible_endpoints,
 };
 use crate::models::{
     AdditionalProperties, ApiDocumentation, DocConfig, Endpoint, OperationRef, OperationSelector,
-    Schema,
+    Schema, TokenEstimator,
 };
 use crate::utils::resolve_schema_reference;
 
@@ -97,6 +97,8 @@ pub(crate) struct SchemaCost {
 pub(crate) struct CostReport {
     /// The `--detail` value name the costs were measured at (e.g. `full`).
     pub detail_name: String,
+    /// Heuristic estimator used to compute all token figures.
+    pub token_estimator: TokenEstimator,
     /// Whether the analyzed configuration renders schemas inline.
     pub inline_schemas: bool,
     /// `--schema-depth` chosen automatically, and why: a large selected
@@ -136,7 +138,7 @@ pub(crate) fn compute(doc: &ApiDocumentation, config: &DocConfig) -> Result<Cost
     let total_tokens = if visible.is_empty() {
         0
     } else {
-        estimate_tokens(&whole)
+        estimate_tokens_with(&whole, config.token_estimator)
     };
 
     let endpoints: Vec<EndpointCost> = visible
@@ -163,6 +165,7 @@ pub(crate) fn compute(doc: &ApiDocumentation, config: &DocConfig) -> Result<Cost
 
     Ok(CostReport {
         detail_name: detail_level_name(&config.detail_level).to_string(),
+        token_estimator: config.token_estimator,
         inline_schemas: config.inline_schemas,
         auto_schema_depth: resolved.auto_depth().zip(resolved.bound),
         notice: resolved.notice.clone(),
@@ -204,7 +207,7 @@ fn estimate_slice(
     let slice = resolved.with_config(slice_config);
     let mut buffer = Vec::new();
     render_resolved(&mut buffer, doc, &slice)?;
-    Ok(estimate_tokens(&buffer))
+    Ok(estimate_tokens_with(&buffer, slice.config.token_estimator))
 }
 
 /// The service an endpoint's slice is measured under: with a user
@@ -426,7 +429,8 @@ pub(crate) fn write_costs<W: Write>(writer: &mut W, report: &CostReport) -> Resu
     writeln!(writer, "{MODE_HEADER}")?;
     writeln!(
         writer,
-        "~TOKENS are chars/4 estimates over rendered output — not tokenizer counts and not billing figures."
+        "~TOKENS are {} estimates over rendered output — not tokenizer counts and not billing figures.",
+        report.token_estimator.short_formula()
     )?;
     let schema_mode = if report.inline_schemas {
         "inline (every use site expands; no definitions section)"
@@ -697,6 +701,7 @@ mod tests {
     fn sample_report() -> CostReport {
         CostReport {
             detail_name: "full".into(),
+            token_estimator: TokenEstimator::Default,
             inline_schemas: false,
             auto_schema_depth: None,
             notice: None,

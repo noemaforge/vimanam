@@ -607,12 +607,84 @@ pub struct DocConfig {
     pub sort_method: SortMethod,
     // When set, the generator renders at progressively lower detail until the
     // estimated token count fits this budget (`--max-tokens`).
-    /// Approximate body budget using characters/4; explicit schema reads remain intact.
+    /// Approximate body budget using [`Self::token_estimator`]; explicit schema reads remain intact.
     pub max_tokens: Option<usize>,
+    /// Heuristic character-to-token estimator (`chars / 4` by default).
+    pub token_estimator: TokenEstimator,
     // Append the spec hygiene report after the documentation (on by default;
     // `--no-report` turns it off).
     /// Append hygiene in the CLI adapter; body-only Markdown rendering ignores this flag.
     pub include_report: bool,
+}
+
+/// Heuristic character-to-token estimator used for `--max-tokens`,
+/// `--overview-max-tokens`, `--stats`, `--costs`, and Skill hub read estimates.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum TokenEstimator {
+    /// Default `chars / 4` heuristic, rounded up (tracks `o200k_base` within ~3%
+    /// on Vimanam Markdown).
+    #[default]
+    Default,
+    /// Calibrated Anthropic Claude estimator (`chars / 2.4`, rounded up,
+    /// matching the empirical ~1.65x Claude-to-`o200k_base` Markdown median).
+    Claude,
+    /// Custom positive finite characters-per-token divisor (`chars / r`,
+    /// rounded up).
+    CharsPerToken(f64),
+}
+
+impl TokenEstimator {
+    /// Construct a custom `chars / divisor` estimator, rejecting non-finite or
+    /// non-positive divisors.
+    pub fn with_chars_per_token(divisor: f64) -> anyhow::Result<Self> {
+        anyhow::ensure!(
+            divisor.is_finite() && divisor > 0.0,
+            "characters-per-token divisor must be a finite positive number, got {divisor}"
+        );
+        Ok(Self::CharsPerToken(divisor))
+    }
+
+    /// Estimate tokens for `chars` Unicode scalar values, rounded up.
+    pub fn estimate_chars(self, chars: usize) -> usize {
+        if chars == 0 {
+            return 0;
+        }
+        match self {
+            Self::Default => chars.div_ceil(4),
+            // Exact rational `chars / 2.4 == (chars * 5) / 12` avoids IEEE-754
+            // rounding drift at multiples of 2.4 (e.g. 24 chars -> 10 tokens).
+            Self::Claude => ((chars as u128 * 5).div_ceil(12)) as usize,
+            Self::CharsPerToken(divisor) => {
+                if !divisor.is_finite() || divisor <= 0.0 || divisor == 4.0 {
+                    chars.div_ceil(4)
+                } else if divisor == 2.4 {
+                    ((chars as u128 * 5).div_ceil(12)) as usize
+                } else {
+                    ((chars as f64) / divisor).ceil() as usize
+                }
+            }
+        }
+    }
+
+    /// Human-readable formula used in Skill hub headers (for example
+    /// `"characters/4"` or `"characters/2.4"`).
+    pub(crate) fn characters_formula(self) -> String {
+        match self {
+            Self::Default => "characters/4".to_string(),
+            Self::Claude => "characters/2.4".to_string(),
+            Self::CharsPerToken(divisor) => format!("characters/{divisor}"),
+        }
+    }
+
+    /// Short formula used in `--costs` preamble.
+    #[cfg(feature = "cli")]
+    pub(crate) fn short_formula(self) -> String {
+        match self {
+            Self::Default => "chars/4".to_string(),
+            Self::Claude => "chars/2.4 (claude preset)".to_string(),
+            Self::CharsPerToken(divisor) => format!("chars/{divisor}"),
+        }
+    }
 }
 
 impl DocConfig {
@@ -642,6 +714,7 @@ impl DocConfig {
             include_toc: true,
             sort_method: SortMethod::Alphabetical,
             max_tokens: None,
+            token_estimator: TokenEstimator::Default,
             include_report: false,
         }
     }

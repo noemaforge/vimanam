@@ -32,8 +32,8 @@ use std::io::Write;
 use anyhow::Result;
 
 use crate::markdown::{
-    ResolvedConfig, estimate_tokens, render_resolved, resolve_schema_depth, service_is_visible,
-    visible_endpoints,
+    ResolvedConfig, estimate_tokens_with, render_resolved, resolve_schema_depth,
+    service_is_visible, visible_endpoints,
 };
 use crate::models::{ApiDocumentation, DocConfig};
 
@@ -69,7 +69,10 @@ fn estimate_render(doc: &ApiDocumentation, resolved: &ResolvedConfig) -> Result<
     // Discard omission notices and use-site observations: stats sizes trial
     // renders and must stay silent.
     let _rendered = render_resolved(&mut buffer, doc, resolved)?;
-    Ok(estimate_tokens(&buffer))
+    Ok(estimate_tokens_with(
+        &buffer,
+        resolved.config.token_estimator,
+    ))
 }
 
 /// Computes the per-service and total statistics (see the module docs for the

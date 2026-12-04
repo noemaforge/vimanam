@@ -17,4 +17,5 @@ mod report;
 mod schema_selection;
 mod selection;
 mod stats;
+mod tokens;
 mod yaml;

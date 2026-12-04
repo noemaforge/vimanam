@@ -27,7 +27,7 @@ Conversion flags cannot be combined with subcommands (`diff`, `completions`, `ma
 | `-o, --output <PATH>` | stdout | Output file path, or directory for `--split` and `--output-mode skill` |
 | `--split <service\|tag\|endpoint>` | — | Write linked Markdown pages into `-o <DIR>` with hash-manifest protection |
 | `--output-mode <skill>` | — | Write an agent-navigable `SKILL.md` tree into `-o <DIR>` |
-| `--overview-max-tokens <N>` | `1600` (skill) | Token budget (`chars / 4`) for `index.md` (`--split`) or `SKILL.md` (`skill`) only |
+| `--overview-max-tokens <N>` | `1600` (skill) | Token budget (using `--token-estimator`, `chars / 4` default) for `index.md` (`--split`) or `SKILL.md` (`skill`) only |
 | `--group-by <service\|method\|path>` | `service` | Group operations by service, method, or path |
 | `--method` | `false` | Shorthand for `--group-by method` |
 | `--flat` | `false` | Emit one flat operation list (precedence: `--flat` > `--method` > `--group-by`) |
@@ -58,7 +58,9 @@ Conversion flags cannot be combined with subcommands (`diff`, `completions`, `ma
 | `--schema-field <NAME#POINTER>` | — | Read schema subtree and ancestor metadata via RFC 6901 pointer (repeatable) |
 | `--include-examples` | `false` | Include request/response examples (effective only at `--detail full`) |
 | `--include-auth` | `false` | Include servers and security schemes |
-| `--max-tokens <N>` | — | Fit single-file output to approximate token budget (`chars / 4`), stepping detail down |
+| `--max-tokens <N>` | — | Fit single-file output to approximate token budget (using `--token-estimator`), stepping detail down |
+| `--token-estimator <default\|claude>` | `default` | Token estimation preset (`default` / `o200k` = `chars / 4`; `claude` = `chars / 2.4`, ~1.65x default on Markdown; conflicts with `--chars-per-token`) |
+| `--chars-per-token <FLOAT>` | — | Custom finite positive characters-per-token divisor for budgets, `--stats`, `--costs`, and Skill hubs (conflicts with `--token-estimator`) |
 | `--no-report` | `false` | Omit the trailing Spec Hygiene Report |
 | `-I, --proto-path <DIR>` | — | Protobuf import search root (repeatable) |
 

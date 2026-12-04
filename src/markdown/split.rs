@@ -18,7 +18,7 @@ use super::endpoint::write_endpoint;
 use super::schema::{
     SchemaContext, prediscover_rendered_endpoints, short_schema_reference, write_schema_table_at,
 };
-use super::{detail_level_name, estimate_tokens, service_is_visible, visible_endpoints};
+use super::{detail_level_name, estimate_tokens_with, service_is_visible, visible_endpoints};
 
 const MANIFEST: &str = ".vimanam-manifest.json";
 
@@ -424,24 +424,25 @@ fn render_tree(
     }
     let full = format!("{header}## Operations\n\n{}", overview_entries.concat());
     let mut index = full.clone();
+    let estimate = |bytes: &[u8]| estimate_tokens_with(bytes, config.token_estimator);
     if let Some(budget) = overview_budget
-        && estimate_tokens(index.as_bytes()) > budget
+        && estimate(index.as_bytes()) > budget
     {
         let prefix = format!(
             "{header}> Overview entries are omitted to meet the requested {budget}-token estimate. [Complete operation map](index-all.md) lists every generated detail page.\n\n## Operations\n\n"
         );
         index = prefix;
         for entry in &overview_entries {
-            if estimate_tokens(format!("{index}{entry}").as_bytes()) > budget {
+            if estimate(format!("{index}{entry}").as_bytes()) > budget {
                 break;
             }
             index.push_str(entry);
         }
         files.insert("index-all.md".to_string(), full.into_bytes());
-        if estimate_tokens(index.as_bytes()) > budget {
+        if estimate(index.as_bytes()) > budget {
             notice(&format!(
                 "vimanam: overview navigation needs ~{} tokens, over the {budget}-token estimate; detail pages are unchanged",
-                estimate_tokens(index.as_bytes())
+                estimate(index.as_bytes())
             ));
         }
     }
@@ -471,7 +472,9 @@ fn apply_skill_profile(
             writeln!(body, "\n[Schema directory](index.md)\n")?;
         }
     }
-    let cost = |path: &str| estimate_tokens(&files[path]);
+    let estimate = |bytes: &[u8]| estimate_tokens_with(bytes, config.token_estimator);
+    let formula = config.token_estimator.characters_formula();
+    let cost = |path: &str| estimate(&files[path]);
     let cost_entry = |endpoint: &Endpoint, target: &str, path: &str| {
         format!(
             "{} — ~{} tokens\n",
@@ -479,8 +482,8 @@ fn apply_skill_profile(
             cost(path)
         )
     };
-    let mut endpoint_hub = String::from(
-        "# Operations\n\n[Skill entry point](../SKILL.md) · [Services](../services/index.md)\n\nEstimates use characters/4, rounded up, for the individual linked file only. Open an operation, then follow its schema links as needed.\n\n",
+    let mut endpoint_hub = format!(
+        "# Operations\n\n[Skill entry point](../SKILL.md) · [Services](../services/index.md)\n\nEstimates use {formula}, rounded up, for the individual linked file only. Open an operation, then follow its schema links as needed.\n\n",
     );
     for endpoint in &endpoints {
         let name = filename(&endpoint_identity(endpoint), &endpoint_identity(endpoint));
@@ -489,8 +492,8 @@ fn apply_skill_profile(
     if endpoints.is_empty() {
         endpoint_hub.push_str("No operations matched the requested scope.\n");
     }
-    let mut schema_hub = String::from(
-        "# Schemas\n\n[Skill entry point](../SKILL.md) · [Operations](../endpoints/index.md)\n\nEstimates use characters/4, rounded up, for each individual file; referenced schemas are separate reads. This directory contains schemas reached by the selected operations under the requested detail options. Other schemas may still exist in the source spec.\n\n",
+    let mut schema_hub = format!(
+        "# Schemas\n\n[Skill entry point](../SKILL.md) · [Operations](../endpoints/index.md)\n\nEstimates use {formula}, rounded up, for each individual file; referenced schemas are separate reads. This directory contains schemas reached by the selected operations under the requested detail options. Other schemas may still exist in the source spec.\n\n",
     );
     for (path, body) in files
         .iter()
@@ -520,7 +523,7 @@ fn apply_skill_profile(
     for name in names {
         let path = format!("services/{}", filename(name, name));
         let mut body = format!(
-            "# {}\n\n[Services](index.md) · [Skill entry point](../SKILL.md)\n\nEstimates use characters/4, rounded up, for each individual linked file only.\n\n",
+            "# {}\n\n[Services](index.md) · [Skill entry point](../SKILL.md)\n\nEstimates use {formula}, rounded up, for each individual linked file only.\n\n",
             escape(name)
         );
         if let Some(description) = doc
@@ -551,11 +554,11 @@ fn apply_skill_profile(
     files.insert("endpoints/index.md".to_string(), endpoint_hub.into_bytes());
     files.insert("schemas/index.md".to_string(), schema_hub.into_bytes());
     let mut area_entries = Vec::new();
-    let mut service_hub = String::from(
-        "# Services\n\n[Skill entry point](../SKILL.md) · [All operations](../endpoints/index.md)\n\nEach hub lists method/path, operation ID, a short description and the cost of the individual endpoint read. Estimates use characters/4, rounded up.\n\n",
+    let mut service_hub = format!(
+        "# Services\n\n[Skill entry point](../SKILL.md) · [All operations](../endpoints/index.md)\n\nEach hub lists method/path, operation ID, a short description and the cost of the individual endpoint read. Estimates use {formula}, rounded up.\n\n",
     );
     for (name, path, count, body) in service_pages {
-        let tokens = estimate_tokens(body.as_bytes());
+        let tokens = estimate(body.as_bytes());
         area_entries.push(format!(
             "- [{}]({path}) — {count} operations; ~{tokens} tokens\n",
             escape(name)
@@ -575,7 +578,7 @@ fn apply_skill_profile(
     );
     // JSON quoted strings are valid YAML scalars, including untrusted spec text.
     let mut header = format!(
-        "---\nname: {}\ndescription: {}\nversion: {}\n---\n\n# {}\n\nStart with this map. Choose a service hub or the operation directory, read the relevant endpoint, then follow schema links only as needed. Every read is optional and selected by the agent.\n\nThis map omits endpoint and schema content. Detail pages retain the requested **{}** level independently of this entry point's budget. Reduced-detail pages explain omissions and give a command to retrieve fuller detail. Missing documentation here does not mean a field or operation is absent from the spec.\n\nRead costs are approximate **characters/4**, rounded up, measured from the emitted individual file. They exclude linked files, which are separate reads.\n\n",
+        "---\nname: {}\ndescription: {}\nversion: {}\n---\n\n# {}\n\nStart with this map. Choose a service hub or the operation directory, read the relevant endpoint, then follow schema links only as needed. Every read is optional and selected by the agent.\n\nThis map omits endpoint and schema content. Detail pages retain the requested **{}** level independently of this entry point's budget. Reduced-detail pages explain omissions and give a command to retrieve fuller detail. Missing documentation here does not mean a field or operation is absent from the spec.\n\nRead costs are approximate **{formula}**, rounded up, measured from the emitted individual file. They exclude linked files, which are separate reads.\n\n",
         serde_json::to_string(&name)?,
         serde_json::to_string(&description)?,
         serde_json::to_string(&doc.version)?,
@@ -590,13 +593,13 @@ fn apply_skill_profile(
     ] {
         header.push_str(&format!(
             "- [{label}]({path}) — ~{} tokens\n",
-            estimate_tokens(&files[path])
+            estimate(&files[path])
         ));
     }
     if let Some(report) = files.get("report.md") {
         header.push_str(&format!(
             "- [Spec hygiene report](report.md) — ~{} tokens\n",
-            estimate_tokens(report)
+            estimate(report)
         ));
     }
     let omitted = doc.endpoints.len().saturating_sub(endpoints.len());
@@ -606,20 +609,20 @@ fn apply_skill_profile(
     let full = format!("{header}\n## Services\n\n{}", area_entries.concat());
     let budget = overview_budget.unwrap_or(1600);
     let mut skill = full;
-    if estimate_tokens(skill.as_bytes()) > budget {
+    if estimate(skill.as_bytes()) > budget {
         skill = format!(
             "{header}\n> Service entries are omitted for the requested {budget}-token estimate. [Complete map](index.md) retains every service; endpoint and schema files are unchanged.\n\n## Services\n\n"
         );
         for entry in &area_entries {
-            if estimate_tokens(format!("{skill}{entry}").as_bytes()) > budget {
+            if estimate(format!("{skill}{entry}").as_bytes()) > budget {
                 break;
             }
             skill.push_str(entry);
         }
-        if estimate_tokens(skill.as_bytes()) > budget {
+        if estimate(skill.as_bytes()) > budget {
             notice(&format!(
                 "vimanam: skill navigation needs ~{} tokens, over the {budget}-token estimate; detail pages are unchanged",
-                estimate_tokens(skill.as_bytes())
+                estimate(skill.as_bytes())
             ));
         }
     }

@@ -1055,7 +1055,7 @@ pub(crate) fn definition_section_tokens(
     // The real section separates each entry from the next with a blank line;
     // without it every DEF row undercounts by one character.
     let _ = writeln!(&mut buffer);
-    super::estimate_tokens(&buffer)
+    super::estimate_tokens_with(&buffer, config.token_estimator)
 }
 
 /// Estimated tokens of one inline expansion of `reference` at a use site (the
@@ -1104,7 +1104,10 @@ pub(crate) fn inline_expansion_tokens(
     rows.truncate(INLINE_MEASURE_ROW_BUDGET);
     let mut buffer = Vec::new();
     let _ = write_rows(&mut buffer, &rows, false);
-    (super::estimate_tokens(&buffer), bounded)
+    (
+        super::estimate_tokens_with(&buffer, config.token_estimator),
+        bounded,
+    )
 }
 
 fn push_cutoff_row(
