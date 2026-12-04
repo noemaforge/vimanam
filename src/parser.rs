@@ -65,7 +65,7 @@ pub fn parse_openapi_bytes(
         .context("Failed to serialize OpenAPI spec for reference resolution")?;
 
     // Extract services (ref-aware: tags inside `$ref` path items count too)
-    let services = extract_services(&spec, &spec_json);
+    let (services, declared_services) = extract_services(&spec, &spec_json);
     debug!("Extracted {} services", services.len());
 
     // Extract servers information
@@ -94,6 +94,7 @@ pub fn parse_openapi_bytes(
         schemas,
         unparsed_schemas,
         examples,
+        declared_services,
     })
 }
 
@@ -214,9 +215,14 @@ fn validate_openapi(spec: &OpenApiSpec, path: Option<&Path>) -> Result<()> {
 }
 
 /// Derives "services" from spec-level tags, falling back to per-operation
-/// tags, then to a single default `"API"` service.
-fn extract_services(spec: &OpenApiSpec, spec_json: &serde_json::Value) -> Vec<Service> {
+/// tags, then to a single default `"API"` service. Also returns the set of
+/// service names explicitly declared at top-level `spec.tags`.
+fn extract_services(
+    spec: &OpenApiSpec,
+    spec_json: &serde_json::Value,
+) -> (Vec<Service>, IndexSet<String>) {
     let mut services = Vec::new();
+    let mut declared_services: IndexSet<String> = IndexSet::new();
     // Names already added, so declared tags and operation tags don't duplicate;
     // first-appearance order keeps output deterministic.
     let mut seen: IndexSet<String> = IndexSet::new();
@@ -224,6 +230,7 @@ fn extract_services(spec: &OpenApiSpec, spec_json: &serde_json::Value) -> Vec<Se
     // Declared tags first, preserving their descriptions and order.
     if let Some(tags) = &spec.tags {
         for tag in tags {
+            declared_services.insert(tag.name.clone());
             if seen.insert(tag.name.clone()) {
                 services.push(Service {
                     name: tag.name.clone(),
@@ -276,7 +283,7 @@ fn extract_services(spec: &OpenApiSpec, spec_json: &serde_json::Value) -> Vec<Se
         });
     }
 
-    services
+    (services, declared_services)
 }
 
 /// The service an endpoint is attributed to when its operation declares no tags

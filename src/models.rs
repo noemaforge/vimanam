@@ -634,14 +634,24 @@ pub enum TokenEstimator {
 }
 
 impl TokenEstimator {
-    /// Construct a custom `chars / divisor` estimator, rejecting non-finite or
-    /// non-positive divisors.
+    /// Minimum finite characters-per-token divisor accepted by
+    /// [`Self::with_chars_per_token`] and `--chars-per-token`.
+    pub const MIN_CHARS_PER_TOKEN: f64 = 0.01;
+
+    /// Construct a custom `chars / divisor` estimator, rejecting non-finite
+    /// divisors or divisors below [`Self::MIN_CHARS_PER_TOKEN`] (`0.01`).
     pub fn with_chars_per_token(divisor: f64) -> anyhow::Result<Self> {
         anyhow::ensure!(
-            divisor.is_finite() && divisor > 0.0,
-            "characters-per-token divisor must be a finite positive number, got {divisor}"
+            divisor.is_finite() && divisor >= Self::MIN_CHARS_PER_TOKEN,
+            "characters-per-token divisor must be a finite number >= {}, got {divisor}",
+            Self::MIN_CHARS_PER_TOKEN
         );
         Ok(Self::CharsPerToken(divisor))
+    }
+
+    fn valid_custom_divisor(divisor: f64) -> Option<f64> {
+        (divisor.is_finite() && divisor >= Self::MIN_CHARS_PER_TOKEN && divisor != 4.0)
+            .then_some(divisor)
     }
 
     /// Estimate tokens for `chars` Unicode scalar values, rounded up.
@@ -654,15 +664,11 @@ impl TokenEstimator {
             // Exact rational `chars / 2.4 == (chars * 5) / 12` avoids IEEE-754
             // rounding drift at multiples of 2.4 (e.g. 24 chars -> 10 tokens).
             Self::Claude => ((chars as u128 * 5).div_ceil(12)) as usize,
-            Self::CharsPerToken(divisor) => {
-                if !divisor.is_finite() || divisor <= 0.0 || divisor == 4.0 {
-                    chars.div_ceil(4)
-                } else if divisor == 2.4 {
-                    ((chars as u128 * 5).div_ceil(12)) as usize
-                } else {
-                    ((chars as f64) / divisor).ceil() as usize
-                }
-            }
+            Self::CharsPerToken(divisor) => match Self::valid_custom_divisor(divisor) {
+                None => chars.div_ceil(4),
+                Some(2.4) => ((chars as u128 * 5).div_ceil(12)) as usize,
+                Some(d) => ((chars as f64) / d).ceil() as usize,
+            },
         }
     }
 
@@ -672,7 +678,10 @@ impl TokenEstimator {
         match self {
             Self::Default => "characters/4".to_string(),
             Self::Claude => "characters/2.4".to_string(),
-            Self::CharsPerToken(divisor) => format!("characters/{divisor}"),
+            Self::CharsPerToken(divisor) => match Self::valid_custom_divisor(divisor) {
+                None => "characters/4".to_string(),
+                Some(d) => format!("characters/{d}"),
+            },
         }
     }
 
@@ -682,7 +691,10 @@ impl TokenEstimator {
         match self {
             Self::Default => "chars/4".to_string(),
             Self::Claude => "chars/2.4 (claude preset)".to_string(),
-            Self::CharsPerToken(divisor) => format!("chars/{divisor}"),
+            Self::CharsPerToken(divisor) => match Self::valid_custom_divisor(divisor) {
+                None => "chars/4".to_string(),
+                Some(d) => format!("chars/{d}"),
+            },
         }
     }
 }
@@ -839,6 +851,10 @@ pub struct ApiDocumentation {
     // Reusable examples (`components/examples`), keyed by name for `$ref` lookups.
     /// Named source examples in declaration order.
     pub examples: IndexMap<String, Example>,
+    // Service names declared at top-level `spec.tags`, so `diff::exclude_extensions`
+    // can prune services inferred solely from excluded operations while keeping
+    // explicitly declared top-level tags.
+    pub(crate) declared_services: IndexSet<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -847,4 +863,50 @@ pub(crate) enum SplitMode {
     Service,
     Tag,
     Endpoint,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn direct_invalid_chars_per_token_falls_back_consistently_for_math_and_formulas() {
+        for bad in [
+            0.0,
+            -0.0,
+            -1.0,
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            1e-6,
+            1e-20,
+            0.0099,
+            4.0,
+        ] {
+            let est = TokenEstimator::CharsPerToken(bad);
+            assert_eq!(
+                est.estimate_chars(100),
+                25,
+                "fallback math mismatch for {bad:?}"
+            );
+            assert_eq!(
+                est.characters_formula(),
+                "characters/4",
+                "characters_formula mismatch for {bad:?}"
+            );
+            #[cfg(feature = "cli")]
+            assert_eq!(
+                est.short_formula(),
+                "chars/4",
+                "short_formula mismatch for {bad:?}"
+            );
+        }
+
+        let min = TokenEstimator::with_chars_per_token(TokenEstimator::MIN_CHARS_PER_TOKEN)
+            .expect("MIN_CHARS_PER_TOKEN must be accepted");
+        assert_eq!(min.estimate_chars(1), 100);
+        assert_eq!(min.characters_formula(), "characters/0.01");
+        #[cfg(feature = "cli")]
+        assert_eq!(min.short_formula(), "chars/0.01");
+    }
 }

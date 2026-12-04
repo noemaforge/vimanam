@@ -1396,5 +1396,81 @@ message M {}
 "#,
     )
     .unwrap();
-    assert!(Document::read(&invalid_path, &[temp.path().to_path_buf()]).is_err());
+    let invalid_err = Document::read(&invalid_path, &[temp.path().to_path_buf()])
+        .unwrap_err()
+        .to_string();
+    assert!(
+        invalid_err.contains("invalid_scalar_list.proto:"),
+        "expected file:line:col in scalar-list error, got: {invalid_err}"
+    );
+}
+
+#[test]
+fn stale_custom_option_definition_error_preserves_file_line_col_and_option_detail() {
+    let temp = tempfile::tempdir().unwrap();
+    let opts_dir = temp.path().join("protoc-gen-openapiv2/options");
+    fs::create_dir_all(&opts_dir).unwrap();
+    // Stale openapiv2 Tag definition missing `extensions = 4`.
+    fs::write(
+        opts_dir.join("annotations.proto"),
+        r#"syntax = "proto3";
+package grpc.gateway.protoc_gen_openapiv2.options;
+
+import "google/protobuf/descriptor.proto";
+
+message Tag {
+  string description = 2;
+}
+
+extend google.protobuf.ServiceOptions { Tag openapiv2_tag = 1042; }
+"#,
+    )
+    .unwrap();
+
+    let api_path = temp.path().join("stale_consumer.proto");
+    fs::write(
+        &api_path,
+        r#"syntax = "proto3";
+package example.v1;
+
+import "protoc-gen-openapiv2/options/annotations.proto";
+
+service ExampleService {
+  option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_tag) = {
+    extensions [
+      { key: "x-internal"; value { bool_value: false } }
+    ]
+  };
+  rpc Ping(M) returns (M);
+}
+message M {}
+"#,
+    )
+    .unwrap();
+
+    let err = Document::read(&api_path, &[temp.path().to_path_buf()]).unwrap_err();
+    let display = err.to_string();
+    assert!(
+        display.contains("stale_consumer.proto:7:"),
+        "expected file:line:col diagnostic on stale custom option, got: {display}"
+    );
+    assert!(
+        display.contains("openapiv2_tag") && display.contains("Tag"),
+        "expected option and target type names in diagnostic, got: {display}"
+    );
+
+    // Custom string errors (such as Editions rejection) remain unquoted.
+    let edition_path = temp.path().join("ed.proto");
+    fs::write(&edition_path, "edition = \"2023\";\nmessage M {}\n").unwrap();
+    let edition_err = Document::read(&edition_path, &[temp.path().to_path_buf()])
+        .unwrap_err()
+        .to_string();
+    assert!(
+        edition_err.contains("Editions are not yet supported"),
+        "unexpected edition error: {edition_err}"
+    );
+    assert!(
+        !edition_err.contains("\"Unsupported protobuf syntax"),
+        "custom string error must not be quote-escaped: {edition_err}"
+    );
 }

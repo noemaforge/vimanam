@@ -2,8 +2,9 @@
 //! rendering costs, reference amplification and hotspots, printed instead of
 //! the documentation.
 //!
-//! All numbers reuse the [`estimate_tokens`] chars/4 heuristic over real
-//! renders; none are tokenizer counts or billing figures. Three distinct
+//! All numbers reuse the [`estimate_tokens_with`] heuristic (`chars/4` by
+//! default, configurable via `--token-estimator` / `--chars-per-token`) over
+//! real renders; none are tokenizer counts or billing figures. Three distinct
 //! measurements are reported, and the output labels each one so they cannot be
 //! confused:
 //!
@@ -238,7 +239,7 @@ fn schema_cost(
     let definition_depth = definition_depth(config, use_stats.min_depth);
     let definition_tokens = definition_section_tokens(doc, config, reference, definition_depth);
     let (inline_per_use_tokens, inline_bounded) = inline_expansion_tokens(doc, config, reference);
-    let inline_total_tokens = use_stats.count * inline_per_use_tokens;
+    let inline_total_tokens = use_stats.count.saturating_mul(inline_per_use_tokens);
     let amplification =
         (definition_tokens > 0).then(|| inline_total_tokens as f64 / definition_tokens as f64);
 
@@ -919,5 +920,18 @@ mod tests {
         report.inline_schemas = true;
         let text = render_to_string(&report);
         assert!(text.contains("schemas inline"), "{text}");
+    }
+
+    #[test]
+    fn schema_cost_saturates_inline_total_on_extreme_use_count() {
+        let doc = crate::parse_openapi("tests/fixtures/costs_oas3.json").unwrap();
+        let config = DocConfig::unfiltered();
+        let use_stats = SchemaUse {
+            count: usize::MAX,
+            min_depth: 0,
+        };
+        let row = schema_cost(&doc, &config, "#/components/schemas/User", &use_stats);
+        assert!(row.inline_per_use_tokens > 0);
+        assert_eq!(row.inline_total_tokens, usize::MAX);
     }
 }

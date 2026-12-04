@@ -1870,6 +1870,7 @@ mod tests {
             schemas: IndexMap::new(),
             unparsed_schemas: IndexMap::new(),
             examples: IndexMap::new(),
+            declared_services: indexmap::IndexSet::new(),
         };
         for i in 0..10 {
             doc.schemas.insert(

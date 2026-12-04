@@ -369,8 +369,39 @@ where
         .include_imports(true)
         .include_source_info(true)
         .open_file(entry)
-        .with_context(|| format!("Failed to compile protobuf source: {}", entry.display()))?;
+        .map_err(|err| {
+            anyhow::anyhow!(
+                "Failed to compile protobuf source: {}: {}",
+                entry.display(),
+                format_protox_error(&err)
+            )
+        })?;
     Document::decode(&compiler.encode_file_descriptor_set())
+}
+
+/// Formats a [`protox::Error`] while preserving diagnostic details that
+/// `Display` omits (`file:line:col:` from `Parse`/`Check`/`ImportNotFound` and
+/// inner I/O details from `OpenFile` in `Debug`), plus any `Error::source`
+/// chain, without quote-escaping `ErrorKind::Custom(String)`.
+fn format_protox_error(err: &protox::Error) -> String {
+    let display = err.to_string();
+    let debug = format!("{err:?}");
+    let mut detail =
+        if debug != display && debug != format!("{display:?}") && debug.contains(&display) {
+            debug
+        } else {
+            display
+        };
+    let mut source = std::error::Error::source(err);
+    while let Some(cause) = source {
+        let text = cause.to_string();
+        if !text.is_empty() && !detail.contains(&text) {
+            detail.push_str(": ");
+            detail.push_str(&text);
+        }
+        source = cause.source();
+    }
+    detail
 }
 
 #[cfg(feature = "cli")]
@@ -1820,7 +1851,8 @@ pub fn documentation(doc: &Document) -> crate::ApiDocumentation {
     }
     services.sort_by(|a, b| a.name.cmp(&b.name));
     endpoints.sort_by(|a, b| a.path.cmp(&b.path));
-    crate::ApiDocumentation{title:"Protocol Buffers / gRPC".into(),version:String::new(),description:Some("Native Protocol Buffers contract. RPC selectors use fully qualified method names; schemas use fully qualified type names.".into()),services,endpoints,servers:vec![],security_schemes:IndexMap::new(),schemas,unparsed_schemas:IndexMap::new(),examples:IndexMap::new()}
+    let declared_services = services.iter().map(|s| s.name.clone()).collect();
+    crate::ApiDocumentation{title:"Protocol Buffers / gRPC".into(),version:String::new(),description:Some("Native Protocol Buffers contract. RPC selectors use fully qualified method names; schemas use fully qualified type names.".into()),services,endpoints,servers:vec![],security_schemes:IndexMap::new(),schemas,unparsed_schemas:IndexMap::new(),examples:IndexMap::new(),declared_services}
 }
 /// Human-readable diff containing native rules and compatibility dimensions.
 pub fn write_diff(

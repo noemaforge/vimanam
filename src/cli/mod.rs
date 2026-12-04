@@ -64,6 +64,7 @@ fn run_diff<W: Write>(
     notice: &mut dyn FnMut(&str),
 ) -> Result<bool> {
     check_omit_surfaces(args)?;
+    check_context_token_args(args)?;
     let (exclude_extensions, include_extensions) = check_extension_args(args)?;
     // Each input is read once and parsed from the exact bytes that get hashed,
     // so `file_sha256` can never refer to different contents than the diff.
@@ -233,6 +234,22 @@ fn check_omit_surfaces(args: &DiffArgs) -> Result<()> {
     Ok(())
 }
 
+/// Rejects `--token-estimator` / `--chars-per-token` on `diff` when `--context`
+/// is not enabled or when both flags are set programmatically.
+fn check_context_token_args(args: &DiffArgs) -> Result<()> {
+    if args.token_estimator.is_some() || args.chars_per_token.is_some() {
+        anyhow::ensure!(
+            args.context,
+            "--token-estimator and --chars-per-token on `diff` require --context (GraphQL Markdown only)"
+        );
+        anyhow::ensure!(
+            !(args.token_estimator.is_some() && args.chars_per_token.is_some()),
+            "--token-estimator cannot be combined with --chars-per-token"
+        );
+    }
+    Ok(())
+}
+
 /// Validates `--exclude-extension` and `--include-extensions` before reading
 /// any input or creating any output file.
 fn check_extension_args(args: &DiffArgs) -> Result<(Vec<diff::ExtensionFilter>, Vec<String>)> {
@@ -336,11 +353,12 @@ fn run_graphql_diff<W: Write>(
             graphql::write_diff(&mut writer, &document.changes, args.report, &old, &new)?;
             if args.context {
                 writeln!(writer, "## Focused context\n")?;
-                graphql::write_focused_context(
+                graphql::write_focused_context_with(
                     &mut writer,
                     &new,
                     &document.changes,
                     args.max_tokens,
+                    args.context_token_estimator(),
                     notice,
                 )?;
                 writer.flush()?;

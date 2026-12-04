@@ -282,9 +282,24 @@ impl Contract {
     /// Build a re-resolvable [`Citation`] for `entity`, resolving parent roots
     /// within this surface for nested schema fields, enum values, and extensions.
     pub fn cite(&self, entity: &Entity) -> Citation {
+        if !needs_parent_lookup(entity) {
+            return cite(entity);
+        }
+        cite_with_lookup(entity, &|pid| self.entities.iter().find(|e| e.id == pid))
+    }
+
+    /// Build re-resolvable [`Citation`] records for every entity in this
+    /// surface in declaration order, indexing parent links once in O(N) time.
+    pub fn citations(&self) -> Vec<Citation> {
+        if !self.entities.iter().any(needs_parent_lookup) {
+            return self.entities.iter().map(cite).collect();
+        }
         let index: std::collections::HashMap<&str, &Entity> =
             self.entities.iter().map(|e| (e.id.as_str(), e)).collect();
-        cite_with_index(entity, Some(&index))
+        self.entities
+            .iter()
+            .map(|entity| cite_with_lookup(entity, &|pid| index.get(pid).copied()))
+            .collect()
     }
 }
 
@@ -296,12 +311,28 @@ impl Contract {
 /// schema fields/enum values or Protobuf enum values/extensions whose root
 /// coordinate lives on a parent entity, prefer [`Contract::cite`].
 pub fn cite(entity: &Entity) -> Citation {
-    cite_with_index(entity, None)
+    cite_with_lookup(entity, &|_| None)
 }
 
-fn cite_with_index(
-    entity: &Entity,
-    entities: Option<&std::collections::HashMap<&str, &Entity>>,
+fn needs_parent_lookup(entity: &Entity) -> bool {
+    matches!(
+        (&entity.native, entity.kind),
+        (
+            NativeLocation::Protobuf {
+                number: Some(_),
+                ..
+            },
+            _
+        ) | (
+            NativeLocation::Openapi { .. },
+            EntityKind::Field | EntityKind::Value
+        )
+    )
+}
+
+fn cite_with_lookup<'a>(
+    entity: &'a Entity,
+    lookup: &dyn Fn(&str) -> Option<&'a Entity>,
 ) -> Citation {
     let esc = |s: &str| s.replace('~', "~0").replace('/', "~1");
     let (format, coordinate) = match &entity.native {
@@ -320,14 +351,11 @@ fn cite_with_index(
                     }
                 }
                 Some(n) => {
-                    let parent_fqn = entities
-                        .and_then(|map| {
-                            entity
-                                .parent
-                                .as_deref()
-                                .and_then(|pid| map.get(pid))
-                                .map(|p| p.name.as_str())
-                        })
+                    let parent_fqn = entity
+                        .parent
+                        .as_deref()
+                        .and_then(lookup)
+                        .map(|p| p.name.as_str())
                         .unwrap_or_else(|| {
                             full_name
                                 .rsplit_once('.')
@@ -372,32 +400,32 @@ fn cite_with_index(
                     esc(status.as_deref().unwrap_or(&entity.name))
                 ),
                 EntityKind::Field | EntityKind::Value => {
-                    let root = entities
-                        .and_then(|map| {
-                            let mut visited = std::collections::BTreeSet::new();
-                            let mut cur = entity.parent.as_deref();
-                            while let Some(pid) = cur {
-                                if !visited.insert(pid) {
-                                    break;
-                                }
-                                let anc = map.get(pid)?;
-                                if matches!(
-                                    anc.kind,
-                                    EntityKind::Type | EntityKind::Argument | EntityKind::Result
-                                ) {
-                                    return Some(cite_with_index(anc, None).coordinate);
-                                }
-                                cur = anc.parent.as_deref();
+                    let root = (|| {
+                        let mut visited: Vec<&str> = Vec::new();
+                        let mut cur = entity.parent.as_deref();
+                        while let Some(pid) = cur {
+                            if visited.contains(&pid) {
+                                break;
                             }
-                            None
-                        })
-                        .unwrap_or_else(|| {
-                            if method.is_some() && path.is_some() {
-                                op_root()
-                            } else {
-                                String::new()
+                            let anc = lookup(pid)?;
+                            if matches!(
+                                anc.kind,
+                                EntityKind::Type | EntityKind::Argument | EntityKind::Result
+                            ) {
+                                return Some(cite(anc).coordinate);
                             }
-                        });
+                            visited.push(pid);
+                            cur = anc.parent.as_deref();
+                        }
+                        None
+                    })()
+                    .unwrap_or_else(|| {
+                        if method.is_some() && path.is_some() {
+                            op_root()
+                        } else {
+                            String::new()
+                        }
+                    });
                     if entity.kind == EntityKind::Value {
                         format!("{root}{pointer}/enum/{}", entity.name)
                     } else {
@@ -634,8 +662,9 @@ fn removed(kind: EntityKind) -> ChangeKind {
     }
 }
 
-/// Validate a vendor-extension name (`x-*`) for `--include-extensions`.
-pub fn validate_extension_name(name: &str) -> anyhow::Result<&str> {
+/// Validate a vendor-extension name (`x-*`) for `--include-extensions` and
+/// `--exclude-extension`.
+pub(crate) fn validate_extension_name(name: &str) -> anyhow::Result<&str> {
     anyhow::ensure!(
         name.starts_with("x-") && name.len() > 2 && !name.chars().any(char::is_whitespace),
         "Invalid extension name '{name}': expected a non-empty 'x-*' vendor extension (for example x-internal)"

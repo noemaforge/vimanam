@@ -414,6 +414,7 @@ mod tests {
                 .collect(),
             unparsed_schemas: IndexMap::new(),
             examples: IndexMap::new(),
+            declared_services: indexmap::IndexSet::new(),
         }
     }
 

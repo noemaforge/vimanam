@@ -161,6 +161,14 @@ fn openapi_golden_ids_with_shared_component_and_multiple_media_types() {
             .unwrap();
 
     let surface = contract::openapi::adapt(&new_doc);
+    assert_eq!(
+        surface.citations(),
+        surface
+            .entities
+            .iter()
+            .map(|e| surface.cite(e))
+            .collect::<Vec<_>>()
+    );
     for entity in &surface.entities {
         let cited = surface.cite(entity);
         assert_eq!(
@@ -247,6 +255,60 @@ fn openapi_golden_ids_with_shared_component_and_multiple_media_types() {
     );
 }
 
+#[cfg(feature = "openapi")]
+#[test]
+fn citations_matches_cite_for_nested_openapi_fields_and_enum_values() {
+    let spec = json!({
+        "openapi": "3.0.3",
+        "info": {"title": "Nested", "version": "1.0.0"},
+        "paths": {
+            "/orders": {
+                "post": {
+                    "operationId": "createOrder",
+                    "requestBody": {
+                        "required": true,
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "meta": {
+                                            "type": "object",
+                                            "properties": {
+                                                "priority": {
+                                                    "type": "string",
+                                                    "enum": ["low", "high"]
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "responses": {"200": {"description": "ok"}}
+                }
+            }
+        }
+    });
+    let doc =
+        vimanam::parse_openapi_bytes(&serde_json::to_vec(&spec).unwrap(), "json", None).unwrap();
+    let surface = contract::openapi::adapt(&doc);
+    assert!(surface.entities.iter().any(|e| e.kind == EntityKind::Field));
+    assert!(surface.entities.iter().any(|e| e.kind == EntityKind::Value));
+
+    let bulk = surface.citations();
+    let per_entity: Vec<Citation> = surface.entities.iter().map(|e| surface.cite(e)).collect();
+    assert_eq!(bulk, per_entity);
+    for (entity, cited) in surface.entities.iter().zip(&bulk) {
+        assert_eq!(
+            contract::entity_id(cited.format, entity.kind, &cited.coordinate),
+            entity.id,
+            "citation round-trip failed for {entity:?}"
+        );
+    }
+}
+
 #[cfg(feature = "graphql")]
 #[test]
 fn graphql_golden_ids_and_citation_roundtrip() {
@@ -264,6 +326,14 @@ fn graphql_golden_ids_and_citation_roundtrip() {
     .unwrap();
 
     let surface = graphql::adapt(&new);
+    assert_eq!(
+        surface.citations(),
+        surface
+            .entities
+            .iter()
+            .map(|e| surface.cite(e))
+            .collect::<Vec<_>>()
+    );
     for entity in &surface.entities {
         let cited = contract::cite(entity);
         assert_eq!(cited, surface.cite(entity));
@@ -335,6 +405,14 @@ fn protobuf_golden_ids_and_citation_roundtrip() {
     let new = Document::read(&root.join("health-v1.20.0.pb"), &[]).unwrap();
 
     let surface = protobuf::adapt(&new);
+    assert_eq!(
+        surface.citations(),
+        surface
+            .entities
+            .iter()
+            .map(|e| surface.cite(e))
+            .collect::<Vec<_>>()
+    );
     for entity in &surface.entities {
         let cited = surface.cite(entity);
         assert_eq!(

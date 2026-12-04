@@ -110,7 +110,7 @@ use indexmap::IndexSet;
 use serde_json::Value;
 
 use crate::markdown::{estimate_tokens, generate_markdown, response_schema};
-use crate::models::{ApiDocumentation, DocConfig, Endpoint, Parameter, Schema};
+use crate::models::{ApiDocumentation, DocConfig, Endpoint, Parameter, Schema, Service};
 use crate::report;
 pub use crate::report::EndpointRef;
 use crate::resolve::{PairResolver, schema_json};
@@ -1837,21 +1837,18 @@ impl ExtensionFilter {
         }
     }
 
-    /// Parses a `KEY=VALUE` argument. Rejects a missing `=` or empty/whitespace
-    /// key; parses `VALUE` as a JSON scalar (`true`, `false`, `null`, number, or
-    /// quoted string), falling back to a plain JSON string when `VALUE` is not
-    /// valid scalar JSON.
+    /// Parses a `KEY=VALUE` argument. Rejects a missing `=` or invalid `x-*`
+    /// vendor-extension key; parses `VALUE` as a JSON scalar (`true`, `false`,
+    /// `null`, number, or quoted string), falling back to a plain JSON string
+    /// when `VALUE` is not valid scalar JSON.
     pub fn parse(raw: &str) -> Result<Self> {
         let Some((key, raw_value)) = raw.split_once('=') else {
             anyhow::bail!(
                 "Invalid --exclude-extension '{raw}': expected KEY=VALUE (for example x-internal=true)"
             );
         };
-        if key.is_empty() || key.chars().any(char::is_whitespace) {
-            anyhow::bail!(
-                "Invalid --exclude-extension '{raw}': extension key must be non-empty without whitespace"
-            );
-        }
+        crate::contract::validate_extension_name(key)
+            .with_context(|| format!("Invalid --exclude-extension '{raw}'"))?;
         let value = match serde_json::from_str::<Value>(raw_value) {
             Ok(v @ (Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_))) => v,
             _ => Value::String(raw_value.to_owned()),
@@ -1876,8 +1873,10 @@ impl std::str::FromStr for ExtensionFilter {
     }
 }
 
-/// Returns `doc` with any operation matching `exclude` removed. Borrows `doc`
-/// without cloning when `exclude` is empty.
+/// Returns `doc` with any operation matching `exclude` removed, pruning
+/// inferred services that only came from excluded operations and recomputing
+/// the default service of surviving untagged operations. Borrows `doc` without
+/// cloning when `exclude` is empty.
 pub fn exclude_extensions<'a>(
     doc: &'a ApiDocumentation,
     exclude: &[ExtensionFilter],
@@ -1889,6 +1888,32 @@ pub fn exclude_extensions<'a>(
     filtered
         .endpoints
         .retain(|endpoint| !exclude.iter().any(|filter| filter.matches(endpoint)));
+
+    let referenced_services: HashSet<&str> = filtered
+        .endpoints
+        .iter()
+        .filter(|endpoint| !endpoint.untagged)
+        .flat_map(|endpoint| endpoint.services.iter().map(String::as_str))
+        .collect();
+    filtered.services.retain(|service| {
+        filtered.declared_services.contains(&service.name)
+            || referenced_services.contains(service.name.as_str())
+    });
+
+    if filtered.services.is_empty() {
+        filtered.services.push(Service {
+            name: "API".to_string(),
+            description: None,
+        });
+    }
+
+    let default_service = filtered.services[0].name.clone();
+    for endpoint in &mut filtered.endpoints {
+        if endpoint.untagged {
+            endpoint.services = vec![default_service.clone()];
+        }
+    }
+
     std::borrow::Cow::Owned(filtered)
 }
 

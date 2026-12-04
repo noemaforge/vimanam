@@ -300,6 +300,34 @@ fn invalid_extension_flags_and_unsupported_formats_fail_before_creating_output()
             "-o",
             out_str,
         ],
+        // Non-x-* keys rejected on --exclude-extension (same rule as --include-extensions)
+        &[
+            "diff",
+            "tests/fixtures/diff_old_oas3.json",
+            "tests/fixtures/diff_new_oas3.json",
+            "--exclude-extension",
+            "internal=true",
+            "-o",
+            out_str,
+        ],
+        &[
+            "diff",
+            "tests/fixtures/diff_old_oas3.json",
+            "tests/fixtures/diff_new_oas3.json",
+            "--exclude-extension",
+            "x-=true",
+            "-o",
+            out_str,
+        ],
+        &[
+            "diff",
+            "tests/fixtures/diff_old_oas3.json",
+            "tests/fixtures/diff_new_oas3.json",
+            "--exclude-extension",
+            "deprecated=true",
+            "-o",
+            out_str,
+        ],
         // --include-extensions on Markdown or --contract 1
         &[
             "diff",
@@ -403,4 +431,134 @@ fn invalid_extension_flags_and_unsupported_formats_fail_before_creating_output()
             "output file must not be created on validation failure for {args:?}"
         );
     }
+}
+
+#[test]
+fn exclude_extension_cli_does_not_leak_excluded_undeclared_tags_or_shift_untagged_ops() {
+    let dir = tempfile::tempdir().unwrap();
+
+    // Case 1: sole-bearer undeclared tag `"InternalAdmin"` on excluded op
+    let old1 = dir.path().join("sole_old.json");
+    let new1 = dir.path().join("sole_new.json");
+    fs::write(
+        &old1,
+        serde_json::to_vec_pretty(&json!({
+            "openapi": "3.0.3",
+            "info": {"title": "LeakCheck", "version": "1.0.0"},
+            "paths": {
+                "/admin": {"get": {
+                    "tags": ["InternalAdmin"],
+                    "x-internal": true,
+                    "responses": {"200": {"description": "ok"}}
+                }},
+                "/public": {"get": {
+                    "tags": ["Public"],
+                    "responses": {"200": {"description": "ok"}}
+                }}
+            }
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    fs::write(
+        &new1,
+        serde_json::to_vec_pretty(&json!({
+            "openapi": "3.0.3",
+            "info": {"title": "LeakCheck", "version": "1.0.0"},
+            "paths": {
+                "/public": {"get": {
+                    "tags": ["Public"],
+                    "responses": {"200": {"description": "ok"}}
+                }}
+            }
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let out1 = vimanam()
+        .args(["diff"])
+        .arg(&old1)
+        .arg(&new1)
+        .args([
+            "--format",
+            "json",
+            "--exclude-extension",
+            "x-internal=true",
+            "--report",
+        ])
+        .output()
+        .unwrap();
+    assert!(out1.status.success());
+    let json1: Value = serde_json::from_slice(&out1.stdout).unwrap();
+    assert_eq!(json1["changes"], json!([]));
+    let text1 = String::from_utf8(out1.stdout).unwrap();
+    assert!(
+        !text1.contains("InternalAdmin"),
+        "InternalAdmin leaked into v2 JSON: {text1}"
+    );
+
+    // Case 2: untagged public op surviving after excluded op's undeclared tag disappears
+    let old2 = dir.path().join("untagged_old.json");
+    let new2 = dir.path().join("untagged_new.json");
+    fs::write(
+        &old2,
+        serde_json::to_vec_pretty(&json!({
+            "openapi": "3.0.3",
+            "info": {"title": "UntaggedCheck", "version": "1.0.0"},
+            "paths": {
+                "/admin": {"get": {
+                    "tags": ["InternalOnly"],
+                    "x-internal": true,
+                    "responses": {"200": {"description": "ok"}}
+                }},
+                "/health": {"get": {
+                    "operationId": "getHealth",
+                    "responses": {"200": {"description": "ok"}}
+                }}
+            }
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    fs::write(
+        &new2,
+        serde_json::to_vec_pretty(&json!({
+            "openapi": "3.0.3",
+            "info": {"title": "UntaggedCheck", "version": "1.0.0"},
+            "paths": {
+                "/health": {"get": {
+                    "operationId": "getHealth",
+                    "responses": {"200": {"description": "ok"}}
+                }}
+            }
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let out2 = vimanam()
+        .args(["diff"])
+        .arg(&old2)
+        .arg(&new2)
+        .args([
+            "--format",
+            "json",
+            "--exclude-extension",
+            "x-internal=true",
+            "--report",
+            "--fail-on-breaking",
+        ])
+        .output()
+        .unwrap();
+    assert!(out2.status.success());
+    let json2: Value = serde_json::from_slice(&out2.stdout).unwrap();
+    assert_eq!(json2["changes"], json!([]));
+    for row in json2["deltas"]["hygiene"].as_array().unwrap() {
+        assert_eq!(row["old"], row["new"], "hygiene drift on {row}");
+    }
+    assert_eq!(
+        json2["deltas"]["tokens"]["old"],
+        json2["deltas"]["tokens"]["new"]
+    );
 }

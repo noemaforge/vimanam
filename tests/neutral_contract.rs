@@ -1109,6 +1109,12 @@ fn operation_extensions_filter_and_passthrough_keep_ids_and_verdicts_unchanged()
     );
     assert!(ExtensionFilter::parse("x-internal").is_err());
     assert!(ExtensionFilter::parse("=true").is_err());
+    for invalid in ["internal=true", "x-=true", "deprecated=true", "x-a b=true"] {
+        assert!(
+            ExtensionFilter::parse(invalid).is_err(),
+            "expected non-x-* or malformed --exclude-extension {invalid:?} to fail"
+        );
+    }
 
     assert_eq!(
         contract::parse_extension_names(["x-z,x-a", "x-a"]).unwrap(),
@@ -1299,4 +1305,124 @@ fn operation_extensions_filter_and_passthrough_keep_ids_and_verdicts_unchanged()
             && c.severity == Severity::Breaking
             && matches!(&c.native, NativeLocation::Openapi { path: Some(p), .. } if p == "/becoming-internal")
     }));
+}
+
+#[test]
+fn exclude_extensions_prunes_undeclared_services_and_recomputes_untagged_defaults() {
+    use vimanam::diff::{EndpointMatching, ExtensionFilter, compute_deltas, exclude_extensions};
+
+    let filter = [ExtensionFilter::parse("x-internal=true").unwrap()];
+
+    // Scenario 1: excluded op is the sole bearer of an undeclared tag `"InternalAdmin"`.
+    // Adding or removing it must not emit ServiceAdded/ServiceRemoved or leak
+    // `/services/InternalAdmin` into v2 JSON surfaces. Explicitly declared top-level
+    // tags are preserved even if their operations are excluded.
+    let s1_old = parse(&json!({
+        "openapi": "3.0.3",
+        "info": {"title": "Svc", "version": "1"},
+        "tags": [{"name": "DeclaredEmpty", "description": "explicitly declared"}],
+        "paths": {
+            "/admin": {"get": {
+                "tags": ["InternalAdmin"],
+                "x-internal": true,
+                "responses": {"200": {"description": "ok"}}
+            }},
+            "/declared-hidden": {"get": {
+                "tags": ["DeclaredEmpty"],
+                "x-internal": true,
+                "responses": {"200": {"description": "ok"}}
+            }},
+            "/public": {"get": {
+                "tags": ["Public"],
+                "responses": {"200": {"description": "ok"}}
+            }}
+        }
+    }));
+    let s1_new = parse(&json!({
+        "openapi": "3.0.3",
+        "info": {"title": "Svc", "version": "2"},
+        "tags": [{"name": "DeclaredEmpty", "description": "explicitly declared"}],
+        "paths": {
+            "/public": {"get": {
+                "tags": ["Public"],
+                "responses": {"200": {"description": "ok"}}
+            }}
+        }
+    }));
+    let f1_old = exclude_extensions(&s1_old, &filter);
+    let f1_new = exclude_extensions(&s1_new, &filter);
+    let doc1 =
+        contract::json::openapi_with(&f1_old, &f1_new, None, "00", "11", EndpointMatching::Moves)
+            .unwrap();
+    assert!(
+        doc1.changes.is_empty(),
+        "expected no changes when sole-bearer undeclared tag op is excluded, got: {:#?}",
+        doc1.changes
+    );
+    for side_contract in [&doc1.old.contract, &doc1.new.contract] {
+        let svc_names: Vec<&str> = side_contract
+            .entities
+            .iter()
+            .filter(|e| e.kind == EntityKind::Service)
+            .map(|e| e.name.as_str())
+            .collect();
+        assert_eq!(svc_names, vec!["DeclaredEmpty", "Public"]);
+    }
+
+    // Scenario 2: no top-level `tags`; deleted excluded op carries `"InternalOnly"` while
+    // untagged public op `GET /health` survives. Pruning must restore default `"API"` on
+    // `GET /health` so no spurious ServiceRemoved/ServiceAdded/ConstraintChanged occurs.
+    let s2_old = parse(&json!({
+        "openapi": "3.0.3",
+        "info": {"title": "Untagged", "version": "1"},
+        "paths": {
+            "/admin": {"get": {
+                "tags": ["InternalOnly"],
+                "x-internal": true,
+                "responses": {"200": {"description": "ok"}}
+            }},
+            "/health": {"get": {
+                "operationId": "healthCheck",
+                "responses": {"200": {"description": "ok"}}
+            }}
+        }
+    }));
+    let s2_new = parse(&json!({
+        "openapi": "3.0.3",
+        "info": {"title": "Untagged", "version": "2"},
+        "paths": {
+            "/health": {"get": {
+                "operationId": "healthCheck",
+                "responses": {"200": {"description": "ok"}}
+            }}
+        }
+    }));
+    let f2_old = exclude_extensions(&s2_old, &filter);
+    let f2_new = exclude_extensions(&s2_new, &filter);
+    assert_eq!(f2_old.services.len(), 1);
+    assert_eq!(f2_old.services[0].name, "API");
+    assert_eq!(f2_old.endpoints[0].services, vec!["API"]);
+
+    let deltas = compute_deltas(&f2_old, &f2_new).unwrap();
+    assert!(
+        deltas.hygiene.iter().all(|(_, old, new)| old == new),
+        "hygiene deltas must stay identical when excluded op is removed: {:?}",
+        deltas.hygiene
+    );
+    assert_eq!(deltas.tokens_old, deltas.tokens_new);
+
+    let doc2 = contract::json::openapi_with(
+        &f2_old,
+        &f2_new,
+        Some(&deltas),
+        "00",
+        "11",
+        EndpointMatching::Moves,
+    )
+    .unwrap();
+    assert!(
+        doc2.changes.is_empty(),
+        "untagged surviving op must not emit service/constraint drift, got: {:#?}",
+        doc2.changes
+    );
 }

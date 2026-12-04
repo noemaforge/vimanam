@@ -161,7 +161,7 @@ pub struct Cli {
     #[arg(long, value_enum, default_value_t = TokenEstimatorArg::Default, conflicts_with = "chars_per_token")]
     pub token_estimator: TokenEstimatorArg,
 
-    /// Custom positive finite characters-per-token divisor for token estimates
+    /// Custom finite characters-per-token divisor (>= 0.01) for token estimates
     /// and budgets (conflicts with --token-estimator; e.g. 2.4 for Claude,
     /// 4.0 for o200k_base)
     #[arg(long, value_name = "FLOAT", value_parser = parse_chars_per_token, conflicts_with = "token_estimator")]
@@ -172,7 +172,8 @@ pub struct Cli {
     pub no_report: bool,
 
     /// Dry run: instead of Markdown, print a plain-text table of visible
-    /// endpoints and estimated tokens (chars/4) per service at the configured
+    /// endpoints and estimated tokens (chars/4 by default, configurable via
+    /// --token-estimator / --chars-per-token) per service at the configured
     /// detail level and filters, to size slices before choosing
     /// --service-filter/--detail/--max-tokens. Each row is a render of that
     /// service alone; TOTAL is one render of the whole document, so it is not
@@ -181,7 +182,8 @@ pub struct Cli {
     pub stats: bool,
 
     /// Dry run: instead of Markdown, print a token-cost analysis (chars/4
-    /// estimates over rendered output) at the configured detail level,
+    /// estimates by default, configurable via --token-estimator /
+    /// --chars-per-token, over rendered output) at the configured detail level,
     /// filters and schema mode: per-endpoint slice costs with their share of
     /// TOTAL, per-schema definition and modeled inline-expansion costs with
     /// reference amplification, and hotspot rankings. Endpoint rows overlap
@@ -387,6 +389,28 @@ pub struct DiffArgs {
     /// Token budget for --context (detail is lowered until it fits)
     #[arg(long, value_name = "N", requires = "context")]
     pub max_tokens: Option<usize>,
+
+    /// Token estimation preset for GraphQL --context budgets (`default` uses
+    /// chars/4; `claude` uses chars/2.4; requires --context; conflicts with
+    /// --chars-per-token)
+    #[arg(
+        long,
+        value_enum,
+        requires = "context",
+        conflicts_with = "chars_per_token"
+    )]
+    pub token_estimator: Option<TokenEstimatorArg>,
+
+    /// Custom finite characters-per-token divisor (>= 0.01) for GraphQL
+    /// --context budgets (requires --context; conflicts with --token-estimator)
+    #[arg(
+        long,
+        value_name = "FLOAT",
+        value_parser = parse_chars_per_token,
+        requires = "context",
+        conflicts_with = "token_estimator"
+    )]
+    pub chars_per_token: Option<f64>,
 }
 
 impl DiffArgs {
@@ -414,6 +438,14 @@ impl DiffArgs {
     /// Whether either per-side protobuf root flag was given.
     pub fn has_side_proto_roots(&self) -> bool {
         !self.old_proto_paths.is_empty() || !self.new_proto_paths.is_empty()
+    }
+
+    /// Effective token estimator for GraphQL `--context` budgets.
+    pub(crate) fn context_token_estimator(&self) -> TokenEstimator {
+        self.chars_per_token
+            .map(TokenEstimator::CharsPerToken)
+            .or_else(|| self.token_estimator.map(Into::into))
+            .unwrap_or(TokenEstimator::Default)
     }
 }
 
@@ -635,14 +667,13 @@ pub fn build_config(cli: &Cli, notice: &mut dyn FnMut(&str)) -> DocConfig {
 }
 
 fn parse_chars_per_token(raw: &str) -> Result<f64, String> {
-    let value: f64 = raw
-        .parse()
-        .map_err(|_| format!("expected a positive number of characters per token, got {raw:?}"))?;
-    if !value.is_finite() || value <= 0.0 {
-        return Err(format!(
-            "expected a finite positive number of characters per token, got {raw:?}"
-        ));
-    }
+    let value: f64 = raw.parse().map_err(|_| {
+        format!(
+            "expected a finite number >= {} for characters per token, got {raw:?}",
+            TokenEstimator::MIN_CHARS_PER_TOKEN
+        )
+    })?;
+    TokenEstimator::with_chars_per_token(value).map_err(|err| err.to_string())?;
     Ok(value)
 }
 

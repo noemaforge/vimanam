@@ -26,6 +26,16 @@ fn token_estimator_unit_math_is_exact_and_deterministic() {
     assert!(TokenEstimator::with_chars_per_token(-1.0).is_err());
     assert!(TokenEstimator::with_chars_per_token(f64::NAN).is_err());
     assert!(TokenEstimator::with_chars_per_token(f64::INFINITY).is_err());
+    assert!(TokenEstimator::with_chars_per_token(1e-20).is_err());
+    assert!(TokenEstimator::with_chars_per_token(0.001).is_err());
+    assert!(TokenEstimator::with_chars_per_token(0.0099).is_err());
+    assert_eq!(
+        estimate_tokens_with(
+            text,
+            TokenEstimator::with_chars_per_token(TokenEstimator::MIN_CHARS_PER_TOKEN).unwrap()
+        ),
+        2400
+    );
 }
 
 #[test]
@@ -294,12 +304,23 @@ fn max_tokens_and_skill_hubs_respect_claude_preset_while_keeping_default_byte_id
         .success();
     assert!(split_claude_out.join("index-all.md").exists());
 
-    // Validation: conflict & invalid float values fail cleanly with exit 2.
+    // Validation: conflict, non-finite, non-positive, and sub-minimum (< 0.01) values fail with exit 2.
     for bad in [
         &[spec, "--chars-per-token", "0"][..],
         &[spec, "--chars-per-token", "-2.5"],
         &[spec, "--chars-per-token", "NaN"],
         &[spec, "--chars-per-token", "inf"],
+        &[spec, "--chars-per-token", "1e-20"],
+        &[spec, "--chars-per-token", "0.001"],
+        &[
+            spec,
+            "--costs",
+            "--detail",
+            "full",
+            "--include-schemas",
+            "--chars-per-token",
+            "1e-20",
+        ],
         &[
             spec,
             "--token-estimator",
@@ -311,4 +332,25 @@ fn max_tokens_and_skill_hubs_respect_claude_preset_while_keeping_default_byte_id
         let out = vimanam().args(bad).output().unwrap();
         assert_eq!(out.status.code(), Some(2), "expected exit 2 for {bad:?}");
     }
+
+    // The minimum allowed divisor (0.01) works cleanly on --costs without overflow.
+    let min_costs = vimanam()
+        .args([
+            "tests/fixtures/costs_oas3.json",
+            "--costs",
+            "--detail",
+            "full",
+            "--include-schemas",
+            "--chars-per-token",
+            "0.01",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        min_costs.status.success(),
+        "{}",
+        String::from_utf8_lossy(&min_costs.stderr)
+    );
+    let min_costs_text = String::from_utf8(min_costs.stdout).unwrap();
+    assert!(min_costs_text.contains("chars/0.01"), "{min_costs_text}");
 }
