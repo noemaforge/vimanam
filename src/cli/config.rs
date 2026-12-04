@@ -337,6 +337,19 @@ pub struct DiffArgs {
     #[arg(long)]
     pub exact_paths: bool,
 
+    /// OpenAPI only: exclude operations whose vendor extension matches
+    /// KEY=VALUE before comparing (repeatable; VALUE is parsed as a JSON scalar
+    /// or plain string, e.g. `x-internal=true`)
+    #[arg(long = "exclude-extension", value_name = "KEY=VALUE")]
+    pub exclude_extensions: Vec<String>,
+
+    /// OpenAPI `--format json` (contract v2) only: attach selected `x-*`
+    /// operation vendor extensions as metadata on operation entities and change
+    /// records without altering `ve2_`/`vc2_` IDs or severities (repeatable or
+    /// comma-delimited, e.g. `x-internal,x-beta`)
+    #[arg(long = "include-extensions", value_name = "KEY[,...]")]
+    pub include_extensions: Vec<String>,
+
     /// Exit with status 3 when any breaking change is found, after writing the
     /// full report
     ///

@@ -13,6 +13,7 @@ pub mod protobuf;
 #[cfg(feature = "openapi")]
 use crate::diff::json::canonical_json;
 use crate::diff::json::{CanonicalField, canonical_object_sha256_hex};
+use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -104,6 +105,11 @@ pub struct Entity {
     pub attributes: Value,
     /// Referenced named type IDs (including cyclic references).
     pub references: Vec<String>,
+    /// Opt-in vendor extensions (`diff --include-extensions`), keyed in
+    /// deterministic sorted order. Excluded from [`entity_id`] and [`compare`],
+    /// and omitted when empty.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub extensions: IndexMap<String, Value>,
 }
 
 /// Complete neutral surface for a single source document.
@@ -196,6 +202,25 @@ pub enum Severity {
     Review,
 }
 
+/// Opt-in before/after operation vendor-extension metadata attached to a
+/// [`Change`] (`diff --include-extensions`). Excluded from [`change_id`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChangeExtensions {
+    /// Selected extensions on the old operation, in sorted key order.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub before: IndexMap<String, Value>,
+    /// Selected extensions on the new operation, in sorted key order.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub after: IndexMap<String, Value>,
+}
+
+impl ChangeExtensions {
+    /// Whether neither side carries any selected extension.
+    pub fn is_empty(&self) -> bool {
+        self.before.is_empty() && self.after.is_empty()
+    }
+}
+
 /// One neutral fact with its adapter verdict and native explanation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Change {
@@ -222,6 +247,11 @@ pub struct Change {
     /// empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub uses: Vec<String>,
+    /// Opt-in operation vendor-extension metadata (`diff --include-extensions`),
+    /// carrying `before` and/or `after` maps for the affected operation.
+    /// Excluded from [`change_id`] and omitted when empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extensions: Option<ChangeExtensions>,
 }
 
 impl Change {
@@ -423,6 +453,7 @@ fn push(
         native_kind: "surface_changed".into(),
         details,
         uses: Vec::new(),
+        extensions: None,
     };
     change.refresh_id();
     changes.push(change);
@@ -448,6 +479,34 @@ fn removed(kind: EntityKind) -> ChangeKind {
         EntityKind::Result => ChangeKind::ResultRemoved,
         EntityKind::Value => ChangeKind::EnumValueRemoved,
     }
+}
+
+/// Validate a vendor-extension name (`x-*`) for `--include-extensions`.
+pub fn validate_extension_name(name: &str) -> anyhow::Result<&str> {
+    anyhow::ensure!(
+        name.starts_with("x-") && name.len() > 2 && !name.chars().any(char::is_whitespace),
+        "Invalid extension name '{name}': expected a non-empty 'x-*' vendor extension (for example x-internal)"
+    );
+    Ok(name)
+}
+
+/// Parse repeatable and/or comma-delimited `x-*` vendor-extension names into a
+/// sorted, deduplicated list.
+pub fn parse_extension_names<'a, I>(raw: I) -> anyhow::Result<Vec<String>>
+where
+    I: IntoIterator<Item = &'a str>,
+{
+    let mut names = std::collections::BTreeSet::new();
+    for entry in raw {
+        if entry.is_empty() {
+            validate_extension_name(entry)?;
+        }
+        for part in entry.split(',') {
+            validate_extension_name(part)?;
+            names.insert(part.to_owned());
+        }
+    }
+    Ok(names.into_iter().collect())
 }
 
 // Strip descriptive annotations only at schema objects, not named property keys.

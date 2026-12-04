@@ -421,6 +421,14 @@ fn extract_endpoints(
                     })
                     .collect();
 
+                let mut sorted_ext: Vec<(&String, &serde_json::Value)> =
+                    operation.extensions.iter().collect();
+                sorted_ext.sort_by_key(|(key, _)| *key);
+                let extensions: IndexMap<String, serde_json::Value> = sorted_ext
+                    .into_iter()
+                    .map(|(key, value)| (key.clone(), value.clone()))
+                    .collect();
+
                 endpoints.push(Endpoint {
                     path: path.clone(),
                     method: method.to_uppercase(),
@@ -432,6 +440,7 @@ fn extract_endpoints(
                     responses: resolved_responses,
                     deprecated: operation.deprecated.unwrap_or(false),
                     untagged,
+                    extensions,
                 });
             }
         }

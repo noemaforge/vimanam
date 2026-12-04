@@ -574,6 +574,7 @@ fn node(
         },
         attributes: attrs,
         references: vec![],
+        extensions: IndexMap::new(),
     }
 }
 // Number identity uses the native parent FQN, never its hashed entity ID.
@@ -886,6 +887,7 @@ fn fact(
         native_kind: native_kind.into(),
         details,
         uses: Vec::new(),
+        extensions: None,
     };
     c.refresh_id();
     c
@@ -1536,6 +1538,7 @@ pub fn documentation(doc: &Document) -> crate::ApiDocumentation {
                     .as_ref()
                     .is_some_and(|o| o.deprecated()),
                 untagged: false,
+                extensions: IndexMap::new(),
             });
         }
     }

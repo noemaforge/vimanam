@@ -145,6 +145,7 @@ fn entity(attributes: Value) -> Entity {
         },
         attributes,
         references: vec![],
+        extensions: indexmap::IndexMap::new(),
     }
 }
 
@@ -163,6 +164,7 @@ fn change(kind: ChangeKind, pointer: &str, severity: Severity, impacts: Vec<Stri
         native_kind: String::new(),
         details: json!({ "pointer": pointer }),
         uses: Vec::new(),
+        extensions: None,
     }
 }
 

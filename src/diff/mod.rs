@@ -1818,6 +1818,80 @@ pub fn compute_deltas(old: &ApiDocumentation, new: &ApiDocumentation) -> Result<
     })
 }
 
+/// An operation-level vendor-extension filter (`KEY=VALUE`), used to exclude
+/// matching OpenAPI operations before comparing specs (`diff --exclude-extension`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExtensionFilter {
+    /// Extension key (for example `"x-internal"`).
+    pub key: String,
+    /// Extension value to match.
+    pub value: Value,
+}
+
+impl ExtensionFilter {
+    /// Creates an extension filter matching `key` equal to `value`.
+    pub fn new(key: impl Into<String>, value: Value) -> Self {
+        Self {
+            key: key.into(),
+            value,
+        }
+    }
+
+    /// Parses a `KEY=VALUE` argument. Rejects a missing `=` or empty/whitespace
+    /// key; parses `VALUE` as a JSON scalar (`true`, `false`, `null`, number, or
+    /// quoted string), falling back to a plain JSON string when `VALUE` is not
+    /// valid scalar JSON.
+    pub fn parse(raw: &str) -> Result<Self> {
+        let Some((key, raw_value)) = raw.split_once('=') else {
+            anyhow::bail!(
+                "Invalid --exclude-extension '{raw}': expected KEY=VALUE (for example x-internal=true)"
+            );
+        };
+        if key.is_empty() || key.chars().any(char::is_whitespace) {
+            anyhow::bail!(
+                "Invalid --exclude-extension '{raw}': extension key must be non-empty without whitespace"
+            );
+        }
+        let value = match serde_json::from_str::<Value>(raw_value) {
+            Ok(v @ (Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_))) => v,
+            _ => Value::String(raw_value.to_owned()),
+        };
+        Ok(Self {
+            key: key.to_owned(),
+            value,
+        })
+    }
+
+    /// Whether `endpoint` declares [`Self::key`] with a value equal to [`Self::value`].
+    pub fn matches(&self, endpoint: &Endpoint) -> bool {
+        endpoint.extensions.get(&self.key) == Some(&self.value)
+    }
+}
+
+impl std::str::FromStr for ExtensionFilter {
+    type Err = anyhow::Error;
+
+    fn from_str(s: &str) -> Result<Self> {
+        Self::parse(s)
+    }
+}
+
+/// Returns `doc` with any operation matching `exclude` removed. Borrows `doc`
+/// without cloning when `exclude` is empty.
+pub fn exclude_extensions<'a>(
+    doc: &'a ApiDocumentation,
+    exclude: &[ExtensionFilter],
+) -> std::borrow::Cow<'a, ApiDocumentation> {
+    if exclude.is_empty() {
+        return std::borrow::Cow::Borrowed(doc);
+    }
+    let mut filtered = doc.clone();
+    filtered
+        .endpoints
+        .retain(|endpoint| !exclude.iter().any(|filter| filter.matches(endpoint)));
+    std::borrow::Cow::Owned(filtered)
+}
+
 fn estimate_document(doc: &ApiDocumentation, config: &DocConfig) -> Result<usize> {
     let mut buffer = Vec::new();
     generate_markdown(&mut buffer, doc, config)?;

@@ -1691,6 +1691,7 @@ fn entity(
         native: location(coordinate),
         attributes,
         references,
+        extensions: indexmap::IndexMap::new(),
     }
 }
 fn input_attributes(v: &InputValueDef) -> Value {
@@ -1953,6 +1954,7 @@ impl Facts<'_> {
             native_kind: native_kind.into(),
             details,
             uses: Vec::new(),
+            extensions: None,
         };
         change.refresh_id();
         self.changes.push(change);
@@ -2608,6 +2610,7 @@ pub fn documentation(doc: &Document) -> crate::ApiDocumentation {
                 responses,
                 deprecated: f.deprecation.deprecated,
                 untagged: false,
+                extensions: indexmap::IndexMap::new(),
             });
         }
     }

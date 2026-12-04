@@ -161,6 +161,7 @@ fn generic_adapter_has_no_http_requirement_and_owns_directional_verdict() {
         },
         attributes: json!({"nullable":false}),
         references: vec![],
+        extensions: Default::default(),
     };
     let old = contract::Contract {
         format: Format::Graphql,
@@ -316,6 +317,7 @@ fn generic_comparison_reports_reference_and_native_wire_changes() {
         },
         attributes: json!({"type":"int32"}),
         references: vec!["ve2_type_a".into()],
+        extensions: Default::default(),
     };
     let old = contract::Contract {
         format: Format::Protobuf,
@@ -1083,4 +1085,218 @@ fn deprecation_in_a_later_response_media_type_is_reported_once() {
         .filter(|c| c.kind == ChangeKind::DeprecatedChanged)
         .collect();
     assert_eq!(facts.len(), 1, "{facts:#?}");
+}
+
+#[test]
+fn operation_extensions_filter_and_passthrough_keep_ids_and_verdicts_unchanged() {
+    use vimanam::diff::{EndpointMatching, ExtensionFilter, exclude_extensions};
+
+    assert_eq!(
+        ExtensionFilter::parse("x-internal=true").unwrap(),
+        ExtensionFilter::new("x-internal", json!(true))
+    );
+    assert_eq!(
+        ExtensionFilter::parse("x-tier=2").unwrap(),
+        ExtensionFilter::new("x-tier", json!(2))
+    );
+    assert_eq!(
+        ExtensionFilter::parse("x-stage=beta").unwrap(),
+        ExtensionFilter::new("x-stage", json!("beta"))
+    );
+    assert_eq!(
+        ExtensionFilter::parse("x-flag=\"true\"").unwrap(),
+        ExtensionFilter::new("x-flag", json!("true"))
+    );
+    assert!(ExtensionFilter::parse("x-internal").is_err());
+    assert!(ExtensionFilter::parse("=true").is_err());
+
+    assert_eq!(
+        contract::parse_extension_names(["x-z,x-a", "x-a"]).unwrap(),
+        vec!["x-a".to_string(), "x-z".to_string()]
+    );
+    for invalid in ["", "x-", "internal", "x-a,,x-b", "x-a b"] {
+        assert!(
+            contract::parse_extension_names([invalid]).is_err(),
+            "{invalid:?}"
+        );
+    }
+
+    let old_json = json!({
+        "openapi": "3.0.3",
+        "info": {"title": "Ext", "version": "1"},
+        "paths": {
+            "/v1/items": {"get": {
+                "operationId": "listItems",
+                "x-zeta": "old-z",
+                "x-alpha": 1,
+                "x-internal": false,
+                "parameters": [{"name": "dropped", "in": "query", "schema": {"type": "string"}}],
+                "responses": {"200": {"description": "ok"}}
+            }},
+            "/secret": {"delete": {
+                "operationId": "deleteSecret",
+                "x-internal": true,
+                "responses": {"204": {"description": "ok"}}
+            }},
+            "/becoming-public": {"get": {
+                "operationId": "becomingPublic",
+                "x-internal": true,
+                "responses": {"200": {"description": "ok"}}
+            }},
+            "/becoming-internal": {"get": {
+                "operationId": "becomingInternal",
+                "x-internal": false,
+                "responses": {"200": {"description": "ok"}}
+            }}
+        }
+    });
+    let new_json = json!({
+        "openapi": "3.0.3",
+        "info": {"title": "Ext", "version": "2"},
+        "paths": {
+            "/v2/items": {"get": {
+                "operationId": "listItems",
+                "x-alpha": 2,
+                "x-zeta": "new-z",
+                "x-internal": false,
+                "parameters": [{"name": "added", "in": "query", "schema": {"type": "string"}}],
+                "responses": {"200": {"description": "ok"}}
+            }},
+            "/becoming-public": {"get": {
+                "operationId": "becomingPublic",
+                "x-internal": false,
+                "responses": {"200": {"description": "ok"}}
+            }},
+            "/becoming-internal": {"get": {
+                "operationId": "becomingInternal",
+                "x-internal": true,
+                "responses": {"200": {"description": "ok"}}
+            }}
+        }
+    });
+
+    let old_doc = parse(&old_json);
+    let new_doc = parse(&new_json);
+
+    // Endpoint extensions preserve deterministic sorted key order.
+    let keys: Vec<_> = old_doc.endpoints[0].extensions.keys().cloned().collect();
+    assert_eq!(keys, vec!["x-alpha", "x-internal", "x-zeta"]);
+
+    // Default v2 JSON has zero `extensions` keys on entities or changes.
+    let baseline = contract::json::openapi_with(
+        &old_doc,
+        &new_doc,
+        None,
+        "00",
+        "11",
+        EndpointMatching::Moves,
+    )
+    .unwrap();
+    let baseline_val = serde_json::to_value(&baseline).unwrap();
+    for side in ["old", "new"] {
+        assert!(
+            baseline_val[side]["contract"]["entities"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|e| e.get("extensions").is_none())
+        );
+    }
+    assert!(
+        baseline_val["changes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|c| c.get("extensions").is_none())
+    );
+
+    // Passthrough preserves exact ve2_ and vc2_ IDs and verdicts, including across moves.
+    let selected = vec!["x-zeta".to_string(), "x-alpha".to_string()];
+    let with_ext = contract::json::openapi_with_extensions(
+        &old_doc,
+        &new_doc,
+        None,
+        "00",
+        "11",
+        EndpointMatching::Moves,
+        &selected,
+    )
+    .unwrap();
+    assert_eq!(
+        baseline
+            .old
+            .contract
+            .entities
+            .iter()
+            .map(|e| &e.id)
+            .collect::<Vec<_>>(),
+        with_ext
+            .old
+            .contract
+            .entities
+            .iter()
+            .map(|e| &e.id)
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
+        baseline
+            .changes
+            .iter()
+            .map(|c| (&c.id, c.kind, c.severity))
+            .collect::<Vec<_>>(),
+        with_ext
+            .changes
+            .iter()
+            .map(|c| (&c.id, c.kind, c.severity))
+            .collect::<Vec<_>>()
+    );
+    for c in &with_ext.changes {
+        assert_eq!(c.id, contract::change_id(c));
+    }
+    // Moved operation + restored removal + new addition all carry paired before/after extensions.
+    for kind in [
+        ChangeKind::OperationMoved,
+        ChangeKind::ArgumentRemoved,
+        ChangeKind::ArgumentAdded,
+    ] {
+        let fact = with_ext
+            .changes
+            .iter()
+            .find(|c| c.kind == kind)
+            .unwrap_or_else(|| panic!("missing {kind:?}"));
+        let ext = serde_json::to_value(fact.extensions.as_ref().unwrap()).unwrap();
+        assert_eq!(
+            ext,
+            json!({
+                "before": {"x-alpha": 1, "x-zeta": "old-z"},
+                "after": {"x-alpha": 2, "x-zeta": "new-z"}
+            }),
+            "wrong extensions on {kind:?}"
+        );
+    }
+
+    // Filtering drops x-internal=true before diffing, turning flips into added/removed.
+    let filter = [ExtensionFilter::parse("x-internal=true").unwrap()];
+    let filtered_old = exclude_extensions(&old_doc, &filter);
+    let filtered_new = exclude_extensions(&new_doc, &filter);
+    let filtered_changes =
+        contract::openapi::diff_with(&filtered_old, &filtered_new, EndpointMatching::Moves)
+            .unwrap();
+    assert!(
+        !filtered_changes.iter().any(|c| matches!(
+            &c.native,
+            NativeLocation::Openapi { path: Some(p), .. } if p == "/secret"
+        )),
+        "internal removal must be excluded"
+    );
+    assert!(filtered_changes.iter().any(|c| {
+        c.kind == ChangeKind::OperationAdded
+            && c.severity == Severity::NonBreaking
+            && matches!(&c.native, NativeLocation::Openapi { path: Some(p), .. } if p == "/becoming-public")
+    }));
+    assert!(filtered_changes.iter().any(|c| {
+        c.kind == ChangeKind::OperationRemoved
+            && c.severity == Severity::Breaking
+            && matches!(&c.native, NativeLocation::Openapi { path: Some(p), .. } if p == "/becoming-internal")
+    }));
 }

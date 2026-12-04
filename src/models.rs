@@ -205,6 +205,8 @@ pub(crate) struct Operation {
     pub deprecated: Option<bool>,
     #[serde(rename = "security", skip_serializing_if = "Option::is_none")]
     pub security: Option<Vec<HashMap<String, Vec<String>>>>,
+    #[serde(flatten, serialize_with = "sorted_extensions")]
+    pub extensions: HashMap<String, serde_json::Value>,
 }
 
 /// A parameter declaration, or a synthetic OAS3 request-body parameter.
@@ -549,6 +551,8 @@ pub struct Endpoint {
     // explicitly tagged with it. The spec hygiene report reads this flag.
     /// Whether missing usable tags required attribution to a default service.
     pub untagged: bool,
+    /// Vendor extensions (`x-*`) and unknown operation-level fields in deterministic key order.
+    pub extensions: IndexMap<String, serde_json::Value>,
 }
 
 /// Method names used by GraphQL root operations in [`Endpoint::method`].
