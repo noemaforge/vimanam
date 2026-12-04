@@ -1226,3 +1226,175 @@ fn nested_source_retention_option_values_are_stripped_recursively() {
         "/options/[demo.opt]/kids/0/rt"
     );
 }
+
+#[test]
+fn openapiv2_value_message_literal_custom_options_compile_across_all_option_targets() {
+    let temp = tempfile::tempdir().unwrap();
+    let opts_dir = temp.path().join("protoc-gen-openapiv2/options");
+    fs::create_dir_all(&opts_dir).unwrap();
+    fs::write(
+        opts_dir.join("annotations.proto"),
+        r#"syntax = "proto3";
+package grpc.gateway.protoc_gen_openapiv2.options;
+
+import "google/protobuf/descriptor.proto";
+import "google/protobuf/struct.proto";
+
+message Swagger {
+  map<string, google.protobuf.Value> extensions = 1;
+}
+message Tag {
+  string description = 2;
+  map<string, google.protobuf.Value> extensions = 4;
+}
+message Operation {
+  repeated string tags = 1;
+  map<string, google.protobuf.Value> extensions = 48;
+}
+message JSONSchema {
+  map<string, google.protobuf.Value> extensions = 48;
+}
+message Schema {
+  JSONSchema json_schema = 1;
+}
+message EnumSchema {
+  map<string, google.protobuf.Value> extensions = 1;
+}
+
+extend google.protobuf.FileOptions { Swagger openapiv2_swagger = 1042; }
+extend google.protobuf.ServiceOptions { Tag openapiv2_tag = 1042; }
+extend google.protobuf.MethodOptions { Operation openapiv2_operation = 1042; }
+extend google.protobuf.MessageOptions { Schema openapiv2_schema = 1042; }
+extend google.protobuf.FieldOptions { JSONSchema openapiv2_field = 1042; }
+extend google.protobuf.EnumOptions { EnumSchema openapiv2_enum = 1042; }
+"#,
+    )
+    .unwrap();
+
+    let api_path = temp.path().join("example.proto");
+    fs::write(
+        &api_path,
+        r#"syntax = "proto3";
+package example.v1;
+
+import "protoc-gen-openapiv2/options/annotations.proto";
+
+option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_swagger) = {
+  extensions [
+    { key: "x-file-ext"; value { string_value: "keep [ { literal } ]" } }
+  ]
+};
+
+// ExampleService leading comment kept intact.
+service ExampleService {
+  option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_tag) = {
+    // Comment inside custom option with [ { brackets } ]
+    extensions: {
+      key: "x-internal";
+      value {bool_value: false}
+    }
+    extensions [
+      { key: "x-null"; value: { null_value: NULL_VALUE } },
+      { key: "x-num"; value < number_value: 42.5 > },
+      {
+        key: "x-nested"
+        value {
+          struct_value {
+            fields {
+              key: "items"
+              value {
+                list_value {
+                  values [
+                    { bool_value: true },
+                    { string_value: "ok" }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  };
+
+  // Check RPC doc comment.
+  rpc Check(CheckRequest) returns (CheckResponse) {
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      extensions: {
+        key: "x-internal";
+        value: { bool_value: true }
+      }
+    };
+  }
+}
+
+message CheckRequest {
+  option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_schema) = {
+    json_schema: {
+      extensions [ { key: "x-schema"; value { bool_value: false } } ]
+    }
+  };
+  string id = 1 [(grpc.gateway.protoc_gen_openapiv2.options.openapiv2_field) = {
+    extensions: { key: "x-field"; value { string_value: "v1" } }
+  }];
+}
+
+enum CheckMode {
+  option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_enum) = {
+    extensions [ { key: "x-enum"; value { number_value: 7 } } ]
+  };
+  CHECK_MODE_UNSPECIFIED = 0;
+}
+
+message CheckResponse {}
+"#,
+    )
+    .unwrap();
+
+    let doc = Document::read(&api_path, &[temp.path().to_path_buf()]).unwrap();
+    let surface = protobuf::adapt(&doc);
+    let svc = surface
+        .entities
+        .iter()
+        .find(|e| e.name == "example.v1.ExampleService")
+        .unwrap();
+    assert_eq!(
+        svc.attributes["options"]["[grpc.gateway.protoc_gen_openapiv2.options.openapiv2_tag]"]["extensions"],
+        json!({
+            "x-internal": false,
+            "x-null": null,
+            "x-num": 42.5,
+            "x-nested": { "items": [true, "ok"] }
+        })
+    );
+    let file_ent = surface
+        .entities
+        .iter()
+        .find(|e| e.name == "example.proto")
+        .unwrap();
+    assert_eq!(
+        file_ent.attributes["file_options"]["[grpc.gateway.protoc_gen_openapiv2.options.openapiv2_swagger]"]
+            ["extensions"]["x-file-ext"],
+        json!("keep [ { literal } ]")
+    );
+
+    // Scalar list without colon (`tags [ "a" ]`) must still be rejected just like protoc.
+    let invalid_path = temp.path().join("invalid_scalar_list.proto");
+    fs::write(
+        &invalid_path,
+        r#"syntax = "proto3";
+package example.v1;
+import "protoc-gen-openapiv2/options/annotations.proto";
+service BadService {
+  rpc Check(M) returns (M) {
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {
+      tags [ "a" ]
+    };
+  }
+}
+message M {}
+"#,
+    )
+    .unwrap();
+    assert!(Document::read(&invalid_path, &[temp.path().to_path_buf()]).is_err());
+}

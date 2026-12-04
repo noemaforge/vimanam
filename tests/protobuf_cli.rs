@@ -1370,3 +1370,176 @@ fn per_side_proto_paths_reject_git_refs_and_non_proto_inputs() {
     }
     assert_eq!(fs::read_to_string(&out).unwrap(), "keep existing");
 }
+
+#[test]
+fn openapiv2_value_options_match_protoc_descriptors_and_compile_from_git_refs() {
+    let t = tempfile::tempdir().unwrap();
+    let root = t.path();
+    let opts_dir = root.join("protoc-gen-openapiv2/options");
+    fs::create_dir_all(&opts_dir).unwrap();
+    fs::write(
+        opts_dir.join("annotations.proto"),
+        r#"syntax = "proto3";
+package grpc.gateway.protoc_gen_openapiv2.options;
+import "google/protobuf/descriptor.proto";
+import "google/protobuf/struct.proto";
+
+message Tag {
+  string description = 2;
+  map<string, google.protobuf.Value> extensions = 4;
+}
+message Operation {
+  map<string, google.protobuf.Value> extensions = 48;
+}
+extend google.protobuf.ServiceOptions { Tag openapiv2_tag = 1042; }
+extend google.protobuf.MethodOptions { Operation openapiv2_operation = 1042; }
+"#,
+    )
+    .unwrap();
+
+    let make_proto = |internal: bool| {
+        format!(
+            r#"syntax = "proto3";
+package example.v1;
+
+import "protoc-gen-openapiv2/options/annotations.proto";
+
+// Service documentation preserved in source_code_info.
+service ExampleService {{
+  option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_tag) = {{
+    extensions: {{
+      key: "x-internal";
+      value {{bool_value: {internal}}}
+    }}
+    extensions [
+      {{
+        key: "x-meta"
+        value {{
+          struct_value {{
+            fields {{
+              key: "list"
+              value {{ list_value {{ values [ {{ string_value: "v1" }}, {{ number_value: 2 }} ] }} }}
+            }}
+          }}
+        }}
+      }}
+    ]
+  }};
+
+  // Ping RPC documentation preserved in source_code_info.
+  rpc Ping(PingRequest) returns (PingResponse) {{
+    option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_operation) = {{
+      extensions: {{
+        key: "x-internal";
+        value: {{ bool_value: {internal} }}
+      }}
+    }};
+  }}
+}}
+
+message PingRequest {{ string id = 1; }}
+message PingResponse {{ string ok = 1; }}
+"#
+        )
+    };
+
+    let proto_path = root.join("example.proto");
+    fs::write(&proto_path, make_proto(false)).unwrap();
+    let pb_path = root.join("example.pb");
+
+    let protoc_out = Command::new("protoc")
+        .current_dir(root)
+        .args(["-I", ".", "--include_imports", "--include_source_info"])
+        .arg(format!("--descriptor_set_out={}", pb_path.display()))
+        .arg("example.proto")
+        .output()
+        .unwrap();
+    assert!(
+        protoc_out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&protoc_out.stderr)
+    );
+
+    // 1. Exact Markdown documentation parity (proving source_code_info comment & span parity!)
+    let md_from_proto = binary()
+        .arg(&proto_path)
+        .arg("-I")
+        .arg(root)
+        .args(["--detail", "full", "--include-schemas", "--no-report"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let md_from_pb = binary()
+        .arg(&pb_path)
+        .args(["--detail", "full", "--include-schemas", "--no-report"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    assert_eq!(
+        String::from_utf8(md_from_proto).unwrap(),
+        String::from_utf8(md_from_pb).unwrap()
+    );
+
+    // 2. Zero semantic diff between protoc .pb and pure-Rust .proto compilation
+    let diff_out = binary()
+        .args(["diff"])
+        .arg(&pb_path)
+        .arg(&proto_path)
+        .arg("-I")
+        .arg(root)
+        .args(["--format", "json"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let diff_json: Value = serde_json::from_slice(&diff_out).unwrap();
+    assert_eq!(diff_json["changes"].as_array().unwrap().len(), 0);
+
+    // 3. Git-ref mode compilation (GitFileResolver + parse_proto_source)
+    let git = |args: &[&str]| {
+        let status = Command::new("git")
+            .current_dir(root)
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?} failed");
+    };
+    git(&["init", "-q"]);
+    git(&["config", "user.name", "Test"]);
+    git(&["config", "user.email", "test@example.invalid"]);
+    git(&["config", "commit.gpgsign", "false"]);
+    fs::remove_file(&pb_path).unwrap();
+    git(&["add", "."]);
+    git(&["commit", "-qm", "v1"]);
+    fs::write(&proto_path, make_proto(true)).unwrap();
+    git(&["add", "."]);
+    git(&["commit", "-qm", "v2"]);
+
+    let git_diff_out = binary()
+        .current_dir(root)
+        .args([
+            "diff",
+            "--from-ref",
+            "HEAD~1",
+            "--to-ref",
+            "HEAD",
+            "--spec",
+            "example.proto",
+            "-I",
+            ".",
+            "--format",
+            "json",
+        ])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let git_json: Value = serde_json::from_slice(&git_diff_out).unwrap();
+    assert_eq!(git_json["changes"].as_array().unwrap().len(), 2);
+}
