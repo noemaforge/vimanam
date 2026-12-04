@@ -26,7 +26,7 @@
 
 [[model]]
 lean = "formal/VimanamProofs/Severity.lean"
-read_against = "59b93881268f"
+read_against = "faa5d66b8c7f"
 read_digest = "v1:sha256:daeb6dd4c6e32c412d6196ce15a34207c7a804cd78895bdaa654b77e6f1597f0"
 rust = [
   "src/diff/mod.rs#Severity",
@@ -73,7 +73,7 @@ rust = [
 # facts in `contract::openapi`, which the model does not describe.
 [[model]]
 lean = "formal/VimanamProofs/RefDiff.lean"
-read_against = "cd908f4031ac"
+read_against = "4f9200d53421"
 read_digest = "v1:sha256:509e46aa6c387b67dc3975808d027f3624cd20821cda40f056685c6f65433b86"
 rust = [
   "src/resolve.rs#reference_name",
@@ -153,8 +153,8 @@ rust = [
 # `adapt` decide which attributes a fragment change touches.
 [[model]]
 lean = "formal/VimanamProofs/Protobuf.lean"
-read_against = "cd908f4031ac"
-read_digest = "v1:sha256:012fc0a920792aab4c618995e86f0aa015946be1d6a092a63ebab56a21e0ece6"
+read_against = "4f9200d53421"
+read_digest = "v1:sha256:723862f615404dcea7462d81875f2d647ee5367d59a50d174ca5d8ffbdb817f9"
 rust = [
   "src/contract/protobuf.rs#ProtobufAdapter",
   "src/contract/protobuf.rs#rule",
