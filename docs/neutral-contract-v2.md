@@ -18,6 +18,69 @@ Changes carry `subject` (an entity ID), a neutral `kind`, `severity`, compatibil
 
 Change IDs are `vc2_` plus SHA-256 of canonical `{v:2, subject, kind, details}`. Severity, impact dimensions, `uses`, generator version, raw-file hashes and native display attribution are excluded. Details are factual, not prose. Composite pagination evidence is part of the fact. Identity construction is versioned independently from a package release. Exact v1 output and IDs remain available through the original serializer.
 
+## Identity stability policy and external-store citations
+
+`ve2_` entity IDs and `vc2_` change IDs are a supported public interface for suppression lists, audit logs, and external agent-memory stores that cite contract elements and detect drift across versions.
+
+### Exact hashed inputs and exclusions
+
+- **Entity ID (`ve2_<64 hex>`)**: SHA-256 of compact, recursively key-sorted JSON `{"coordinate": <str>, "format": <str>, "kind": <str>, "v": 2}`.
+- **Change ID (`vc2_<64 hex>`)**: SHA-256 of compact, recursively key-sorted JSON `{"details": <json>, "kind": <str>, "subject": <str>, "v": 2}`.
+- **Guaranteed exclusions**: `severity`, `impacts`, `uses`, opt-in metadata such as `extensions` (`diff --include-extensions`), `native` display fields, `native_kind`, `generator.version`, `file_sha256`, `deltas`, `warnings`, prose descriptions/comments/titles/examples, and declaration order never enter `ve2_` or `vc2_` hashes.
+
+### Release policy for ID changes
+
+- **Patch releases (`x.y.Z`)**: `ve2_` and `vc2_` IDs **never** move silently for unchanged inputs. Severity/verdict rule fixes, new `impacts`, new `uses` entries, and new optional output fields never alter existing IDs.
+- **Minor and major releases (`x.Y.0` / `X.0.0`)**: An ID changes when the source contract's own identity inputs change (for example a renamed coordinate or a different neutral `kind`), or when Vimanam intentionally revises how facts are constructed (as `2.3.0` did for `$ref` component edges in #181 and multi-media-type bodies in #154). Intentional fact-construction changes happen **only** in minor or major releases and **always** carry a dedicated **Change ID impact** entry and migration note in `CHANGELOG.md`. Every release includes a standing **Change ID impact** line in `CHANGELOG.md` (`None` when all existing IDs are preserved).
+- **CI regression guard**: `tests/golden_contract_ids.rs` pins golden `ve2_` and `vc2_` IDs across OpenAPI (including shared `$ref` components and multiple media types), GraphQL, and Protocol Buffers so unintended ID drift fails CI before release.
+
+### Citation guide for external stores
+
+- **When to cite `ve2_` vs `vc2_`**: Cite an entity ID (`ve2_…`) when a stored note, rule, or memory is *about* a contract element ("this integration depends on `GET /patients`"). Cite a change ID (`vc2_…`) when a stored decision *responds to* a specific diff fact ("accepted breaking change `vc2_…` in release 2.4").
+- **Store re-resolvable coordinates alongside the ID**: Persist `{ "id", "format", "coordinate" }` (`vimanam::contract::Citation`, built via `contract::cite(&entity)` or `surface.cite(&entity)`) rather than a bare `ve2_` string alone. If a future minor/major release revises coordinate or fact construction, the store can re-resolve `(format, coordinate)` against the new surface and update its stored ID.
+- **Treat unresolved subjects as stale, not corrupt**: When an entity is removed or moved in a newer spec, its old `ve2_` ID no longer resolves in `new.contract.entities` (for an OpenAPI path move, `operation_moved` carries `"from_operation": "ve2_…"` in `details`). External stores should mark memories citing an unresolved `ve2_` ID as **stale / needs review** rather than failing with a hard lookup error.
+
+#### Worked example (`GET /patients`)
+
+An OpenAPI operation `GET /patients` has format `"openapi"`, kind `"operation"`, and RFC 6901-escaped coordinate `"/paths/~1patients/get"`. Calling `contract::cite(&entity)` produces:
+
+```json
+{
+  "id": "ve2_c81e37b7c42c484a1859c09e95bf8cec89a360db6743a691afab818f177c7bc6",
+  "format": "openapi",
+  "coordinate": "/paths/~1patients/get"
+}
+```
+
+When a newer spec adds a required query parameter `clinic_id` to `GET /patients` (argument coordinate `"/paths/~1patients/get/arguments/query/clinic_id"`, whose `parent` in `new.contract.entities` is the `GET /patients` operation `ve2_c81e37b7…`), `vimanam diff old.json new.json --format json` emits:
+
+```json
+{
+  "id": "vc2_3f63798a29b7560de43d27b6ba74645fd80b61d83e795db8076082b6285958f0",
+  "subject": "ve2_c77b81a155635b3fa44b243fe6a2ed8046d612cfb6ab4f1ed5a5c55f6ed202ba",
+  "kind": "argument_added",
+  "severity": "breaking",
+  "impacts": ["source"],
+  "native": {
+    "format": "openapi",
+    "method": "GET",
+    "path": "/patients",
+    "parameter_in": "query",
+    "status": null,
+    "pointer": "",
+    "resolved": false
+  },
+  "native_kind": "parameter_added",
+  "details": {
+    "location": "query",
+    "name": "clinic_id",
+    "required": true
+  }
+}
+```
+
+An external memory store holding the `Citation` for `GET /patients` matches any change whose `subject` (or ancestor `parent` in `new.contract.entities`, or `(native.method, native.path)` under `--omit-surfaces`) targets `GET /patients`, flags the memory for review, and records `vc2_3f63798a…` once reviewed.
+
 ### OpenAPI media types
 
 A request body or response with several media types is compared media type by media type, matched by media-type key (type, subtype and parameter names case-insensitive, whitespace around `;` ignored; parameter values and wildcards exact) (#154; see the `diff` module docs, "Media types"; a matched media type is named as the old side writes it). The surface is unchanged: the parser already makes one body argument per request media type (`requestBody` when there is one, `requestBody (TYPE)` when there are several), and a status's result holds its first schema. Facts map as follows:

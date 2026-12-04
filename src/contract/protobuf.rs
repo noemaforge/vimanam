@@ -369,8 +369,39 @@ where
         .include_imports(true)
         .include_source_info(true)
         .open_file(entry)
-        .with_context(|| format!("Failed to compile protobuf source: {}", entry.display()))?;
+        .map_err(|err| {
+            anyhow::anyhow!(
+                "Failed to compile protobuf source: {}: {}",
+                entry.display(),
+                format_protox_error(&err)
+            )
+        })?;
     Document::decode(&compiler.encode_file_descriptor_set())
+}
+
+/// Formats a [`protox::Error`] while preserving diagnostic details that
+/// `Display` omits (`file:line:col:` from `Parse`/`Check`/`ImportNotFound` and
+/// inner I/O details from `OpenFile` in `Debug`), plus any `Error::source`
+/// chain, without quote-escaping `ErrorKind::Custom(String)`.
+fn format_protox_error(err: &protox::Error) -> String {
+    let display = err.to_string();
+    let debug = format!("{err:?}");
+    let mut detail =
+        if debug != display && debug != format!("{display:?}") && debug.contains(&display) {
+            debug
+        } else {
+            display
+        };
+    let mut source = std::error::Error::source(err);
+    while let Some(cause) = source {
+        let text = cause.to_string();
+        if !text.is_empty() && !detail.contains(&text) {
+            detail.push_str(": ");
+            detail.push_str(&text);
+        }
+        source = cause.source();
+    }
+    detail
 }
 
 #[cfg(feature = "cli")]
@@ -378,7 +409,283 @@ pub(crate) fn parse_proto_source(name: &str, source: &str) -> Result<ProtoxFile,
     if has_edition_header(source) {
         return Err(unsupported_edition_error(name));
     }
-    ProtoxFile::from_source(name, source)
+    ProtoxFile::from_source(name, source).map(normalize_proto_file)
+}
+
+/// Normalizes `protoc`-valid message-list custom option syntax inside parsed
+/// [`prost_types::UninterpretedOption::aggregate_value`] strings that
+/// `prost-reflect`'s text-format parser otherwise rejects (`field [ { ... } ]`
+/// and `field [ < ... > ]` with omitted `:` before `[`), without altering
+/// comments, string literals, or `source_code_info` line/column spans.
+///
+/// Returns `file` untouched without cloning when no option requires rewriting.
+fn normalize_proto_file(file: ProtoxFile) -> ProtoxFile {
+    if !file_needs_option_normalization(file.file_descriptor_proto()) {
+        return file;
+    }
+    let mut descriptor = file.file_descriptor_proto().clone();
+    normalize_file_descriptor_options(&mut descriptor);
+    ProtoxFile::from_file_descriptor_proto(descriptor)
+}
+
+fn file_needs_option_normalization(file: &prost_types::FileDescriptorProto) -> bool {
+    let opts = |u: &[prost_types::UninterpretedOption]| {
+        u.iter().any(|opt| {
+            opt.aggregate_value
+                .as_deref()
+                .and_then(normalize_aggregate_text_format)
+                .is_some()
+        })
+    };
+    if file
+        .options
+        .as_ref()
+        .is_some_and(|o| opts(&o.uninterpreted_option))
+    {
+        return true;
+    }
+    for service in &file.service {
+        if service
+            .options
+            .as_ref()
+            .is_some_and(|o| opts(&o.uninterpreted_option))
+        {
+            return true;
+        }
+        for method in &service.method {
+            if method
+                .options
+                .as_ref()
+                .is_some_and(|o| opts(&o.uninterpreted_option))
+            {
+                return true;
+            }
+        }
+    }
+    for enum_type in &file.enum_type {
+        if enum_needs_option_normalization(enum_type, &opts) {
+            return true;
+        }
+    }
+    for ext in &file.extension {
+        if ext
+            .options
+            .as_ref()
+            .is_some_and(|o| opts(&o.uninterpreted_option))
+        {
+            return true;
+        }
+    }
+    file.message_type
+        .iter()
+        .any(|msg| message_needs_option_normalization(msg, &opts))
+}
+
+fn enum_needs_option_normalization(
+    enum_type: &prost_types::EnumDescriptorProto,
+    opts: &impl Fn(&[prost_types::UninterpretedOption]) -> bool,
+) -> bool {
+    enum_type
+        .options
+        .as_ref()
+        .is_some_and(|o| opts(&o.uninterpreted_option))
+        || enum_type.value.iter().any(|v| {
+            v.options
+                .as_ref()
+                .is_some_and(|o| opts(&o.uninterpreted_option))
+        })
+}
+
+fn message_needs_option_normalization(
+    msg: &prost_types::DescriptorProto,
+    opts: &impl Fn(&[prost_types::UninterpretedOption]) -> bool,
+) -> bool {
+    msg.options
+        .as_ref()
+        .is_some_and(|o| opts(&o.uninterpreted_option))
+        || msg.field.iter().any(|f| {
+            f.options
+                .as_ref()
+                .is_some_and(|o| opts(&o.uninterpreted_option))
+        })
+        || msg.oneof_decl.iter().any(|o| {
+            o.options
+                .as_ref()
+                .is_some_and(|opts_msg| opts(&opts_msg.uninterpreted_option))
+        })
+        || msg.extension.iter().any(|e| {
+            e.options
+                .as_ref()
+                .is_some_and(|o| opts(&o.uninterpreted_option))
+        })
+        || msg.extension_range.iter().any(|r| {
+            r.options
+                .as_ref()
+                .is_some_and(|o| opts(&o.uninterpreted_option))
+        })
+        || msg
+            .enum_type
+            .iter()
+            .any(|e| enum_needs_option_normalization(e, opts))
+        || msg
+            .nested_type
+            .iter()
+            .any(|nested| message_needs_option_normalization(nested, opts))
+}
+
+fn normalize_file_descriptor_options(file: &mut prost_types::FileDescriptorProto) {
+    let rewrite = |uninterpreted: &mut [prost_types::UninterpretedOption]| {
+        for opt in uninterpreted {
+            if let Some(text) = opt.aggregate_value.as_deref()
+                && let Some(normalized) = normalize_aggregate_text_format(text)
+            {
+                opt.aggregate_value = Some(normalized);
+            }
+        }
+    };
+    if let Some(options) = &mut file.options {
+        rewrite(&mut options.uninterpreted_option);
+    }
+    for service in &mut file.service {
+        if let Some(options) = &mut service.options {
+            rewrite(&mut options.uninterpreted_option);
+        }
+        for method in &mut service.method {
+            if let Some(options) = &mut method.options {
+                rewrite(&mut options.uninterpreted_option);
+            }
+        }
+    }
+    for enum_type in &mut file.enum_type {
+        normalize_enum_options(enum_type, &rewrite);
+    }
+    for ext in &mut file.extension {
+        if let Some(options) = &mut ext.options {
+            rewrite(&mut options.uninterpreted_option);
+        }
+    }
+    for msg in &mut file.message_type {
+        normalize_message_options(msg, &rewrite);
+    }
+}
+
+fn normalize_enum_options(
+    enum_type: &mut prost_types::EnumDescriptorProto,
+    rewrite: &impl Fn(&mut [prost_types::UninterpretedOption]),
+) {
+    if let Some(options) = &mut enum_type.options {
+        rewrite(&mut options.uninterpreted_option);
+    }
+    for value in &mut enum_type.value {
+        if let Some(options) = &mut value.options {
+            rewrite(&mut options.uninterpreted_option);
+        }
+    }
+}
+
+fn normalize_message_options(
+    msg: &mut prost_types::DescriptorProto,
+    rewrite: &impl Fn(&mut [prost_types::UninterpretedOption]),
+) {
+    if let Some(options) = &mut msg.options {
+        rewrite(&mut options.uninterpreted_option);
+    }
+    for field in &mut msg.field {
+        if let Some(options) = &mut field.options {
+            rewrite(&mut options.uninterpreted_option);
+        }
+    }
+    for oneof in &mut msg.oneof_decl {
+        if let Some(options) = &mut oneof.options {
+            rewrite(&mut options.uninterpreted_option);
+        }
+    }
+    for ext in &mut msg.extension {
+        if let Some(options) = &mut ext.options {
+            rewrite(&mut options.uninterpreted_option);
+        }
+    }
+    for range in &mut msg.extension_range {
+        if let Some(options) = &mut range.options {
+            rewrite(&mut options.uninterpreted_option);
+        }
+    }
+    for enum_type in &mut msg.enum_type {
+        normalize_enum_options(enum_type, rewrite);
+    }
+    for nested in &mut msg.nested_type {
+        normalize_message_options(nested, rewrite);
+    }
+}
+
+fn normalize_aggregate_text_format(input: &str) -> Option<String> {
+    fn next_non_trivia_byte(bytes: &[u8], mut idx: usize) -> Option<u8> {
+        while idx < bytes.len() {
+            if bytes[idx].is_ascii_whitespace() {
+                idx += 1;
+            } else if bytes[idx] == b'#' {
+                while idx < bytes.len() && bytes[idx] != b'\n' {
+                    idx += 1;
+                }
+            } else {
+                return Some(bytes[idx]);
+            }
+        }
+        None
+    }
+
+    let bytes = input.as_bytes();
+    let mut out: Option<String> = None;
+    let mut copied = 0usize;
+    let mut last_non_ws: Option<u8> = None;
+    let mut i = 0usize;
+
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b.is_ascii_whitespace() {
+            i += 1;
+            continue;
+        }
+        if b == b'#' {
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if b == b'"' || b == b'\'' {
+            let quote = b;
+            i += 1;
+            while i < bytes.len() {
+                if bytes[i] == b'\\' {
+                    i = (i + 2).min(bytes.len());
+                } else if bytes[i] == quote {
+                    i += 1;
+                    break;
+                } else {
+                    i += 1;
+                }
+            }
+            last_non_ws = Some(quote);
+            continue;
+        }
+        if b == b'['
+            && last_non_ws
+                .is_some_and(|prev| prev.is_ascii_alphanumeric() || prev == b'_' || prev == b']')
+            && matches!(next_non_trivia_byte(bytes, i + 1), Some(b'{' | b'<'))
+        {
+            let buf = out.get_or_insert_with(|| String::with_capacity(input.len() + 8));
+            buf.push_str(&input[copied..i]);
+            buf.push_str(": ");
+            copied = i;
+        }
+        last_non_ws = Some(b);
+        i += 1;
+    }
+
+    out.map(|mut buf| {
+        buf.push_str(&input[copied..]);
+        buf
+    })
 }
 
 pub(crate) fn proto_virtual_name(path: &Path) -> Option<String> {
@@ -462,7 +769,7 @@ impl FileResolver for EditionCheckingIncludeResolver {
 
     fn open_file(&self, name: &str) -> Result<ProtoxFile, protox::Error> {
         match self.inner.open_file(name) {
-            Ok(file) => Ok(file),
+            Ok(file) => Ok(normalize_proto_file(file)),
             Err(err) if err.is_file_not_found() => Err(err),
             Err(err) => {
                 if let Ok(source) = std::fs::read_to_string(self.include.join(name))
@@ -574,6 +881,7 @@ fn node(
         },
         attributes: attrs,
         references: vec![],
+        extensions: IndexMap::new(),
     }
 }
 // Number identity uses the native parent FQN, never its hashed entity ID.
@@ -886,6 +1194,7 @@ fn fact(
         native_kind: native_kind.into(),
         details,
         uses: Vec::new(),
+        extensions: None,
     };
     c.refresh_id();
     c
@@ -1536,12 +1845,14 @@ pub fn documentation(doc: &Document) -> crate::ApiDocumentation {
                     .as_ref()
                     .is_some_and(|o| o.deprecated()),
                 untagged: false,
+                extensions: IndexMap::new(),
             });
         }
     }
     services.sort_by(|a, b| a.name.cmp(&b.name));
     endpoints.sort_by(|a, b| a.path.cmp(&b.path));
-    crate::ApiDocumentation{title:"Protocol Buffers / gRPC".into(),version:String::new(),description:Some("Native Protocol Buffers contract. RPC selectors use fully qualified method names; schemas use fully qualified type names.".into()),services,endpoints,servers:vec![],security_schemes:IndexMap::new(),schemas,unparsed_schemas:IndexMap::new(),examples:IndexMap::new()}
+    let declared_services = services.iter().map(|s| s.name.clone()).collect();
+    crate::ApiDocumentation{title:"Protocol Buffers / gRPC".into(),version:String::new(),description:Some("Native Protocol Buffers contract. RPC selectors use fully qualified method names; schemas use fully qualified type names.".into()),services,endpoints,servers:vec![],security_schemes:IndexMap::new(),schemas,unparsed_schemas:IndexMap::new(),examples:IndexMap::new(),declared_services}
 }
 /// Human-readable diff containing native rules and compatibility dimensions.
 pub fn write_diff(

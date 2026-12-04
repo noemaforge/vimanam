@@ -64,6 +64,8 @@ fn run_diff<W: Write>(
     notice: &mut dyn FnMut(&str),
 ) -> Result<bool> {
     check_omit_surfaces(args)?;
+    check_context_token_args(args)?;
+    let (exclude_extensions, include_extensions) = check_extension_args(args)?;
     // Each input is read once and parsed from the exact bytes that get hashed,
     // so `file_sha256` can never refer to different contents than the diff.
     let (old_input, new_input) = diff_inputs::read(args)?;
@@ -79,6 +81,7 @@ fn run_diff<W: Write>(
             !args.exact_paths,
             "--exact-paths is OpenAPI-only; GraphQL and protobuf diffs do not support it"
         );
+        ensure_openapi_extension_flags(args)?;
         return run_graphql_diff(
             args, &old_input, &new_input, &old_sha, &new_sha, output, notice,
         );
@@ -101,6 +104,7 @@ fn run_diff<W: Write>(
             !args.exact_paths,
             "--exact-paths is OpenAPI-only; GraphQL and protobuf diffs do not support it"
         );
+        ensure_openapi_extension_flags(args)?;
         let old = old_input.protobuf(args.old_proto_roots())?;
         let new = new_input.protobuf(args.new_proto_roots())?;
         let changes = crate::contract::protobuf::diff(&old, &new)?;
@@ -134,8 +138,10 @@ fn run_diff<W: Write>(
         return Ok(args.fail_on_breaking && breaking);
     }
 
-    let old = old_input.parse()?;
-    let new = new_input.parse()?;
+    let old_parsed = old_input.parse()?;
+    let new_parsed = new_input.parse()?;
+    let old = diff::exclude_extensions(&old_parsed, &exclude_extensions);
+    let new = diff::exclude_extensions(&new_parsed, &exclude_extensions);
 
     // The v1 JSON contract keeps exact matching so its bytes and IDs never
     // change; Markdown and v2 pair moved operations unless --exact-paths.
@@ -165,6 +171,7 @@ fn run_diff<W: Write>(
             &new_sha,
             &spec_diff,
             &resolver,
+            &include_extensions,
         )?)
     } else {
         None
@@ -224,6 +231,58 @@ fn check_omit_surfaces(args: &DiffArgs) -> Result<()> {
             "--omit-surfaces requires --contract 2; v1 JSON has no contract surfaces"
         );
     }
+    Ok(())
+}
+
+/// Rejects `--token-estimator` / `--chars-per-token` on `diff` when `--context`
+/// is not enabled or when both flags are set programmatically.
+fn check_context_token_args(args: &DiffArgs) -> Result<()> {
+    if args.token_estimator.is_some() || args.chars_per_token.is_some() {
+        anyhow::ensure!(
+            args.context,
+            "--token-estimator and --chars-per-token on `diff` require --context (GraphQL Markdown only)"
+        );
+        anyhow::ensure!(
+            !(args.token_estimator.is_some() && args.chars_per_token.is_some()),
+            "--token-estimator cannot be combined with --chars-per-token"
+        );
+    }
+    Ok(())
+}
+
+/// Validates `--exclude-extension` and `--include-extensions` before reading
+/// any input or creating any output file.
+fn check_extension_args(args: &DiffArgs) -> Result<(Vec<diff::ExtensionFilter>, Vec<String>)> {
+    let exclude = args
+        .exclude_extensions
+        .iter()
+        .map(|raw| diff::ExtensionFilter::parse(raw))
+        .collect::<Result<Vec<_>>>()?;
+    if !args.include_extensions.is_empty() {
+        anyhow::ensure!(
+            args.format == DiffFormatArg::Json,
+            "--include-extensions requires --format json; Markdown output does not include extension metadata"
+        );
+        anyhow::ensure!(
+            args.contract == 2,
+            "--include-extensions requires --contract 2; v1 JSON does not include extension metadata"
+        );
+    }
+    let include =
+        crate::contract::parse_extension_names(args.include_extensions.iter().map(String::as_str))?;
+    Ok((exclude, include))
+}
+
+/// Rejects OpenAPI-only vendor-extension flags on GraphQL and protobuf diffs.
+fn ensure_openapi_extension_flags(args: &DiffArgs) -> Result<()> {
+    anyhow::ensure!(
+        args.exclude_extensions.is_empty(),
+        "--exclude-extension is OpenAPI-only; GraphQL and protobuf diffs do not support it"
+    );
+    anyhow::ensure!(
+        args.include_extensions.is_empty(),
+        "--include-extensions is OpenAPI-only; GraphQL and protobuf diffs do not support it"
+    );
     Ok(())
 }
 
@@ -294,11 +353,12 @@ fn run_graphql_diff<W: Write>(
             graphql::write_diff(&mut writer, &document.changes, args.report, &old, &new)?;
             if args.context {
                 writeln!(writer, "## Focused context\n")?;
-                graphql::write_focused_context(
+                graphql::write_focused_context_with(
                     &mut writer,
                     &new,
                     &document.changes,
                     args.max_tokens,
+                    args.context_token_estimator(),
                     notice,
                 )?;
                 writer.flush()?;

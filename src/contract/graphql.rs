@@ -1691,6 +1691,7 @@ fn entity(
         native: location(coordinate),
         attributes,
         references,
+        extensions: indexmap::IndexMap::new(),
     }
 }
 fn input_attributes(v: &InputValueDef) -> Value {
@@ -1953,6 +1954,7 @@ impl Facts<'_> {
             native_kind: native_kind.into(),
             details,
             uses: Vec::new(),
+            extensions: None,
         };
         change.refresh_id();
         self.changes.push(change);
@@ -2394,7 +2396,7 @@ pub fn diff(old: &Document, new: &Document) -> Result<Vec<Change>> {
 // Rendering
 
 /// Operation methods used by the renderer IR for GraphQL root fields.
-pub const OPERATION_METHODS: [&str; 3] = ["QUERY", "MUTATION", "SUBSCRIPTION"];
+pub const OPERATION_METHODS: [&str; 3] = crate::models::GRAPHQL_OPERATION_METHODS;
 
 fn schema_for(doc: &Document, ty: &TypeRef) -> crate::Schema {
     use crate::Schema;
@@ -2608,9 +2610,11 @@ pub fn documentation(doc: &Document) -> crate::ApiDocumentation {
                 responses,
                 deprecated: f.deprecation.deprecated,
                 untagged: false,
+                extensions: indexmap::IndexMap::new(),
             });
         }
     }
+    let declared_services = services.iter().map(|s| s.name.clone()).collect();
     crate::ApiDocumentation {
         title: "GraphQL schema".into(),
         version: String::new(),
@@ -2624,6 +2628,7 @@ pub fn documentation(doc: &Document) -> crate::ApiDocumentation {
         schemas,
         unparsed_schemas: IndexMap::new(),
         examples: IndexMap::new(),
+        declared_services,
     }
 }
 
@@ -2698,6 +2703,26 @@ pub fn write_focused_context(
     max_tokens: Option<usize>,
     notice: &mut dyn FnMut(&str),
 ) -> Result<()> {
+    write_focused_context_with(
+        writer,
+        new,
+        changes,
+        max_tokens,
+        crate::TokenEstimator::Default,
+        notice,
+    )
+}
+
+/// [`write_focused_context`] with an explicit [`crate::TokenEstimator`] for
+/// the `max_tokens` budget (for example [`crate::TokenEstimator::Claude`]).
+pub fn write_focused_context_with(
+    writer: &mut impl std::io::Write,
+    new: &Document,
+    changes: &[Change],
+    max_tokens: Option<usize>,
+    token_estimator: crate::TokenEstimator,
+    notice: &mut dyn FnMut(&str),
+) -> Result<()> {
     let operations = affected_operations(new, changes);
     if operations.is_empty() {
         writeln!(
@@ -2711,6 +2736,7 @@ pub fn write_focused_context(
     config.detail_level = crate::DetailLevel::Full;
     config.include_schemas = true;
     config.max_tokens = max_tokens;
+    config.token_estimator = token_estimator;
     let mut selector = crate::OperationSelector::default();
     for endpoint in doc
         .endpoints

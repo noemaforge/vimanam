@@ -205,6 +205,8 @@ pub(crate) struct Operation {
     pub deprecated: Option<bool>,
     #[serde(rename = "security", skip_serializing_if = "Option::is_none")]
     pub security: Option<Vec<HashMap<String, Vec<String>>>>,
+    #[serde(flatten, serialize_with = "sorted_extensions")]
+    pub extensions: HashMap<String, serde_json::Value>,
 }
 
 /// A parameter declaration, or a synthetic OAS3 request-body parameter.
@@ -549,7 +551,12 @@ pub struct Endpoint {
     // explicitly tagged with it. The spec hygiene report reads this flag.
     /// Whether missing usable tags required attribution to a default service.
     pub untagged: bool,
+    /// Vendor extensions (`x-*`) and unknown operation-level fields in deterministic key order.
+    pub extensions: IndexMap<String, serde_json::Value>,
 }
+
+/// Method names used by GraphQL root operations in [`Endpoint::method`].
+pub(crate) const GRAPHQL_OPERATION_METHODS: [&str; 3] = ["QUERY", "MUTATION", "SUBSCRIPTION"];
 
 /// Configuration for documentation generation
 #[derive(Debug, Clone)]
@@ -600,12 +607,97 @@ pub struct DocConfig {
     pub sort_method: SortMethod,
     // When set, the generator renders at progressively lower detail until the
     // estimated token count fits this budget (`--max-tokens`).
-    /// Approximate body budget using characters/4; explicit schema reads remain intact.
+    /// Approximate body budget using [`Self::token_estimator`]; explicit schema reads remain intact.
     pub max_tokens: Option<usize>,
+    /// Heuristic character-to-token estimator (`chars / 4` by default).
+    pub token_estimator: TokenEstimator,
     // Append the spec hygiene report after the documentation (on by default;
     // `--no-report` turns it off).
     /// Append hygiene in the CLI adapter; body-only Markdown rendering ignores this flag.
     pub include_report: bool,
+}
+
+/// Heuristic character-to-token estimator used for `--max-tokens`,
+/// `--overview-max-tokens`, `--stats`, `--costs`, and Skill hub read estimates.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum TokenEstimator {
+    /// Default `chars / 4` heuristic, rounded up (tracks `o200k_base` within ~3%
+    /// on Vimanam Markdown).
+    #[default]
+    Default,
+    /// Calibrated Anthropic Claude estimator (`chars / 2.4`, rounded up —
+    /// `~1.67x` default `chars / 4`, calibrated to the empirical `1.61x`
+    /// Claude-to-`o200k_base` Vimanam Markdown median).
+    Claude,
+    /// Custom positive finite characters-per-token divisor (`chars / r`,
+    /// rounded up).
+    CharsPerToken(f64),
+}
+
+impl TokenEstimator {
+    /// Minimum finite characters-per-token divisor accepted by
+    /// [`Self::with_chars_per_token`] and `--chars-per-token`.
+    pub const MIN_CHARS_PER_TOKEN: f64 = 0.01;
+
+    /// Construct a custom `chars / divisor` estimator, rejecting non-finite
+    /// divisors or divisors below [`Self::MIN_CHARS_PER_TOKEN`] (`0.01`).
+    pub fn with_chars_per_token(divisor: f64) -> anyhow::Result<Self> {
+        anyhow::ensure!(
+            divisor.is_finite() && divisor >= Self::MIN_CHARS_PER_TOKEN,
+            "characters-per-token divisor must be a finite number >= {}, got {divisor}",
+            Self::MIN_CHARS_PER_TOKEN
+        );
+        Ok(Self::CharsPerToken(divisor))
+    }
+
+    fn valid_custom_divisor(divisor: f64) -> Option<f64> {
+        (divisor.is_finite() && divisor >= Self::MIN_CHARS_PER_TOKEN && divisor != 4.0)
+            .then_some(divisor)
+    }
+
+    /// Estimate tokens for `chars` Unicode scalar values, rounded up.
+    pub fn estimate_chars(self, chars: usize) -> usize {
+        if chars == 0 {
+            return 0;
+        }
+        match self {
+            Self::Default => chars.div_ceil(4),
+            // Exact rational `chars / 2.4 == (chars * 5) / 12` avoids IEEE-754
+            // rounding drift at multiples of 2.4 (e.g. 24 chars -> 10 tokens).
+            Self::Claude => ((chars as u128 * 5).div_ceil(12)) as usize,
+            Self::CharsPerToken(divisor) => match Self::valid_custom_divisor(divisor) {
+                None => chars.div_ceil(4),
+                Some(2.4) => ((chars as u128 * 5).div_ceil(12)) as usize,
+                Some(d) => ((chars as f64) / d).ceil() as usize,
+            },
+        }
+    }
+
+    /// Human-readable formula used in Skill hub headers (for example
+    /// `"characters/4"` or `"characters/2.4"`).
+    pub(crate) fn characters_formula(self) -> String {
+        match self {
+            Self::Default => "characters/4".to_string(),
+            Self::Claude => "characters/2.4".to_string(),
+            Self::CharsPerToken(divisor) => match Self::valid_custom_divisor(divisor) {
+                None => "characters/4".to_string(),
+                Some(d) => format!("characters/{d}"),
+            },
+        }
+    }
+
+    /// Short formula used in `--costs` preamble.
+    #[cfg(feature = "cli")]
+    pub(crate) fn short_formula(self) -> String {
+        match self {
+            Self::Default => "chars/4".to_string(),
+            Self::Claude => "chars/2.4 (claude preset)".to_string(),
+            Self::CharsPerToken(divisor) => match Self::valid_custom_divisor(divisor) {
+                None => "chars/4".to_string(),
+                Some(d) => format!("chars/{d}"),
+            },
+        }
+    }
 }
 
 impl DocConfig {
@@ -635,6 +727,7 @@ impl DocConfig {
             include_toc: true,
             sort_method: SortMethod::Alphabetical,
             max_tokens: None,
+            token_estimator: TokenEstimator::Default,
             include_report: false,
         }
     }
@@ -759,6 +852,12 @@ pub struct ApiDocumentation {
     // Reusable examples (`components/examples`), keyed by name for `$ref` lookups.
     /// Named source examples in declaration order.
     pub examples: IndexMap<String, Example>,
+    /// Service names explicitly declared at top-level `spec.tags` (or format
+    /// equivalent), so [`crate::diff::exclude_extensions`] keeps declared
+    /// services while pruning services inferred solely from excluded
+    /// operations. Callers constructing `ApiDocumentation` directly may leave
+    /// this empty or populate it with declared service names.
+    pub declared_services: IndexSet<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -767,4 +866,50 @@ pub(crate) enum SplitMode {
     Service,
     Tag,
     Endpoint,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn direct_invalid_chars_per_token_falls_back_consistently_for_math_and_formulas() {
+        for bad in [
+            0.0,
+            -0.0,
+            -1.0,
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            1e-6,
+            1e-20,
+            0.0099,
+            4.0,
+        ] {
+            let est = TokenEstimator::CharsPerToken(bad);
+            assert_eq!(
+                est.estimate_chars(100),
+                25,
+                "fallback math mismatch for {bad:?}"
+            );
+            assert_eq!(
+                est.characters_formula(),
+                "characters/4",
+                "characters_formula mismatch for {bad:?}"
+            );
+            #[cfg(feature = "cli")]
+            assert_eq!(
+                est.short_formula(),
+                "chars/4",
+                "short_formula mismatch for {bad:?}"
+            );
+        }
+
+        let min = TokenEstimator::with_chars_per_token(TokenEstimator::MIN_CHARS_PER_TOKEN)
+            .expect("MIN_CHARS_PER_TOKEN must be accepted");
+        assert_eq!(min.estimate_chars(1), 100);
+        assert_eq!(min.characters_formula(), "characters/0.01");
+        #[cfg(feature = "cli")]
+        assert_eq!(min.short_formula(), "chars/0.01");
+    }
 }

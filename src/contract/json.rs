@@ -1,9 +1,8 @@
 //! JSON v2 envelope around neutral surfaces and facts.
 use super::{Change, Contract, Severity};
-use crate::diff::{
-    Deltas,
-    json::{JsonDeltas, JsonGenerator},
-};
+#[cfg(feature = "openapi")]
+use crate::diff::Deltas;
+use crate::diff::json::{JsonDeltas, JsonGenerator};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -144,6 +143,7 @@ impl JsonDiffWithoutSurfaces {
 /// Build an OpenAPI neutral v2 comparison; input hashes come from exact parsed bytes.
 ///
 /// Propagates duplicate entity IDs from the surface comparison instead of panicking.
+#[cfg(feature = "openapi")]
 pub fn openapi(
     old: &crate::ApiDocumentation,
     new: &crate::ApiDocumentation,
@@ -163,6 +163,7 @@ pub fn openapi(
 
 /// [`openapi`] with explicit operation matching; `Moves` pairs operations
 /// moved across a path change (see [`super::openapi::diff_with`]).
+#[cfg(feature = "openapi")]
 pub fn openapi_with(
     old: &crate::ApiDocumentation,
     new: &crate::ApiDocumentation,
@@ -170,6 +171,21 @@ pub fn openapi_with(
     old_sha: &str,
     new_sha: &str,
     matching: crate::diff::EndpointMatching,
+) -> anyhow::Result<JsonDiff> {
+    openapi_with_extensions(old, new, deltas, old_sha, new_sha, matching, &[])
+}
+
+/// [`openapi_with`] with opt-in `x-*` vendor-extension metadata attached to
+/// operation [`super::Entity`] and [`super::Change`] records.
+#[cfg(feature = "openapi")]
+pub fn openapi_with_extensions(
+    old: &crate::ApiDocumentation,
+    new: &crate::ApiDocumentation,
+    deltas: Option<&Deltas>,
+    old_sha: &str,
+    new_sha: &str,
+    matching: crate::diff::EndpointMatching,
+    include_extensions: &[String],
 ) -> anyhow::Result<JsonDiff> {
     let resolver = crate::resolve::PairResolver::for_docs(old, new);
     openapi_from(
@@ -180,11 +196,14 @@ pub fn openapi_with(
         new_sha,
         &crate::diff::diff_with_resolver(old, new, matching, &resolver),
         &resolver,
+        include_extensions,
     )
 }
 
 /// [`openapi_with`] over an endpoint diff the caller already computed for the
 /// same specs (and also renders), so operation moves are paired once.
+#[cfg(feature = "openapi")]
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn openapi_from(
     old: &crate::ApiDocumentation,
     new: &crate::ApiDocumentation,
@@ -193,6 +212,7 @@ pub(crate) fn openapi_from(
     new_sha: &str,
     legacy: &crate::diff::SpecDiff,
     resolver: &crate::resolve::PairResolver,
+    include_extensions: &[String],
 ) -> anyhow::Result<JsonDiff> {
     // Deltas do not depend on the changes; convert them without re-diffing.
     let empty = crate::diff::SpecDiff {
@@ -204,8 +224,13 @@ pub(crate) fn openapi_from(
         unparsed_definitions: Vec::new(),
     };
     let legacy_json = crate::diff::json::to_json(&empty, deltas, old_sha, new_sha);
-    let (changes, old_surface, new_surface) =
-        super::openapi::diff_from_surfaces(old, new, legacy, resolver)?;
+    let (changes, old_surface, new_surface) = super::openapi::diff_from_surfaces_with_extensions(
+        old,
+        new,
+        legacy,
+        resolver,
+        include_extensions,
+    )?;
     let mut document = to_json(
         old_surface,
         new_surface,

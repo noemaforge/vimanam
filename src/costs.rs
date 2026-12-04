@@ -2,8 +2,9 @@
 //! rendering costs, reference amplification and hotspots, printed instead of
 //! the documentation.
 //!
-//! All numbers reuse the [`estimate_tokens`] chars/4 heuristic over real
-//! renders; none are tokenizer counts or billing figures. Three distinct
+//! All numbers reuse the [`estimate_tokens_with`] heuristic (`chars/4` by
+//! default, configurable via `--token-estimator` / `--chars-per-token`) over
+//! real renders; none are tokenizer counts or billing figures. Three distinct
 //! measurements are reported, and the output labels each one so they cannot be
 //! confused:
 //!
@@ -35,12 +36,12 @@ use indexmap::IndexSet;
 
 use crate::markdown::{
     AutoBound, ResolvedConfig, SchemaUse, definition_section_tokens, detail_level_name,
-    estimate_tokens, inline_expansion_tokens, render_resolved, resolve_schema_depth,
+    estimate_tokens_with, inline_expansion_tokens, render_resolved, resolve_schema_depth,
     service_is_visible, short_schema_reference, visible_endpoints,
 };
 use crate::models::{
     AdditionalProperties, ApiDocumentation, DocConfig, Endpoint, OperationRef, OperationSelector,
-    Schema,
+    Schema, TokenEstimator,
 };
 use crate::utils::resolve_schema_reference;
 
@@ -97,6 +98,8 @@ pub(crate) struct SchemaCost {
 pub(crate) struct CostReport {
     /// The `--detail` value name the costs were measured at (e.g. `full`).
     pub detail_name: String,
+    /// Heuristic estimator used to compute all token figures.
+    pub token_estimator: TokenEstimator,
     /// Whether the analyzed configuration renders schemas inline.
     pub inline_schemas: bool,
     /// `--schema-depth` chosen automatically, and why: a large selected
@@ -136,7 +139,7 @@ pub(crate) fn compute(doc: &ApiDocumentation, config: &DocConfig) -> Result<Cost
     let total_tokens = if visible.is_empty() {
         0
     } else {
-        estimate_tokens(&whole)
+        estimate_tokens_with(&whole, config.token_estimator)
     };
 
     let endpoints: Vec<EndpointCost> = visible
@@ -163,6 +166,7 @@ pub(crate) fn compute(doc: &ApiDocumentation, config: &DocConfig) -> Result<Cost
 
     Ok(CostReport {
         detail_name: detail_level_name(&config.detail_level).to_string(),
+        token_estimator: config.token_estimator,
         inline_schemas: config.inline_schemas,
         auto_schema_depth: resolved.auto_depth().zip(resolved.bound),
         notice: resolved.notice.clone(),
@@ -204,7 +208,7 @@ fn estimate_slice(
     let slice = resolved.with_config(slice_config);
     let mut buffer = Vec::new();
     render_resolved(&mut buffer, doc, &slice)?;
-    Ok(estimate_tokens(&buffer))
+    Ok(estimate_tokens_with(&buffer, slice.config.token_estimator))
 }
 
 /// The service an endpoint's slice is measured under: with a user
@@ -235,7 +239,7 @@ fn schema_cost(
     let definition_depth = definition_depth(config, use_stats.min_depth);
     let definition_tokens = definition_section_tokens(doc, config, reference, definition_depth);
     let (inline_per_use_tokens, inline_bounded) = inline_expansion_tokens(doc, config, reference);
-    let inline_total_tokens = use_stats.count * inline_per_use_tokens;
+    let inline_total_tokens = use_stats.count.saturating_mul(inline_per_use_tokens);
     let amplification =
         (definition_tokens > 0).then(|| inline_total_tokens as f64 / definition_tokens as f64);
 
@@ -426,7 +430,8 @@ pub(crate) fn write_costs<W: Write>(writer: &mut W, report: &CostReport) -> Resu
     writeln!(writer, "{MODE_HEADER}")?;
     writeln!(
         writer,
-        "~TOKENS are chars/4 estimates over rendered output — not tokenizer counts and not billing figures."
+        "~TOKENS are {} estimates over rendered output — not tokenizer counts and not billing figures.",
+        report.token_estimator.short_formula()
     )?;
     let schema_mode = if report.inline_schemas {
         "inline (every use site expands; no definitions section)"
@@ -697,6 +702,7 @@ mod tests {
     fn sample_report() -> CostReport {
         CostReport {
             detail_name: "full".into(),
+            token_estimator: TokenEstimator::Default,
             inline_schemas: false,
             auto_schema_depth: None,
             notice: None,
@@ -914,5 +920,18 @@ mod tests {
         report.inline_schemas = true;
         let text = render_to_string(&report);
         assert!(text.contains("schemas inline"), "{text}");
+    }
+
+    #[test]
+    fn schema_cost_saturates_inline_total_on_extreme_use_count() {
+        let doc = crate::parse_openapi("tests/fixtures/costs_oas3.json").unwrap();
+        let config = DocConfig::unfiltered();
+        let use_stats = SchemaUse {
+            count: usize::MAX,
+            min_depth: 0,
+        };
+        let row = schema_cost(&doc, &config, "#/components/schemas/User", &use_stats);
+        assert!(row.inline_per_use_tokens > 0);
+        assert_eq!(row.inline_total_tokens, usize::MAX);
     }
 }

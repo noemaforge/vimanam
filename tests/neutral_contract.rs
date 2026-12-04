@@ -161,6 +161,7 @@ fn generic_adapter_has_no_http_requirement_and_owns_directional_verdict() {
         },
         attributes: json!({"nullable":false}),
         references: vec![],
+        extensions: Default::default(),
     };
     let old = contract::Contract {
         format: Format::Graphql,
@@ -316,6 +317,7 @@ fn generic_comparison_reports_reference_and_native_wire_changes() {
         },
         attributes: json!({"type":"int32"}),
         references: vec!["ve2_type_a".into()],
+        extensions: Default::default(),
     };
     let old = contract::Contract {
         format: Format::Protobuf,
@@ -1083,4 +1085,429 @@ fn deprecation_in_a_later_response_media_type_is_reported_once() {
         .filter(|c| c.kind == ChangeKind::DeprecatedChanged)
         .collect();
     assert_eq!(facts.len(), 1, "{facts:#?}");
+}
+
+#[test]
+fn operation_extensions_filter_and_passthrough_keep_ids_and_verdicts_unchanged() {
+    use vimanam::diff::{EndpointMatching, ExtensionFilter, exclude_extensions};
+
+    assert_eq!(
+        ExtensionFilter::parse("x-internal=true").unwrap(),
+        ExtensionFilter::new("x-internal", json!(true))
+    );
+    assert_eq!(
+        ExtensionFilter::parse("x-tier=2").unwrap(),
+        ExtensionFilter::new("x-tier", json!(2))
+    );
+    assert_eq!(
+        ExtensionFilter::parse("x-stage=beta").unwrap(),
+        ExtensionFilter::new("x-stage", json!("beta"))
+    );
+    assert_eq!(
+        ExtensionFilter::parse("x-flag=\"true\"").unwrap(),
+        ExtensionFilter::new("x-flag", json!("true"))
+    );
+    assert!(ExtensionFilter::parse("x-internal").is_err());
+    assert!(ExtensionFilter::parse("=true").is_err());
+    for invalid in ["internal=true", "x-=true", "deprecated=true", "x-a b=true"] {
+        assert!(
+            ExtensionFilter::parse(invalid).is_err(),
+            "expected non-x-* or malformed --exclude-extension {invalid:?} to fail"
+        );
+    }
+
+    assert_eq!(
+        contract::parse_extension_names(["x-z,x-a", "x-a"]).unwrap(),
+        vec!["x-a".to_string(), "x-z".to_string()]
+    );
+    for invalid in ["", "x-", "internal", "x-a,,x-b", "x-a b"] {
+        assert!(
+            contract::parse_extension_names([invalid]).is_err(),
+            "{invalid:?}"
+        );
+    }
+
+    let old_json = json!({
+        "openapi": "3.0.3",
+        "info": {"title": "Ext", "version": "1"},
+        "paths": {
+            "/v1/items": {"get": {
+                "operationId": "listItems",
+                "x-zeta": "old-z",
+                "x-alpha": 1,
+                "x-internal": false,
+                "parameters": [{"name": "dropped", "in": "query", "schema": {"type": "string"}}],
+                "responses": {"200": {"description": "ok"}}
+            }},
+            "/secret": {"delete": {
+                "operationId": "deleteSecret",
+                "x-internal": true,
+                "responses": {"204": {"description": "ok"}}
+            }},
+            "/becoming-public": {"get": {
+                "operationId": "becomingPublic",
+                "x-internal": true,
+                "responses": {"200": {"description": "ok"}}
+            }},
+            "/becoming-internal": {"get": {
+                "operationId": "becomingInternal",
+                "x-internal": false,
+                "responses": {"200": {"description": "ok"}}
+            }}
+        }
+    });
+    let new_json = json!({
+        "openapi": "3.0.3",
+        "info": {"title": "Ext", "version": "2"},
+        "paths": {
+            "/v2/items": {"get": {
+                "operationId": "listItems",
+                "x-alpha": 2,
+                "x-zeta": "new-z",
+                "x-internal": false,
+                "parameters": [{"name": "added", "in": "query", "schema": {"type": "string"}}],
+                "responses": {"200": {"description": "ok"}}
+            }},
+            "/becoming-public": {"get": {
+                "operationId": "becomingPublic",
+                "x-internal": false,
+                "responses": {"200": {"description": "ok"}}
+            }},
+            "/becoming-internal": {"get": {
+                "operationId": "becomingInternal",
+                "x-internal": true,
+                "responses": {"200": {"description": "ok"}}
+            }}
+        }
+    });
+
+    let old_doc = parse(&old_json);
+    let new_doc = parse(&new_json);
+
+    // Endpoint extensions preserve deterministic sorted key order.
+    let keys: Vec<_> = old_doc.endpoints[0].extensions.keys().cloned().collect();
+    assert_eq!(keys, vec!["x-alpha", "x-internal", "x-zeta"]);
+
+    // Default v2 JSON has zero `extensions` keys on entities or changes.
+    let baseline = contract::json::openapi_with(
+        &old_doc,
+        &new_doc,
+        None,
+        "00",
+        "11",
+        EndpointMatching::Moves,
+    )
+    .unwrap();
+    let baseline_val = serde_json::to_value(&baseline).unwrap();
+    for side in ["old", "new"] {
+        assert!(
+            baseline_val[side]["contract"]["entities"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|e| e.get("extensions").is_none())
+        );
+    }
+    assert!(
+        baseline_val["changes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|c| c.get("extensions").is_none())
+    );
+
+    // Passthrough preserves exact ve2_ and vc2_ IDs and verdicts, including across moves.
+    let selected = vec!["x-zeta".to_string(), "x-alpha".to_string()];
+    let with_ext = contract::json::openapi_with_extensions(
+        &old_doc,
+        &new_doc,
+        None,
+        "00",
+        "11",
+        EndpointMatching::Moves,
+        &selected,
+    )
+    .unwrap();
+    assert_eq!(
+        baseline
+            .old
+            .contract
+            .entities
+            .iter()
+            .map(|e| &e.id)
+            .collect::<Vec<_>>(),
+        with_ext
+            .old
+            .contract
+            .entities
+            .iter()
+            .map(|e| &e.id)
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
+        baseline
+            .changes
+            .iter()
+            .map(|c| (&c.id, c.kind, c.severity))
+            .collect::<Vec<_>>(),
+        with_ext
+            .changes
+            .iter()
+            .map(|c| (&c.id, c.kind, c.severity))
+            .collect::<Vec<_>>()
+    );
+    for c in &with_ext.changes {
+        assert_eq!(c.id, contract::change_id(c));
+    }
+    // Moved operation + restored removal + new addition all carry paired before/after extensions.
+    for kind in [
+        ChangeKind::OperationMoved,
+        ChangeKind::ArgumentRemoved,
+        ChangeKind::ArgumentAdded,
+    ] {
+        let fact = with_ext
+            .changes
+            .iter()
+            .find(|c| c.kind == kind)
+            .unwrap_or_else(|| panic!("missing {kind:?}"));
+        let ext = serde_json::to_value(fact.extensions.as_ref().unwrap()).unwrap();
+        assert_eq!(
+            ext,
+            json!({
+                "before": {"x-alpha": 1, "x-zeta": "old-z"},
+                "after": {"x-alpha": 2, "x-zeta": "new-z"}
+            }),
+            "wrong extensions on {kind:?}"
+        );
+    }
+
+    // Filtering drops x-internal=true before diffing, turning flips into added/removed.
+    let filter = [ExtensionFilter::parse("x-internal=true").unwrap()];
+    let filtered_old = exclude_extensions(&old_doc, &filter);
+    let filtered_new = exclude_extensions(&new_doc, &filter);
+    let filtered_changes =
+        contract::openapi::diff_with(&filtered_old, &filtered_new, EndpointMatching::Moves)
+            .unwrap();
+    assert!(
+        !filtered_changes.iter().any(|c| matches!(
+            &c.native,
+            NativeLocation::Openapi { path: Some(p), .. } if p == "/secret"
+        )),
+        "internal removal must be excluded"
+    );
+    assert!(filtered_changes.iter().any(|c| {
+        c.kind == ChangeKind::OperationAdded
+            && c.severity == Severity::NonBreaking
+            && matches!(&c.native, NativeLocation::Openapi { path: Some(p), .. } if p == "/becoming-public")
+    }));
+    assert!(filtered_changes.iter().any(|c| {
+        c.kind == ChangeKind::OperationRemoved
+            && c.severity == Severity::Breaking
+            && matches!(&c.native, NativeLocation::Openapi { path: Some(p), .. } if p == "/becoming-internal")
+    }));
+}
+
+#[test]
+fn exclude_extensions_prunes_undeclared_services_and_recomputes_untagged_defaults() {
+    use vimanam::diff::{EndpointMatching, ExtensionFilter, compute_deltas, exclude_extensions};
+
+    let filter = [ExtensionFilter::parse("x-internal=true").unwrap()];
+
+    // Scenario 1: excluded op is the sole bearer of an undeclared tag `"InternalAdmin"`.
+    // Adding or removing it must not emit ServiceAdded/ServiceRemoved or leak
+    // `/services/InternalAdmin` into v2 JSON surfaces. Explicitly declared top-level
+    // tags are preserved even if their operations are excluded.
+    let s1_old = parse(&json!({
+        "openapi": "3.0.3",
+        "info": {"title": "Svc", "version": "1"},
+        "tags": [{"name": "DeclaredEmpty", "description": "explicitly declared"}],
+        "paths": {
+            "/admin": {"get": {
+                "tags": ["InternalAdmin"],
+                "x-internal": true,
+                "responses": {"200": {"description": "ok"}}
+            }},
+            "/declared-hidden": {"get": {
+                "tags": ["DeclaredEmpty"],
+                "x-internal": true,
+                "responses": {"200": {"description": "ok"}}
+            }},
+            "/public": {"get": {
+                "tags": ["Public"],
+                "responses": {"200": {"description": "ok"}}
+            }}
+        }
+    }));
+    let s1_new = parse(&json!({
+        "openapi": "3.0.3",
+        "info": {"title": "Svc", "version": "2"},
+        "tags": [{"name": "DeclaredEmpty", "description": "explicitly declared"}],
+        "paths": {
+            "/public": {"get": {
+                "tags": ["Public"],
+                "responses": {"200": {"description": "ok"}}
+            }}
+        }
+    }));
+    let f1_old = exclude_extensions(&s1_old, &filter);
+    let f1_new = exclude_extensions(&s1_new, &filter);
+    let doc1 =
+        contract::json::openapi_with(&f1_old, &f1_new, None, "00", "11", EndpointMatching::Moves)
+            .unwrap();
+    assert!(
+        doc1.changes.is_empty(),
+        "expected no changes when sole-bearer undeclared tag op is excluded, got: {:#?}",
+        doc1.changes
+    );
+    for side_contract in [&doc1.old.contract, &doc1.new.contract] {
+        let svc_names: Vec<&str> = side_contract
+            .entities
+            .iter()
+            .filter(|e| e.kind == EntityKind::Service)
+            .map(|e| e.name.as_str())
+            .collect();
+        assert_eq!(svc_names, vec!["DeclaredEmpty", "Public"]);
+    }
+
+    // Scenario 2: no top-level `tags`; deleted excluded op carries `"InternalOnly"` while
+    // untagged public op `GET /health` survives. Pruning must restore default `"API"` on
+    // `GET /health` so no spurious ServiceRemoved/ServiceAdded/ConstraintChanged occurs.
+    let s2_old = parse(&json!({
+        "openapi": "3.0.3",
+        "info": {"title": "Untagged", "version": "1"},
+        "paths": {
+            "/admin": {"get": {
+                "tags": ["InternalOnly"],
+                "x-internal": true,
+                "responses": {"200": {"description": "ok"}}
+            }},
+            "/health": {"get": {
+                "operationId": "healthCheck",
+                "responses": {"200": {"description": "ok"}}
+            }}
+        }
+    }));
+    let s2_new = parse(&json!({
+        "openapi": "3.0.3",
+        "info": {"title": "Untagged", "version": "2"},
+        "paths": {
+            "/health": {"get": {
+                "operationId": "healthCheck",
+                "responses": {"200": {"description": "ok"}}
+            }}
+        }
+    }));
+    let f2_old = exclude_extensions(&s2_old, &filter);
+    let f2_new = exclude_extensions(&s2_new, &filter);
+    assert_eq!(f2_old.services.len(), 1);
+    assert_eq!(f2_old.services[0].name, "API");
+    assert_eq!(f2_old.endpoints[0].services, vec!["API"]);
+
+    let deltas = compute_deltas(&f2_old, &f2_new).unwrap();
+    assert!(
+        deltas.hygiene.iter().all(|(_, old, new)| old == new),
+        "hygiene deltas must stay identical when excluded op is removed: {:?}",
+        deltas.hygiene
+    );
+    assert_eq!(deltas.tokens_old, deltas.tokens_new);
+
+    let doc2 = contract::json::openapi_with(
+        &f2_old,
+        &f2_new,
+        Some(&deltas),
+        "00",
+        "11",
+        EndpointMatching::Moves,
+    )
+    .unwrap();
+    assert!(
+        doc2.changes.is_empty(),
+        "untagged surviving op must not emit service/constraint drift, got: {:#?}",
+        doc2.changes
+    );
+
+    // Scenario 3: no top-level `tags`; earlier excluded op shares undeclared tag
+    // `"Billing"` with a later public op, while `"Users"` appears before the public
+    // `"Billing"` op and untagged `GET /health` follows. Deleting the excluded op must
+    // rebuild `services` in post-filter order `["Users", "Billing"]` so `GET /health`
+    // gets default `"Users"` on both sides (zero changes, zero token delta).
+    let s3_old = parse(&json!({
+        "openapi": "3.0.3",
+        "info": {"title": "OrderCheck", "version": "1.0.0"},
+        "paths": {
+            "/admin/billing": {"get": {
+                "tags": ["Billing"],
+                "x-internal": true,
+                "responses": {"200": {"description": "ok"}}
+            }},
+            "/users": {"get": {
+                "tags": ["Users"],
+                "responses": {"200": {"description": "ok"}}
+            }},
+            "/billing": {"get": {
+                "tags": ["Billing"],
+                "responses": {"200": {"description": "ok"}}
+            }},
+            "/health": {"get": {
+                "operationId": "healthCheck",
+                "responses": {"200": {"description": "ok"}}
+            }}
+        }
+    }));
+    let s3_new = parse(&json!({
+        "openapi": "3.0.3",
+        "info": {"title": "OrderCheck", "version": "1.0.0"},
+        "paths": {
+            "/users": {"get": {
+                "tags": ["Users"],
+                "responses": {"200": {"description": "ok"}}
+            }},
+            "/billing": {"get": {
+                "tags": ["Billing"],
+                "responses": {"200": {"description": "ok"}}
+            }},
+            "/health": {"get": {
+                "operationId": "healthCheck",
+                "responses": {"200": {"description": "ok"}}
+            }}
+        }
+    }));
+    let f3_old = exclude_extensions(&s3_old, &filter);
+    let f3_new = exclude_extensions(&s3_new, &filter);
+    let old_svc_names: Vec<&str> = f3_old.services.iter().map(|s| s.name.as_str()).collect();
+    let new_svc_names: Vec<&str> = f3_new.services.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(old_svc_names, vec!["Users", "Billing"]);
+    assert_eq!(new_svc_names, vec!["Users", "Billing"]);
+    let old_health = f3_old
+        .endpoints
+        .iter()
+        .find(|e| e.path == "/health")
+        .unwrap();
+    assert_eq!(old_health.services, vec!["Users"]);
+
+    let deltas3 = compute_deltas(&f3_old, &f3_new).unwrap();
+    assert!(
+        deltas3.hygiene.iter().all(|(_, old, new)| old == new),
+        "hygiene deltas must stay identical after service-order rebuild: {:?}",
+        deltas3.hygiene
+    );
+    assert_eq!(
+        deltas3.tokens_old, deltas3.tokens_new,
+        "token delta must be 0 after service-order rebuild"
+    );
+
+    let doc3 = contract::json::openapi_with(
+        &f3_old,
+        &f3_new,
+        Some(&deltas3),
+        "00",
+        "11",
+        EndpointMatching::Moves,
+    )
+    .unwrap();
+    assert!(
+        doc3.changes.is_empty(),
+        "deleting excluded op sharing a later tag must not emit constraint/service drift, got: {:#?}",
+        doc3.changes
+    );
 }

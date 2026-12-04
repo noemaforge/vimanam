@@ -744,7 +744,7 @@ pub(super) fn first_success_response(endpoint: &Endpoint) -> Option<(&str, &Resp
         .find(|(code, _)| {
             code.starts_with('2')
                 || ((endpoint.method == "RPC"
-                    || crate::contract::graphql::OPERATION_METHODS
+                    || crate::models::GRAPHQL_OPERATION_METHODS
                         .contains(&endpoint.method.as_str()))
                     && code.as_str() == "result")
         })
@@ -763,7 +763,7 @@ pub(super) fn first_success_response(endpoint: &Endpoint) -> Option<(&str, &Resp
 /// [`REQUEST_BODY_LABEL`]. The third element is the root row's Required cell: the
 /// argument's non-null flag, or `None` (`-`) for a request body.
 pub(super) fn request_schema_roots(endpoint: &Endpoint) -> Vec<(&str, &Schema, Option<bool>)> {
-    if crate::contract::graphql::OPERATION_METHODS.contains(&endpoint.method.as_str()) {
+    if crate::models::GRAPHQL_OPERATION_METHODS.contains(&endpoint.method.as_str()) {
         return endpoint
             .parameters
             .iter()
@@ -1055,7 +1055,7 @@ pub(crate) fn definition_section_tokens(
     // The real section separates each entry from the next with a blank line;
     // without it every DEF row undercounts by one character.
     let _ = writeln!(&mut buffer);
-    super::estimate_tokens(&buffer)
+    super::estimate_tokens_with(&buffer, config.token_estimator)
 }
 
 /// Estimated tokens of one inline expansion of `reference` at a use site (the
@@ -1104,7 +1104,10 @@ pub(crate) fn inline_expansion_tokens(
     rows.truncate(INLINE_MEASURE_ROW_BUDGET);
     let mut buffer = Vec::new();
     let _ = write_rows(&mut buffer, &rows, false);
-    (super::estimate_tokens(&buffer), bounded)
+    (
+        super::estimate_tokens_with(&buffer, config.token_estimator),
+        bounded,
+    )
 }
 
 fn push_cutoff_row(
@@ -1867,6 +1870,7 @@ mod tests {
             schemas: IndexMap::new(),
             unparsed_schemas: IndexMap::new(),
             examples: IndexMap::new(),
+            declared_services: indexmap::IndexSet::new(),
         };
         for i in 0..10 {
             doc.schemas.insert(
@@ -1887,6 +1891,7 @@ mod tests {
 
     /// Mutually recursive components `C0..Cn`, each with `k` references to the
     /// next components plus a scalar, an array of refs and a composition.
+    #[cfg(feature = "openapi")]
     fn cyclic_doc(n: usize, k: usize) -> ApiDocumentation {
         let mut schemas = serde_json::Map::new();
         for i in 0..n {
@@ -1925,6 +1930,7 @@ mod tests {
             .expect("cyclic spec parses")
     }
 
+    #[cfg(feature = "openapi")]
     fn rendered_rows(doc: &ApiDocumentation, schema: &Schema, selected: bool) -> usize {
         let mut ctx = SchemaContext::new(doc, true);
         ctx.selected = selected;
@@ -1941,6 +1947,7 @@ mod tests {
         rows.len()
     }
 
+    #[cfg(feature = "openapi")]
     #[test]
     fn inline_row_count_matches_the_inline_render() {
         for (n, k) in [(1, 1), (3, 2), (5, 2), (4, 3)] {
@@ -1958,6 +1965,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "openapi")]
     #[test]
     fn inline_row_count_stops_past_cap() {
         let doc = cyclic_doc(40, 4);

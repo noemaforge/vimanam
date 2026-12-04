@@ -1465,6 +1465,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "openapi")]
     #[test]
     fn to_json_summary_matches_specdiff_counts() {
         let diff = crate::diff::diff(

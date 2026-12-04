@@ -110,7 +110,7 @@ use indexmap::IndexSet;
 use serde_json::Value;
 
 use crate::markdown::{estimate_tokens, generate_markdown, response_schema};
-use crate::models::{ApiDocumentation, DocConfig, Endpoint, Parameter, Schema};
+use crate::models::{ApiDocumentation, DocConfig, Endpoint, Parameter, Schema, Service};
 use crate::report;
 pub use crate::report::EndpointRef;
 use crate::resolve::{PairResolver, schema_json};
@@ -1519,6 +1519,7 @@ fn media_steps<'s, 'k, T>(
 
 /// The media types both sides declare, in old order with both values, or
 /// `None` when the two sides are not compared per media type.
+#[cfg(feature = "openapi")]
 fn shared_media<'k, T: Copy>(
     old: &[(Option<&'k str>, T)],
     new: &[(Option<&'k str>, T)],
@@ -1540,6 +1541,7 @@ fn shared_media<'k, T: Copy>(
 /// The body parameters a per-media comparison pairs, by media type in old
 /// order, or `None` when the two bodies are compared by their first ones
 /// (see the module docs, "Media types").
+#[cfg(feature = "openapi")]
 pub(crate) fn media_body_pairs<'a>(
     old: &'a Endpoint,
     new: &'a Endpoint,
@@ -1548,10 +1550,12 @@ pub(crate) fn media_body_pairs<'a>(
 }
 
 /// One media type's schemas on both sides (`None` when it has none).
+#[cfg(feature = "openapi")]
 pub(crate) type MediaSchemas<'a> = (&'a str, Option<&'a Schema>, Option<&'a Schema>);
 
 /// The response schemas a per-media comparison pairs, by media type in old
 /// order, or `None` when the response is compared by its first schemas.
+#[cfg(feature = "openapi")]
 pub(crate) fn media_response_pairs<'a>(
     old: &'a crate::models::Response,
     new: &'a crate::models::Response,
@@ -1812,6 +1816,129 @@ pub fn compute_deltas(old: &ApiDocumentation, new: &ApiDocumentation) -> Result<
         tokens_old: estimate_document(old, &config).context("Failed to render the old spec")?,
         tokens_new: estimate_document(new, &config).context("Failed to render the new spec")?,
     })
+}
+
+/// An operation-level vendor-extension filter (`KEY=VALUE`), used to exclude
+/// matching OpenAPI operations before comparing specs (`diff --exclude-extension`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExtensionFilter {
+    /// Extension key (for example `"x-internal"`).
+    pub key: String,
+    /// Extension value to match.
+    pub value: Value,
+}
+
+impl ExtensionFilter {
+    /// Creates an extension filter matching `key` equal to `value`.
+    pub fn new(key: impl Into<String>, value: Value) -> Self {
+        Self {
+            key: key.into(),
+            value,
+        }
+    }
+
+    /// Parses a `KEY=VALUE` argument. Rejects a missing `=` or invalid `x-*`
+    /// vendor-extension key; parses `VALUE` as a JSON scalar (`true`, `false`,
+    /// `null`, number, or quoted string), falling back to a plain JSON string
+    /// when `VALUE` is not valid scalar JSON.
+    pub fn parse(raw: &str) -> Result<Self> {
+        let Some((key, raw_value)) = raw.split_once('=') else {
+            anyhow::bail!(
+                "Invalid --exclude-extension '{raw}': expected KEY=VALUE (for example x-internal=true)"
+            );
+        };
+        crate::contract::validate_extension_name(key)
+            .with_context(|| format!("Invalid --exclude-extension '{raw}'"))?;
+        let value = match serde_json::from_str::<Value>(raw_value) {
+            Ok(v @ (Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_))) => v,
+            _ => Value::String(raw_value.to_owned()),
+        };
+        Ok(Self {
+            key: key.to_owned(),
+            value,
+        })
+    }
+
+    /// Whether `endpoint` declares [`Self::key`] with a value equal to [`Self::value`].
+    pub fn matches(&self, endpoint: &Endpoint) -> bool {
+        endpoint.extensions.get(&self.key) == Some(&self.value)
+    }
+}
+
+impl std::str::FromStr for ExtensionFilter {
+    type Err = anyhow::Error;
+
+    fn from_str(s: &str) -> Result<Self> {
+        Self::parse(s)
+    }
+}
+
+/// Returns `doc` with any operation matching `exclude` removed, rebuilding
+/// `services` in post-filter declaration and first-appearance order (matching
+/// `parser::extract_services` without the excluded operations) and recomputing
+/// the default service of surviving untagged operations. Borrows `doc` without
+/// cloning when `exclude` is empty.
+pub fn exclude_extensions<'a>(
+    doc: &'a ApiDocumentation,
+    exclude: &[ExtensionFilter],
+) -> std::borrow::Cow<'a, ApiDocumentation> {
+    if exclude.is_empty() {
+        return std::borrow::Cow::Borrowed(doc);
+    }
+    let mut filtered = doc.clone();
+    filtered
+        .endpoints
+        .retain(|endpoint| !exclude.iter().any(|filter| filter.matches(endpoint)));
+
+    let mut descriptions: HashMap<&str, &Option<String>> = HashMap::new();
+    for service in &doc.services {
+        descriptions
+            .entry(service.name.as_str())
+            .or_insert(&service.description);
+    }
+
+    let mut new_services = Vec::new();
+    let mut seen: IndexSet<String> = IndexSet::new();
+
+    for service in &doc.services {
+        if doc.declared_services.contains(&service.name) && seen.insert(service.name.clone()) {
+            new_services.push(service.clone());
+        }
+    }
+
+    for endpoint in &filtered.endpoints {
+        if endpoint.untagged {
+            continue;
+        }
+        for tag in &endpoint.services {
+            if seen.insert(tag.clone()) {
+                new_services.push(Service {
+                    name: tag.clone(),
+                    description: descriptions
+                        .get(tag.as_str())
+                        .and_then(|desc| (*desc).clone()),
+                });
+            }
+        }
+    }
+
+    if new_services.is_empty() {
+        new_services.push(Service {
+            name: "API".to_string(),
+            description: None,
+        });
+    }
+
+    filtered.services = new_services;
+
+    let default_service = filtered.services[0].name.clone();
+    for endpoint in &mut filtered.endpoints {
+        if endpoint.untagged {
+            endpoint.services = vec![default_service.clone()];
+        }
+    }
+
+    std::borrow::Cow::Owned(filtered)
 }
 
 fn estimate_document(doc: &ApiDocumentation, config: &DocConfig) -> Result<usize> {
@@ -2601,604 +2728,609 @@ mod tests {
         }
     }
 
-    fn component_doc(schemas: Value, paths: Value) -> ApiDocumentation {
-        let spec = json!({
-            "openapi": "3.0.3",
-            "info": {"title": "T", "version": "1"},
-            "paths": paths,
-            "components": {"schemas": schemas}
-        });
-        crate::parse_openapi_bytes(&serde_json::to_vec(&spec).unwrap(), "json", None).unwrap()
-    }
+    #[cfg(feature = "openapi")]
+    mod component_tests {
+        use super::*;
 
-    fn body(schema: Value) -> Value {
-        json!({"content": {"application/json": {"schema": schema}}})
-    }
+        fn component_doc(schemas: Value, paths: Value) -> ApiDocumentation {
+            let spec = json!({
+                "openapi": "3.0.3",
+                "info": {"title": "T", "version": "1"},
+                "paths": paths,
+                "components": {"schemas": schemas}
+            });
+            crate::parse_openapi_bytes(&serde_json::to_vec(&spec).unwrap(), "json", None).unwrap()
+        }
 
-    fn ok(schema: Value) -> Value {
-        json!({"200": {"description": "ok", "content": {"application/json": {"schema": schema}}}})
-    }
+        fn body(schema: Value) -> Value {
+            json!({"content": {"application/json": {"schema": schema}}})
+        }
 
-    #[test]
-    fn a_component_shared_by_request_and_response_reports_each_direction_once() {
-        let r = |name: &str| json!({"$ref": format!("#/components/schemas/{name}")});
-        let paths = json!({
-            "/a": {"post": {"requestBody": body(r("Wrap")), "responses": ok(r("Status"))}},
-            "/b": {"get": {"responses": ok(json!({"type": "array", "items": r("Wrap")}))}},
-            "/c": {"get": {"parameters": [{"name": "s", "in": "query", "schema": r("Status")}],
-                           "responses": ok(json!({"type": "string"}))}}
-        });
-        let schemas = |values: Value| {
-            json!({
-                "Wrap": {"type": "object", "properties": {"status": r("Status"), "self": r("Wrap")}},
-                "Status": {"type": "string", "enum": values}
-            })
-        };
-        let old = component_doc(schemas(json!(["a", "b"])), paths.clone());
-        let new = component_doc(schemas(json!(["a"])), paths);
-        let result = diff(&old, &new);
-        let rows: Vec<(Direction, Severity, usize)> = result
-            .changes
-            .iter()
-            .map(|change| match &change.kind {
-                ChangeKind::ComponentSchemaChanged {
-                    component,
-                    direction,
-                    change: value,
-                    uses,
-                    ..
-                } => {
-                    assert_eq!(component.old, "Status");
-                    assert!(!component.renamed());
-                    assert_eq!(value.pointer, "/enum/b");
-                    assert_eq!(change.endpoint, uses[0].endpoint);
-                    (*direction, severity(change), uses.len())
-                }
-                other => panic!("unexpected {other:?}"),
-            })
-            .collect();
-        // Request uses: POST /a body (via Wrap) and GET /c's parameter;
-        // response uses: POST /a 200 and GET /b 200 (via Wrap, a cycle).
-        assert_eq!(
-            rows,
-            vec![
-                (Direction::Request, Severity::Breaking, 2),
-                (Direction::Response, Severity::NonBreaking, 2),
-            ]
-        );
-        assert!(result.has_breaking());
-        assert_eq!(result.endpoints_changed(), 3);
-    }
+        fn ok(schema: Value) -> Value {
+            json!({"200": {"description": "ok", "content": {"application/json": {"schema": schema}}}})
+        }
 
-    #[test]
-    fn a_retargeted_reference_compares_the_two_components() {
-        let r = |name: &str| json!({"$ref": format!("#/components/schemas/{name}")});
-        let doc = |schemas: &Value, target: &str| {
-            component_doc(
-                schemas.clone(),
-                json!({"/p": {"get": {"responses": ok(r(target))}}}),
-            )
-        };
-        let schemas = json!({
-            "Pet": {"type": "object", "properties": {"name": {"type": "string"}}},
-            "Dog": {"type": "object", "required": ["name"], "properties": {"name": {"type": "string"}}}
-        });
-        // The retarget itself (review: typed clients depend on the name),
-        // then the structural difference between the two components.
-        assert_eq!(
-            rows(&diff(&doc(&schemas, "Pet"), &doc(&schemas, "Dog"))),
-            vec![
-                (
+        #[test]
+        fn a_component_shared_by_request_and_response_reports_each_direction_once() {
+            let r = |name: &str| json!({"$ref": format!("#/components/schemas/{name}")});
+            let paths = json!({
+                "/a": {"post": {"requestBody": body(r("Wrap")), "responses": ok(r("Status"))}},
+                "/b": {"get": {"responses": ok(json!({"type": "array", "items": r("Wrap")}))}},
+                "/c": {"get": {"parameters": [{"name": "s", "in": "query", "schema": r("Status")}],
+                               "responses": ok(json!({"type": "string"}))}}
+            });
+            let schemas = |values: Value| {
+                json!({
+                    "Wrap": {"type": "object", "properties": {"status": r("Status"), "self": r("Wrap")}},
+                    "Status": {"type": "string", "enum": values}
+                })
+            };
+            let old = component_doc(schemas(json!(["a", "b"])), paths.clone());
+            let new = component_doc(schemas(json!(["a"])), paths);
+            let result = diff(&old, &new);
+            let rows: Vec<(Direction, Severity, usize)> = result
+                .changes
+                .iter()
+                .map(|change| match &change.kind {
+                    ChangeKind::ComponentSchemaChanged {
+                        component,
+                        direction,
+                        change: value,
+                        uses,
+                        ..
+                    } => {
+                        assert_eq!(component.old, "Status");
+                        assert!(!component.renamed());
+                        assert_eq!(value.pointer, "/enum/b");
+                        assert_eq!(change.endpoint, uses[0].endpoint);
+                        (*direction, severity(change), uses.len())
+                    }
+                    other => panic!("unexpected {other:?}"),
+                })
+                .collect();
+            // Request uses: POST /a body (via Wrap) and GET /c's parameter;
+            // response uses: POST /a 200 and GET /b 200 (via Wrap, a cycle).
+            assert_eq!(
+                rows,
+                vec![
+                    (Direction::Request, Severity::Breaking, 2),
+                    (Direction::Response, Severity::NonBreaking, 2),
+                ]
+            );
+            assert!(result.has_breaking());
+            assert_eq!(result.endpoints_changed(), 3);
+        }
+
+        #[test]
+        fn a_retargeted_reference_compares_the_two_components() {
+            let r = |name: &str| json!({"$ref": format!("#/components/schemas/{name}")});
+            let doc = |schemas: &Value, target: &str| {
+                component_doc(
+                    schemas.clone(),
+                    json!({"/p": {"get": {"responses": ok(r(target))}}}),
+                )
+            };
+            let schemas = json!({
+                "Pet": {"type": "object", "properties": {"name": {"type": "string"}}},
+                "Dog": {"type": "object", "required": ["name"], "properties": {"name": {"type": "string"}}}
+            });
+            // The retarget itself (review: typed clients depend on the name),
+            // then the structural difference between the two components.
+            assert_eq!(
+                rows(&diff(&doc(&schemas, "Pet"), &doc(&schemas, "Dog"))),
+                vec![
+                    (
+                        "/p".into(),
+                        "component",
+                        "Pet->Dog/$ref".into(),
+                        Severity::Review
+                    ),
+                    (
+                        "/p".into(),
+                        "component",
+                        "Pet->Dog/required/name".into(),
+                        Severity::NonBreaking
+                    ),
+                ]
+            );
+
+            // Two names for the same shape: only the retarget.
+            let same = json!({
+                "Pet": {"type": "object"},
+                "Dog": {"type": "object", "description": "a dog"}
+            });
+            let result = diff(&doc(&same, "Pet"), &doc(&same, "Dog"));
+            assert_eq!(
+                rows(&result),
+                vec![(
                     "/p".into(),
                     "component",
                     "Pet->Dog/$ref".into(),
                     Severity::Review
-                ),
-                (
-                    "/p".into(),
-                    "component",
-                    "Pet->Dog/required/name".into(),
-                    Severity::NonBreaking
-                ),
-            ]
-        );
+                )]
+            );
+            let ChangeKind::ComponentSchemaChanged { change, .. } = &result.changes[0].kind else {
+                panic!("{result:#?}");
+            };
+            assert_eq!(
+                change.kind,
+                ValueChangeKind::Changed {
+                    old: json!("Pet"),
+                    new: json!("Dog")
+                }
+            );
+        }
 
-        // Two names for the same shape: only the retarget.
-        let same = json!({
-            "Pet": {"type": "object"},
-            "Dog": {"type": "object", "description": "a dog"}
-        });
-        let result = diff(&doc(&same, "Pet"), &doc(&same, "Dog"));
-        assert_eq!(
-            rows(&result),
-            vec![(
-                "/p".into(),
-                "component",
-                "Pet->Dog/$ref".into(),
-                Severity::Review
-            )]
-        );
-        let ChangeKind::ComponentSchemaChanged { change, .. } = &result.changes[0].kind else {
-            panic!("{result:#?}");
-        };
-        assert_eq!(
-            change.kind,
-            ValueChangeKind::Changed {
-                old: json!("Pet"),
-                new: json!("Dog")
-            }
-        );
-    }
+        #[test]
+        fn inline_and_inline_to_ref_changes_stay_at_the_use_site() {
+            let paths = |schema: Value| json!({"/p": {"get": {"responses": ok(schema)}}});
+            let schemas = json!({"Pet": {"type": "object", "properties": {"name": {"type": "string"}, "age": {"type": "integer"}}}});
+            let old = component_doc(
+                schemas.clone(),
+                paths(json!({"type": "object", "properties": {"name": {"type": "string"}}})),
+            );
+            let new = component_doc(schemas, paths(json!({"$ref": "#/components/schemas/Pet"})));
+            let result = diff(&old, &new);
+            assert_eq!(
+                result.changes,
+                vec![Change {
+                    endpoint: EndpointRef {
+                        method: "GET".into(),
+                        path: "/p".into()
+                    },
+                    kind: ChangeKind::ResponseSchemaChanged {
+                        media_type: None,
+                        status: "200".into(),
+                        change: added("/properties/age", json!({"type": "integer"})),
+                        fail_closed: None,
+                    },
+                }]
+            );
+        }
 
-    #[test]
-    fn inline_and_inline_to_ref_changes_stay_at_the_use_site() {
-        let paths = |schema: Value| json!({"/p": {"get": {"responses": ok(schema)}}});
-        let schemas = json!({"Pet": {"type": "object", "properties": {"name": {"type": "string"}, "age": {"type": "integer"}}}});
-        let old = component_doc(
-            schemas.clone(),
-            paths(json!({"type": "object", "properties": {"name": {"type": "string"}}})),
-        );
-        let new = component_doc(schemas, paths(json!({"$ref": "#/components/schemas/Pet"})));
-        let result = diff(&old, &new);
-        assert_eq!(
-            result.changes,
-            vec![Change {
-                endpoint: EndpointRef {
-                    method: "GET".into(),
-                    path: "/p".into()
-                },
-                kind: ChangeKind::ResponseSchemaChanged {
-                    media_type: None,
-                    status: "200".into(),
-                    change: added("/properties/age", json!({"type": "integer"})),
-                    fail_closed: None,
-                },
-            }]
-        );
-    }
+        /// `(endpoint path, kind label, pointer, severity)` of every change.
+        fn rows(result: &SpecDiff) -> Vec<(String, &'static str, String, Severity)> {
+            result
+                .changes
+                .iter()
+                .map(|change| {
+                    let (label, pointer) = match &change.kind {
+                        ChangeKind::ResponseSchemaChanged { change: value, .. } => {
+                            ("response", value.pointer.clone())
+                        }
+                        ChangeKind::ComponentSchemaChanged {
+                            component,
+                            change: value,
+                            ..
+                        } => (
+                            "component",
+                            format!("{}->{}{}", component.old, component.new, value.pointer),
+                        ),
+                        other => panic!("unexpected {other:?}"),
+                    };
+                    (
+                        change.endpoint.path.clone(),
+                        label,
+                        pointer,
+                        severity(change),
+                    )
+                })
+                .collect()
+        }
 
-    /// `(endpoint path, kind label, pointer, severity)` of every change.
-    fn rows(result: &SpecDiff) -> Vec<(String, &'static str, String, Severity)> {
-        result
-            .changes
-            .iter()
-            .map(|change| {
-                let (label, pointer) = match &change.kind {
-                    ChangeKind::ResponseSchemaChanged { change: value, .. } => {
-                        ("response", value.pointer.clone())
-                    }
-                    ChangeKind::ComponentSchemaChanged {
-                        component,
-                        change: value,
-                        ..
-                    } => (
-                        "component",
-                        format!("{}->{}{}", component.old, component.new, value.pointer),
+        #[test]
+        fn a_component_declared_on_one_side_is_compared_at_the_use_site() {
+            // Resolution leaves an undeclared target as the literal
+            // `{"$ref": ...}`; that comparison stays at the use, as before 2.3.
+            let r = json!({"$ref": "#/components/schemas/Pet"});
+            let old = component_doc(
+                json!({}),
+                json!({"/p": {"get": {"responses": ok(r.clone())}}}),
+            );
+            let new = component_doc(
+                json!({"Pet": {"type": "object"}}),
+                json!({"/p": {"get": {"responses": ok(r)}}}),
+            );
+            assert_eq!(
+                rows(&diff(&old, &new)),
+                vec![
+                    ("/p".into(), "response", "/$ref".into(), Severity::Review),
+                    ("/p".into(), "response", "/type".into(), Severity::Breaking),
+                ]
+            );
+        }
+
+        #[test]
+        fn a_removed_alias_is_not_a_retarget_of_its_target() {
+            // #182 review: `Alias` (a bare `$ref` to the unchanged `Base`) is
+            // deleted while `GET /a` still references it.
+            let r = |name: &str| json!({"$ref": format!("#/components/schemas/{name}")});
+            let base = json!({"type": "object", "properties": {"a": {"type": "string"}}});
+            let paths = json!({"/a": {"get": {"responses": ok(r("Alias"))}}});
+            let old = component_doc(
+                json!({"Alias": r("Base"), "Base": base.clone()}),
+                paths.clone(),
+            );
+            let new = component_doc(json!({"Base": base}), paths);
+            let result = diff(&old, &new);
+            assert_eq!(
+                rows(&result),
+                vec![
+                    (
+                        "/a".into(),
+                        "response",
+                        "/properties/a".into(),
+                        Severity::Breaking
                     ),
-                    other => panic!("unexpected {other:?}"),
-                };
-                (
-                    change.endpoint.path.clone(),
-                    label,
-                    pointer,
-                    severity(change),
-                )
-            })
-            .collect()
-    }
+                    ("/a".into(), "response", "/type".into(), Severity::Breaking),
+                    ("/a".into(), "response", "/$ref".into(), Severity::Review),
+                ]
+            );
 
-    #[test]
-    fn a_component_declared_on_one_side_is_compared_at_the_use_site() {
-        // Resolution leaves an undeclared target as the literal
-        // `{"$ref": ...}`; that comparison stays at the use, as before 2.3.
-        let r = json!({"$ref": "#/components/schemas/Pet"});
-        let old = component_doc(
-            json!({}),
-            json!({"/p": {"get": {"responses": ok(r.clone())}}}),
-        );
-        let new = component_doc(
-            json!({"Pet": {"type": "object"}}),
-            json!({"/p": {"get": {"responses": ok(r)}}}),
-        );
-        assert_eq!(
-            rows(&diff(&old, &new)),
-            vec![
-                ("/p".into(), "response", "/$ref".into(), Severity::Review),
-                ("/p".into(), "response", "/type".into(), Severity::Breaking),
-            ]
-        );
-    }
+            // The same along a chain: L0 -> L1 -> L2 -> Leaf, and L1 is deleted.
+            let chain = |with_l1: bool| {
+                let mut schemas = json!({
+                    "L0": r("L1"), "L1": r("L2"), "L2": r("Leaf"), "Leaf": {"type": "string"}
+                });
+                if !with_l1 {
+                    schemas.as_object_mut().unwrap().remove("L1");
+                }
+                component_doc(schemas, json!({"/c": {"get": {"responses": ok(r("L0"))}}}))
+            };
+            // L0 itself is declared on both sides and its reference now dangles:
+            // a real change inside L0, never a retarget along the chain.
+            let result = diff(&chain(true), &chain(false));
+            assert_eq!(
+                rows(&result),
+                vec![
+                    (
+                        "/c".into(),
+                        "component",
+                        "L0->L0/type".into(),
+                        Severity::Breaking
+                    ),
+                    (
+                        "/c".into(),
+                        "component",
+                        "L0->L0/$ref".into(),
+                        Severity::Review
+                    ),
+                ]
+            );
+        }
 
-    #[test]
-    fn a_removed_alias_is_not_a_retarget_of_its_target() {
-        // #182 review: `Alias` (a bare `$ref` to the unchanged `Base`) is
-        // deleted while `GET /a` still references it.
-        let r = |name: &str| json!({"$ref": format!("#/components/schemas/{name}")});
-        let base = json!({"type": "object", "properties": {"a": {"type": "string"}}});
-        let paths = json!({"/a": {"get": {"responses": ok(r("Alias"))}}});
-        let old = component_doc(
-            json!({"Alias": r("Base"), "Base": base.clone()}),
-            paths.clone(),
-        );
-        let new = component_doc(json!({"Base": base}), paths);
-        let result = diff(&old, &new);
-        assert_eq!(
-            rows(&result),
-            vec![
-                (
-                    "/a".into(),
-                    "response",
-                    "/properties/a".into(),
-                    Severity::Breaking
-                ),
-                ("/a".into(), "response", "/type".into(), Severity::Breaking),
-                ("/a".into(), "response", "/$ref".into(), Severity::Review),
-            ]
-        );
-
-        // The same along a chain: L0 -> L1 -> L2 -> Leaf, and L1 is deleted.
-        let chain = |with_l1: bool| {
-            let mut schemas = json!({
-                "L0": r("L1"), "L1": r("L2"), "L2": r("Leaf"), "Leaf": {"type": "string"}
-            });
-            if !with_l1 {
-                schemas.as_object_mut().unwrap().remove("L1");
-            }
-            component_doc(schemas, json!({"/c": {"get": {"responses": ok(r("L0"))}}}))
-        };
-        // L0 itself is declared on both sides and its reference now dangles:
-        // a real change inside L0, never a retarget along the chain.
-        let result = diff(&chain(true), &chain(false));
-        assert_eq!(
-            rows(&result),
-            vec![
-                (
-                    "/c".into(),
+        #[test]
+        fn a_recursive_component_behind_an_overriding_sibling_is_reported_once() {
+            // #182 review: the use overlays `nullable` on X, and X references
+            // itself. With refs as edges the cycle is an ordinary graph cycle:
+            // X's change is reported once, at X.
+            let x = |v: &str| {
+                json!({"type": "object", "properties": {
+                    "self": {"$ref": "#/components/schemas/X"}, "v": {"type": v}
+                }})
+            };
+            let paths = json!({"/x": {"get": {"responses": ok(
+                json!({"$ref": "#/components/schemas/X", "nullable": true})
+            )}}});
+            let old = component_doc(json!({"X": x("string")}), paths.clone());
+            let new = component_doc(json!({"X": x("integer")}), paths);
+            assert_eq!(
+                rows(&diff(&old, &new)),
+                vec![(
+                    "/x".into(),
                     "component",
-                    "L0->L0/type".into(),
+                    "X->X/properties/v/type".into(),
                     Severity::Breaking
-                ),
-                (
-                    "/c".into(),
-                    "component",
-                    "L0->L0/$ref".into(),
-                    Severity::Review
-                ),
-            ]
-        );
-    }
+                )]
+            );
+        }
 
-    #[test]
-    fn a_recursive_component_behind_an_overriding_sibling_is_reported_once() {
-        // #182 review: the use overlays `nullable` on X, and X references
-        // itself. With refs as edges the cycle is an ordinary graph cycle:
-        // X's change is reported once, at X.
-        let x = |v: &str| {
-            json!({"type": "object", "properties": {
-                "self": {"$ref": "#/components/schemas/X"}, "v": {"type": v}
-            }})
-        };
-        let paths = json!({"/x": {"get": {"responses": ok(
-            json!({"$ref": "#/components/schemas/X", "nullable": true})
-        )}}});
-        let old = component_doc(json!({"X": x("string")}), paths.clone());
-        let new = component_doc(json!({"X": x("integer")}), paths);
-        assert_eq!(
-            rows(&diff(&old, &new)),
-            vec![(
-                "/x".into(),
-                "component",
-                "X->X/properties/v/type".into(),
-                Severity::Breaking
-            )]
-        );
-    }
-
-    #[test]
-    fn a_sibling_that_pins_a_keyword_masks_that_change_at_its_use() {
-        let r = |name: &str| json!({"$ref": format!("#/components/schemas/{name}")});
-        let paths = json!({"/p": {"get": {"responses": ok(
+        #[test]
+        fn a_sibling_that_pins_a_keyword_masks_that_change_at_its_use() {
+            let r = |name: &str| json!({"$ref": format!("#/components/schemas/{name}")});
+            let paths = json!({"/p": {"get": {"responses": ok(
             json!({"$ref": "#/components/schemas/Leaf", "type": "string"})
         )}}, "/q": {"get": {"responses": ok(r("Leaf"))}}});
-        let old = component_doc(json!({"Leaf": {"type": "string"}}), paths.clone());
-        let new = component_doc(json!({"Leaf": {"type": "integer"}}), paths);
-        let result = diff(&old, &new);
-        assert_eq!(result.changes.len(), 1, "{result:#?}");
-        let ChangeKind::ComponentSchemaChanged { uses, .. } = &result.changes[0].kind else {
-            panic!("{result:#?}");
-        };
-        // Only the unpinned use reaches the change.
-        assert_eq!(uses.len(), 1);
-        assert_eq!(uses[0].endpoint.path, "/q");
-    }
-
-    #[test]
-    fn an_indirect_cycle_behind_an_overriding_sibling_is_reported_once() {
-        // #182 rounds 2-3: X -> Y -> X behind an overlay, the self-reference
-        // spelled either way, and a self-reference that itself overlays a key.
-        let x = |s: &str, self_ref: &str| {
-            json!({
-                "X": {"type": "object", "properties": {"y": {"$ref": "#/components/schemas/Y"}, "s": {"type": s}}},
-                "Y": {"type": "object", "properties": {"x": {"$ref": self_ref, "type": "object"}}}
-            })
-        };
-        let paths = json!({"/a": {"get": {"responses": ok(
-            json!({"$ref": "#/components/schemas/X", "nullable": true})
-        )}}});
-        let expected = vec![(
-            "/a".into(),
-            "component",
-            "X->X/properties/s/type".into(),
-            Severity::Breaking,
-        )];
-        for self_ref in ["#/components/schemas/X", "#/definitions/X"] {
-            let old = component_doc(x("string", self_ref), paths.clone());
-            let new = component_doc(x("integer", self_ref), paths.clone());
-            assert_eq!(rows(&diff(&old, &new)), expected, "{self_ref}");
+            let old = component_doc(json!({"Leaf": {"type": "string"}}), paths.clone());
+            let new = component_doc(json!({"Leaf": {"type": "integer"}}), paths);
+            let result = diff(&old, &new);
+            assert_eq!(result.changes.len(), 1, "{result:#?}");
+            let ChangeKind::ComponentSchemaChanged { uses, .. } = &result.changes[0].kind else {
+                panic!("{result:#?}");
+            };
+            // Only the unpinned use reaches the change.
+            assert_eq!(uses.len(), 1);
+            assert_eq!(uses[0].endpoint.path, "/q");
         }
-        // #182 round 3: a direct self-reference with an overlay, reached
-        // through a plain reference.
-        let page = |x: &str| {
-            json!({"Page": {"type": "object", "properties": {
-                "self": {"$ref": "#/components/schemas/Page", "type": "object"},
-                "x": {"type": x}
-            }}})
-        };
-        let plain =
-            json!({"/a": {"get": {"responses": ok(json!({"$ref": "#/components/schemas/Page"}))}}});
-        let old = component_doc(page("object"), plain.clone());
-        let new = component_doc(page("boolean"), plain);
-        assert_eq!(
-            rows(&diff(&old, &new)),
-            vec![(
-                "/a".into(),
-                "component",
-                "Page->Page/properties/x/type".into(),
-                Severity::Breaking
-            )]
-        );
-    }
 
-    #[test]
-    fn a_retarget_behind_an_overlay_compares_the_two_components() {
-        // #182 rounds 2-3: X and Y reference themselves; the use moves from an
-        // overlaid X to an overlaid Y.
-        let schemas = |y_type: &str| {
-            json!({
-                "X": {"type": "object", "properties": {"p": {"$ref": "#/components/schemas/X"}, "s": {"type": "string"}}},
-                "Y": {"type": "object", "properties": {"p": {"$ref": "#/components/schemas/Y"}, "s": {"type": y_type}}}
-            })
-        };
-        let path = |name: &str| {
-            json!({"/a": {"get": {"responses": ok(
-                json!({"$ref": format!("#/components/schemas/{name}"), "nullable": true})
-            )}}})
-        };
-        let old = component_doc(schemas("string"), path("X"));
-        // Same shape: only the retarget, once, although the pair is reached
-        // again through its own self-reference.
-        let new = component_doc(schemas("string"), path("Y"));
-        assert_eq!(
-            rows(&diff(&old, &new)),
-            vec![(
+        #[test]
+        fn an_indirect_cycle_behind_an_overriding_sibling_is_reported_once() {
+            // #182 rounds 2-3: X -> Y -> X behind an overlay, the self-reference
+            // spelled either way, and a self-reference that itself overlays a key.
+            let x = |s: &str, self_ref: &str| {
+                json!({
+                    "X": {"type": "object", "properties": {"y": {"$ref": "#/components/schemas/Y"}, "s": {"type": s}}},
+                    "Y": {"type": "object", "properties": {"x": {"$ref": self_ref, "type": "object"}}}
+                })
+            };
+            let paths = json!({"/a": {"get": {"responses": ok(
+                json!({"$ref": "#/components/schemas/X", "nullable": true})
+            )}}});
+            let expected = vec![(
                 "/a".into(),
                 "component",
-                "X->Y/$ref".into(),
-                Severity::Review
-            )]
-        );
-        let new = component_doc(schemas("integer"), path("Y"));
-        assert_eq!(
-            rows(&diff(&old, &new)),
-            vec![
-                (
+                "X->X/properties/s/type".into(),
+                Severity::Breaking,
+            )];
+            for self_ref in ["#/components/schemas/X", "#/definitions/X"] {
+                let old = component_doc(x("string", self_ref), paths.clone());
+                let new = component_doc(x("integer", self_ref), paths.clone());
+                assert_eq!(rows(&diff(&old, &new)), expected, "{self_ref}");
+            }
+            // #182 round 3: a direct self-reference with an overlay, reached
+            // through a plain reference.
+            let page = |x: &str| {
+                json!({"Page": {"type": "object", "properties": {
+                    "self": {"$ref": "#/components/schemas/Page", "type": "object"},
+                    "x": {"type": x}
+                }}})
+            };
+            let plain = json!({"/a": {"get": {"responses": ok(json!({"$ref": "#/components/schemas/Page"}))}}});
+            let old = component_doc(page("object"), plain.clone());
+            let new = component_doc(page("boolean"), plain);
+            assert_eq!(
+                rows(&diff(&old, &new)),
+                vec![(
+                    "/a".into(),
+                    "component",
+                    "Page->Page/properties/x/type".into(),
+                    Severity::Breaking
+                )]
+            );
+        }
+
+        #[test]
+        fn a_retarget_behind_an_overlay_compares_the_two_components() {
+            // #182 rounds 2-3: X and Y reference themselves; the use moves from an
+            // overlaid X to an overlaid Y.
+            let schemas = |y_type: &str| {
+                json!({
+                    "X": {"type": "object", "properties": {"p": {"$ref": "#/components/schemas/X"}, "s": {"type": "string"}}},
+                    "Y": {"type": "object", "properties": {"p": {"$ref": "#/components/schemas/Y"}, "s": {"type": y_type}}}
+                })
+            };
+            let path = |name: &str| {
+                json!({"/a": {"get": {"responses": ok(
+                    json!({"$ref": format!("#/components/schemas/{name}"), "nullable": true})
+                )}}})
+            };
+            let old = component_doc(schemas("string"), path("X"));
+            // Same shape: only the retarget, once, although the pair is reached
+            // again through its own self-reference.
+            let new = component_doc(schemas("string"), path("Y"));
+            assert_eq!(
+                rows(&diff(&old, &new)),
+                vec![(
                     "/a".into(),
                     "component",
                     "X->Y/$ref".into(),
                     Severity::Review
-                ),
-                (
-                    "/a".into(),
-                    "component",
-                    "X->Y/properties/s/type".into(),
-                    Severity::Breaking
-                ),
-            ]
-        );
-    }
+                )]
+            );
+            let new = component_doc(schemas("integer"), path("Y"));
+            assert_eq!(
+                rows(&diff(&old, &new)),
+                vec![
+                    (
+                        "/a".into(),
+                        "component",
+                        "X->Y/$ref".into(),
+                        Severity::Review
+                    ),
+                    (
+                        "/a".into(),
+                        "component",
+                        "X->Y/properties/s/type".into(),
+                        Severity::Breaking
+                    ),
+                ]
+            );
+        }
 
-    #[test]
-    fn an_overlay_masks_the_targets_change_under_the_overridden_key() {
-        // The use pins `properties` wholesale: X's change under it (and the
-        // reference to Z it holds) is invisible there, but not at a plain use.
-        let r = |name: &str| json!({"$ref": format!("#/components/schemas/{name}")});
-        let x = |t: &str| json!({"type": "object", "properties": {"z": r("Z"), "t": {"type": t}}});
-        let paths = json!({
-            "/pinned": {"get": {"responses": ok(json!({"$ref": "#/components/schemas/X", "properties": {}}))}},
-            "/plain": {"get": {"responses": ok(r("X"))}}
-        });
-        let z = |t: &str| json!({"type": t});
-        let old = component_doc(json!({"X": x("string"), "Z": z("string")}), paths.clone());
-        let new = component_doc(json!({"X": x("integer"), "Z": z("integer")}), paths);
-        assert_eq!(
-            rows(&diff(&old, &new)),
-            vec![
-                (
-                    "/plain".into(),
-                    "component",
-                    "X->X/properties/t/type".into(),
-                    Severity::Breaking
-                ),
-                (
-                    "/plain".into(),
-                    "component",
-                    "Z->Z/type".into(),
-                    Severity::Breaking
-                ),
-            ]
-        );
-    }
+        #[test]
+        fn an_overlay_masks_the_targets_change_under_the_overridden_key() {
+            // The use pins `properties` wholesale: X's change under it (and the
+            // reference to Z it holds) is invisible there, but not at a plain use.
+            let r = |name: &str| json!({"$ref": format!("#/components/schemas/{name}")});
+            let x =
+                |t: &str| json!({"type": "object", "properties": {"z": r("Z"), "t": {"type": t}}});
+            let paths = json!({
+                "/pinned": {"get": {"responses": ok(json!({"$ref": "#/components/schemas/X", "properties": {}}))}},
+                "/plain": {"get": {"responses": ok(r("X"))}}
+            });
+            let z = |t: &str| json!({"type": t});
+            let old = component_doc(json!({"X": x("string"), "Z": z("string")}), paths.clone());
+            let new = component_doc(json!({"X": x("integer"), "Z": z("integer")}), paths);
+            assert_eq!(
+                rows(&diff(&old, &new)),
+                vec![
+                    (
+                        "/plain".into(),
+                        "component",
+                        "X->X/properties/t/type".into(),
+                        Severity::Breaking
+                    ),
+                    (
+                        "/plain".into(),
+                        "component",
+                        "Z->Z/type".into(),
+                        Severity::Breaking
+                    ),
+                ]
+            );
+        }
 
-    #[test]
-    fn an_overlay_reads_the_target_through_alias_chains() {
-        // #182 round 4: a sibling on one side only is compared against the
-        // other side's effective value, which resolution finds by following
-        // the alias chain.
-        let r = |name: &str| json!({"$ref": format!("#/components/schemas/{name}")});
-        let with = |name: &str, ty: &str| json!({"$ref": format!("#/components/schemas/{name}"), "type": ty});
-        let doc = |schemas: &Value, use_: Value| {
-            component_doc(
-                schemas.clone(),
-                json!({"/x": {"post": {"requestBody": body(use_.clone()), "responses": ok(use_)}}}),
-            )
-        };
-        let one_hop = json!({"A": r("B"), "B": {"type": "integer"}});
-        // al1: the sibling restates what the alias resolves to.
-        assert!(
-            diff(&doc(&one_hop, with("A", "integer")), &doc(&one_hop, r("A")))
+        #[test]
+        fn an_overlay_reads_the_target_through_alias_chains() {
+            // #182 round 4: a sibling on one side only is compared against the
+            // other side's effective value, which resolution finds by following
+            // the alias chain.
+            let r = |name: &str| json!({"$ref": format!("#/components/schemas/{name}")});
+            let with = |name: &str, ty: &str| json!({"$ref": format!("#/components/schemas/{name}"), "type": ty});
+            let doc = |schemas: &Value, use_: Value| {
+                component_doc(
+                    schemas.clone(),
+                    json!({"/x": {"post": {"requestBody": body(use_.clone()), "responses": ok(use_)}}}),
+                )
+            };
+            let one_hop = json!({"A": r("B"), "B": {"type": "integer"}});
+            // al1: the sibling restates what the alias resolves to.
+            assert!(
+                diff(&doc(&one_hop, with("A", "integer")), &doc(&one_hop, r("A")))
+                    .changes
+                    .is_empty()
+            );
+            // al2: the sibling appears on the new side only.
+            let type_rows = |result: SpecDiff| -> Vec<String> {
+                result
+                    .changes
+                    .iter()
+                    .map(|change| match &change.kind {
+                        ChangeKind::RequestSchemaChanged { change: value, .. }
+                        | ChangeKind::ResponseSchemaChanged { change: value, .. } => {
+                            format!("{} {:?}", value.pointer, value.kind)
+                        }
+                        other => panic!("unexpected {other:?}"),
+                    })
+                    .collect()
+            };
+            let changed =
+                "/type Changed { old: String(\"integer\"), new: String(\"string\") }".to_string();
+            assert_eq!(
+                type_rows(diff(
+                    &doc(&one_hop, r("A")),
+                    &doc(&one_hop, with("A", "string"))
+                )),
+                vec![changed.clone(), changed.clone()]
+            );
+            // Two hops.
+            let two_hops = json!({"A": r("M"), "M": r("B"), "B": {"type": "integer"}});
+            assert!(
+                diff(
+                    &doc(&two_hops, with("A", "integer")),
+                    &doc(&two_hops, r("A"))
+                )
                 .changes
                 .is_empty()
-        );
-        // al2: the sibling appears on the new side only.
-        let type_rows = |result: SpecDiff| -> Vec<String> {
+            );
+            assert_eq!(
+                type_rows(diff(
+                    &doc(&two_hops, r("A")),
+                    &doc(&two_hops, with("A", "string"))
+                )),
+                vec![changed.clone(), changed]
+            );
+            // An alias cycle resolves to nothing: the sibling is all there is.
+            let cycle = json!({"A": r("B"), "B": r("A")});
+            assert_eq!(
+                type_rows(diff(
+                    &doc(&cycle, r("A")),
+                    &doc(&cycle, with("A", "string"))
+                )),
+                vec![
+                    "/type Added(String(\"string\"))".to_string(),
+                    "/type Added(String(\"string\"))".to_string()
+                ]
+            );
+        }
+
+        /// `(negated, severity, pointer)` of every component record.
+        fn negation_rows(result: &SpecDiff) -> Vec<(bool, Severity, String)> {
             result
                 .changes
                 .iter()
                 .map(|change| match &change.kind {
-                    ChangeKind::RequestSchemaChanged { change: value, .. }
-                    | ChangeKind::ResponseSchemaChanged { change: value, .. } => {
-                        format!("{} {:?}", value.pointer, value.kind)
-                    }
+                    ChangeKind::ComponentSchemaChanged {
+                        negated,
+                        change: value,
+                        ..
+                    } => (*negated, severity(change), value.pointer.clone()),
                     other => panic!("unexpected {other:?}"),
                 })
                 .collect()
-        };
-        let changed =
-            "/type Changed { old: String(\"integer\"), new: String(\"string\") }".to_string();
-        assert_eq!(
-            type_rows(diff(
-                &doc(&one_hop, r("A")),
-                &doc(&one_hop, with("A", "string"))
-            )),
-            vec![changed.clone(), changed.clone()]
-        );
-        // Two hops.
-        let two_hops = json!({"A": r("M"), "M": r("B"), "B": {"type": "integer"}});
-        assert!(
-            diff(
-                &doc(&two_hops, with("A", "integer")),
-                &doc(&two_hops, r("A"))
-            )
-            .changes
-            .is_empty()
-        );
-        assert_eq!(
-            type_rows(diff(
-                &doc(&two_hops, r("A")),
-                &doc(&two_hops, with("A", "string"))
-            )),
-            vec![changed.clone(), changed]
-        );
-        // An alias cycle resolves to nothing: the sibling is all there is.
-        let cycle = json!({"A": r("B"), "B": r("A")});
-        assert_eq!(
-            type_rows(diff(
-                &doc(&cycle, r("A")),
-                &doc(&cycle, with("A", "string"))
-            )),
-            vec![
-                "/type Added(String(\"string\"))".to_string(),
-                "/type Added(String(\"string\"))".to_string()
-            ]
-        );
-    }
+        }
 
-    /// `(negated, severity, pointer)` of every component record.
-    fn negation_rows(result: &SpecDiff) -> Vec<(bool, Severity, String)> {
-        result
-            .changes
-            .iter()
-            .map(|change| match &change.kind {
-                ChangeKind::ComponentSchemaChanged {
-                    negated,
-                    change: value,
-                    ..
-                } => (*negated, severity(change), value.pointer.clone()),
-                other => panic!("unexpected {other:?}"),
-            })
-            .collect()
-    }
+        #[test]
+        fn a_component_reached_through_not_is_review() {
+            // #182 reference-model F1: `not` sits above the hop, so the relative
+            // component pointer cannot show it; the reach carries it instead.
+            let r = |name: &str| json!({"$ref": format!("#/components/schemas/{name}")});
+            let e = |values: Value| json!({"type": "string", "enum": values});
+            let doc = |schemas: Value, body_schema: Value| {
+                component_doc(
+                    schemas,
+                    json!({"/x": {"post": {"requestBody": body(body_schema), "responses": ok(json!({"type": "string"}))}}}),
+                )
+            };
+            let narrowed = |body_schema: Value, extra: Value| {
+                let mut old = json!({"E": e(json!(["a", "b"]))});
+                let mut new = json!({"E": e(json!(["a"]))});
+                for (name, schema) in extra.as_object().unwrap() {
+                    old[name] = schema.clone();
+                    new[name] = schema.clone();
+                }
+                diff(&doc(old, body_schema.clone()), &doc(new, body_schema))
+            };
+            let review = vec![(true, Severity::Review, "/enum/b".to_string())];
 
-    #[test]
-    fn a_component_reached_through_not_is_review() {
-        // #182 reference-model F1: `not` sits above the hop, so the relative
-        // component pointer cannot show it; the reach carries it instead.
-        let r = |name: &str| json!({"$ref": format!("#/components/schemas/{name}")});
-        let e = |values: Value| json!({"type": "string", "enum": values});
-        let doc = |schemas: Value, body_schema: Value| {
-            component_doc(
-                schemas,
-                json!({"/x": {"post": {"requestBody": body(body_schema), "responses": ok(json!({"type": "string"}))}}}),
-            )
-        };
-        let narrowed = |body_schema: Value, extra: Value| {
-            let mut old = json!({"E": e(json!(["a", "b"]))});
-            let mut new = json!({"E": e(json!(["a"]))});
-            for (name, schema) in extra.as_object().unwrap() {
-                old[name] = schema.clone();
-                new[name] = schema.clone();
-            }
-            diff(&doc(old, body_schema.clone()), &doc(new, body_schema))
-        };
-        let review = vec![(true, Severity::Review, "/enum/b".to_string())];
+            // The F1 pair, and its inline twin for comparison.
+            let result = narrowed(json!({"not": r("E")}), json!({}));
+            assert_eq!(negation_rows(&result), review);
+            assert!(!result.has_breaking());
+            let inline = |values: Value| doc(json!({}), json!({"not": e(values)}));
+            let inline_result = diff(&inline(json!(["a", "b"])), &inline(json!(["a"])));
+            assert_eq!(inline_result.count(Severity::Review), 1);
+            assert!(!inline_result.has_breaking());
 
-        // The F1 pair, and its inline twin for comparison.
-        let result = narrowed(json!({"not": r("E")}), json!({}));
-        assert_eq!(negation_rows(&result), review);
-        assert!(!result.has_breaking());
-        let inline = |values: Value| doc(json!({}), json!({"not": e(values)}));
-        let inline_result = diff(&inline(json!(["a", "b"])), &inline(json!(["a"])));
-        assert_eq!(inline_result.count(Severity::Review), 1);
-        assert!(!inline_result.has_breaking());
+            // The same component reached plainly and through `not` by one body:
+            // a breaking plain record and a review negated one.
+            let both = narrowed(
+                json!({"type": "object", "properties": {"p": r("E"), "q": {"not": r("E")}}}),
+                json!({}),
+            );
+            assert_eq!(
+                negation_rows(&both),
+                vec![
+                    (false, Severity::Breaking, "/enum/b".to_string()),
+                    (true, Severity::Review, "/enum/b".to_string()),
+                ]
+            );
+            assert!(both.has_breaking());
 
-        // The same component reached plainly and through `not` by one body:
-        // a breaking plain record and a review negated one.
-        let both = narrowed(
-            json!({"type": "object", "properties": {"p": r("E"), "q": {"not": r("E")}}}),
-            json!({}),
-        );
-        assert_eq!(
-            negation_rows(&both),
-            vec![
-                (false, Severity::Breaking, "/enum/b".to_string()),
-                (true, Severity::Review, "/enum/b".to_string()),
-            ]
-        );
-        assert!(both.has_breaking());
-
-        // `not` -> alias -> target.
-        assert_eq!(
-            negation_rows(&narrowed(json!({"not": r("A")}), json!({"A": r("E")}))),
-            review
-        );
-        // `not` inside a component the body reaches through a `$ref`.
-        assert_eq!(
-            negation_rows(&narrowed(r("W"), json!({"W": {"not": r("E")}}))),
-            review
-        );
-        // A property named `not` is not the keyword.
-        assert_eq!(
-            negation_rows(&narrowed(
-                json!({"type": "object", "properties": {"not": r("E")}}),
-                json!({})
-            )),
-            vec![(false, Severity::Breaking, "/enum/b".to_string())]
-        );
+            // `not` -> alias -> target.
+            assert_eq!(
+                negation_rows(&narrowed(json!({"not": r("A")}), json!({"A": r("E")}))),
+                review
+            );
+            // `not` inside a component the body reaches through a `$ref`.
+            assert_eq!(
+                negation_rows(&narrowed(r("W"), json!({"W": {"not": r("E")}}))),
+                review
+            );
+            // A property named `not` is not the keyword.
+            assert_eq!(
+                negation_rows(&narrowed(
+                    json!({"type": "object", "properties": {"not": r("E")}}),
+                    json!({})
+                )),
+                vec![(false, Severity::Breaking, "/enum/b".to_string())]
+            );
+        }
     }
 }
 
 /// Specs whose uses all compare one schema pair (#196).
-#[cfg(test)]
+#[cfg(all(test, feature = "openapi"))]
 pub(crate) mod shared_pair {
     use crate::models::ApiDocumentation;
     use serde_json::{Value, json};
@@ -3260,7 +3392,7 @@ pub(crate) mod shared_pair {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "openapi"))]
 mod shared_pair_tests {
     use super::*;
 

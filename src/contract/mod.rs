@@ -3,11 +3,17 @@
 //! OpenAPI is the first adapter. GraphQL and protobuf native locations are
 //! representable without making HTTP concepts part of neutral identity.
 
+#[cfg(feature = "graphql")]
 pub mod graphql;
 pub mod json;
+#[cfg(feature = "openapi")]
 pub mod openapi;
+#[cfg(feature = "protobuf")]
 pub mod protobuf;
-use crate::diff::json::{CanonicalField, canonical_json, canonical_object_sha256_hex};
+#[cfg(feature = "openapi")]
+use crate::diff::json::canonical_json;
+use crate::diff::json::{CanonicalField, canonical_object_sha256_hex};
+use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -99,6 +105,11 @@ pub struct Entity {
     pub attributes: Value,
     /// Referenced named type IDs (including cyclic references).
     pub references: Vec<String>,
+    /// Opt-in vendor extensions (`diff --include-extensions`), keyed in
+    /// deterministic sorted order. Excluded from [`entity_id`] and [`compare`],
+    /// and omitted when empty.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub extensions: IndexMap<String, Value>,
 }
 
 /// Complete neutral surface for a single source document.
@@ -191,6 +202,25 @@ pub enum Severity {
     Review,
 }
 
+/// Opt-in before/after operation vendor-extension metadata attached to a
+/// [`Change`] (`diff --include-extensions`). Excluded from [`change_id`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChangeExtensions {
+    /// Selected extensions on the old operation, in sorted key order.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub before: IndexMap<String, Value>,
+    /// Selected extensions on the new operation, in sorted key order.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub after: IndexMap<String, Value>,
+}
+
+impl ChangeExtensions {
+    /// Whether neither side carries any selected extension.
+    pub fn is_empty(&self) -> bool {
+        self.before.is_empty() && self.after.is_empty()
+    }
+}
+
 /// One neutral fact with its adapter verdict and native explanation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Change {
@@ -217,6 +247,11 @@ pub struct Change {
     /// empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub uses: Vec<String>,
+    /// Opt-in operation vendor-extension metadata (`diff --include-extensions`),
+    /// carrying `before` and/or `after` maps for the affected operation.
+    /// Excluded from [`change_id`] and omitted when empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extensions: Option<ChangeExtensions>,
 }
 
 impl Change {
@@ -224,6 +259,187 @@ impl Change {
     /// `uses` are excluded; subject, neutral kind and fact details are hashed.
     pub fn refresh_id(&mut self) {
         self.id = change_id(self);
+    }
+}
+
+/// Re-resolvable reference to a neutral [`Entity`] for external stores,
+/// suppression lists, and agent memory systems.
+///
+/// Storing `format` and `coordinate` alongside [`Self::id`] (`ve2_...`) allows
+/// a store to re-resolve an entity if a minor or major release intentionally
+/// revises identity construction.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Citation {
+    /// Content-derived `ve2_` entity identifier.
+    pub id: String,
+    /// Source contract format.
+    pub format: Format,
+    /// Format-scoped canonical coordinate hashed into [`Self::id`].
+    pub coordinate: String,
+}
+
+impl Contract {
+    /// Build a re-resolvable [`Citation`] for `entity`, resolving parent roots
+    /// within this surface for nested schema fields, enum values, and extensions.
+    pub fn cite(&self, entity: &Entity) -> Citation {
+        if !needs_parent_lookup(entity) {
+            return cite(entity);
+        }
+        cite_with_lookup(entity, &|pid| self.entities.iter().find(|e| e.id == pid))
+    }
+
+    /// Build re-resolvable [`Citation`] records for every entity in this
+    /// surface in declaration order, indexing parent links once in O(N) time.
+    pub fn citations(&self) -> Vec<Citation> {
+        if !self.entities.iter().any(needs_parent_lookup) {
+            return self.entities.iter().map(cite).collect();
+        }
+        let index: std::collections::HashMap<&str, &Entity> =
+            self.entities.iter().map(|e| (e.id.as_str(), e)).collect();
+        self.entities
+            .iter()
+            .map(|entity| cite_with_lookup(entity, &|pid| index.get(pid).copied()))
+            .collect()
+    }
+}
+
+/// Build a re-resolvable [`Citation`] from `entity`.
+///
+/// Reconstructs the exact canonical coordinate hashed into [`entity_id`] for
+/// standalone roots (`Service`, `Operation`, `Type`, `Argument`, `Result`, all
+/// GraphQL entities, and standard Protobuf message fields). For nested OpenAPI
+/// schema fields/enum values or Protobuf enum values/extensions whose root
+/// coordinate lives on a parent entity, prefer [`Contract::cite`].
+pub fn cite(entity: &Entity) -> Citation {
+    cite_with_lookup(entity, &|_| None)
+}
+
+fn needs_parent_lookup(entity: &Entity) -> bool {
+    matches!(
+        (&entity.native, entity.kind),
+        (
+            NativeLocation::Protobuf {
+                number: Some(_),
+                ..
+            },
+            _
+        ) | (
+            NativeLocation::Openapi { .. },
+            EntityKind::Field | EntityKind::Value
+        )
+    )
+}
+
+fn cite_with_lookup<'a>(
+    entity: &'a Entity,
+    lookup: &dyn Fn(&str) -> Option<&'a Entity>,
+) -> Citation {
+    let esc = |s: &str| s.replace('~', "~0").replace('/', "~1");
+    let (format, coordinate) = match &entity.native {
+        NativeLocation::Graphql { coordinate } => (Format::Graphql, coordinate.clone()),
+        NativeLocation::Protobuf { full_name, number } => {
+            let coord = match number {
+                None => {
+                    if entity.kind == EntityKind::Type {
+                        match entity.attributes.get("kind").and_then(Value::as_str) {
+                            Some("package") => format!("package\0{full_name}"),
+                            Some("file") => format!("file\0{full_name}"),
+                            _ => full_name.clone(),
+                        }
+                    } else {
+                        full_name.clone()
+                    }
+                }
+                Some(n) => {
+                    let parent_fqn = entity
+                        .parent
+                        .as_deref()
+                        .and_then(lookup)
+                        .map(|p| p.name.as_str())
+                        .unwrap_or_else(|| {
+                            full_name
+                                .rsplit_once('.')
+                                .map_or(full_name.as_str(), |(p, _)| p)
+                        });
+                    if entity.kind == EntityKind::Value {
+                        format!("{parent_fqn}#{n}:{full_name}")
+                    } else {
+                        format!("{parent_fqn}#{n}")
+                    }
+                }
+            };
+            (Format::Protobuf, coord)
+        }
+        NativeLocation::Openapi {
+            method,
+            path,
+            parameter_in,
+            status,
+            pointer,
+            ..
+        } => {
+            let op_root = || {
+                format!(
+                    "/paths/{}/{}",
+                    esc(path.as_deref().unwrap_or("")),
+                    method.as_deref().unwrap_or("").to_lowercase()
+                )
+            };
+            let coord = match entity.kind {
+                EntityKind::Service | EntityKind::Type => pointer.clone(),
+                EntityKind::Operation => op_root(),
+                EntityKind::Argument => format!(
+                    "{}/arguments/{}/{}",
+                    op_root(),
+                    esc(parameter_in.as_deref().unwrap_or("")),
+                    esc(&entity.name)
+                ),
+                EntityKind::Result => format!(
+                    "{}/results/{}",
+                    op_root(),
+                    esc(status.as_deref().unwrap_or(&entity.name))
+                ),
+                EntityKind::Field | EntityKind::Value => {
+                    let root = (|| {
+                        let mut visited: Vec<&str> = Vec::new();
+                        let mut cur = entity.parent.as_deref();
+                        while let Some(pid) = cur {
+                            if visited.contains(&pid) {
+                                break;
+                            }
+                            let anc = lookup(pid)?;
+                            if matches!(
+                                anc.kind,
+                                EntityKind::Type | EntityKind::Argument | EntityKind::Result
+                            ) {
+                                return Some(cite(anc).coordinate);
+                            }
+                            visited.push(pid);
+                            cur = anc.parent.as_deref();
+                        }
+                        None
+                    })()
+                    .unwrap_or_else(|| {
+                        if method.is_some() && path.is_some() {
+                            op_root()
+                        } else {
+                            String::new()
+                        }
+                    });
+                    if entity.kind == EntityKind::Value {
+                        format!("{root}{pointer}/enum/{}", entity.name)
+                    } else {
+                        format!("{root}{pointer}")
+                    }
+                }
+            };
+            (Format::Openapi, coord)
+        }
+    };
+    Citation {
+        id: entity.id.clone(),
+        format,
+        coordinate,
     }
 }
 
@@ -418,6 +634,7 @@ fn push(
         native_kind: "surface_changed".into(),
         details,
         uses: Vec::new(),
+        extensions: None,
     };
     change.refresh_id();
     changes.push(change);
@@ -445,7 +662,37 @@ fn removed(kind: EntityKind) -> ChangeKind {
     }
 }
 
+/// Validate a vendor-extension name (`x-*`) for `--include-extensions` and
+/// `--exclude-extension`.
+pub(crate) fn validate_extension_name(name: &str) -> anyhow::Result<&str> {
+    anyhow::ensure!(
+        name.starts_with("x-") && name.len() > 2 && !name.chars().any(char::is_whitespace),
+        "Invalid extension name '{name}': expected a non-empty 'x-*' vendor extension (for example x-internal)"
+    );
+    Ok(name)
+}
+
+/// Parse repeatable and/or comma-delimited `x-*` vendor-extension names into a
+/// sorted, deduplicated list.
+pub fn parse_extension_names<'a, I>(raw: I) -> anyhow::Result<Vec<String>>
+where
+    I: IntoIterator<Item = &'a str>,
+{
+    let mut names = std::collections::BTreeSet::new();
+    for entry in raw {
+        if entry.is_empty() {
+            validate_extension_name(entry)?;
+        }
+        for part in entry.split(',') {
+            validate_extension_name(part)?;
+            names.insert(part.to_owned());
+        }
+    }
+    Ok(names.into_iter().collect())
+}
+
 // Strip descriptive annotations only at schema objects, not named property keys.
+#[cfg(feature = "openapi")]
 pub(super) fn semantic_attributes(value: &Value) -> Value {
     const SCHEMA_MAPS: &[&str] = &["properties", "patternProperties", "definitions", "$defs"];
     const SCHEMA_CHILDREN: &[&str] = &[

@@ -168,6 +168,143 @@ fn focused_context_respects_max_tokens() {
 }
 
 #[test]
+fn focused_context_honors_token_estimator_and_rejects_without_context() {
+    use vimanam::TokenEstimator;
+    use vimanam::markdown::{estimate_tokens, estimate_tokens_with};
+
+    let full = binary()
+        .args(["diff"])
+        .arg(fixture(OLD))
+        .arg(fixture(NEW))
+        .arg("--context")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let full = String::from_utf8(full).unwrap();
+    let full_context = &full[full.find("## Focused context\n\n").unwrap() + 20..];
+    let default_tokens = estimate_tokens(full_context.as_bytes());
+    let claude_tokens = estimate_tokens_with(full_context.as_bytes(), TokenEstimator::Claude);
+    assert!(claude_tokens > default_tokens);
+
+    // Pick a budget strictly between default_tokens and claude_tokens so default
+    // keeps full context while --token-estimator claude (and --chars-per-token 2.4)
+    // step detail down.
+    let budget = (default_tokens + claude_tokens) / 2;
+    let budget_str = budget.to_string();
+
+    let under_default = binary()
+        .args(["diff"])
+        .arg(fixture(OLD))
+        .arg(fixture(NEW))
+        .args([
+            "--context",
+            "--max-tokens",
+            &budget_str,
+            "--token-estimator",
+            "default",
+        ])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    assert_eq!(String::from_utf8(under_default).unwrap(), full);
+
+    let under_claude_out = binary()
+        .args(["diff"])
+        .arg(fixture(OLD))
+        .arg(fixture(NEW))
+        .args([
+            "--context",
+            "--max-tokens",
+            &budget_str,
+            "--token-estimator",
+            "claude",
+        ])
+        .assert()
+        .success()
+        .get_output()
+        .clone();
+    let claude_text = String::from_utf8(under_claude_out.stdout.clone()).unwrap();
+    let claude_section = &claude_text[claude_text.find("## Focused context\n\n").unwrap() + 20..];
+    assert!(
+        claude_section.len() < full_context.len(),
+        "claude estimator must reduce context detail at budget {budget}"
+    );
+    assert!(
+        estimate_tokens_with(claude_section.as_bytes(), TokenEstimator::Claude) <= budget,
+        "claude-estimated focused context must fit budget {budget}"
+    );
+    assert!(
+        String::from_utf8_lossy(&under_claude_out.stderr).contains("reduced to --detail"),
+        "expected detail-reduction notice on stderr"
+    );
+
+    // --chars-per-token 2.4 produces identical stdout to --token-estimator claude.
+    let under_custom = binary()
+        .args(["diff"])
+        .arg(fixture(OLD))
+        .arg(fixture(NEW))
+        .args([
+            "--context",
+            "--max-tokens",
+            &budget_str,
+            "--chars-per-token",
+            "2.4",
+        ])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    assert_eq!(under_custom, under_claude_out.stdout);
+
+    // Reject --token-estimator / --chars-per-token without --context, mutual conflicts,
+    // and non-GraphQL diffs before creating any output file.
+    let t = tempfile::tempdir().unwrap();
+    let out_file = t.path().join("must_not_exist.md");
+    for bad in [
+        vec!["--token-estimator", "claude"],
+        vec!["--chars-per-token", "2.4"],
+        vec![
+            "--context",
+            "--token-estimator",
+            "claude",
+            "--chars-per-token",
+            "2.4",
+        ],
+        vec!["--context", "--chars-per-token", "0.001"],
+    ] {
+        binary()
+            .args(["diff"])
+            .arg(fixture(OLD))
+            .arg(fixture(NEW))
+            .args(&bad)
+            .arg("-o")
+            .arg(&out_file)
+            .assert()
+            .code(2);
+        assert!(
+            !out_file.exists(),
+            "output file created on clap error {bad:?}"
+        );
+    }
+    binary()
+        .args(["diff"])
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/diff_old_oas3.json"))
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/diff_new_oas3.json"))
+        .args(["--context", "--token-estimator", "claude"])
+        .arg("-o")
+        .arg(&out_file)
+        .assert()
+        .code(1)
+        .stderr(contains("GraphQL-only"));
+    assert!(!out_file.exists());
+}
+
+#[test]
 fn directory_inputs_merge_sdl_files() {
     let t = tempfile::tempdir().unwrap();
     for (version, extra) in [("old", ""), ("new", "\nextend type Query { pong: Int! }\n")] {

@@ -20,7 +20,8 @@ vimanam diff old.yaml new.yaml --format json -o diff.json
 vimanam diff old.proto new.proto -I proto --breaking wire --fail-on-breaking
 
 # GraphQL schema diff with token-budgeted affected-operation context
-vimanam diff old.graphql new.graphql --context --max-tokens 2000
+# (add --token-estimator claude or --chars-per-token <FLOAT> for model-aware sizing)
+vimanam diff old.graphql new.graphql --context --max-tokens 2000 --token-estimator claude
 ```
 
 Vimanam validates both inputs before creating or truncating any `-o` output file.
@@ -120,6 +121,24 @@ Some matching is deliberately conservative, so it can over-report but never hide
 - **Wildcards match only themselves.** `*/*` or `application/*` is not matched against the concrete types it covers, so `*/*` → `application/json` is a removal plus an addition.
 - **Two spellings of one media type in one `content` map** are one media type: the first is compared, the rest are ignored.
 - **Adding a response media type is `non-breaking`** on the assumption that a server keeps answering an `Accept` header it answered before with the same type. A client that sends `Accept: */*` (or no `Accept`) to a server that then prefers the new type may receive it; Vimanam does not model the server's content negotiation.
+
+## OpenAPI vendor extensions (`x-internal` filtering & metadata)
+
+By default, Vimanam strips `x-*` vendor extensions during schema normalization so cosmetic extensions never create noisy diff rows. When your changelog or API governance pipeline uses operation-level vendor extensions such as `x-internal: true`, use either or both OpenAPI-only flags:
+
+```bash
+# Drop internal operations before comparing (flipping true -> false surfaces as
+# operation_added; flipping false -> true surfaces as operation_removed)
+vimanam diff old.json new.json --exclude-extension x-internal=true --fail-on-breaking
+
+# Pass selected x-* metadata through to v2 JSON operation entities and change
+# records (including with --omit-surfaces) without altering ve2_/vc2_ IDs
+vimanam diff old.json new.json --format json --omit-surfaces \
+  --include-extensions x-internal,x-beta
+```
+
+- `--exclude-extension <KEY=VALUE>` (repeatable; Markdown, v1 JSON, and v2 JSON): parses `VALUE` as a JSON scalar (`true`, `false`, `null`, number, or quoted string) and falls back to a plain string. Matching operations are excluded from both specs before diffing.
+- `--include-extensions <KEY[,...]>` (repeatable or comma-delimited; OpenAPI `--format json` contract v2 only): attaches present `x-*` values to operation `entities[].extensions` and before/after maps to `changes[].extensions` while keeping `ve2_`/`vc2_` IDs and severities unchanged.
 
 ## Include hygiene and token deltas with `--report`
 

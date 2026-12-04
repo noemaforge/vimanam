@@ -2,7 +2,9 @@ use clap::{ArgGroup, Args, Command, Parser, Subcommand, ValueEnum, ValueHint};
 use std::io::Write;
 use std::path::PathBuf;
 
-use crate::models::{DetailLevel, DocConfig, GroupBy, OperationRef, OperationSelector, SortMethod};
+use crate::models::{
+    DetailLevel, DocConfig, GroupBy, OperationRef, OperationSelector, SortMethod, TokenEstimator,
+};
 
 #[derive(Parser, Debug)]
 #[command(name = "vimanam", version)]
@@ -147,16 +149,31 @@ pub struct Cli {
     /// Fit output to a token budget, stepping detail down (full → summary) as
     /// needed; what was trimmed is reported on stderr. The budget covers the
     /// documentation body only: the spec hygiene report is still appended
-    /// outside it (add --no-report to drop it)
+    /// outside it (add --no-report to drop it). Uses --token-estimator (`chars/4`
+    /// by default; `claude` uses `chars/2.4`, ~1.67x default)
     #[arg(long, value_name = "N")]
     pub max_tokens: Option<usize>,
+
+    /// Token estimation preset for --max-tokens, --overview-max-tokens,
+    /// --stats, --costs, and Skill hub read estimates (`default` uses chars/4,
+    /// tracking o200k_base within ~3%; `claude` uses chars/2.4, ~1.67x default,
+    /// calibrated to the empirical 1.61x Claude-to-o200k_base Markdown median)
+    #[arg(long, value_enum, default_value_t = TokenEstimatorArg::Default, conflicts_with = "chars_per_token")]
+    pub token_estimator: TokenEstimatorArg,
+
+    /// Custom finite characters-per-token divisor (>= 0.01) for token estimates
+    /// and budgets (conflicts with --token-estimator; e.g. 2.4 for Claude,
+    /// 4.0 for o200k_base)
+    #[arg(long, value_name = "FLOAT", value_parser = parse_chars_per_token, conflicts_with = "token_estimator")]
+    pub chars_per_token: Option<f64>,
 
     /// Skip the spec hygiene report appended after the documentation
     #[arg(long)]
     pub no_report: bool,
 
     /// Dry run: instead of Markdown, print a plain-text table of visible
-    /// endpoints and estimated tokens (chars/4) per service at the configured
+    /// endpoints and estimated tokens (chars/4 by default, configurable via
+    /// --token-estimator / --chars-per-token) per service at the configured
     /// detail level and filters, to size slices before choosing
     /// --service-filter/--detail/--max-tokens. Each row is a render of that
     /// service alone; TOTAL is one render of the whole document, so it is not
@@ -165,7 +182,8 @@ pub struct Cli {
     pub stats: bool,
 
     /// Dry run: instead of Markdown, print a token-cost analysis (chars/4
-    /// estimates over rendered output) at the configured detail level,
+    /// estimates by default, configurable via --token-estimator /
+    /// --chars-per-token, over rendered output) at the configured detail level,
     /// filters and schema mode: per-endpoint slice costs with their share of
     /// TOTAL, per-schema definition and modeled inline-expansion costs with
     /// reference amplification, and hotspot rankings. Endpoint rows overlap
@@ -337,6 +355,19 @@ pub struct DiffArgs {
     #[arg(long)]
     pub exact_paths: bool,
 
+    /// OpenAPI only: exclude operations whose vendor extension matches
+    /// KEY=VALUE before comparing (repeatable; VALUE is parsed as a JSON scalar
+    /// or plain string, e.g. `x-internal=true`)
+    #[arg(long = "exclude-extension", value_name = "KEY=VALUE")]
+    pub exclude_extensions: Vec<String>,
+
+    /// OpenAPI `--format json` (contract v2) only: attach selected `x-*`
+    /// operation vendor extensions as metadata on operation entities and change
+    /// records without altering `ve2_`/`vc2_` IDs or severities (repeatable or
+    /// comma-delimited, e.g. `x-internal,x-beta`)
+    #[arg(long = "include-extensions", value_name = "KEY[,...]")]
+    pub include_extensions: Vec<String>,
+
     /// Exit with status 3 when any breaking change is found, after writing the
     /// full report
     ///
@@ -358,6 +389,28 @@ pub struct DiffArgs {
     /// Token budget for --context (detail is lowered until it fits)
     #[arg(long, value_name = "N", requires = "context")]
     pub max_tokens: Option<usize>,
+
+    /// Token estimation preset for GraphQL --context budgets (`default` uses
+    /// chars/4; `claude` uses chars/2.4; requires --context; conflicts with
+    /// --chars-per-token)
+    #[arg(
+        long,
+        value_enum,
+        requires = "context",
+        conflicts_with = "chars_per_token"
+    )]
+    pub token_estimator: Option<TokenEstimatorArg>,
+
+    /// Custom finite characters-per-token divisor (>= 0.01) for GraphQL
+    /// --context budgets (requires --context; conflicts with --token-estimator)
+    #[arg(
+        long,
+        value_name = "FLOAT",
+        value_parser = parse_chars_per_token,
+        requires = "context",
+        conflicts_with = "token_estimator"
+    )]
+    pub chars_per_token: Option<f64>,
 }
 
 impl DiffArgs {
@@ -385,6 +438,14 @@ impl DiffArgs {
     /// Whether either per-side protobuf root flag was given.
     pub fn has_side_proto_roots(&self) -> bool {
         !self.old_proto_paths.is_empty() || !self.new_proto_paths.is_empty()
+    }
+
+    /// Effective token estimator for GraphQL `--context` budgets.
+    pub(crate) fn context_token_estimator(&self) -> TokenEstimator {
+        self.chars_per_token
+            .map(TokenEstimator::CharsPerToken)
+            .or_else(|| self.token_estimator.map(Into::into))
+            .unwrap_or(TokenEstimator::Default)
     }
 }
 
@@ -448,6 +509,24 @@ pub enum SortArg {
     Alpha,
     PathLength,
     None,
+}
+
+#[derive(Copy, Clone, PartialEq, Eq, ValueEnum, Debug)]
+pub enum TokenEstimatorArg {
+    /// Default chars/4 heuristic (~o200k_base)
+    #[value(alias = "o200k")]
+    Default,
+    /// Calibrated Claude preset (chars/2.4, ~1.67x default; 1.61x vs o200k_base median)
+    Claude,
+}
+
+impl From<TokenEstimatorArg> for TokenEstimator {
+    fn from(arg: TokenEstimatorArg) -> Self {
+        match arg {
+            TokenEstimatorArg::Default => TokenEstimator::Default,
+            TokenEstimatorArg::Claude => TokenEstimator::Claude,
+        }
+    }
 }
 
 impl From<GroupByArg> for GroupBy {
@@ -543,6 +622,10 @@ pub fn build_config(cli: &Cli, notice: &mut dyn FnMut(&str)) -> DocConfig {
         include_toc: cli.toc || !cli.no_toc,
         sort_method: cli.sort.into(),
         max_tokens: cli.max_tokens,
+        token_estimator: cli
+            .chars_per_token
+            .map(TokenEstimator::CharsPerToken)
+            .unwrap_or_else(|| cli.token_estimator.into()),
         include_report: !cli.no_report
             && cli.schema_names.is_empty()
             && cli.schema_fields.is_empty(),
@@ -581,6 +664,17 @@ pub fn build_config(cli: &Cli, notice: &mut dyn FnMut(&str)) -> DocConfig {
     }
 
     config
+}
+
+fn parse_chars_per_token(raw: &str) -> Result<f64, String> {
+    let value: f64 = raw.parse().map_err(|_| {
+        format!(
+            "expected a finite number >= {} for characters per token, got {raw:?}",
+            TokenEstimator::MIN_CHARS_PER_TOKEN
+        )
+    })?;
+    TokenEstimator::with_chars_per_token(value).map_err(|err| err.to_string())?;
+    Ok(value)
 }
 
 /// Parses an `--operation` value: a method and a path separated by the first
@@ -670,6 +764,8 @@ mod tests {
             no_toc: false,
             sort: SortArg::Alpha,
             max_tokens: None,
+            token_estimator: TokenEstimatorArg::Default,
+            chars_per_token: None,
             no_report: false,
             stats: false,
             costs: false,

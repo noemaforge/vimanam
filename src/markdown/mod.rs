@@ -22,14 +22,16 @@ use std::io::Write;
 use anyhow::Result;
 use indexmap::IndexMap;
 
-use crate::models::{ApiDocumentation, DetailLevel, DocConfig, GroupBy};
+use crate::models::{ApiDocumentation, DetailLevel, DocConfig, GroupBy, TokenEstimator};
 
 // The report and stats modules reuse the views' notion of which endpoints and
 // services the rendered body covers, so their scope always matches the
 // document's.
 pub(crate) use views::{removing_filters, service_is_visible, visible_endpoints};
 // `diff` compares the response schema the renderer would document.
-pub(crate) use schema::{PREFER_REF_DESCRIPTION_EXT, response_schema};
+#[cfg(feature = "protobuf")]
+pub(crate) use schema::PREFER_REF_DESCRIPTION_EXT;
+pub(crate) use schema::response_schema;
 // The `--costs` analysis measures schema use sites and per-schema renders.
 #[cfg(feature = "cli")]
 pub(crate) use schema::INLINE_MEASURE_ROW_BUDGET;
@@ -362,7 +364,7 @@ fn generate_within_budget<W: Write>(
     if schema_selection::active(config) {
         let mut buffer = Vec::new();
         let rendered = render(&mut buffer, doc, config)?;
-        let tokens = estimate_tokens(&buffer);
+        let tokens = estimate_tokens_with(&buffer, config.token_estimator);
         if tokens > budget {
             let budget_notice = format!(
                 "> Selected schemas exceed the approximate {budget}-token budget (~{tokens} tokens before this notice). Selection and metadata are preserved; narrow --schema-field or explicitly set --schema-depth.\n\n"
@@ -391,7 +393,7 @@ fn generate_within_budget<W: Write>(
 
         let mut buffer = Vec::new();
         let rendered = render(&mut buffer, doc, &trial_config)?;
-        let tokens = estimate_tokens(&buffer);
+        let tokens = estimate_tokens_with(&buffer, config.token_estimator);
 
         let fits = tokens <= budget;
         chosen = Some((level.clone(), buffer, tokens, rendered));
@@ -425,15 +427,20 @@ fn generate_within_budget<W: Write>(
     Ok(())
 }
 
-/// Estimates the token count of rendered output with the common chars/4
-/// heuristic. Good enough to pick a detail level; a real tokenizer could
-/// replace this later. Shared with `--stats`, whose ~TOKENS column must agree
-/// with what `--max-tokens` would measure.
+/// Estimates the token count of rendered output with the default `chars / 4`
+/// heuristic (`o200k_base`-aligned). Equivalent to
+/// `estimate_tokens_with(rendered, TokenEstimator::Default)`.
 pub fn estimate_tokens(rendered: &[u8]) -> usize {
-    String::from_utf8_lossy(rendered)
-        .chars()
-        .count()
-        .div_ceil(4)
+    estimate_tokens_with(rendered, TokenEstimator::Default)
+}
+
+/// Estimates the token count of rendered output under `estimator` (for example
+/// `TokenEstimator::Default` = `chars / 4` or `TokenEstimator::Claude` =
+/// `chars / 2.4`). Shared across `--max-tokens`, `--overview-max-tokens`,
+/// `--stats`, `--costs`, and Skill hub read estimates.
+pub fn estimate_tokens_with(rendered: &[u8], estimator: TokenEstimator) -> usize {
+    let chars = String::from_utf8_lossy(rendered).chars().count();
+    estimator.estimate_chars(chars)
 }
 
 /// The `--detail` value name for a [`DetailLevel`], for stderr messages and the
@@ -447,7 +454,7 @@ pub(crate) fn detail_level_name(level: &DetailLevel) -> &'static str {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "openapi"))]
 mod tests {
     use super::*;
 

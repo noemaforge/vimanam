@@ -111,6 +111,7 @@ fn node(
         native,
         attributes,
         references: vec![],
+        extensions: indexmap::IndexMap::new(),
     }
 }
 fn schema_value(schema: &Schema) -> Value {
@@ -234,6 +235,13 @@ fn schema_nodes(
 /// Adapt the existing parsed OpenAPI IR into a neutral surface. Refs remain
 /// edges; named schemas are not expanded into operation-local copies.
 pub fn adapt(api: &ApiDocumentation) -> Contract {
+    adapt_with_extensions(api, &[])
+}
+
+/// [`adapt`] with opt-in `x-*` vendor-extension metadata attached to operation
+/// [`Entity`] records (`diff --include-extensions`). Selected extensions are
+/// excluded from [`entity_id`] and surface attribute comparison.
+pub fn adapt_with_extensions(api: &ApiDocumentation, include_extensions: &[String]) -> Contract {
     let mut entities = vec![];
     for service in &api.services {
         let coordinate = format!("/services/{}", escape(&service.name));
@@ -256,6 +264,7 @@ pub fn adapt(api: &ApiDocumentation) -> Contract {
             native(Some(e), "", None, None, false),
             json!({"operation_id":e.operation_id,"deprecated":e.deprecated}),
         );
+        operation.extensions = select_extensions(e, include_extensions);
         operation.services = e
             .services
             .iter()
@@ -419,9 +428,22 @@ pub fn diff_with(
     new: &ApiDocumentation,
     matching: diff::EndpointMatching,
 ) -> anyhow::Result<Vec<Change>> {
+    diff_with_extensions(old, new, matching, &[])
+}
+
+/// [`diff_with`] with opt-in `x-*` vendor-extension metadata attached to
+/// operation-scoped [`Change`] records (`diff --include-extensions`). Neither
+/// [`change_id`] nor verdicts are affected.
+pub fn diff_with_extensions(
+    old: &ApiDocumentation,
+    new: &ApiDocumentation,
+    matching: diff::EndpointMatching,
+    include_extensions: &[String],
+) -> anyhow::Result<Vec<Change>> {
     let resolver = PairResolver::for_docs(old, new);
     let legacy = diff::diff_with_resolver(old, new, matching, &resolver);
-    diff_from(old, new, &legacy, &resolver)
+    diff_from_surfaces_with_extensions(old, new, &legacy, &resolver, include_extensions)
+        .map(|(changes, _, _)| changes)
 }
 
 /// [`diff_with`] over an already computed endpoint diff of the same specs, so
@@ -429,6 +451,7 @@ pub fn diff_with(
 ///
 /// `resolver` must be built over the same two specs' schemas; moved operations
 /// only re-key endpoints, so it serves the aligned old copy too.
+#[cfg(test)]
 pub(crate) fn diff_from(
     old: &ApiDocumentation,
     new: &ApiDocumentation,
@@ -440,11 +463,24 @@ pub(crate) fn diff_from(
 
 /// [`diff_from`], also returning the old and new surfaces ([`adapt`]) it
 /// built, so a caller that serializes them does not adapt each spec again.
+#[cfg(test)]
 pub(crate) fn diff_from_surfaces(
     old: &ApiDocumentation,
     new: &ApiDocumentation,
     legacy: &diff::SpecDiff,
     resolver: &PairResolver,
+) -> anyhow::Result<(Vec<Change>, Contract, Contract)> {
+    diff_from_surfaces_with_extensions(old, new, legacy, resolver, &[])
+}
+
+/// [`diff_from_surfaces`] with opt-in `x-*` vendor-extension metadata attached
+/// to operation [`Entity`] and [`Change`] records.
+pub(crate) fn diff_from_surfaces_with_extensions(
+    old: &ApiDocumentation,
+    new: &ApiDocumentation,
+    legacy: &diff::SpecDiff,
+    resolver: &PairResolver,
+    include_extensions: &[String],
 ) -> anyhow::Result<(Vec<Change>, Contract, Contract)> {
     // Moved operations: (method, old path) -> new path.
     let moved: HashMap<(&str, &str), &str> = legacy
@@ -474,21 +510,109 @@ pub(crate) fn diff_from_surfaces(
         aligned = copy;
         &aligned
     };
-    let new_surface = adapt(new);
-    let aligned_surface = adapt(old);
-    let changes = compare_aligned(old, new, legacy, resolver, &aligned_surface, &new_surface)?;
+    let new_surface = adapt_with_extensions(new, include_extensions);
+    let aligned_surface = adapt_with_extensions(old, include_extensions);
+    let mut changes = compare_aligned(old, new, legacy, resolver, &aligned_surface, &new_surface)?;
     if moved.is_empty() {
+        if !include_extensions.is_empty() {
+            attach_change_extensions(&mut changes, original_old, new, &moved, include_extensions);
+        }
         return Ok((changes, aligned_surface, new_surface));
     }
-    let original_surface = adapt(original_old);
-    let changes = restore_removal_sides(
+    let original_surface = adapt_with_extensions(original_old, include_extensions);
+    let mut changes = restore_removal_sides(
         changes,
         &original_surface,
         &aligned_surface,
         &new_surface,
         &moved,
     );
+    if !include_extensions.is_empty() {
+        attach_change_extensions(&mut changes, original_old, new, &moved, include_extensions);
+    }
     Ok((changes, original_surface, new_surface))
+}
+
+fn select_extensions(
+    endpoint: &Endpoint,
+    include_extensions: &[String],
+) -> indexmap::IndexMap<String, Value> {
+    if include_extensions.is_empty() || endpoint.extensions.is_empty() {
+        return indexmap::IndexMap::new();
+    }
+    let mut keys: Vec<&str> = include_extensions.iter().map(String::as_str).collect();
+    keys.sort_unstable();
+    keys.dedup();
+    let mut selected = indexmap::IndexMap::new();
+    for key in keys {
+        if let Some(value) = endpoint.extensions.get(key) {
+            selected.insert(key.to_owned(), value.clone());
+        }
+    }
+    selected
+}
+
+fn attach_change_extensions(
+    changes: &mut [Change],
+    old: &ApiDocumentation,
+    new: &ApiDocumentation,
+    moved: &HashMap<(&str, &str), &str>,
+    include_extensions: &[String],
+) {
+    let old_by_key: HashMap<(&str, &str), &Endpoint> = old
+        .endpoints
+        .iter()
+        .map(|e| ((e.method.as_str(), e.path.as_str()), e))
+        .collect();
+    let new_by_key: HashMap<(&str, &str), &Endpoint> = new
+        .endpoints
+        .iter()
+        .map(|e| ((e.method.as_str(), e.path.as_str()), e))
+        .collect();
+    let moved_from: HashMap<(&str, &str), &str> = moved
+        .iter()
+        .map(|(&(method, from), &to)| ((method, to), from))
+        .collect();
+
+    for change in changes {
+        let NativeLocation::Openapi {
+            method: Some(method),
+            path: Some(path),
+            ..
+        } = &change.native
+        else {
+            continue;
+        };
+        let key = (method.as_str(), path.as_str());
+        let (old_ep, new_ep) = match change.kind {
+            ChangeKind::OperationAdded => (None, new_by_key.get(&key).copied()),
+            ChangeKind::OperationRemoved => (old_by_key.get(&key).copied(), None),
+            _ => {
+                if let Some(&new_path) = moved.get(&key) {
+                    (
+                        old_by_key.get(&key).copied(),
+                        new_by_key.get(&(method.as_str(), new_path)).copied(),
+                    )
+                } else if let Some(&old_path) = moved_from.get(&key) {
+                    (
+                        old_by_key.get(&(method.as_str(), old_path)).copied(),
+                        new_by_key.get(&key).copied(),
+                    )
+                } else {
+                    (old_by_key.get(&key).copied(), new_by_key.get(&key).copied())
+                }
+            }
+        };
+        let before = old_ep
+            .map(|e| select_extensions(e, include_extensions))
+            .unwrap_or_default();
+        let after = new_ep
+            .map(|e| select_extensions(e, include_extensions))
+            .unwrap_or_default();
+        if !before.is_empty() || !after.is_empty() {
+            change.extensions = Some(super::ChangeExtensions { before, after });
+        }
+    }
 }
 
 /// Re-keys removal facts on moved operations from the aligned old copy (old
@@ -760,6 +884,7 @@ fn compare_aligned(
             },
             details,
             uses: Vec::new(),
+            extensions: None,
         };
         c.refresh_id();
         changes.push(c);
@@ -1091,6 +1216,7 @@ fn compare_aligned(
                         json!({"before":before,"after":after,"confidence":confidence,"evidence_rule":rule})
                     },
                     uses: Vec::new(),
+                    extensions: None,
                 };
                 c.refresh_id();
                 changes.push(c);
@@ -1186,6 +1312,7 @@ fn component_fact(
             .into(),
         details: Value::Object(entries),
         uses: ids,
+        extensions: None,
     };
     fact.refresh_id();
     fact
@@ -1316,6 +1443,7 @@ fn component_deprecation_facts(
                     details
                 },
                 uses: uses.clone(),
+                extensions: None,
             };
             // The new type's own fact already says the same (B gained the
             // keyword and A never had it there): report it once.
@@ -1574,6 +1702,7 @@ fn append_deprecation_facts(
             native_kind: "schema_deprecation".into(),
             details,
             uses: Vec::new(),
+            extensions: None,
         };
         change.refresh_id();
         // Every fact at this place has this kind, pointer, method, path,

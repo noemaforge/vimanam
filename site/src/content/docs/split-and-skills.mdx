@@ -37,7 +37,7 @@ api-skill/
 How agents navigate a Skill tree:
 
 1. Read `SKILL.md` first (YAML frontmatter includes `name`, `description`, and API `version`).
-2. Open the relevant service hub under `services/` to compare endpoint methods, operation IDs, descriptions, and approximate read costs (`chars / 4` of the final emitted file).
+2. Open the relevant service hub under `services/` to compare endpoint methods, operation IDs, descriptions, and approximate read costs (`chars / 4` by default, configurable via `--token-estimator` / `--chars-per-token`, of the final emitted file).
 3. Open only the endpoint file and linked schema pages required for the task.
 
 `--overview-max-tokens` limits only `SKILL.md` (default `1600`). Detail pages, directory hubs, and schema files always stay at your requested `--detail` level.
