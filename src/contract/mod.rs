@@ -262,6 +262,159 @@ impl Change {
     }
 }
 
+/// Re-resolvable reference to a neutral [`Entity`] for external stores,
+/// suppression lists, and agent memory systems.
+///
+/// Storing `format` and `coordinate` alongside [`Self::id`] (`ve2_...`) allows
+/// a store to re-resolve an entity if a minor or major release intentionally
+/// revises identity construction.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Citation {
+    /// Content-derived `ve2_` entity identifier.
+    pub id: String,
+    /// Source contract format.
+    pub format: Format,
+    /// Format-scoped canonical coordinate hashed into [`Self::id`].
+    pub coordinate: String,
+}
+
+impl Contract {
+    /// Build a re-resolvable [`Citation`] for `entity`, resolving parent roots
+    /// within this surface for nested schema fields, enum values, and extensions.
+    pub fn cite(&self, entity: &Entity) -> Citation {
+        let index: std::collections::HashMap<&str, &Entity> =
+            self.entities.iter().map(|e| (e.id.as_str(), e)).collect();
+        cite_with_index(entity, Some(&index))
+    }
+}
+
+/// Build a re-resolvable [`Citation`] from `entity`.
+///
+/// Reconstructs the exact canonical coordinate hashed into [`entity_id`] for
+/// standalone roots (`Service`, `Operation`, `Type`, `Argument`, `Result`, all
+/// GraphQL entities, and standard Protobuf message fields). For nested OpenAPI
+/// schema fields/enum values or Protobuf enum values/extensions whose root
+/// coordinate lives on a parent entity, prefer [`Contract::cite`].
+pub fn cite(entity: &Entity) -> Citation {
+    cite_with_index(entity, None)
+}
+
+fn cite_with_index(
+    entity: &Entity,
+    entities: Option<&std::collections::HashMap<&str, &Entity>>,
+) -> Citation {
+    let esc = |s: &str| s.replace('~', "~0").replace('/', "~1");
+    let (format, coordinate) = match &entity.native {
+        NativeLocation::Graphql { coordinate } => (Format::Graphql, coordinate.clone()),
+        NativeLocation::Protobuf { full_name, number } => {
+            let coord = match number {
+                None => {
+                    if entity.kind == EntityKind::Type {
+                        match entity.attributes.get("kind").and_then(Value::as_str) {
+                            Some("package") => format!("package\0{full_name}"),
+                            Some("file") => format!("file\0{full_name}"),
+                            _ => full_name.clone(),
+                        }
+                    } else {
+                        full_name.clone()
+                    }
+                }
+                Some(n) => {
+                    let parent_fqn = entities
+                        .and_then(|map| {
+                            entity
+                                .parent
+                                .as_deref()
+                                .and_then(|pid| map.get(pid))
+                                .map(|p| p.name.as_str())
+                        })
+                        .unwrap_or_else(|| {
+                            full_name
+                                .rsplit_once('.')
+                                .map_or(full_name.as_str(), |(p, _)| p)
+                        });
+                    if entity.kind == EntityKind::Value {
+                        format!("{parent_fqn}#{n}:{full_name}")
+                    } else {
+                        format!("{parent_fqn}#{n}")
+                    }
+                }
+            };
+            (Format::Protobuf, coord)
+        }
+        NativeLocation::Openapi {
+            method,
+            path,
+            parameter_in,
+            status,
+            pointer,
+            ..
+        } => {
+            let op_root = || {
+                format!(
+                    "/paths/{}/{}",
+                    esc(path.as_deref().unwrap_or("")),
+                    method.as_deref().unwrap_or("").to_lowercase()
+                )
+            };
+            let coord = match entity.kind {
+                EntityKind::Service | EntityKind::Type => pointer.clone(),
+                EntityKind::Operation => op_root(),
+                EntityKind::Argument => format!(
+                    "{}/arguments/{}/{}",
+                    op_root(),
+                    esc(parameter_in.as_deref().unwrap_or("")),
+                    esc(&entity.name)
+                ),
+                EntityKind::Result => format!(
+                    "{}/results/{}",
+                    op_root(),
+                    esc(status.as_deref().unwrap_or(&entity.name))
+                ),
+                EntityKind::Field | EntityKind::Value => {
+                    let root = entities
+                        .and_then(|map| {
+                            let mut visited = std::collections::BTreeSet::new();
+                            let mut cur = entity.parent.as_deref();
+                            while let Some(pid) = cur {
+                                if !visited.insert(pid) {
+                                    break;
+                                }
+                                let anc = map.get(pid)?;
+                                if matches!(
+                                    anc.kind,
+                                    EntityKind::Type | EntityKind::Argument | EntityKind::Result
+                                ) {
+                                    return Some(cite_with_index(anc, None).coordinate);
+                                }
+                                cur = anc.parent.as_deref();
+                            }
+                            None
+                        })
+                        .unwrap_or_else(|| {
+                            if method.is_some() && path.is_some() {
+                                op_root()
+                            } else {
+                                String::new()
+                            }
+                        });
+                    if entity.kind == EntityKind::Value {
+                        format!("{root}{pointer}/enum/{}", entity.name)
+                    } else {
+                        format!("{root}{pointer}")
+                    }
+                }
+            };
+            (Format::Openapi, coord)
+        }
+    };
+    Citation {
+        id: entity.id.clone(),
+        format,
+        coordinate,
+    }
+}
+
 /// Stable entity ID: SHA-256 of canonical {v:2, format, kind, coordinate}.
 pub fn entity_id(format: Format, kind: EntityKind, coordinate: &str) -> String {
     let (format, kind) = (json!(format), json!(kind));

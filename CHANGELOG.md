@@ -4,8 +4,14 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+Every release notes its **Change ID impact** (`None` when all existing `ve2_`
+and `vc2_` IDs are preserved; otherwise listing any minor/major fact-construction
+changes and migration steps, see `docs/neutral-contract-v2.md`).
 
 ## [Unreleased]
+
+**Change ID impact:** None — existing `ve2_` entity IDs and `vc2_` change IDs
+are unchanged across OpenAPI, GraphQL, and Protocol Buffers.
 
 ## [2.3.0] - 2026-11-27
 

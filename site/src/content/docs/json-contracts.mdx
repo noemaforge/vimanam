@@ -76,10 +76,51 @@ vimanam diff old.json new.json --format json --omit-surfaces --fail-on-breaking
 
 ## Stable entity and change identities
 
-- **Entity IDs (`ve2_`)**: `"ve2_" + SHA-256` of canonical JSON `{v: 2, format, kind, coordinate}` with keys sorted recursively. Descriptions, comments, generator versions, and declaration order never alter an entity ID.
-- **Change IDs (`vc2_`)**: `"vc2_" + SHA-256` of canonical JSON `{v: 2, subject, kind, details}`. Severity labels, impact dimensions, `uses`, file paths, raw file hashes, and generator versions stay outside the hash so suppression lists keyed on `vc2_` IDs remain stable across policy updates.
+`ve2_` entity IDs and `vc2_` change IDs are a documented, CI-tested public interface for suppression lists, governance pipelines, and external agent-memory stores:
+
+- **Entity IDs (`ve2_`)**: `"ve2_" + SHA-256` of canonical JSON `{"coordinate": …, "format": …, "kind": …, "v": 2}` with keys sorted recursively.
+- **Change IDs (`vc2_`)**: `"vc2_" + SHA-256` of canonical JSON `{"details": …, "kind": …, "subject": …, "v": 2}`.
+- **Deliberate exclusions**: `severity`, `impacts`, `uses`, opt-in metadata such as `extensions` (`--include-extensions`), `native` display attribution, `native_kind`, `generator.version`, `file_sha256`, `deltas`, `warnings`, prose descriptions/comments/titles/examples, and declaration order never enter `ve2_` or `vc2_` hashes. A severity rule fix, a new `uses` entry, or an opt-in output field never changes an ID.
+- **Release policy**: IDs **never** move silently in patch releases (`x.y.Z`). Beyond genuine identity changes in the input contract itself, Vimanam only changes fact construction in minor or major releases (`x.Y.0` / `X.0.0`), always accompanied by a dedicated **Change ID impact** entry and migration note in `CHANGELOG.md` (and `Change ID impact: None` when all existing IDs are preserved).
 - **OpenAPI media types**: a request body or response with several media types is compared per media type, matched as RFC 9110 compares them (type, subtype and parameter names case-insensitively; parameter values and wildcards exactly). A media type one side lacks is `argument_removed`/`argument_added` on that media type's body argument, or `result_removed`/`result_added` on the status's result, with `media_type` in `details` (native kinds `request_media_type_removed`, `response_media_type_added`, ...). A schema change of one media type adds `media_type` to `details`. Specs whose bodies and responses keep one media type get exactly the IDs they had before.
 - **Shared OpenAPI components**: a change inside a `$ref` target is one `component_schema_changed` fact per usage direction, with the named type as `subject`, `component` and `direction` in `details`, and the reaching argument/result entity IDs in `uses`. Because `uses` is not hashed, the ID does not change when another operation starts using the component. Since 2.3.0 these replace the per-operation facts earlier releases emitted for every reference path.
+
+### Citation guide for external stores
+
+1. **Cite `ve2_` for elements, `vc2_` for diff decisions**: Use `ve2_…` when a record is *about* a contract element (for example an agent memory or policy note attached to an endpoint or schema); use `vc2_…` when recording a response to a specific diff fact (for example an accepted breaking change).
+2. **Persist `{ id, format, coordinate }` together**: Use `vimanam::contract::cite(&entity)` (or `surface.cite(&entity)` for nested schema fields/enum values) to store a `Citation` alongside the ID so your store can re-resolve `(format, coordinate)` across minor/major releases or `--omit-surfaces` runs.
+3. **Treat missing subjects as stale**: When an endpoint or type is deleted or moved (`operation_moved` exposes `"from_operation": "ve2_…"` in `details`), its prior `ve2_` ID will not appear in `new.contract.entities`. Flag records citing it as stale rather than raising an error.
+
+```json
+// Citation produced by contract::cite(&entity) for OpenAPI `GET /patients`
+{
+  "id": "ve2_c81e37b7c42c484a1859c09e95bf8cec89a360db6743a691afab818f177c7bc6",
+  "format": "openapi",
+  "coordinate": "/paths/~1patients/get"
+}
+```
+
+```json
+// Resulting diff record when `GET /patients` gains required query parameter `clinic_id`
+{
+  "id": "vc2_3f63798a29b7560de43d27b6ba74645fd80b61d83e795db8076082b6285958f0",
+  "subject": "ve2_c77b81a155635b3fa44b243fe6a2ed8046d612cfb6ab4f1ed5a5c55f6ed202ba",
+  "kind": "argument_added",
+  "severity": "breaking",
+  "impacts": ["source"],
+  "native": {
+    "format": "openapi",
+    "method": "GET",
+    "path": "/patients",
+    "parameter_in": "query",
+    "status": null,
+    "pointer": "",
+    "resolved": false
+  },
+  "native_kind": "parameter_added",
+  "details": { "location": "query", "name": "clinic_id", "required": true }
+}
+```
 
 ## Cross-format surface mapping
 
