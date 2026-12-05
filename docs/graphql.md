@@ -11,7 +11,8 @@ Vimanam reads GraphQL schemas as:
   in any file. Duplicate schema/type definitions, duplicate root operations,
   duplicate members from extensions, extensions of undefined types and
   references to undefined types are errors naming the file. A member
-  (field, argument, input field, enum value, interface or union member)
+  (field, argument, input field, enum value, interface, union member or
+  directive location)
   repeated inside one definition or one extension block is an error when the
   repeat differs in type, arguments (matched by name), default or deprecation;
   identical repeats (GitHub's published schema has some) are dropped, keeping

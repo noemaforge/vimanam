@@ -82,7 +82,7 @@ Vimanam recognizes a field as a paginated connection when its named return type 
 
 ## Limitations
 
-Federation directives, schema stitching, and executable client query documents are outside scope. `--contract 1` and `--breaking wire|source` are rejected before output creation.
+Custom directive definitions (`directive @name(...) on ...`) are compared in `diff`, while applied directives other than `@deprecated`, Federation composition semantics, schema stitching, and executable client query documents remain outside scope. `--contract 1` and `--breaking wire|source` are rejected before output creation.
 
 ## Next steps
 

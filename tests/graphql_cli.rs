@@ -753,6 +753,7 @@ fn directive_changes_fail_on_breaking_in_markdown_and_json() {
         .clone();
     let parsed: Value = serde_json::from_slice(&json_bytes).unwrap();
     assert_eq!(parsed["summary"]["breaking"], 2);
+    assert_eq!(parsed["summary"]["operations_changed"], 0);
     assert_eq!(parsed["changes"].as_array().unwrap().len(), 2);
     assert!(parsed["changes"].as_array().unwrap().iter().any(|c| {
         c["native"]["coordinate"] == "@defer" && c["native_kind"] == "DIRECTIVE_REMOVED"
@@ -760,4 +761,20 @@ fn directive_changes_fail_on_breaking_in_markdown_and_json() {
     assert!(parsed["changes"].as_array().unwrap().iter().any(|c| {
         c["native"]["coordinate"] == "@tag(extra:)" && c["native_kind"] == "ARG_ADDED_REQUIRED"
     }));
+
+    // `--omit-surfaces` preserves identical directive changes, IDs, and summary counts.
+    let omitted_bytes = binary()
+        .args(["diff"])
+        .arg(&old)
+        .arg(&new)
+        .args(["--format", "json", "--omit-surfaces", "--fail-on-breaking"])
+        .assert()
+        .code(3)
+        .get_output()
+        .stdout
+        .clone();
+    let omitted: Value = serde_json::from_slice(&omitted_bytes).unwrap();
+    assert_eq!(omitted["surfaces_omitted"], true);
+    assert_eq!(omitted["summary"], parsed["summary"]);
+    assert_eq!(omitted["changes"], parsed["changes"]);
 }

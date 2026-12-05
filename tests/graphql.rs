@@ -1853,4 +1853,157 @@ directive @everywhere on
 type Query { ok: Boolean }
 "#);
     assert_eq!(all_locs.directives["everywhere"].locations.len(), 19);
+
+    // Leading pipe is valid GraphQL SDL; malformed directives and empty parens fail.
+    let leading_pipe = sdl("directive @pipe on | FIELD | OBJECT\ntype Query { ok: Boolean }");
+    assert_eq!(
+        leading_pipe.directives["pipe"].locations,
+        ["FIELD", "OBJECT"]
+    );
+    for bad in [
+        "directive @x() on FIELD\ntype Query { ok: Boolean }",
+        "directive @x\ntype Query { ok: Boolean }",
+        "directive @x on BOGUS\ntype Query { ok: Boolean }",
+    ] {
+        assert!(
+            Document::from_sdl(&[("bad.graphql".into(), bad.into())]).is_err(),
+            "expected error for: {bad}"
+        );
+    }
+
+    // List/non-null wrapped unknown type on a directive argument fails validation.
+    let wrapped_unknown = Document::from_sdl(&[(
+        "a.graphql".into(),
+        "directive @x(arg: [MissingInput!]) on FIELD\ntype Query { a: Int }".into(),
+    )])
+    .unwrap_err()
+    .to_string();
+    assert!(
+        wrapped_unknown.contains("Unknown GraphQL type MissingInput referenced by @x(arg:)"),
+        "{wrapped_unknown}"
+    );
+
+    // Duplicate directive within a single SDL file fails.
+    let single_file_dup = Document::from_sdl(&[(
+        "a.graphql".into(),
+        "directive @x on FIELD\ndirective @x on OBJECT\ntype Query { a: Int }".into(),
+    )])
+    .unwrap_err()
+    .to_string();
+    assert!(
+        single_file_dup.contains("Duplicate GraphQL directive @x in a.graphql and a.graphql"),
+        "{single_file_dup}"
+    );
+}
+
+#[test]
+fn introspection_directive_validation_rejects_malformed_and_incomplete_metadata() {
+    let base_types = json!([{
+        "kind": "OBJECT",
+        "name": "Query",
+        "fields": [{
+            "name": "ok",
+            "args": [],
+            "type": { "kind": "SCALAR", "name": "Boolean", "ofType": null }
+        }]
+    }]);
+    let parse_schema = |directives_val: Value| {
+        let payload = json!({
+            "__schema": {
+                "queryType": { "name": "Query" },
+                "types": base_types,
+                "directives": directives_val,
+            }
+        });
+        Document::from_introspection(&serde_json::to_vec(&payload).unwrap())
+    };
+
+    // Null directives, null/missing args, and null isRepeatable are accepted.
+    assert!(parse_schema(Value::Null).unwrap().directives.is_empty());
+    let ok = parse_schema(json!([{
+        "name": "tag",
+        "locations": ["FIELD_DEFINITION"],
+        "args": null,
+        "isRepeatable": null
+    }]))
+    .unwrap();
+    assert!(ok.directives.contains_key("tag"));
+    assert!(!ok.directives["tag"].repeatable);
+
+    // Malformed / incomplete introspection directives must fail rather than
+    // silently coercing to empty slices and fabricating breaking diffs.
+    let cases: &[(&str, Value, &str)] = &[
+        (
+            "non-array directives",
+            json!({}),
+            "__schema.directives must be an array",
+        ),
+        (
+            "missing locations",
+            json!([{"name": "tag", "args": []}]),
+            "locations on directive @tag must be an array",
+        ),
+        (
+            "empty locations",
+            json!([{"name": "tag", "locations": [], "args": []}]),
+            "must declare at least one location",
+        ),
+        (
+            "non-array locations",
+            json!([{"name": "tag", "locations": "FIELD_DEFINITION", "args": []}]),
+            "locations on directive @tag must be an array",
+        ),
+        (
+            "unknown location",
+            json!([{"name": "tag", "locations": ["BOGUS"], "args": []}]),
+            "Unknown GraphQL directive location",
+        ),
+        (
+            "lowercase location",
+            json!([{"name": "tag", "locations": ["field"], "args": []}]),
+            "Unknown GraphQL directive location",
+        ),
+        (
+            "non-array args",
+            json!([{"name": "tag", "locations": ["FIELD"], "args": {}}]),
+            "args on directive @tag must be an array",
+        ),
+        (
+            "non-bool isRepeatable",
+            json!([{"name": "tag", "locations": ["FIELD"], "args": [], "isRepeatable": "true"}]),
+            "isRepeatable on directive @tag must be a boolean",
+        ),
+        (
+            "empty directive name",
+            json!([{"name": "", "locations": ["FIELD"], "args": []}]),
+            "Invalid GraphQL directive name",
+        ),
+        (
+            "at-prefixed directive name",
+            json!([{"name": "@tag", "locations": ["FIELD"], "args": []}]),
+            "Invalid GraphQL directive name",
+        ),
+        (
+            "punctuation in directive name",
+            json!([{"name": "a(b)", "locations": ["FIELD"], "args": []}]),
+            "Invalid GraphQL directive name",
+        ),
+        (
+            "duplicate directive",
+            json!([
+                {"name": "tag", "locations": ["FIELD"], "args": []},
+                {"name": "tag", "locations": ["OBJECT"], "args": []}
+            ]),
+            "Duplicate GraphQL directive @tag in introspection result",
+        ),
+    ];
+    for (label, val, expected_substr) in cases {
+        let err = parse_schema(val.clone())
+            .expect_err(&format!("case {label} should fail"))
+            .to_string();
+        assert!(
+            err.contains(expected_substr),
+            "case {label}: expected {expected_substr:?} in {err:?}"
+        );
+    }
 }

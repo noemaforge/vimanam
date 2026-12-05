@@ -28,6 +28,23 @@ are unchanged across OpenAPI, GraphQL, and Protocol Buffers.
   (#215); `DocConfig::token_estimator` (#165); and
   `contract::graphql::Document::directives` (#201).
 
+### Behavior changes
+
+- **GraphQL: custom directive definitions are parsed, validated, and compared
+  in `diff`** (#201). Custom `directive @name(...) repeatable on ...`
+  definitions from SDL and introspection JSON now appear on the neutral v2
+  surface as `@name` (`kind: "type"`, `attributes.kind = "directive"`) and
+  `@name(arg:)` (`kind: "argument"`), and `contract::graphql::DirectiveDef`
+  is exposed on `Document::directives` (built-in directives `@skip`,
+  `@include`, `@deprecated`, `@specifiedBy`, and `@oneOf` are excluded so SDL
+  and introspection still compare equal). Removing a directive, dropping a
+  location or `repeatable`, or making a breaking directive-argument edit now
+  fails `vimanam diff --fail-on-breaking` with exit `3` (previously `0`),
+  `diff --report` adds a `Directives` count row, and duplicate custom
+  directives, conflicting duplicate directive arguments, unknown directive
+  argument types, or malformed introspection directive metadata now fail
+  parsing (exit `1`). Existing `ve2_` and `vc2_` IDs are unchanged.
+
 ## [2.3.0] - 2026-11-27
 
 ### Library API breaks

@@ -1,7 +1,8 @@
 //! GraphQL adapter for SDL (`.graphql`/`.graphqls`, single or merged files) and
 //! introspection JSON (`__schema` results). Root fields of the query, mutation
-//! and subscription roots are operations; named types, fields, arguments, input
-//! fields and enum values keep schema coordinates such as `Type.field(arg:)`.
+//! and subscription roots are operations; named types, custom directives
+//! (`@name`), fields, arguments (`Type.field(arg:)` and `@name(arg:)`), input
+//! fields and enum values keep GraphQL schema coordinates.
 //!
 //! Breaking rules are directional: an output field that becomes nullable breaks
 //! readers, while an input that becomes non-null without a default breaks
@@ -18,6 +19,27 @@ use std::path::{Path, PathBuf};
 pub const DEFAULT_DEPRECATION_REASON: &str = "No longer supported";
 const BUILTIN_SCALARS: &[&str] = &["Int", "Float", "String", "Boolean", "ID"];
 const BUILTIN_DIRECTIVES: &[&str] = &["skip", "include", "deprecated", "specifiedBy", "oneOf"];
+const DIRECTIVE_LOCATIONS: &[&str] = &[
+    "QUERY",
+    "MUTATION",
+    "SUBSCRIPTION",
+    "FIELD",
+    "FRAGMENT_DEFINITION",
+    "FRAGMENT_SPREAD",
+    "INLINE_FRAGMENT",
+    "VARIABLE_DEFINITION",
+    "SCHEMA",
+    "SCALAR",
+    "OBJECT",
+    "FIELD_DEFINITION",
+    "ARGUMENT_DEFINITION",
+    "INTERFACE",
+    "UNION",
+    "ENUM",
+    "ENUM_VALUE",
+    "INPUT_OBJECT",
+    "INPUT_FIELD_DEFINITION",
+];
 const PAGINATION_CONTROLS: &[&str] = &["first", "after", "last", "before"];
 
 /// Where a schema came from. Both sources map to the same model.
@@ -459,31 +481,63 @@ impl Document {
             }
         }
         let mut directives = BTreeMap::new();
-        for d in array(schema, "directives") {
+        let raw_directives: &[Value] = match schema.get("directives") {
+            None | Some(Value::Null) => &[],
+            Some(Value::Array(items)) => items.as_slice(),
+            Some(_) => bail!("Introspection __schema.directives must be an array"),
+        };
+        for d in raw_directives {
             let name = str_field(d, "name")?;
+            anyhow::ensure!(
+                is_valid_graphql_name(name),
+                "Invalid GraphQL directive name {name:?} in introspection result"
+            );
             if is_builtin_directive(name) {
                 continue;
             }
-            let locations = array(d, "locations")
+            let raw_locations =
+                d.get("locations")
+                    .and_then(Value::as_array)
+                    .with_context(|| {
+                        format!("Introspection locations on directive @{name} must be an array")
+                    })?;
+            anyhow::ensure!(
+                !raw_locations.is_empty(),
+                "Introspection directive @{name} must declare at least one location"
+            );
+            let locations = raw_locations
+                .iter()
                 .map(|loc| {
-                    loc.as_str()
-                        .filter(|s| !s.is_empty())
-                        .map(str::to_owned)
-                        .with_context(|| {
-                            format!("Invalid location in introspection directive @{name}")
-                        })
+                    let loc = loc.as_str().with_context(|| {
+                        format!("Invalid location in introspection directive @{name}")
+                    })?;
+                    anyhow::ensure!(
+                        DIRECTIVE_LOCATIONS.contains(&loc),
+                        "Unknown GraphQL directive location {loc:?} on introspection directive @{name}"
+                    );
+                    Ok(loc.to_owned())
                 })
                 .collect::<Result<Vec<_>>>()?;
+            let raw_args: &[Value] = match d.get("args") {
+                None | Some(Value::Null) => &[],
+                Some(Value::Array(items)) => items.as_slice(),
+                Some(_) => bail!("Introspection args on directive @{name} must be an array"),
+            };
+            let repeatable = match d.get("isRepeatable") {
+                None | Some(Value::Null) => false,
+                Some(Value::Bool(b)) => *b,
+                Some(_) => {
+                    bail!("Introspection isRepeatable on directive @{name} must be a boolean")
+                }
+            };
             let mut def = DirectiveDef {
                 name: name.to_owned(),
                 description: opt_str(d, "description"),
-                args: array(d, "args")
+                args: raw_args
+                    .iter()
                     .map(introspection_input)
                     .collect::<Result<_>>()?,
-                repeatable: d
-                    .get("isRepeatable")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false),
+                repeatable,
                 locations,
             };
             dedupe_directive_members(&mut def, "introspection result", warnings)?;
@@ -990,6 +1044,14 @@ fn is_builtin(name: &str) -> bool {
 
 fn is_builtin_directive(name: &str) -> bool {
     name.starts_with("__") || BUILTIN_DIRECTIVES.contains(&name)
+}
+
+fn is_valid_graphql_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars
+        .next()
+        .is_some_and(|c| c == '_' || c.is_ascii_alphabetic())
+        && chars.all(|c| c == '_' || c.is_ascii_alphanumeric())
 }
 
 /// Read every SDL file below a directory as `(path, text)`, sorted by path.
