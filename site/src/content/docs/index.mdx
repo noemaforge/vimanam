@@ -21,7 +21,7 @@ import InstallSwitcher from '../../components/InstallSwitcher.astro';
 import Mermaid from '../../components/Mermaid.astro';
 
 <div class="vim-meta-bar not-content">
-  <span class="vim-version-pill">v2.3.0</span>
+  <span class="vim-version-pill">v2.4.0</span>
   <span>OpenAPI 2.0 / 3.x (JSON &amp; YAML) · Protocol Buffers &amp; gRPC (pure Rust) · GraphQL SDL &amp; Introspection · Rust 1.96+</span>
 </div>
 
@@ -59,7 +59,7 @@ Switch between OpenAPI, Protocol Buffers, and GraphQL to compare the input, comm
 Vimanam parses each input format into a shared intermediate representation for rendering, and into a neutral contract surface for semantic comparisons. Output order stays byte-deterministic so generated docs diff cleanly in Git and preserve LLM prompt caches.
 
 <Mermaid
-  caption="Vimanam v2.3.0 architecture — pure-Rust parsers, a shared Markdown/Skill renderer, and a neutral contract v2 differ whose verdict rules are checked against Lean models in CI"
+  caption="Vimanam v2.4.0 architecture — pure-Rust parsers, a shared Markdown/Skill renderer, and a neutral contract v2 differ whose verdict rules are checked against Lean models in CI"
   code={`flowchart LR
     subgraph Inputs["Contract inputs"]
         OA["OpenAPI 2.0 / 3.x<br/>JSON &amp; serde-saphyr"]
@@ -109,15 +109,15 @@ Vimanam parses each input format into a shared intermediate representation for r
   </div>
 </div>
 
-## Capabilities in v2.3.0
+## Capabilities in v2.4.0
 
 <div class="vim-matrix not-content">
   <div class="vim-matrix-cell">
     <div class="vim-matrix-head">
-      <span><code>$ref</code>-aware diffs that fail closed</span>
+      <span><code>$ref</code>-aware diffs &amp; vendor extensions</span>
       <span class="vim-matrix-tag">diff</span>
     </div>
-    <p>Compare <code>$ref</code> targets as edges, so a change in a shared component is reported once per direction with every operation that reaches it. Every media type of a body or response is compared. Recursive and malformed schemas fail closed: a breaking change hidden behind an expansion cut still exits <code>3</code>. Every recent Stripe release pair diffs in under 2 s.</p>
+    <p>Compare <code>$ref</code> targets as edges, every media type, and fail closed on recursive or malformed schemas. Filter internal OpenAPI operations with <code>--exclude-extension</code> or pass selected <code>x-*</code> metadata through v2 JSON with <code>--include-extensions</code> without changing <code>ve2_</code>/<code>vc2_</code> IDs.</p>
   </div>
   <div class="vim-matrix-cell">
     <div class="vim-matrix-head">
@@ -128,31 +128,31 @@ Vimanam parses each input format into a shared intermediate representation for r
   </div>
   <div class="vim-matrix-cell">
     <div class="vim-matrix-head">
-      <span>Agent-navigable Skill trees</span>
-      <span class="vim-matrix-tag">--output-mode skill</span>
+      <span>Agent-navigable Skill trees &amp; token presets</span>
+      <span class="vim-matrix-tag">--token-estimator</span>
     </div>
-    <p>Generate a compact <code>SKILL.md</code> router with per-file token estimates, service hubs, shared schema pages, and hash-manifest protection against overwriting manual edits. Large selected slices and inline renders of cyclic specs are bounded by default.</p>
+    <p>Generate compact <code>SKILL.md</code> routers with per-file token estimates, service hubs, shared schema pages, and hash-manifest protection. Switch between default <code>chars / 4</code>, <code>--token-estimator claude</code> (<code>chars / 2.4</code>), or custom <code>--chars-per-token</code> divisors.</p>
   </div>
   <div class="vim-matrix-cell">
     <div class="vim-matrix-head">
       <span>Pure-Rust Protobuf &amp; .proto comments</span>
       <span class="vim-matrix-tag">--old-proto-path</span>
     </div>
-    <p>Compile proto2 and proto3 files in memory with zero external binaries, display <code>.proto</code> comments, and gate <code>wire</code> vs <code>source</code> breaks. Each side of a diff can resolve imports against its own roots, and mixed <code>.pb</code>/<code>.proto</code> diffs ignore the compilers' bundled well-known files.</p>
+    <p>Compile proto2 and proto3 files in memory with zero external binaries — including <code>grpc-gateway</code> <code>openapiv2</code> custom options — display <code>.proto</code> comments, resolve per-side import roots, and gate <code>wire</code> vs <code>source</code> breaks.</p>
   </div>
   <div class="vim-matrix-cell">
     <div class="vim-matrix-head">
-      <span>Modern GraphQL &amp; diff context</span>
+      <span>Modern GraphQL, directives &amp; diff context</span>
       <span class="vim-matrix-tag">diff --context</span>
     </div>
-    <p>Merge SDL directories with <code>extend schema</code>, repeatable directives, and <code>@oneOf</code>, with duplicate members checked. Expand argument input types under <code>--include-schemas</code>, detect Relay <code>edges</code> and <code>nodes</code> pagination changes, and emit token-budgeted context for affected root fields.</p>
+    <p>Merge SDL directories with <code>extend schema</code>, repeatable directives, and <code>@oneOf</code>. Compare custom directive definitions across SDL and introspection, detect Relay <code>edges</code>/<code>nodes</code> pagination changes, and emit token-budgeted context for affected root fields.</p>
   </div>
   <div class="vim-matrix-cell">
     <div class="vim-matrix-head">
-      <span>Git-ref diffs &amp; Rust library API</span>
-      <span class="vim-matrix-tag">--from-ref / --to-ref</span>
+      <span>Git-ref diffs &amp; lean WASM library API</span>
+      <span class="vim-matrix-tag">features = ["openapi"]</span>
     </div>
-    <p>Compare specs across tags or commits without checking out worktrees, follow Git renames automatically, or embed <code>vimanam</code> with <code>default-features = false</code> and zero CLI dependencies.</p>
+    <p>Compare specs across Git tags or commits without checking out worktrees, cite stable <code>ve2_</code>/<code>vc2_</code> IDs via <code>contract::cite</code>, or embed lean per-format features in native Rust and <code>wasm32-unknown-unknown</code> builds.</p>
   </div>
 </div>
 

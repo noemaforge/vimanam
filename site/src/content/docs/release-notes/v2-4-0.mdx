@@ -1,0 +1,109 @@
+---
+title: "Vimanam 2.4.0"
+description: "Per-format Cargo features for WASM, OpenAPI vendor-extension diffing, model-aware token presets, GraphQL directive diffing, grpc-gateway custom options, and a documented ve2_/vc2_ ID stability contract."
+sidebar:
+  label: "2.4.0"
+  order: 0
+---
+
+import { Aside, Badge } from '@astrojs/starlight/components';
+
+Vimanam 2.4.0 was released on 2026-12-05. It splits format adapters into opt-in Cargo features for lean native and `wasm32-unknown-unknown` library builds, adds OpenAPI `x-*` filtering and metadata passthrough in `diff`, adds model-aware token estimation presets, compares GraphQL custom directive definitions, fixes `grpc-gateway` Protobuf custom options, and documents the `ve2_`/`vc2_` ID stability contract.
+
+Existing `ve2_` entity IDs and `vc2_` change IDs are unchanged across OpenAPI, GraphQL, and Protocol Buffers (`Change ID impact: None`).
+
+For more information, refer to the [2.4.0 changelog entry](https://github.com/noemaforge/vimanam/blob/main/CHANGELOG.md#240---2026-12-05).
+
+## Opt-in Cargo features for `default-features = false` library users
+
+<Badge text="Breaking change" variant="danger" />
+
+The `cli` binary and `default` features remain backwards-compatible and continue to include every format adapter. Library consumers who depend on `vimanam` with `default-features = false` now opt into only the adapters they need (`openapi`, `yaml`, `protobuf`, `graphql`, and `gitrefs`), rather than compiling all three format parsers unconditionally.
+
+For example, update a library dependency that parses OpenAPI YAML specs to:
+
+```toml
+vimanam = { version = "2.4", default-features = false, features = ["openapi", "yaml"] }
+```
+
+Browser and `wasm32-unknown-unknown` embedders that only need OpenAPI JSON parsing, schema walking, `$ref` resolution, and diffing can enable `features = ["openapi"]` alone without pulling in YAML, Protobuf, GraphQL, or Git dependencies.
+
+For more information, see [CI gates and Rust library API](/vimanam/ci-and-library/).
+
+## Rust library types with new fields
+
+<Badge text="Breaking change" variant="danger" />
+
+This minor release adds public fields to several non-`#[non_exhaustive]` types. If your code builds any of these types as struct literals, or matches all fields without `..`, add the new fields:
+
+- `Endpoint::extensions` and `ApiDocumentation::declared_services`
+- `contract::Entity::extensions` and `contract::Change::extensions`
+- `DocConfig::token_estimator`
+- `contract::graphql::Document::directives`
+
+Code that only reads fields or calls functions is unaffected. The CLI is unaffected.
+
+For more information, refer to the [library API breaks in the changelog](https://github.com/noemaforge/vimanam/blob/main/CHANGELOG.md#library-api-breaks).
+
+## OpenAPI vendor-extension filtering and metadata passthrough in `diff`
+
+<Badge text="New" variant="success" />
+
+Two opt-in flags make visibility extensions such as `x-internal: true` usable directly inside `vimanam diff`:
+
+- `--exclude-extension KEY=VALUE` (repeatable, OpenAPI-only) drops matching operations from both specs before diffing across Markdown, v1 JSON, and v2 JSON. Flipping `x-internal: true` to `false` surfaces as `operation_added` (non-breaking), and `false` to `true` surfaces as `operation_removed` (breaking), without leaking excluded internal tags or shifting untagged public operations.
+- `--include-extensions KEY[,...]` (OpenAPI v2 JSON, including `--omit-surfaces`) attaches selected `x-*` values to operation entities and before/after maps on `Change` records without altering `ve2_`/`vc2_` IDs, breaking verdicts, or default schema canonicalization.
+
+When neither flag is passed, output is byte-identical to 2.3.0.
+
+For more information, see [Contract diff and Git refs](/vimanam/diff/).
+
+## Model-aware token estimation presets
+
+<Badge text="New" variant="success" />
+
+`--token-estimator <default|claude>` (with `o200k` as an alias for `default`) and `--chars-per-token <FLOAT>` (`>= 0.01`) let you size `--max-tokens`, `--overview-max-tokens`, `--stats`, `--costs`, `--split`, `--output-mode skill`, and GraphQL `diff --context --max-tokens` for your target tokenizer with zero runtime tokenizer dependencies.
+
+- `default` keeps exact `chars / 4` arithmetic so existing outputs stay byte-identical.
+- `claude` uses exact integer `(chars * 5).div_ceil(12)` (`chars / 2.4`), calibrated against empirical Claude API token counts on Vimanam Markdown.
+
+For more information, see [Token budgets and selection](/vimanam/llm-context/).
+
+## Documented `ve2_`/`vc2_` ID stability contract and `Citation` helpers
+
+<Badge text="New" variant="success" />
+
+The v2 JSON contract now documents its formal ID stability policy — exact hashed identity inputs, guaranteed exclusions, patch-release immutability, and minor/major fact-construction migration rules — alongside an external-store citation guide.
+
+Library consumers can call `contract::cite(&entity)`, `Contract::cite(&entity)`, and `Contract::citations()` to produce re-resolvable `Citation { id, format, coordinate }` records, and CI now guards cross-format golden `ve2_`/`vc2_` IDs across OpenAPI, GraphQL, and Protocol Buffers.
+
+For more information, see [Neutral JSON contract v2](/vimanam/json-contracts/).
+
+## Protobuf `grpc-gateway` `openapiv2` custom option syntax
+
+<Badge text="Enhancement" variant="note" />
+
+Pure-Rust `.proto` compilation now accepts `protoc`-valid colon-less message-list custom option syntax (`field [ { ... } ]` and `field [ < ... > ]`) used in `google.protobuf.Value` / `grpc-gateway` `openapiv2` extensions across local files, in-memory diffs, and Git refs while keeping `source_code_info` comments intact and continuing to reject colon-less scalar lists. `protox` compile errors also preserve `file:line:col:` and inner source details when custom option definitions are invalid or stale.
+
+For more information, see [Protocol Buffers and gRPC](/vimanam/protobuf/).
+
+## GraphQL custom directive definitions compared in `diff`
+
+<Badge text="Behavior change" variant="caution" />
+
+`vimanam diff` now parses, validates, and compares custom GraphQL directive definitions (`directive @name(...) repeatable on ...`) across both SDL and introspection JSON, while excluding built-in directives (`@skip`, `@include`, `@deprecated`, `@specifiedBy`, `@oneOf`) so SDL and introspection still compare equal:
+
+- Removing a directive (`DIRECTIVE_REMOVED`), dropping a location (`DIRECTIVE_LOCATION_REMOVED`), removing `repeatable` (`DIRECTIVE_REPEATABLE_REMOVED`), or making a breaking directive-argument change now fails `--fail-on-breaking` with exit `3` (previously `0`).
+- Adding a directive, location, `repeatable`, or optional argument is non-breaking.
+- `diff --report` adds a `Directives` count row, and duplicate custom directives, conflicting directive arguments, unknown directive argument types, or malformed introspection directive metadata now fail parsing with exit `1`.
+
+For more information, see [GraphQL SDL and introspection](/vimanam/graphql/).
+
+## Before you upgrade
+
+<Aside type="caution" title="Checklist for library embedders and GraphQL CI gates">
+  CLI OpenAPI and Protobuf users need no changes, and all existing `ve2_` and `vc2_` IDs stay identical. Check these two items before upgrading:
+</Aside>
+
+1. **Rust library callers with `default-features = false`:** Add explicit `features = [...]` for the adapters you use (`openapi`, `yaml`, `protobuf`, `graphql`, `gitrefs`), and update any direct struct literals for the six updated structs above.
+2. **GraphQL CI gates:** A PR that removes a custom directive, narrows its locations or `repeatable`, or adds a required directive argument will now fail `--fail-on-breaking` with exit `3`, and schemas with duplicate or invalid directive definitions will fail parsing with exit `1`.

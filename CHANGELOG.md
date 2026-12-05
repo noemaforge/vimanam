@@ -10,10 +10,17 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
 
 ## [Unreleased]
 
+**Change ID impact:** None.
+
+## [2.4.0] - 2026-12-05
+
 **Change ID impact:** None — existing `ve2_` entity IDs and `vc2_` change IDs
 are unchanged across OpenAPI, GraphQL, and Protocol Buffers.
 
 ### Library API breaks
+
+This release breaks the Rust library API in a minor version; the CLI and
+existing `ve2_`/`vc2_` IDs are unaffected.
 
 - `default-features = false` now disables optional format and transport
   adapters (`openapi`, `yaml`, `protobuf`, `graphql`, `gitrefs`) so library
@@ -44,6 +51,77 @@ are unchanged across OpenAPI, GraphQL, and Protocol Buffers.
   directives, conflicting duplicate directive arguments, unknown directive
   argument types, or malformed introspection directive metadata now fail
   parsing (exit `1`). Existing `ve2_` and `vc2_` IDs are unchanged.
+
+### Added
+
+- **Per-format Cargo features and `wasm32-unknown-unknown` library support**
+  (#214). Split `openapi`, `yaml` (`dep:serde-saphyr`), `protobuf`
+  (`dep:prost`, `dep:prost-types`, `dep:prost-reflect`, `dep:protox`),
+  `graphql` (`dep:apollo-parser`), and `gitrefs` into opt-in Cargo features
+  while keeping `default` and `cli` 100% backwards-compatible. Library
+  embedders targeting `wasm32-unknown-unknown` can compile OpenAPI JSON
+  parsing, schema walking, `$ref` resolution, diffing, and Markdown rendering
+  with `--no-default-features --features openapi` (and optional `yaml`) with
+  zero CLI or unrelated adapter dependencies. CI now verifies `wasm32`
+  compilation and dependency-graph isolation on every push and PR.
+- **OpenAPI vendor-extension filtering and v2 JSON metadata passthrough in
+  `diff`** (#215). Operation-level extensions are preserved deterministically
+  on `Endpoint::extensions` and top-level declared tags on
+  `ApiDocumentation::declared_services`.
+  - `--exclude-extension KEY=VALUE` (repeatable, OpenAPI-only) excludes
+    matching operations before diffing across Markdown, v1 JSON, and v2 JSON,
+    rebuilding post-filter service ordering and untagged defaults so flipping
+    `x-internal: true` ↔ `false` surfaces cleanly as `operation_added` /
+    `operation_removed` without leaking excluded internal tags or shifting
+    untagged public operations. Library helper: `diff::ExtensionFilter` and
+    `diff::exclude_extensions`.
+  - `--include-extensions KEY[,...]` (OpenAPI v2 JSON, including
+    `--omit-surfaces`) attaches selected `x-*` extension values to operation
+    entities and before/after maps on `Change` records without altering
+    `ve2_`/`vc2_` IDs, severities, or default schema canonicalization. Library
+    helpers: `contract::openapi::adapt_with_extensions`,
+    `diff_with_extensions`, and `contract::json::openapi_with_extensions`.
+- **Model-aware token estimation presets** (#165). Added
+  `--token-estimator <default|claude>` (with `o200k` alias for `default`) and
+  `--chars-per-token <FLOAT>` (`>= 0.01`) across conversion budgets
+  (`--max-tokens`, `--overview-max-tokens`), `--stats`, `--costs`, `--split`,
+  `--output-mode skill`, and GraphQL `diff --context --max-tokens`. Default
+  `chars / 4` output stays 100% byte-identical; `--token-estimator claude`
+  uses exact integer arithmetic `(chars * 5).div_ceil(12)` (`chars / 2.4`)
+  calibrated against measured Claude API token counts. Added library types
+  `TokenEstimator` and `markdown::estimate_tokens_with`, and hardened
+  `--costs` inline totals with saturating multiplication.
+- **Documented `ve2_`/`vc2_` ID stability contract, citation helpers, and
+  golden ID tests** (#205). Documented exact identity hash inputs, deliberate
+  exclusions, patch/minor/major release stability guarantees, and an
+  external-store citation guide in `docs/neutral-contract-v2.md` and the docs
+  site; added `contract::Citation`, `contract::cite`, `Contract::cite`, and
+  `Contract::citations`; established the standing **Change ID impact**
+  changelog convention; and pinned cross-format golden `ve2_`/`vc2_` IDs in CI
+  (`tests/golden_contract_ids.rs`).
+
+### Fixed
+
+- **Protobuf: support colon-less message-list custom option syntax for
+  `google.protobuf.Value` (`grpc-gateway` `openapiv2` extensions)** (#213).
+  Pure-Rust `.proto` compilation now normalizes `protoc`-valid message-list
+  custom options omitting `:` before `[` (`field [ { ... } ]` and
+  `field [ < ... > ]`) inside parsed `UninterpretedOption::aggregate_value`
+  strings across local, byte, and Git-ref compilation while preserving
+  `source_code_info` spans, comments, string literals, and `protoc`'s
+  rejection of colon-less scalar lists. Also preserves `file:line:col:` and
+  `Error::source` details when `protox` rejects invalid or stale custom option
+  definitions.
+
+### Documentation & Maintenance
+
+- Published `2.3.0` standalone, comparison, and real-history breaking-change
+  accuracy benchmarks on the docs site (#202).
+- Updated library installation snippets to use `cargo add` instead of pinned
+  versions (#208).
+- Updated `clap` to `4.6.10` (#212).
+- Re-anchored `formal/models.toml` `read_against` digests for `RefDiff` and
+  `Protobuf` to the merged `main` commit.
 
 ## [2.3.0] - 2026-11-27
 
@@ -1033,7 +1111,8 @@ already on `main`; only the version bump was missing.
 - Initial release: OpenAPI 2.0 (Swagger) JSON to Markdown with grouping,
   filtering, sorting, and detail levels
 
-[Unreleased]: https://github.com/noemaforge/vimanam/compare/v2.3.0...HEAD
+[Unreleased]: https://github.com/noemaforge/vimanam/compare/v2.4.0...HEAD
+[2.4.0]: https://github.com/noemaforge/vimanam/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/noemaforge/vimanam/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/noemaforge/vimanam/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/noemaforge/vimanam/compare/v2.0.0...v2.1.0

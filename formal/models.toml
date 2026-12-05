@@ -73,7 +73,7 @@ rust = [
 # facts in `contract::openapi`, which the model does not describe.
 [[model]]
 lean = "formal/VimanamProofs/RefDiff.lean"
-read_against = "4f9200d53421"
+read_against = "3f087a9277c5"
 read_digest = "v1:sha256:509e46aa6c387b67dc3975808d027f3624cd20821cda40f056685c6f65433b86"
 rust = [
   "src/resolve.rs#reference_name",
@@ -153,7 +153,7 @@ rust = [
 # `adapt` decide which attributes a fragment change touches.
 [[model]]
 lean = "formal/VimanamProofs/Protobuf.lean"
-read_against = "4f9200d53421"
+read_against = "3f087a9277c5"
 read_digest = "v1:sha256:723862f615404dcea7462d81875f2d647ee5367d59a50d174ca5d8ffbdb817f9"
 rust = [
   "src/contract/protobuf.rs#ProtobufAdapter",
