@@ -1,0 +1,190 @@
+---
+title: "v2.4.0 vs external tools"
+description: "Vimanam 2.4.0 against oasdiff 1.41.0, buf breaking 1.75.0, graphql-inspector 7.0.10, and protoc-gen-doc 1.5.1: speed, smoke-test verdicts, and breaking-change accuracy on real OpenAPI, GraphQL, and Protobuf release histories."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+This page is a snapshot of the 2.4.0 release, measured on 2026-12-06. All tools ran on the same Apple Silicon machine: `oasdiff 1.41.0`, `buf 1.75.0`, `graphql-inspector 7.0.10`, and `protoc-gen-doc 1.5.1`. The raw captures are:
+
+- [`scripts/benchmark-v24-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-v24-results.json): speed, smoke matrices, and the OpenAI reconciliation.
+- [`scripts/benchmark-diff-accuracy-v24-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-diff-accuracy-v24-results.json): 15 Stripe releases against `oasdiff 1.41.0`.
+- [`scripts/benchmark-diff-accuracy-graphql-v24-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-diff-accuracy-graphql-v24-results.json): 8 GitHub GraphQL schema changes against `graphql-inspector 7.0.10`.
+- [`scripts/benchmark-diff-accuracy-protobuf-v24-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-diff-accuracy-protobuf-v24-results.json): 8 OpenTelemetry Proto releases against `buf breaking 1.75.0`.
+
+For the 2.3.0 numbers, see [v2.3.0 vs external tools](/vimanam/benchmarks/v2-3-external-tools/).
+
+---
+
+## OpenAPI: `vimanam diff` vs `oasdiff 1.41.0`
+
+### Diff speed on OpenAI `openapi.json` (4.9 MB, `a01e367..373f26a`, `5` runs)
+
+| Command | Median | IQR (Q1–Q3) | Peak RSS | Output size | Findings |
+|---|---:|---:|---:|---:|---|
+| `vimanam diff` (Markdown) | `115.48 ms` | `111.84–116.52 ms` | `113.4 MB` | `17.5 KB` | `37` endpoints changed |
+| `vimanam diff --format json --contract 1` | `116.24 ms` | `114.11–117.71 ms` | `113.4 MB` | `103.6 KB` | v1 JSON: `4` breaking, `21` non-breaking, `113` review |
+| `vimanam diff --format json --contract 2` | `401.09 ms` | `397.39–406.16 ms` | `252.1 MB` | `37.1 MB` | `4` breaking, `17` non-breaking, `133` review |
+| `oasdiff breaking --format json` | `1,035.53 ms` | `1,026.02–1,082.55 ms` | `482.4 MB` | not recorded | `20` breaking entries |
+| `oasdiff changelog --format json` | `1,059.54 ms` | `1,032.01–1,195.95 ms` | `482.7 MB` | not recorded | `128` changelog entries |
+
+The v2 JSON size includes both full contract surfaces (`--omit-surfaces` omits them; this run didn't pass it).
+
+### Breaking findings on OpenAI `a01e367..373f26a`
+
+OpenAI commit `2a24dea` rewrote single-value `{"enum": ["list"]}` properties as `{"const": "list"}`, which means the same thing in JSON Schema 2020-12. Commit `5532232` made the only real breaking change in the range: it simplified `notification_channel` on two spend-limit endpoints.
+
+| Finding group | `vimanam 2.4.0` | `oasdiff 1.41.0` | Notes |
+|---|---:|---:|---|
+| Response `enum: [v]` → `const: v` rewrite | `0` breaking | `0` breaking (`50` INFO enum-removed, `50` INFO const-added) | Both tools rate the response side as non-breaking |
+| Request `enum: [v]` → `const: v` rewrite | `0` breaking | `18` breaking (`9` `request-property-enum-value-removed`, `9` `request-property-const-added`) | `oasdiff` counts each of the 9 properties twice |
+| `notification_channel` `anyOf` edit | `4` breaking (`2` `field_required_changed`, `2` `field_type_changed`) | `2` breaking (`request-property-any-of-removed`) | Same 2 endpoints; Vimanam compares `anyOf[0]` element by element |
+| Total | `4`, all real | `20`: `18` false positives, `2` real | |
+
+### Stripe `spec3.json` probe (`2f8d147..5237fa0`, one run, `15 s` limit)
+
+The two files in this pair are byte-identical (`8,317,513` bytes each), so the probe measures a diff with no changes.
+
+| Tool | Wall time | Output |
+|---|---:|---:|
+| `vimanam diff` (Markdown) | `167.2 ms` | `89` bytes |
+| `vimanam diff --format json --contract 2` | `934.4 ms` | `99.2 MB` |
+| `oasdiff breaking` | `1,160.0 ms` | `3` bytes |
+
+For timings on 15 Stripe releases with real changes, see [Version comparison: v2.4.0 vs v2.3.0](/vimanam/benchmarks/v2-4-vs-v2-3/#stripe-spec3json-79-mb).
+
+### 6-case OpenAPI smoke test (`--fail-on-breaking` vs `oasdiff breaking --fail-on ERR`)
+
+| Mutation | `vimanam diff` 2.4.0 | `oasdiff breaking` 1.41.0 | Agreement |
+|---|---|---|---|
+| Endpoint removed (`POST /v1/items`) | Breaking (`operation_removed`) | Breaking (`api-removed-without-deprecation`) | Match |
+| Required query parameter added | Breaking (`argument_added`) | Breaking (`new-required-request-parameter`) | Match |
+| Request body property made required | Breaking (`field_required_changed`) | Breaking (`request-property-became-required`) | Match |
+| Optional response property removed | Breaking (`field_removed`) | Not breaking | Policy differs: Vimanam rates any response field removal as breaking |
+| Optional response property added | Non-breaking (`field_added`) | Not breaking | Match |
+| Versioned path moved (`/v1/items` → `/v2/items`) | Breaking (`operation_moved`) | Breaking (`api-path-removed-without-deprecation`) | Match; Vimanam pairs the move |
+
+---
+
+## Protobuf: `vimanam diff` vs `buf breaking 1.75.0`
+
+### OpenTelemetry Proto Git-ref comparison (`40cb2e5..d31f7ac`, `6` runs)
+
+| Tool and scope | Median | IQR (Q1–Q3) | Peak RSS |
+|---|---:|---:|---:|
+| `buf breaking` (all 11 `.proto` files, Git objects read in-process) | `191.99 ms` | `185.82–202.15 ms` | `36.5 MB` |
+| `vimanam diff --from-ref 40cb2e5 --to-ref d31f7ac` (`trace_service.proto` and 3 imports) | `257.46 ms` | `247.92–263.08 ms` | `8.9 MB` |
+
+### 8-case Protobuf smoke test (`--breaking wire` / `source` vs `buf` WIRE / FILE)
+
+All 8 cases match `buf` WIRE and FILE verdicts (`FIELD_SAME_TYPE`, `FIELD_NO_DELETE`, `FIELD_SAME_NAME`, `FIELD_SAME_JSON_NAME`, `ENUM_VALUE_NO_DELETE`, `RPC_SAME_SERVER_STREAMING`, and optional field addition).
+
+---
+
+## GraphQL: `vimanam diff` vs `graphql-inspector 7.0.10`
+
+### Real-spec diff speed
+
+| Comparison | `graphql-inspector 7.0.10` | `vimanam diff` (Markdown) | `vimanam diff --format json` (v2) | Findings |
+|---|---:|---:|---:|---|
+| SpaceX Land SDL (12 KB, `0a482d1..64a7fa9`, `8` runs) | `266.64 ms` (IQR `260.11–277.81`) | not measured | `15.11 ms` (IQR `14.24–16.27`) | Same `9` changes: `8` breaking, `1` non-breaking |
+| GitHub introspection JSON (5.0 MB, `a6de3c1..597478f`, `5` runs) | `384.75 ms` (IQR `378.01–397.76`) | `201.85 ms` (IQR `199.04–203.26`) | `216.16 ms` (IQR `214.12–219.64`, `17.1 MB` output) | Same `1` non-breaking change |
+| GitHub SDL (1.2 MB, `a6de3c1..597478f`, one run) | Rejected (`exit 1`) | `137.0 ms` (`53.1 KB`) | `152.3 ms` (`17.4 MB`) | Vimanam: `232` changes (`11` breaking, `204` non-breaking, `17` review) |
+
+`graphql-inspector` rejects GitHub's SDL because `EnterpriseOwnerInfo.repositoryDeployKeySetting` is defined twice. Vimanam accepts identical repeats with a warning while rejecting conflicting repeats ([#163](https://github.com/noemaforge/vimanam/issues/163)).
+
+### 8-case GraphQL smoke test
+
+All 8 cases match `graphql-inspector 7.0.10` (`Output field removed`, `Output field made nullable`, `Required argument added`, `Optional argument added`, `Input field made non-null without default`, `Output enum value added` as Review/Dangerous, `Input default value changed` as Review/Dangerous, and `List field converted to Relay connection`).
+
+---
+
+## Protobuf Markdown: `vimanam` vs `protoc` + `protoc-gen-doc 1.5.1`
+
+Both tools generated full Markdown from the same `.proto` inputs (`10` runs, `2` warmups).
+
+| Target | `protoc 36.2` + `protoc-gen-doc 1.5.1` | `vimanam 2.4.0` (no `protoc`) | Median speedup | Output size (`o200k_base` tokens) |
+|---|---:|---:|---:|---|
+| gRPC Health v1.20.0 (`.proto`) | `47.88 ms` (IQR `44.91–49.88`) | `8.09 ms` (IQR `7.81–8.62`) | **`5.92×`** | `1,409` vs `1,130` |
+| OTel TraceService (and `3` imported `.proto` files) | `52.42 ms` (IQR `50.21–54.16`) | `9.04 ms` (IQR `8.77–10.24`) | **`5.80×`** | `8,215` vs `9,371` |
+
+---
+
+## Accuracy on real release histories
+
+These checks compare each tool's breaking-change findings against structural ground truth computed directly from the specs.
+
+### OpenAPI: 15 Stripe releases vs `oasdiff 1.41.0`
+
+Consecutive releases of Stripe's `openapi/spec3.json`. Vimanam runs with `--contract 1`; `oasdiff breaking` counts at level `ERR` (level `3` in `oasdiff` JSON).
+
+| Release pair | Changed ops | Vimanam findings (breaking / review / non-breaking) | Vimanam breaking ops | `oasdiff` ERR findings | `oasdiff` breaking ops | Breaking ops: both / Vimanam only / `oasdiff` only |
+|---|---:|---|---:|---:|---:|---|
+| `a402765..0aaf9a6` | `589` | `1,863` / `17,784` / `7,501` | `588` | `7,556` | `588` | `588` / `0` / `0` |
+| `0aaf9a6..da3eadb` | `587` | `0` / `1,898` / `8` | `0` | `967` | `587` | `0` / `0` / `587` |
+| `da3eadb..cfe95bf` | `587` | `11,183` / `13,162` / `15,027` | `587` | `16,895` | `587` | `587` / `0` / `0` |
+| `cfe95bf..a54c388` | `587` | `4` / `931` / `991` | `1` | `4` | `1` | `1` / `0` / `0` |
+| `a54c388..d771243` | `587` | `2,793` / `34,594` / `27,217` | `587` | `27,146` | `587` | `587` / `0` / `0` |
+| `d771243..6a1ea0a` | `587` | `7` / `17,890` / `30,017` | `1` | `9,511` | `587` | `1` / `0` / `586` |
+| `6a1ea0a..fbd0091` | `587` | `0` / `931` / `0` | `0` | `0` | `0` | `0` / `0` / `0` |
+| `fbd0091..f4ac6d9` | `587` | `3,724` / `6,526` / `14,999` | `587` | `5,592` | `587` | `587` / `0` / `0` |
+| `f4ac6d9..7061322` | `587` | `15` / `5,581` / `7,528` | `2` | `5,589` | `587` | `2` / `0` / `585` |
+| `7061322..d5d11f6` | `587` | `6,599` / `1` / `5,601` | `587` | `955` | `587` | `587` / `0` / `0` |
+| `d5d11f6..af5309c` | `589` | `946` / `22,380` / `22,543` | `587` | `18,668` | `587` | `587` / `0` / `0` |
+| `af5309c..30d3391` | `594` | `935` / `6,595` / `4,781` | `589` | `4,676` | `589` | `589` / `0` / `0` |
+| `30d3391..c8faccb` | `612` | `997` / `21,902` / `36,997` | `594` | `22,833` | `594` | `594` / `0` / `0` |
+| `c8faccb..2bab976` | `612` | `0` / `0` / `964` | `0` | `0` | `0` | `0` / `0` / `0` |
+| `2bab976..bcfd59f` | `612` | `0` / `1,928` / `0` | `0` | `1,928` | `612` | `0` / `0` / `612` |
+
+No operation is rated breaking by Vimanam alone, zero Vimanam findings are ungrounded, and Vimanam reports every changed operation. As in 2.3.0, the 4 releases with `oasdiff`-only breaking operations are policy differences (`oasdiff` rates added response enum values and added response `anyOf` branches as `ERR`; Vimanam rates them `Review`).
+
+### GraphQL: 8 GitHub schema changes vs `graphql-inspector 7.0.10`
+
+Consecutive `octokit/graphql-schema` commits that changed `schema.json`.
+
+| Commit pair | Changed coordinates | Vimanam 2.4.0 findings | `graphql-inspector 7.0.10` findings | Breaking: both / Vimanam only / inspector only | Changed coordinates not reported (Vimanam / inspector) |
+|---|---:|---|---|---|---|
+| `b64979a..4b94ff4` | `61` | `17` non-breaking | `17` safe | `0` / `0` / `0` | `1` / `1` |
+| `4b94ff4..48b05fb` | `2` | `2` non-breaking | `2` safe | `0` / `0` / `0` | `0` / `0` |
+| `48b05fb..fc3abe0` | `71` | `16` non-breaking | `16` safe | `0` / `0` / `0` | `1` / `1` |
+| `fc3abe0..d345d19` | `9` | `3` non-breaking | `3` safe | `0` / `0` / `0` | `0` / `0` |
+| `d345d19..8d8d6f1` | `2` | `2` non-breaking | `2` safe | `0` / `0` / `0` | `0` / `0` |
+| `8d8d6f1..ee111b5` | `7` | `3` breaking | `3` breaking | **`3` / `0` / `0`** | `2` / `2` |
+| `ee111b5..503d8f1` | `11` | `8` non-breaking | `7` dangerous, `1` safe | `0` / `0` / `0` | `0` / `0` |
+| `503d8f1..597478f` | `8` | `1` non-breaking | `1` safe | `0` / `0` / `0` | `0` / `0` |
+
+**`100%` breaking-change agreement across all 8 commit pairs.** On `8d8d6f1..ee111b5`, Vimanam 2.4.0 now catches the `@defer` directive removal ([#201](https://github.com/noemaforge/vimanam/issues/201)) alongside `Organization.verifiedDomainsList` and `User.verifiedDomainsList`, matching `graphql-inspector` (`3 / 3` breaking, `2 / 2` unreported — both tools report `@defer` once instead of listing its removed arguments separately).
+
+SDL vs introspection consistency at each commit (`schema.graphql` vs `schema.json`):
+
+| Commit | Changes between SDL and introspection |
+|---|---|
+| `b64979a`, `4b94ff4`, `48b05fb`, `fc3abe0`, `d345d19`, `8d8d6f1` | `3` non-breaking each (`@defer`, `Organization.verifiedDomainsList`, `User.verifiedDomainsList`) |
+| `ee111b5`, `503d8f1` | `0` |
+| `597478f` | `231` (`127` breaking, `104` non-breaking) |
+
+Before `ee111b5`, GitHub's introspection `schema.json` included `@defer` and both `verifiedDomainsList` fields while `schema.graphql` omitted them. Vimanam 2.4.0 now flags all three upstream differences (up from `2` in 2.3.0), and reports `0` differences at `ee111b5` and `503d8f1` where upstream's two files are in sync.
+
+### Protobuf: 8 OpenTelemetry Proto releases vs `buf breaking 1.75.0`
+
+Consecutive `opentelemetry-proto` release tags (`--old-proto-path` / `--new-proto-path` vs `buf` WIRE and FILE rules). Counts are distinct messages, enums, and services with a breaking finding.
+
+| Release pair | Files shared / changed | Wire: Vimanam / `buf` WIRE | Source: Vimanam / `buf` FILE | Disagreements |
+|---|---|---:|---:|---|
+| `v1.4.0..v1.5.0` | `10` / `4` | `1` / `1` | `2` / `2` | none |
+| `v1.5.0..v1.6.0` | `10` / `9` | `1` / `1` | `1` / `1` | none |
+| `v1.6.0..v1.7.0` | `10` / `2` | `1` / `1` | `1` / `1` | none |
+| `v1.7.0..v1.8.0` | `10` / `4` | `5` / `5` | `6` / `6` | none |
+| `v1.8.0..v1.9.0` | `10` / `6` | `2` / `2` | `5` / `4` | None (`v1development` package-segment naming artifact; same enum deletion as `buf`) |
+| `v1.9.0..v1.10.0` | `10` / `3` | `1` / `1` | `1` / `1` | none |
+| `v1.10.0..v1.11.0` | `10` / `4` (`1` added) | `0` / `0` | `0` / `0` | none |
+| `v1.11.0..v1.11.1` | `11` / `8` | `0` / `0` | `0` / `0` | none |
+
+Wire and source verdicts match `buf breaking` across all 8 OpenTelemetry releases.
+
+<Aside type="caution" title="Method limits">
+  - Comparing Protobuf at message, enum, and service level can hide disagreements about individual fields inside the same element.
+  - The Stripe ground truth works at operation level, where Stripe's reference cycle reaches nearly every operation from any changed shared component.
+  - `graphql-inspector` findings are parsed from its text output, not from structured JSON.
+  - Deciding who is right where tools disagree was checked by hand against the run's evidence directory.
+</Aside>
