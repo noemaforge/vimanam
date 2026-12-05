@@ -25,7 +25,8 @@ are unchanged across OpenAPI, GraphQL, and Protocol Buffers.
   types as struct literals or matching all fields without `..` must update):
   `Endpoint::extensions`, `contract::Entity::extensions`,
   `contract::Change::extensions`, and `ApiDocumentation::declared_services`
-  (#215); and `DocConfig::token_estimator` (#165).
+  (#215); `DocConfig::token_estimator` (#165); and
+  `contract::graphql::Document::directives` (#201).
 
 ## [2.3.0] - 2026-11-27
 

@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 /// Default deprecation reason defined by the GraphQL specification.
 pub const DEFAULT_DEPRECATION_REASON: &str = "No longer supported";
 const BUILTIN_SCALARS: &[&str] = &["Int", "Float", "String", "Boolean", "ID"];
+const BUILTIN_DIRECTIVES: &[&str] = &["skip", "include", "deprecated", "specifiedBy", "oneOf"];
 const PAGINATION_CONTROLS: &[&str] = &["first", "after", "last", "before"];
 
 /// Where a schema came from. Both sources map to the same model.
@@ -198,11 +199,27 @@ impl TypeDef {
     }
 }
 
+/// A GraphQL directive definition (`directive @name(...) repeatable on ...`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DirectiveDef {
+    /// Directive name without the leading `@`.
+    pub name: String,
+    /// Optional description (annotation only).
+    pub description: Option<String>,
+    /// Directive arguments.
+    pub args: Vec<InputValueDef>,
+    /// Whether the directive is declared `repeatable`.
+    pub repeatable: bool,
+    /// Valid GraphQL directive locations (for example `FIELD`, `FIELD_DEFINITION`).
+    pub locations: Vec<String>,
+}
+
 /// Root operation kinds.
 pub const ROOTS: [&str; 3] = ["query", "mutation", "subscription"];
 
-/// Parsed GraphQL schema. Built-in scalars and `__` introspection types are
-/// excluded so SDL and introspection inputs describe the same surface.
+/// Parsed GraphQL schema. Built-in scalars, built-in directives, and `__`
+/// introspection types are excluded so SDL and introspection inputs describe
+/// the same surface.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Document {
     /// Input source kind.
@@ -211,6 +228,8 @@ pub struct Document {
     pub roots: BTreeMap<String, String>,
     /// Named types sorted by name.
     pub types: BTreeMap<String, TypeDef>,
+    /// Custom directive definitions sorted by name (without `@`).
+    pub directives: BTreeMap<String, DirectiveDef>,
 }
 
 impl Document {
@@ -235,6 +254,7 @@ impl Document {
         warnings: &mut Vec<String>,
     ) -> Result<Self> {
         let mut types: BTreeMap<String, (TypeDef, String)> = BTreeMap::new();
+        let mut directives: BTreeMap<String, (DirectiveDef, String)> = BTreeMap::new();
         let mut roots = BTreeMap::new();
         let mut schema_seen: Option<String> = None;
         let documents = sources
@@ -308,7 +328,20 @@ impl Document {
                     | cst::Definition::InputObjectTypeExtension(_) => {
                         type_extensions.push((*label, definition));
                     }
-                    cst::Definition::DirectiveDefinition(_) => {}
+                    cst::Definition::DirectiveDefinition(d) => {
+                        let mut def = sdl_directive(&d)?;
+                        if is_builtin_directive(&def.name) {
+                            continue;
+                        }
+                        dedupe_directive_members(&mut def, label, warnings)?;
+                        if let Some((_, previous)) = directives.get(&def.name) {
+                            bail!(
+                                "Duplicate GraphQL directive @{} in {label} and {previous}",
+                                def.name
+                            );
+                        }
+                        directives.insert(def.name.clone(), (def, (*label).to_owned()));
+                    }
                     cst::Definition::OperationDefinition(_)
                     | cst::Definition::FragmentDefinition(_) => {
                         bail!(
@@ -337,6 +370,7 @@ impl Document {
             source: SourceKind::Sdl,
             roots,
             types: types.into_iter().map(|(k, (t, _))| (k, t)).collect(),
+            directives: directives.into_iter().map(|(k, (d, _))| (k, d)).collect(),
         };
         document.validate()?;
         Ok(document)
@@ -424,10 +458,44 @@ impl Document {
                 bail!("Duplicate GraphQL type {name} in introspection result");
             }
         }
+        let mut directives = BTreeMap::new();
+        for d in array(schema, "directives") {
+            let name = str_field(d, "name")?;
+            if is_builtin_directive(name) {
+                continue;
+            }
+            let locations = array(d, "locations")
+                .map(|loc| {
+                    loc.as_str()
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_owned)
+                        .with_context(|| {
+                            format!("Invalid location in introspection directive @{name}")
+                        })
+                })
+                .collect::<Result<Vec<_>>>()?;
+            let mut def = DirectiveDef {
+                name: name.to_owned(),
+                description: opt_str(d, "description"),
+                args: array(d, "args")
+                    .map(introspection_input)
+                    .collect::<Result<_>>()?,
+                repeatable: d
+                    .get("isRepeatable")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                locations,
+            };
+            dedupe_directive_members(&mut def, "introspection result", warnings)?;
+            if directives.insert(name.to_owned(), def).is_some() {
+                bail!("Duplicate GraphQL directive @{name} in introspection result");
+            }
+        }
         let document = Self {
             source: SourceKind::Introspection,
             roots,
             types,
+            directives,
         };
         document.validate()?;
         Ok(document)
@@ -504,6 +572,17 @@ impl Document {
                 anyhow::ensure!(
                     known(name),
                     "Unknown GraphQL type {name} referenced by {coordinate}"
+                );
+            }
+        }
+        for d in self.directives.values() {
+            for a in &d.args {
+                let name = a.ty.named();
+                anyhow::ensure!(
+                    known(name),
+                    "Unknown GraphQL type {name} referenced by @{}({}:)",
+                    d.name,
+                    a.name
                 );
             }
         }
@@ -907,6 +986,10 @@ fn insert_root_operation(
 
 fn is_builtin(name: &str) -> bool {
     name.starts_with("__") || BUILTIN_SCALARS.contains(&name)
+}
+
+fn is_builtin_directive(name: &str) -> bool {
+    name.starts_with("__") || BUILTIN_DIRECTIVES.contains(&name)
 }
 
 /// Read every SDL file below a directory as `(path, text)`, sorted by path.
@@ -1330,6 +1413,54 @@ fn sdl_enum_values(defs: Option<cst::EnumValuesDefinition>) -> Result<Vec<EnumVa
         .collect()
 }
 
+fn sdl_directive_location(loc: &cst::DirectiveLocation) -> Result<String> {
+    let token = loc
+        .query_token()
+        .or_else(|| loc.mutation_token())
+        .or_else(|| loc.subscription_token())
+        .or_else(|| loc.field_token())
+        .or_else(|| loc.fragment_definition_token())
+        .or_else(|| loc.fragment_spread_token())
+        .or_else(|| loc.inline_fragment_token())
+        .or_else(|| loc.variable_definition_token())
+        .or_else(|| loc.schema_token())
+        .or_else(|| loc.scalar_token())
+        .or_else(|| loc.object_token())
+        .or_else(|| loc.field_definition_token())
+        .or_else(|| loc.argument_definition_token())
+        .or_else(|| loc.interface_token())
+        .or_else(|| loc.union_token())
+        .or_else(|| loc.enum_token())
+        .or_else(|| loc.enum_value_token())
+        .or_else(|| loc.input_object_token())
+        .or_else(|| loc.input_field_definition_token())
+        .context("Invalid GraphQL directive location")?;
+    Ok(token.text().to_owned())
+}
+
+fn sdl_directive(d: &cst::DirectiveDefinition) -> Result<DirectiveDef> {
+    let name = name_text(d.name(), "directive")?;
+    let args = d
+        .arguments_definition()
+        .into_iter()
+        .flat_map(|a| a.input_value_definitions())
+        .map(|v| sdl_input(&v))
+        .collect::<Result<Vec<_>>>()?;
+    let locations = d
+        .directive_locations()
+        .into_iter()
+        .flat_map(|locs| locs.directive_locations())
+        .map(|loc| sdl_directive_location(&loc))
+        .collect::<Result<Vec<_>>>()?;
+    Ok(DirectiveDef {
+        name,
+        description: sdl_description(d.description()),
+        args,
+        repeatable: d.repeatable_token().is_some(),
+        locations,
+    })
+}
+
 fn sdl_type(t: &cst::Definition) -> Result<TypeDef> {
     match t {
         cst::Definition::ScalarTypeDefinition(s) => Ok(TypeDef::new(
@@ -1526,6 +1657,33 @@ fn dedupe_members(def: &mut TypeDef, label: &str, warnings: &mut Vec<String>) ->
     )
 }
 
+/// Applies [`dedupe`] to a directive's arguments and locations.
+fn dedupe_directive_members(
+    def: &mut DirectiveDef,
+    label: &str,
+    warnings: &mut Vec<String>,
+) -> Result<()> {
+    let owner = format!("@{}", def.name);
+    dedupe(
+        &mut def.args,
+        |a| &a.name,
+        same_input,
+        "argument",
+        &owner,
+        label,
+        warnings,
+    )?;
+    dedupe(
+        &mut def.locations,
+        |l| l,
+        |_, _| true,
+        "directive location",
+        &owner,
+        label,
+        warnings,
+    )
+}
+
 fn extend<T>(
     list: &mut Vec<T>,
     items: impl IntoIterator<Item = T>,
@@ -1703,10 +1861,21 @@ fn input_attributes(v: &InputValueDef) -> Value {
 fn output_attributes(f: &FieldDef) -> Value {
     with_deprecation(json!({"type": f.ty.to_string()}), &f.deprecation)
 }
+fn directive_attributes(d: &DirectiveDef) -> Value {
+    let mut locations = d.locations.clone();
+    locations.sort();
+    json!({
+        "kind": "directive",
+        "repeatable": d.repeatable,
+        "locations": locations,
+    })
+}
 
 /// Adapt a schema to the neutral surface. Root fields are operations under
-/// their root service; other fields, arguments, input fields and enum values
-/// use schema coordinates. Descriptions never enter identities or attributes.
+/// their root service; named types, custom directives (`@name`), fields,
+/// arguments (`Type.field(arg:)` and `@name(arg:)`), input fields and enum
+/// values use schema coordinates. Descriptions never enter identities or
+/// attributes.
 pub fn adapt(doc: &Document) -> Contract {
     let mut entities = vec![];
     for (kind, root) in &doc.roots {
@@ -1795,6 +1964,26 @@ pub fn adapt(doc: &Document) -> Contract {
                 Some(type_id.clone()),
                 with_deprecation(json!({}), &v.deprecation),
                 vec![],
+            ));
+        }
+    }
+    for d in doc.directives.values() {
+        let coordinate = format!("@{}", d.name);
+        let directive_id = id(EntityKind::Type, &coordinate);
+        entities.push(entity(
+            EntityKind::Type,
+            &coordinate,
+            None,
+            directive_attributes(d),
+            vec![],
+        ));
+        for a in &d.args {
+            entities.push(entity(
+                EntityKind::Argument,
+                &format!("{coordinate}({}:)", a.name),
+                Some(directive_id.clone()),
+                input_attributes(a),
+                type_reference(doc, &a.ty),
             ));
         }
     }
@@ -2294,6 +2483,48 @@ impl Facts<'_> {
         }
         self.inputs(t, &o.input_fields, &n.input_fields, false);
     }
+
+    fn directive(&mut self, o: &DirectiveDef, n: &DirectiveDef) {
+        let coordinate = format!("@{}", o.name);
+        if o.repeatable != n.repeatable {
+            let (native, severity) = if n.repeatable {
+                ("DIRECTIVE_REPEATABLE_ADDED", Severity::NonBreaking)
+            } else {
+                ("DIRECTIVE_REPEATABLE_REMOVED", Severity::Breaking)
+            };
+            self.push(
+                EntityKind::Type,
+                &coordinate,
+                (ChangeKind::ConstraintChanged, native, severity),
+                json!({"attribute": "repeatable", "before": o.repeatable, "after": n.repeatable}),
+            );
+        }
+        for loc in o.locations.iter().filter(|l| !n.locations.contains(l)) {
+            self.push(
+                EntityKind::Type,
+                &coordinate,
+                (
+                    ChangeKind::ConstraintChanged,
+                    "DIRECTIVE_LOCATION_REMOVED",
+                    Severity::Breaking,
+                ),
+                json!({"location": loc, "before": true, "after": false}),
+            );
+        }
+        for loc in n.locations.iter().filter(|l| !o.locations.contains(l)) {
+            self.push(
+                EntityKind::Type,
+                &coordinate,
+                (
+                    ChangeKind::ConstraintChanged,
+                    "DIRECTIVE_LOCATION_ADDED",
+                    Severity::NonBreaking,
+                ),
+                json!({"location": loc, "before": false, "after": true}),
+            );
+        }
+        self.inputs(&coordinate, &o.args, &n.args, true);
+    }
 }
 
 /// Named types used by any output field. Enum additions on them are review
@@ -2385,6 +2616,37 @@ pub fn diff(old: &Document, new: &Document) -> Result<Vec<Change>> {
         if new.root_of(&n.name).is_some() {
             facts.output_fields(&n.name, &[], &n.fields, true);
         }
+    }
+    for o in old.directives.values() {
+        match new.directives.get(&o.name) {
+            None => facts.push(
+                EntityKind::Type,
+                &format!("@{}", o.name),
+                (
+                    ChangeKind::TypeRemoved,
+                    "DIRECTIVE_REMOVED",
+                    Severity::Breaking,
+                ),
+                json!({"kind": "directive"}),
+            ),
+            Some(n) => facts.directive(o, n),
+        }
+    }
+    for n in new
+        .directives
+        .values()
+        .filter(|n| !old.directives.contains_key(&n.name))
+    {
+        facts.push(
+            EntityKind::Type,
+            &format!("@{}", n.name),
+            (
+                ChangeKind::TypeAdded,
+                "DIRECTIVE_ADDED",
+                Severity::NonBreaking,
+            ),
+            json!({"kind": "directive"}),
+        );
     }
     let mut changes = facts.changes;
     changes.sort_by(|a, b| a.subject.cmp(&b.subject).then(a.id.cmp(&b.id)));
@@ -2641,6 +2903,9 @@ pub fn affected_operations(doc: &Document, changes: &[Change]) -> BTreeSet<Strin
         let NativeLocation::Graphql { coordinate } = &change.native else {
             continue;
         };
+        if coordinate.starts_with('@') {
+            continue;
+        }
         let mut parts = coordinate.splitn(2, '.');
         let type_name = parts.next().unwrap_or_default();
         let field = parts.next().map(|f| f.split('(').next().unwrap_or(f));
@@ -2804,11 +3069,13 @@ pub fn write_diff(
         };
         writeln!(
             writer,
-            "## Report\n\n| Surface | Old | New |\n|---|---:|---:|\n| Entities | {} | {} |\n| Named types | {} | {} |\n| Root fields | {} | {} |\n",
+            "## Report\n\n| Surface | Old | New |\n|---|---:|---:|\n| Entities | {} | {} |\n| Named types | {} | {} |\n| Directives | {} | {} |\n| Root fields | {} | {} |\n",
             adapt(old).entities.len(),
             adapt(new).entities.len(),
             old.types.len(),
             new.types.len(),
+            old.directives.len(),
+            new.directives.len(),
             root_fields(old),
             root_fields(new),
         )?;

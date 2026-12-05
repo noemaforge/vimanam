@@ -1464,3 +1464,393 @@ fn duplicate_members_count_reorder_and_extension_blocks() {
         "{merged}"
     );
 }
+
+#[test]
+fn issue_201_directive_removal_and_required_argument_are_breaking() {
+    let old = r#"
+directive @defer(label: String) on FRAGMENT_SPREAD | INLINE_FRAGMENT
+directive @tag(name: String!) on FIELD_DEFINITION
+type Query { a: String }
+"#;
+    let new = r#"
+directive @tag(name: String!, extra: Int!) on FIELD_DEFINITION
+type Query { a: String }
+"#;
+    let facts = changes(old, new);
+    assert_eq!(facts.len(), 2, "{facts:?}");
+
+    let removed = only(&facts, "DIRECTIVE_REMOVED");
+    assert_eq!(coordinate(&removed), "@defer");
+    assert_eq!(removed.kind, ChangeKind::TypeRemoved);
+    assert_eq!(removed.severity, Severity::Breaking);
+    assert_eq!(removed.details, json!({"kind": "directive"}));
+
+    let added_arg = only(&facts, "ARG_ADDED_REQUIRED");
+    assert_eq!(coordinate(&added_arg), "@tag(extra:)");
+    assert_eq!(added_arg.kind, ChangeKind::ArgumentAdded);
+    assert_eq!(added_arg.severity, Severity::Breaking);
+}
+
+#[test]
+fn directive_diff_rules_cover_all_breaking_non_breaking_and_review_cases() {
+    // Directive added (non-breaking), repeatable added/removed, locations added/removed.
+    let old = r#"
+directive @trace(
+  id: ID!
+  level: String = "info"
+  removedArg: Boolean
+  widened: Int!
+  narrowed: String
+  defaulted: String
+  retyped: Int
+  deprecatedArg: String
+) repeatable on FIELD | FRAGMENT_SPREAD | INLINE_FRAGMENT
+directive @cache on FIELD_DEFINITION
+type Query { a: String }
+"#;
+    let new = r#"
+directive @trace(
+  id: ID!
+  level: String = "debug"
+  widened: Int
+  narrowed: String!
+  defaulted: String! = "ok"
+  retyped: String
+  deprecatedArg: String @deprecated(reason: "use level")
+  optArg: Int
+  optDefault: Int! = 1
+  reqArg: ID!
+) on FIELD | INLINE_FRAGMENT | QUERY
+directive @cache repeatable on FIELD_DEFINITION | OBJECT
+directive @added(flag: Boolean) on FIELD
+type Query { a: String }
+"#;
+    let facts = changes(old, new);
+
+    let added_dir = only(&facts, "DIRECTIVE_ADDED");
+    assert_eq!(coordinate(&added_dir), "@added");
+    assert_eq!(added_dir.kind, ChangeKind::TypeAdded);
+    assert_eq!(added_dir.severity, Severity::NonBreaking);
+
+    let rep_removed = only(&facts, "DIRECTIVE_REPEATABLE_REMOVED");
+    assert_eq!(coordinate(&rep_removed), "@trace");
+    assert_eq!(rep_removed.kind, ChangeKind::ConstraintChanged);
+    assert_eq!(rep_removed.severity, Severity::Breaking);
+    assert_eq!(
+        rep_removed.details,
+        json!({"attribute": "repeatable", "before": true, "after": false})
+    );
+
+    let rep_added = only(&facts, "DIRECTIVE_REPEATABLE_ADDED");
+    assert_eq!(coordinate(&rep_added), "@cache");
+    assert_eq!(rep_added.kind, ChangeKind::ConstraintChanged);
+    assert_eq!(rep_added.severity, Severity::NonBreaking);
+    assert_eq!(
+        rep_added.details,
+        json!({"attribute": "repeatable", "before": false, "after": true})
+    );
+
+    let loc_removed = only(&facts, "DIRECTIVE_LOCATION_REMOVED");
+    assert_eq!(coordinate(&loc_removed), "@trace");
+    assert_eq!(loc_removed.kind, ChangeKind::ConstraintChanged);
+    assert_eq!(loc_removed.severity, Severity::Breaking);
+    assert_eq!(
+        loc_removed.details,
+        json!({"location": "FRAGMENT_SPREAD", "before": true, "after": false})
+    );
+
+    let loc_added: Vec<_> = facts
+        .iter()
+        .filter(|f| f.native_kind == "DIRECTIVE_LOCATION_ADDED")
+        .collect();
+    assert_eq!(loc_added.len(), 2, "{loc_added:?}");
+    assert!(
+        loc_added
+            .iter()
+            .all(|f| f.severity == Severity::NonBreaking)
+    );
+    assert!(
+        loc_added
+            .iter()
+            .any(|f| coordinate(f) == "@trace" && f.details["location"] == "QUERY")
+    );
+    assert!(
+        loc_added
+            .iter()
+            .any(|f| coordinate(f) == "@cache" && f.details["location"] == "OBJECT")
+    );
+
+    assert_eq!(only(&facts, "ARG_REMOVED").severity, Severity::Breaking);
+    assert_eq!(
+        coordinate(&only(&facts, "ARG_REMOVED")),
+        "@trace(removedArg:)"
+    );
+
+    assert_eq!(
+        only(&facts, "ARG_ADDED_REQUIRED").severity,
+        Severity::Breaking
+    );
+    assert_eq!(
+        coordinate(&only(&facts, "ARG_ADDED_REQUIRED")),
+        "@trace(reqArg:)"
+    );
+
+    let opt_added: Vec<_> = facts
+        .iter()
+        .filter(|f| f.native_kind == "ARG_ADDED_OPTIONAL")
+        .collect();
+    assert_eq!(opt_added.len(), 2, "{opt_added:?}");
+    assert!(
+        opt_added
+            .iter()
+            .all(|f| f.severity == Severity::NonBreaking)
+    );
+
+    assert_eq!(
+        only(&facts, "ARG_MADE_NON_NULL").severity,
+        Severity::Breaking
+    );
+    assert_eq!(
+        coordinate(&only(&facts, "ARG_MADE_NON_NULL")),
+        "@trace(narrowed:)"
+    );
+
+    assert_eq!(
+        only(&facts, "ARG_MADE_NON_NULL_WITH_DEFAULT").severity,
+        Severity::NonBreaking
+    );
+    assert_eq!(
+        coordinate(&only(&facts, "ARG_MADE_NON_NULL_WITH_DEFAULT")),
+        "@trace(defaulted:)"
+    );
+
+    assert_eq!(
+        only(&facts, "ARG_MADE_NULLABLE").severity,
+        Severity::NonBreaking
+    );
+    assert_eq!(
+        coordinate(&only(&facts, "ARG_MADE_NULLABLE")),
+        "@trace(widened:)"
+    );
+
+    assert_eq!(
+        only(&facts, "ARG_TYPE_CHANGED").severity,
+        Severity::Breaking
+    );
+    assert_eq!(
+        coordinate(&only(&facts, "ARG_TYPE_CHANGED")),
+        "@trace(retyped:)"
+    );
+
+    let defaults: Vec<_> = facts
+        .iter()
+        .filter(|f| f.native_kind == "ARG_DEFAULT_CHANGED")
+        .collect();
+    assert!(defaults.iter().all(|f| f.severity == Severity::Review));
+    assert!(defaults.iter().any(|f| coordinate(f) == "@trace(level:)"));
+
+    let dep = only(&facts, "DEPRECATION_ADDED");
+    assert_eq!(coordinate(&dep), "@trace(deprecatedArg:)");
+    assert_eq!(dep.severity, Severity::NonBreaking);
+}
+
+#[test]
+fn directive_sdl_introspection_builtins_and_order_invariance() {
+    // Re-declaring built-in directives in SDL must be ignored like built-in scalars,
+    // and reordering locations/arguments or editing descriptions must yield zero diff.
+    let sdl_a = sdl(r#"
+directive @skip(if: Boolean!) on FIELD | FRAGMENT_SPREAD | INLINE_FRAGMENT
+directive @include(if: Boolean!) on FIELD | FRAGMENT_SPREAD | INLINE_FRAGMENT
+directive @deprecated(reason: String = "No longer supported") on FIELD_DEFINITION | ENUM_VALUE
+directive @specifiedBy(url: String!) on SCALAR
+directive @oneOf on INPUT_OBJECT
+
+"Old directive doc"
+directive @policy(
+  "Old arg doc"
+  role: Role! = ADMIN
+  scope: String
+) repeatable on OBJECT | FIELD_DEFINITION
+
+enum Role { ADMIN MEMBER }
+type Query { ok: Boolean }
+"#);
+    let sdl_b = sdl(r#"
+"New directive doc"
+directive @policy(
+  "New arg doc"
+  scope: String
+  role: Role! = ADMIN
+) repeatable on FIELD_DEFINITION | OBJECT
+
+enum Role { ADMIN MEMBER }
+type Query { ok: Boolean }
+"#);
+    assert_eq!(sdl_a.directives.len(), 1);
+    assert!(sdl_a.directives.contains_key("policy"));
+    assert!(graphql::diff(&sdl_a, &sdl_b).unwrap().is_empty());
+
+    // Introspection JSON with built-ins + custom directive compares equal to SDL.
+    let intro = json!({
+        "__schema": {
+            "queryType": { "name": "Query" },
+            "types": [
+                {
+                    "kind": "OBJECT",
+                    "name": "Query",
+                    "fields": [{
+                        "name": "ok",
+                        "args": [],
+                        "type": { "kind": "SCALAR", "name": "Boolean", "ofType": null }
+                    }]
+                },
+                {
+                    "kind": "ENUM",
+                    "name": "Role",
+                    "enumValues": [
+                        { "name": "ADMIN" },
+                        { "name": "MEMBER" }
+                    ]
+                }
+            ],
+            "directives": [
+                { "name": "skip", "locations": ["FIELD"], "args": [] },
+                { "name": "include", "locations": ["FIELD"], "args": [] },
+                { "name": "deprecated", "locations": ["FIELD_DEFINITION"], "args": [] },
+                { "name": "specifiedBy", "locations": ["SCALAR"], "args": [] },
+                { "name": "oneOf", "locations": ["INPUT_OBJECT"], "args": [] },
+                {
+                    "name": "policy",
+                    "description": "Introspection doc",
+                    "isRepeatable": true,
+                    "locations": ["FIELD_DEFINITION", "OBJECT"],
+                    "args": [
+                        {
+                            "name": "role",
+                            "type": { "kind": "NON_NULL", "ofType": { "kind": "ENUM", "name": "Role", "ofType": null } },
+                            "defaultValue": "ADMIN"
+                        },
+                        {
+                            "name": "scope",
+                            "type": { "kind": "SCALAR", "name": "String", "ofType": null },
+                            "defaultValue": null
+                        }
+                    ]
+                }
+            ]
+        }
+    });
+    let from_intro = Document::from_introspection(&serde_json::to_vec(&intro).unwrap()).unwrap();
+    assert!(graphql::diff(&sdl_a, &from_intro).unwrap().is_empty());
+    assert_eq!(graphql::adapt(&sdl_a), graphql::adapt(&from_intro));
+
+    // Verify argument entity references the named enum type.
+    let surface = graphql::adapt(&sdl_a);
+    let role_arg = surface
+        .entities
+        .iter()
+        .find(|e| e.name == "@policy(role:)")
+        .unwrap();
+    let role_type = surface.entities.iter().find(|e| e.name == "Role").unwrap();
+    assert_eq!(role_arg.references, vec![role_type.id.clone()]);
+
+    // Older introspection without `isRepeatable` defaults repeatable to false.
+    let intro_no_rep = json!({
+        "__schema": {
+            "queryType": { "name": "Query" },
+            "types": [{
+                "kind": "OBJECT",
+                "name": "Query",
+                "fields": [{ "name": "ok", "args": [], "type": { "kind": "SCALAR", "name": "Boolean", "ofType": null } }]
+            }],
+            "directives": [{
+                "name": "legacy",
+                "locations": ["FIELD"],
+                "args": []
+            }]
+        }
+    });
+    let legacy_doc =
+        Document::from_introspection(&serde_json::to_vec(&intro_no_rep).unwrap()).unwrap();
+    assert!(!legacy_doc.directives["legacy"].repeatable);
+}
+
+#[test]
+fn directive_validation_duplicates_and_focused_context() {
+    // Duplicate directive definitions fail naming the files.
+    let dup = Document::from_sdl(&[
+        (
+            "a.graphql".into(),
+            "directive @x on FIELD\ntype Query { a: Int }".into(),
+        ),
+        ("b.graphql".into(), "directive @x on OBJECT".into()),
+    ])
+    .unwrap_err()
+    .to_string();
+    assert!(
+        dup.contains("Duplicate GraphQL directive @x in b.graphql and a.graphql"),
+        "{dup}"
+    );
+
+    // Unknown argument type on a directive fails validation.
+    let unknown = Document::from_sdl(&[(
+        "a.graphql".into(),
+        "directive @x(arg: MissingInput!) on FIELD\ntype Query { a: Int }".into(),
+    )])
+    .unwrap_err()
+    .to_string();
+    assert!(
+        unknown.contains("Unknown GraphQL type MissingInput referenced by @x(arg:)"),
+        "{unknown}"
+    );
+
+    // Identical duplicate argument and location warn and keep first; conflicting arg fails.
+    let mut warnings = vec![];
+    let doc = Document::from_sdl_reporting(
+        &[(
+            "a.graphql".into(),
+            "directive @x(a: Int, a: Int) on FIELD | FIELD\ntype Query { q: Int }".into(),
+        )],
+        &mut warnings,
+    )
+    .unwrap();
+    assert_eq!(doc.directives["x"].args.len(), 1);
+    assert_eq!(doc.directives["x"].locations, ["FIELD"]);
+    assert_eq!(warnings.len(), 2, "{warnings:?}");
+
+    let conflict = Document::from_sdl(&[(
+        "a.graphql".into(),
+        "directive @x(a: Int, a: String) on FIELD\ntype Query { q: Int }".into(),
+    )])
+    .unwrap_err()
+    .to_string();
+    assert!(
+        conflict
+            .contains("Duplicate GraphQL argument @x.a in a.graphql with a conflicting definition"),
+        "{conflict}"
+    );
+
+    // Directive-only changes do not fabricate affected root fields in --context.
+    let old = sdl("directive @defer(label: String) on FRAGMENT_SPREAD\ntype Query { a: String }");
+    let new = sdl("type Query { a: String }");
+    let facts = graphql::diff(&old, &new).unwrap();
+    assert!(graphql::affected_operations(&new, &facts).is_empty());
+    let mut out = Vec::new();
+    graphql::write_focused_context(&mut out, &new, &facts, None, &mut |_| {}).unwrap();
+    assert!(
+        String::from_utf8(out)
+            .unwrap()
+            .contains("No surviving root fields are affected by these changes.")
+    );
+
+    // All 19 standard GraphQL executable and type-system directive locations parse cleanly.
+    let all_locs = sdl(r#"
+directive @everywhere on
+  QUERY | MUTATION | SUBSCRIPTION | FIELD | FRAGMENT_DEFINITION | FRAGMENT_SPREAD |
+  INLINE_FRAGMENT | VARIABLE_DEFINITION | SCHEMA | SCALAR | OBJECT | FIELD_DEFINITION |
+  ARGUMENT_DEFINITION | INTERFACE | UNION | ENUM | ENUM_VALUE | INPUT_OBJECT |
+  INPUT_FIELD_DEFINITION
+type Query { ok: Boolean }
+"#);
+    assert_eq!(all_locs.directives["everywhere"].locations.len(), 19);
+}

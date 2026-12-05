@@ -124,9 +124,11 @@ see "Formal model (Lean)").
 `src/contract/graphql.rs` parses SDL with apollo-parser (multi-file merge,
 schema and type extensions applied after all definitions, duplicate/unknown
 types rejected)
-and introspection JSON into one `Document`; built-in scalars and `__` types are
-excluded so both sources compare equal. Defaults are canonical GraphQL
-literals. `diff` owns the directional rule table and native rule names;
+and introspection JSON into one `Document`; built-in scalars, built-in
+directives (`@skip`, `@include`, `@deprecated`, `@specifiedBy`, `@oneOf`), and
+`__` types are excluded so both sources compare equal. Custom directive
+definitions (`@name`, `@name(arg:)`) are compared across both sources. Defaults
+are canonical GraphQL literals. `diff` owns the directional rule table and native rule names;
 `adapt` produces the v2 surface (root fields are operations, coordinates like
 `Type.field(arg:)`). Connection pagination needs pageInfo plus edges/node or a
 `nodes` list, with first/after or last/before; the matched shape is in details,

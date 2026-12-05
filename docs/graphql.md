@@ -22,13 +22,15 @@ Vimanam reads GraphQL schemas as:
   `{"data": {"__schema": …}}` or `{"__schema": …}`. A `.json` input is GraphQL
   only when it contains a `__schema` object, so OpenAPI JSON is unaffected.
 
-Built-in scalars and `__` introspection types are excluded from both sources,
-deprecation without a reason uses the specification default
+Built-in scalars, built-in directives (`@skip`, `@include`, `@deprecated`,
+`@specifiedBy`, `@oneOf`), and `__` introspection types are excluded from both
+sources, deprecation without a reason uses the specification default
 (`No longer supported`), and defaults are printed as canonical GraphQL
 literals, so SDL and introspection of the same schema produce the same surface
 and no changes. Without a `schema { … }` definition the roots are `Query`,
 `Mutation` and `Subscription` when defined (merged with any `extend schema`
-declarations). Directive definitions and applied directives other than
+declarations). Custom directive definitions (`directive @name(…) on …`) are
+compared across both SDL and introspection; applied directives other than
 `@deprecated` are not modeled.
 
 Capture introspection with input-value deprecation enabled (graphql-js
@@ -55,8 +57,9 @@ vimanam diff --from-ref v1 --to-ref v2 --spec api/schema.graphql
 | `Query` / `Mutation` / `Subscription` root type | service, plus the root named type |
 | Root field `Query.user` | operation (`services` = its root) |
 | Object, interface, input, enum, union, scalar | named type (`attributes.kind`, sorted `interfaces`/`members`) |
+| Directive `directive @tag(…) on …` | named type (`@tag`, `attributes.kind = "directive"`, `repeatable`, sorted `locations`) |
 | Field `User.name`, input field `UserInput.name` | field |
-| Argument `Query.user(id:)` | argument (parent = its field/operation) |
+| Argument `Query.user(id:)`, directive argument `@tag(name:)` | argument (parent = its field/operation/directive) |
 | Enum value `Role.ADMIN` | value |
 | `@deprecated(reason:)` | `deprecated` / `deprecation_reason` attributes; `deprecated_changed` |
 
@@ -85,8 +88,10 @@ Impacts are `source`. Native rule names appear in `native_kind`.
 | Required argument / input field added | breaking | `ARG_ADDED_REQUIRED`, `INPUT_FIELD_ADDED_REQUIRED` |
 | Type removed from a union | breaking | `UNION_MEMBER_REMOVED` |
 | Interface removed from an object/interface | breaking | `INTERFACE_REMOVED` |
+| Directive, directive location, or `repeatable` removed | breaking | `DIRECTIVE_REMOVED`, `DIRECTIVE_LOCATION_REMOVED`, `DIRECTIVE_REPEATABLE_REMOVED` |
 | List field became a connection (`edges` or `nodes`), or back | breaking | `RELAY_CONNECTION_ADOPTED`, `RELAY_CONNECTION_REMOVED` |
-| Type, field, root type or optional argument/input field added | non-breaking | `TYPE_ADDED`, `FIELD_ADDED`, `ROOT_TYPE_ADDED`, `*_ADDED_OPTIONAL` |
+| Type, field, root type, directive, or optional argument/input field added | non-breaking | `TYPE_ADDED`, `FIELD_ADDED`, `ROOT_TYPE_ADDED`, `DIRECTIVE_ADDED`, `*_ADDED_OPTIONAL` |
+| Directive location or `repeatable` added | non-breaking | `DIRECTIVE_LOCATION_ADDED`, `DIRECTIVE_REPEATABLE_ADDED` |
 | Output field made non-null | non-breaking | `FIELD_MADE_NON_NULL` |
 | Input made nullable, or non-null with a default | non-breaking | `*_MADE_NULLABLE`, `*_MADE_NON_NULL_WITH_DEFAULT` |
 | Interface added | non-breaking | `INTERFACE_ADDED` |
@@ -97,10 +102,12 @@ Impacts are `source`. Native rule names appear in `native_kind`.
 | Default value changed | review | `ARG_DEFAULT_CHANGED`, `INPUT_FIELD_DEFAULT_CHANGED` |
 | Relay connection controls changed | review | `RELAY_CONNECTION_CONTROLS_CHANGED` |
 
-Description-only changes are not reported. A removed type does not also list
-its members; a removed root type also lists its removed operations. Type
-changes are compared wrapper by wrapper: output positions may only become
-stricter, input positions may only become looser.
+Description-only changes are not reported. A removed type or directive does not
+also list its members or arguments; a removed root type also lists its removed
+operations. Directive rules apply uniformly to both executable and type-system
+directives, and directive arguments follow the standard `ARG_*` rules at
+coordinate `@name(arg:)`. Type changes are compared wrapper by wrapper: output
+positions may only become stricter, input positions may only become looser.
 
 ## Pagination
 
@@ -125,7 +132,7 @@ page-size limits, so limits are not inferred.
 ## Output
 
 `diff` Markdown groups facts by verdict, sorted by coordinate; `--report` adds
-entity, type and root-field counts. `--format json` is contract v2;
+entity, type, directive and root-field counts. `--format json` is contract v2;
 `--contract 1` and `--breaking wire|source` are rejected before output is
 created. `--fail-on-breaking` exits 3 when any breaking fact exists.
 
