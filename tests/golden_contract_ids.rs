@@ -394,6 +394,80 @@ fn graphql_golden_ids_and_citation_roundtrip() {
     );
 }
 
+#[cfg(feature = "graphql")]
+#[test]
+fn graphql_directive_golden_ids_and_citation_roundtrip() {
+    use vimanam::contract::graphql::{self, Document};
+
+    let old = Document::from_sdl(&[(
+        "schema.graphql".into(),
+        "directive @defer(label: String) on FRAGMENT_SPREAD | INLINE_FRAGMENT\ndirective @tag(name: String!) repeatable on FIELD_DEFINITION | OBJECT\ntype Query { a: String }\n".into(),
+    )])
+    .unwrap();
+    let new = Document::from_sdl(&[(
+        "schema.graphql".into(),
+        "directive @tag(name: String!, extra: Int!) on FIELD_DEFINITION\ntype Query { a: String }\n"
+            .into(),
+    )])
+    .unwrap();
+
+    let surface = graphql::adapt(&new);
+    assert_eq!(
+        surface.citations(),
+        surface
+            .entities
+            .iter()
+            .map(|e| surface.cite(e))
+            .collect::<Vec<_>>()
+    );
+    for entity in &surface.entities {
+        let cited = contract::cite(entity);
+        assert_eq!(cited, surface.cite(entity));
+        assert_eq!(
+            contract::entity_id(cited.format, entity.kind, &cited.coordinate),
+            entity.id
+        );
+    }
+
+    let tag = surface.entities.iter().find(|e| e.name == "@tag").unwrap();
+    assert_eq!(
+        tag.id,
+        "ve2_e949a015ec1a093bf8be53ae115079aec7694e298f9d49aae90f544407242203"
+    );
+    let tag_extra = surface
+        .entities
+        .iter()
+        .find(|e| e.name == "@tag(extra:)")
+        .unwrap();
+    assert_eq!(
+        tag_extra.id,
+        "ve2_54a98f2148ccfbdd4e08a3cf3d2b908b5386b9da66c655b1316fefb9fea5386d"
+    );
+
+    let changes = graphql::diff(&old, &new).unwrap();
+    let by_native: std::collections::BTreeMap<&str, &str> = changes
+        .iter()
+        .map(|c| (c.native_kind.as_str(), c.id.as_str()))
+        .collect();
+    assert_eq!(by_native.len(), 4, "{changes:?}");
+    assert_eq!(
+        by_native["DIRECTIVE_REMOVED"],
+        "vc2_42498b298fc3fed6420eb39100bf921b82896426666a9a7614287cf946fb9116"
+    );
+    assert_eq!(
+        by_native["DIRECTIVE_LOCATION_REMOVED"],
+        "vc2_7d5f08d642ee2da6e908d8eaffbd536213f9a0208d741080bc5e5dfc27124405"
+    );
+    assert_eq!(
+        by_native["DIRECTIVE_REPEATABLE_REMOVED"],
+        "vc2_c55f025ac9d681e42171905eedc8b2dc4b789c5a4a3fafd12adbd78a369d7d52"
+    );
+    assert_eq!(
+        by_native["ARG_ADDED_REQUIRED"],
+        "vc2_94a5739d86f9b351726683676bd33597c70e8ec66d02b944161e2038e88557a3"
+    );
+}
+
 #[cfg(feature = "protobuf")]
 #[test]
 fn protobuf_golden_ids_and_citation_roundtrip() {

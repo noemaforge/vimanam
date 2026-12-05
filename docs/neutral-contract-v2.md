@@ -98,9 +98,9 @@ When each side has exactly one media type and it is the same key, a side has non
 |---|---|---|---|
 | Service | Declared/inferred tag; many-to-many operation membership | Query, Mutation, Subscription root | Fully qualified service |
 | Operation | METHOD + exact path | Root schema field coordinate | Fully qualified service RPC |
-| Argument | Parameter location/name, synthetic request body | Field argument `Type.field(arg:)` | Request message reference; its members are input fields |
+| Argument | Parameter location/name, synthetic request body | Field argument `Type.field(arg:)` or directive argument `@directive(arg:)` | Request message reference; its members are input fields |
 | Result | Response status and first schema | Root return type/reference | Output message/reference |
-| Named type | Components/definitions schema | Object, interface, input, enum, union, scalar | Message, enum, nested type |
+| Named type | Components/definitions schema | Object, interface, input, enum, union, scalar, or custom directive `@directive` (`attributes.kind = "directive"`) | Message, enum, nested type |
 | Field | Property; nested items/composition/additionalProperties member | Object/interface/input field | Field or oneof member |
 | Value | Canonical JSON enum member | Enum coordinate | Enum fully qualified name plus native number |
 | Reference | `$ref` to a local named type | Named type and list/non-null wrapper attributes | Message/enum FQN, recursive references |
@@ -229,7 +229,8 @@ rejection, native rule names, stable identities and committed import handling.
 
 The GraphQL adapter implements this surface for SDL (single or merged files)
 and introspection results. Root fields are operations under their root
-service; types, fields, arguments, input fields and enum values use schema
+service; types, custom directives (`@name`), fields, arguments
+(`Type.field(arg:)` and `@name(arg:)`), input fields and enum values use schema
 coordinates. List-to-connection transitions (Relay `edges { node }` or a
 `nodes` list, with `pageInfo`) are `breaking` pagination facts; connection
 control changes are `review`. See

@@ -706,3 +706,75 @@ fn duplicate_sdl_members_warn_or_fail() {
             ),
         );
 }
+
+/// #201: removing a GraphQL directive or adding a required argument fails
+/// `--fail-on-breaking` with exit 3 across Markdown and v2 JSON outputs.
+#[test]
+fn directive_changes_fail_on_breaking_in_markdown_and_json() {
+    let t = tempfile::tempdir().unwrap();
+    let old = t.path().join("old.graphql");
+    let new = t.path().join("new.graphql");
+    fs::write(
+        &old,
+        "directive @defer(label: String) on FRAGMENT_SPREAD | INLINE_FRAGMENT\ndirective @tag(name: String!) on FIELD_DEFINITION\ntype Query { a: String }\n",
+    )
+    .unwrap();
+    fs::write(
+        &new,
+        "directive @tag(name: String!, extra: Int!) on FIELD_DEFINITION\ntype Query { a: String }\n",
+    )
+    .unwrap();
+
+    let md = binary()
+        .args(["diff"])
+        .arg(&old)
+        .arg(&new)
+        .args(["--report", "--fail-on-breaking"])
+        .assert()
+        .code(3)
+        .get_output()
+        .stdout
+        .clone();
+    let md = String::from_utf8(md).unwrap();
+    assert!(md.contains("## Breaking (2)"), "{md}");
+    assert!(md.contains("`@defer` — `DIRECTIVE_REMOVED`"), "{md}");
+    assert!(md.contains("`@tag(extra:)` — `ARG_ADDED_REQUIRED`"), "{md}");
+    assert!(md.contains("| Directives | 2 | 1 |"), "{md}");
+
+    let json_bytes = binary()
+        .args(["diff"])
+        .arg(&old)
+        .arg(&new)
+        .args(["--format", "json", "--fail-on-breaking"])
+        .assert()
+        .code(3)
+        .get_output()
+        .stdout
+        .clone();
+    let parsed: Value = serde_json::from_slice(&json_bytes).unwrap();
+    assert_eq!(parsed["summary"]["breaking"], 2);
+    assert_eq!(parsed["summary"]["operations_changed"], 0);
+    assert_eq!(parsed["changes"].as_array().unwrap().len(), 2);
+    assert!(parsed["changes"].as_array().unwrap().iter().any(|c| {
+        c["native"]["coordinate"] == "@defer" && c["native_kind"] == "DIRECTIVE_REMOVED"
+    }));
+    assert!(parsed["changes"].as_array().unwrap().iter().any(|c| {
+        c["native"]["coordinate"] == "@tag(extra:)" && c["native_kind"] == "ARG_ADDED_REQUIRED"
+    }));
+
+    // `--omit-surfaces` preserves identical directive changes, IDs, and summary counts.
+    let omitted_bytes = binary()
+        .args(["diff"])
+        .arg(&old)
+        .arg(&new)
+        .args(["--format", "json", "--omit-surfaces", "--fail-on-breaking"])
+        .assert()
+        .code(3)
+        .get_output()
+        .stdout
+        .clone();
+    let omitted: Value = serde_json::from_slice(&omitted_bytes).unwrap();
+    assert_eq!(omitted["surfaces_omitted"], true);
+    assert_eq!(omitted["summary"], parsed["summary"]);
+    assert_eq!(omitted["changes"], parsed["changes"]);
+}

@@ -128,9 +128,9 @@ vimanam diff old.json new.json --format json --omit-surfaces --fail-on-breaking
 |---|---|---|---|
 | `service` | Declared or inferred tag | Fully qualified service | `Query`, `Mutation`, `Subscription` root |
 | `operation` | `METHOD` + exact path | Fully qualified RPC | Root schema field (`Query.user`) |
-| `argument` | Parameter or synthetic body | Request message reference | Field argument (`Query.user(id:)`) |
+| `argument` | Parameter or synthetic body | Request message reference | Field argument (`Query.user(id:)`) or directive argument (`@tag(name:)`) |
 | `result` | Response status + first schema (other media types in change `details`) | Output message reference | Root return type |
-| `type` | Component or definition schema | Message, enum, nested type, file, package | Object, interface, input, enum, union, scalar |
+| `type` | Component or definition schema | Message, enum, nested type, file, package | Object, interface, input, enum, union, scalar, or custom directive (`@tag`, `attributes.kind = "directive"`) |
 | `field` | Property or composition member | Message field or `oneof` member | Object, interface, or input field |
 | `value` | Canonical JSON enum member | Enum FQN + number + name | Enum value coordinate (`Role.ADMIN`) |
 

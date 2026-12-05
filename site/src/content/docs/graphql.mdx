@@ -13,7 +13,7 @@ Vimanam reads GraphQL schemas from `.graphql`/`.graphqls` SDL files, recursive S
 - **Modern GraphQL syntax**: powered by `apollo-parser 0.8`, Vimanam supports `extend schema`, schema descriptions, repeatable directives, `@oneOf` input objects, and strict validation (rejecting braceless or empty `schema` blocks, conflicting root extensions, duplicate input-object keys, and executable query documents).
 - **Introspection JSON**: accepts `{"data": {"__schema": ...}}` or `{"__schema": ...}`. JSON files are detected as GraphQL only when a `"__schema"` object is present, leaving OpenAPI JSON detection untouched.
 
-Built-in scalars and `__` introspection types are excluded from both sources, default values print as canonical GraphQL literals, and `@deprecated` without a reason uses the specification default (`No longer supported`). Equivalent SDL and introspection files produce zero diff changes.
+Built-in scalars, built-in directives (`@skip`, `@include`, `@deprecated`, `@specifiedBy`, `@oneOf`), and `__` introspection types are excluded from both sources, default values print as canonical GraphQL literals, and `@deprecated` without a reason uses the specification default (`No longer supported`). Equivalent SDL and introspection files produce zero diff changes.
 
 <Aside type="tip" title="Capturing introspection for accurate diffs">
   Capture introspection JSON with input-value deprecation enabled (`args(includeDeprecated: true)` and `inputFields(includeDeprecated: true)`). Otherwise servers omit deprecated arguments and input fields, which appear as removed when compared against SDL.
@@ -67,8 +67,10 @@ The `--context` flag is specific to GraphQL Markdown diffs. It appends full-deta
 | Argument or input field made non-null without default, or type changed | Breaking | `ARG_MADE_NON_NULL`, `INPUT_FIELD_MADE_NON_NULL`, `*_TYPE_CHANGED` |
 | Required argument or input field added | Breaking | `ARG_ADDED_REQUIRED`, `INPUT_FIELD_ADDED_REQUIRED` |
 | Union member or implemented interface removed | Breaking | `UNION_MEMBER_REMOVED`, `INTERFACE_REMOVED` |
+| Directive, directive location, or `repeatable` removed | Breaking | `DIRECTIVE_REMOVED`, `DIRECTIVE_LOCATION_REMOVED`, `DIRECTIVE_REPEATABLE_REMOVED` |
 | List field converted to Relay/nodes connection, or back | Breaking | `RELAY_CONNECTION_ADOPTED`, `RELAY_CONNECTION_REMOVED` |
-| Type, field, root type, interface, or optional input added | Non-breaking | `TYPE_ADDED`, `FIELD_ADDED`, `ROOT_TYPE_ADDED`, `INTERFACE_ADDED`, `*_ADDED_OPTIONAL` |
+| Type, field, root type, directive, interface, or optional input added | Non-breaking | `TYPE_ADDED`, `FIELD_ADDED`, `ROOT_TYPE_ADDED`, `DIRECTIVE_ADDED`, `INTERFACE_ADDED`, `*_ADDED_OPTIONAL` |
+| Directive location or `repeatable` added | Non-breaking | `DIRECTIVE_LOCATION_ADDED`, `DIRECTIVE_REPEATABLE_ADDED` |
 | Output field made non-null; input made nullable or non-null with default | Non-breaking | `FIELD_MADE_NON_NULL`, `*_MADE_NULLABLE`, `*_MADE_NON_NULL_WITH_DEFAULT` |
 | Enum value added to an input-only enum; deprecation changed | Non-breaking | `ENUM_VALUE_ADDED`, `DEPRECATION_*` |
 | Enum value added to an output enum; union member added | Review | `ENUM_VALUE_ADDED_TO_OUTPUT`, `UNION_MEMBER_ADDED` |
@@ -80,7 +82,7 @@ Vimanam recognizes a field as a paginated connection when its named return type 
 
 ## Limitations
 
-Federation directives, schema stitching, and executable client query documents are outside scope. `--contract 1` and `--breaking wire|source` are rejected before output creation.
+Custom directive definitions (`directive @name(...) on ...`) are compared in `diff`, while applied directives other than `@deprecated`, Federation composition semantics, schema stitching, and executable client query documents remain outside scope. `--contract 1` and `--breaking wire|source` are rejected before output creation.
 
 ## Next steps
 

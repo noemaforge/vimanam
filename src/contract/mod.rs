@@ -50,7 +50,8 @@ pub enum NativeLocation {
         /// Whether refs were expanded.
         resolved: bool,
     },
-    /// GraphQL schema coordinate, including Type.field(arg:).
+    /// GraphQL schema coordinate, including `Type.field(arg:)`, `@directive`,
+    /// and `@directive(arg:)`.
     Graphql {
         /// Schema coordinate.
         coordinate: String,
