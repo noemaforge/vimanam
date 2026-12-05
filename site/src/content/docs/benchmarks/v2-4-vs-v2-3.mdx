@@ -1,0 +1,120 @@
+---
+title: "Version comparison: v2.4.0 vs v2.3.0"
+description: "Vimanam 2.4.0 against 2.3.0 on the same machine: render and diff parity, OpenAI and 15 Stripe release diffs, GraphQL directive diffing, instruction counts, and binary size."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+This page is a snapshot of the 2.4.0 release, measured on 2026-12-06. Both release binaries ran on the same Apple Silicon machine in the same session. The raw captures are:
+
+- [`scripts/benchmark-v24-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-v24-results.json): `hyperfine 2.0.0` medians, Q1–Q3 interquartile ranges (IQRs), peak RSS, and CPU instruction counts (`2.4.0` against `2.3.0`).
+- [`scripts/benchmark-diff-refs-v24-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-diff-refs-v24-results.json): `vimanam diff` timings on OpenAI and 15 consecutive Stripe releases (`5` runs per mode).
+
+In short, `2.4.0` preserves performance and byte-identical Markdown output across renders and OpenAPI diffs while closing the `@defer` GraphQL directive gap ([#201](https://github.com/noemaforge/vimanam/issues/201)), adding opt-in OpenAPI extension diffing ([#215](https://github.com/noemaforge/vimanam/issues/215)), model-aware token presets ([#165](https://github.com/noemaforge/vimanam/issues/165)), and per-format Cargo features for WASM ([#214](https://github.com/noemaforge/vimanam/issues/214)).
+
+---
+
+## Diff speed and parity
+
+### OpenAI `openapi.json` (4.9 MB, `a01e367..373f26a`)
+
+Five runs per mode. Range is minimum to maximum run.
+
+| Output | 2.3.0 median (range) | 2.4.0 median (range) | Peak RSS (2.3.0 → 2.4.0) | Output parity |
+|---|---:|---:|---:|---|
+| Markdown | `117.5 ms` (`116.7–126.8`) | `119.5 ms` (`113.4–121.5`) | `110.2 → 113.4 MiB` | Byte-identical (`17,531` bytes) |
+| v1 JSON (`--contract 1`) | `119.2 ms` (`118.6–121.5`) | `119.1 ms` (`116.3–121.9`) | `110.3 → 113.5 MiB` | Identical except `generator.version` (`103,583` bytes) |
+| v2 JSON (`--contract 2`) | `422.4 ms` (`413.1–443.3`) | `419.3 ms` (`414.4–422.6`) | `241.5 → 252.1 MiB` | Identical except `generator.version` (`37.1 MB`) |
+
+### Stripe `spec3.json` (7.9 MB)
+
+Every single Markdown diff (`18 / 18` cases: self-diff, benchmark pair, and all `15` consecutive Stripe releases) is **byte-identical** between `2.3.0` and `2.4.0`, and JSON outputs differ only in `generator.version` (`2.3.0` → `2.4.0`).
+
+| Case | 2.3.0 MD | 2.4.0 MD | 2.3.0 v1 JSON | 2.4.0 v1 JSON | 2.3.0 v2 JSON | 2.4.0 v2 JSON |
+|---|---:|---:|---:|---:|---:|---:|
+| `5237fa0` self-diff | `179.1 ms` | `176.3 ms` | `176.4 ms` | `174.0 ms` | `968.8 ms` | `937.1 ms` |
+| `2f8d147..5237fa0` (identical files) | `173.6 ms` | `174.1 ms` | `178.1 ms` | `173.9 ms` | `959.1 ms` | `978.9 ms` |
+
+Fifteen consecutive release pairs (`5` runs each; output size in parentheses):
+
+| Release pair | 2.3.0 → 2.4.0 Markdown | 2.3.0 → 2.4.0 v1 JSON | 2.3.0 → 2.4.0 v2 JSON |
+|---|---:|---:|---:|
+| `a402765..0aaf9a6` | `222.9 → 221.2 ms` (`1.27 MB`) | `424.3 → 398.6 ms` (`22.4 MB`) | `1,073.7 → 1,035.5 ms` (`91.5 MB`) |
+| `0aaf9a6..da3eadb` | `179.9 → 177.8 ms` (`113 KB`) | `193.4 → 188.5 ms` (`1.71 MB`) | `938.6 → 958.8 ms` (`89.6 MB`) |
+| `da3eadb..cfe95bf` | `246.9 → 246.3 ms` (`1.55 MB`) | `525.3 → 503.8 ms` (`32.7 MB`) | `1,079.7 → 1,102.0 ms` (`93.3 MB`) |
+| `cfe95bf..a54c388` | `184.3 → 186.1 ms` (`112 KB`) | `196.4 → 194.2 ms` (`1.64 MB`) | `977.6 → 950.7 ms` (`90.5 MB`) |
+| `a54c388..d771243` | `264.0 → 264.1 ms` (`2.32 MB`) | `757.7 → 746.9 ms` (`53.3 MB`) | `1,145.1 → 1,098.6 ms` (`96.5 MB`) |
+| `d771243..6a1ea0a` | `256.1 → 249.2 ms` (`1.94 MB`) | `590.6 → 604.1 ms` (`40.2 MB`) | `1,117.8 → 1,114.3 ms` (`96.4 MB`) |
+| `6a1ea0a..fbd0091` | `181.5 → 181.5 ms` (`55 KB`) | `189.6 → 187.5 ms` (`806 KB`) | `973.0 → 963.1 ms` (`92.7 MB`) |
+| `fbd0091..f4ac6d9` | `229.3 → 226.6 ms` (`1.16 MB`) | `426.5 → 395.5 ms` (`21.1 MB`) | `1,055.3 → 1,070.0 ms` (`95.1 MB`) |
+| `f4ac6d9..7061322` | `206.0 → 196.6 ms` (`285 KB`) | `301.9 → 291.3 ms` (`10.5 MB`) | `1,013.1 → 1,055.3 ms` (`94.4 MB`) |
+| `7061322..d5d11f6` | `204.5 → 198.9 ms` (`286 KB`) | `290.2 → 283.3 ms` (`9.8 MB`) | `1,050.8 → 1,001.5 ms` (`94.3 MB`) |
+| `d5d11f6..af5309c` | `257.1 → 258.2 ms` (`1.72 MB`) | `616.2 → 606.4 ms` (`42.8 MB`) | `1,173.6 → 1,111.2 ms` (`98.1 MB`) |
+| `af5309c..30d3391` | `226.4 → 225.6 ms` (`731 KB`) | `312.8 → 306.5 ms` (`10.6 MB`) | `1,123.8 → 1,082.9 ms` (`96.5 MB`) |
+| `30d3391..c8faccb` | `276.7 → 271.6 ms` (`2.05 MB`) | `724.6 → 705.4 ms` (`49.7 MB`) | `1,266.0 → 1,295.7 ms` (`103.0 MB`) |
+| `c8faccb..2bab976` | `193.8 → 190.3 ms` (`57 KB`) | `199.6 → 195.3 ms` (`787 KB`) | `1,079.1 → 1,030.8 ms` (`99.3 MB`) |
+| `2bab976..bcfd59f` | `201.1 → 190.1 ms` (`57 KB`) | `211.3 → 205.7 ms` (`1.54 MB`) | `1,114.3 → 1,046.0 ms` (`99.4 MB`) |
+
+Across the 15 pairs, 2.4.0 medians range from `177.8` to `271.6 ms` in Markdown, `187.5` to `746.9 ms` in v1 JSON, and `950.7` to `1,295.7 ms` in v2 JSON, with peak RSS between `154.0` and `591.4 MiB`.
+
+### GraphQL and Protobuf diffs
+
+Every GraphQL and Protobuf diff shows overlapping IQRs (`iqrs_disjoint: false`) and instruction counts within `+0.09%` to `+1.06%`:
+
+| Diff | Runs | 2.3.0 median (IQR) | 2.4.0 median (IQR) | Instructions (2.3.0 → 2.4.0) | Same changes? |
+|---|---:|---:|---:|---:|---|
+| GitHub GraphQL SDL Git-ref (`a6de3c1..597478f`) | `5` | `439.89 ms` (`428.80–442.45`) | `436.70 ms` (`434.06–466.75`) | `2,242.9M → 2,248.2M` (`+0.24%`) | Yes |
+| GitHub GraphQL introspection Git-ref (`a6de3c1..597478f`) | `5` | `508.82 ms` (`506.70–533.11`) | `514.83 ms` (`510.44–530.40`) | `3,338.0M → 3,341.0M` (`+0.09%`) | Yes |
+| SpaceX Land SDL (`0a482d1..64a7fa9`) | `10` | `15.28 ms` (`14.28–15.43`) | `14.12 ms` (`13.86–14.58`) | `100.7M → 101.6M` (`+0.89%`) | Yes |
+| OpenTelemetry Proto Git-ref (`d31f7ac~1..d31f7ac`, `trace.proto`) | `6` | `298.44 ms` (`288.16–302.56`) | `289.57 ms` (`287.33–329.01`) | `139.2M → 140.0M` (`+0.57%`) | Yes (`1` change) |
+| Synthetic 200-proto repo Git-ref (`4` imported) | `3` | `276.76 ms` (`269.44–288.57`) | `278.16 ms` (`276.58–297.53`) | `104.0M → 105.1M` (`+1.06%`) | Yes (`1` change) |
+
+---
+
+## Diff verdict changes (`2.3.0 → 2.4.0`)
+
+- **OpenAPI and Protobuf:** Default verdicts and all existing `ve2_`/`vc2_` IDs are unchanged (`Change ID impact: None`).
+- **GraphQL ([#201](https://github.com/noemaforge/vimanam/issues/201)):** Custom directive definitions (`directive @name(...) repeatable on ...`) are now parsed and compared across SDL and introspection. On the 8-commit GitHub GraphQL history, this fixes the sole 2.3.0 miss (`8d8d6f1..ee111b5`, `@defer` removal), bringing breaking-change agreement with `graphql-inspector` to **`100%` (`3 / 3`)**, and detects the upstream `@defer` difference between `schema.graphql` and `schema.json` on `b64979a..8d8d6f1` (`2 → 3` non-breaking differences, dropping to `0` once upstream removed all three in `ee111b5`).
+
+For the full external-tool tables, see [v2.4.0 vs external tools](/vimanam/benchmarks/v2-4-external-tools/#accuracy-on-real-release-histories).
+
+---
+
+## Render parity
+
+Renders use `--detail full --include-schemas --no-report`, `10` runs after `2` warmups. Default Markdown output is **byte-identical** between `2.3.0` and `2.4.0` across all formats.
+
+| Public specification | 2.3.0 median (IQR / RSS) | 2.4.0 median (IQR / RSS) | IQRs disjoint? | Instructions (2.3.0 → 2.4.0) |
+|---|---|---|---|---:|
+| Petstore OAS3 (2.6 KB JSON) | `6.93 ms` (`6.61–9.63` / `4.3 MB`) | `7.55 ms` (`6.96–9.66` / `4.3 MB`) | No | `20.3M → 20.4M` (`+0.49%`) |
+| Petstore OAS3 (1.9 KB YAML) | `8.38 ms` (`8.00–10.36` / `5.3 MB`) | `8.63 ms` (`7.77–11.17` / `5.3 MB`) | No | `21.4M → 21.5M` (`+0.47%`) |
+| OpenAI OpenAPI 3.0 (1.3 MB YAML) | `49.91 ms` (`49.12–50.39` / `24.0 MB`) | `53.09 ms` (`50.87–53.68` / `25.7 MB`) | Yes | `467.9M → 478.1M` (`+2.18%`) |
+| Stripe OpenAPI 3.0 (7.9 MB JSON) | `125.66 ms` (`123.41–127.50` / `124.3 MB`) | `122.31 ms` (`121.05–123.79` / `125.1 MB`) | No | `1,453.9M → 1,457.6M` (`+0.25%`) |
+| Stripe OpenAPI 3.0 (6.3 MB YAML) | `221.84 ms` (`219.32–230.84` / `122.4 MB`) | `217.64 ms` (`216.38–219.80` / `122.9 MB`) | No | `2,836.2M → 2,832.9M` (`-0.12%`) |
+| SpaceX Land GraphQL (12 KB SDL) | `10.66 ms` (`8.91–11.86` / `5.3 MB`) | `11.89 ms` (`9.50–12.28` / `5.6 MB`) | No | `54.7M → 55.0M` (`+0.55%`) |
+| SpaceX Land GraphQL (120 KB introspection) | `13.86 ms` (`13.10–14.14` / `6.3 MB`) | `12.71 ms` (`11.19–13.75` / `6.5 MB`) | No | `82.1M → 82.3M` (`+0.24%`) |
+| GitHub GraphQL (1.2 MB SDL) | `73.58 ms` (`73.02–74.47` / `25.0 MB`) | `73.56 ms` (`73.09–76.21` / `24.9 MB`) | No | `882.0M → 885.3M` (`+0.37%`) |
+| GitHub GraphQL (5.0 MB introspection) | `105.60 ms` (`104.45–106.67` / `44.6 MB`) | `107.51 ms` (`102.64–111.47` / `44.3 MB`) | No | `1,305.4M → 1,307.1M` (`+0.13%`) |
+| gRPC Health v1.20.0 (`.proto`) | `8.98 ms` (`7.97–10.18` / `6.2 MB`) | `9.96 ms` (`8.46–15.12` / `6.2 MB`) | No | `26.0M → 26.2M` (`+0.77%`) |
+| gRPC Health v1.20.0 (`.pb` descriptor) | `9.66 ms` (`8.57–11.65` / `5.6 MB`) | `9.50 ms` (`7.89–11.12` / `5.7 MB`) | No | `24.6M → 24.7M` (`+0.41%`) |
+| OTel Collector TraceService (`.proto`) | `8.58 ms` (`8.29–11.15` / `7.7 MB`) | `9.54 ms` (`8.27–10.62` / `7.6 MB`) | No | `40.4M → 40.5M` (`+0.25%`) |
+| OTel Collector MetricsService (`.proto`) | `10.48 ms` (`9.38–11.87` / `8.4 MB`) | `9.84 ms` (`9.39–10.58` / `8.2 MB`) | No | `47.7M → 47.8M` (`+0.21%`) |
+| OTel Collector LogsService (`.proto`) | `9.42 ms` (`8.79–10.90` / `7.5 MB`) | `8.42 ms` (`7.79–11.53` / `7.5 MB`) | No | `37.6M → 37.8M` (`+0.53%`) |
+
+Every target stays within `-0.12%` to `+0.77%` CPU instructions except OpenAI YAML (`+2.18%`, `+1.7 MB` RSS), which is explained by `2.4.0` preserving operation-level vendor extensions (`x-oaiMeta`, etc.) on `Endpoint::extensions` ([#215](https://github.com/noemaforge/vimanam/issues/215)).
+
+---
+
+## Measurement conditions
+
+<Aside type="note" title="Same-session serial runs">
+  Both binaries ran serially on the same machine in the same session, with no competing benchmark jobs. CPU instruction counts remain the most stable measure across small targets.
+</Aside>
+
+| Item | Value |
+|---|---|
+| Machine | Apple Silicon, `macOS 26.7.3 arm64`, Apple Git `2.54.0` |
+| Timing harness | `hyperfine 2.0.0` for renders and GraphQL/Protobuf diffs; `scripts/benchmark-diff-refs.py` (median and range, peak RSS from `wait4`) for OpenAI and Stripe diffs |
+| Run counts | `10` per render and SpaceX diff, `5` per GitHub Git-ref diff and per OpenAI/Stripe mode, `6` for OpenTelemetry Git-ref, `3` for the 200-proto repo |
+| 2.3.0 binary | SHA-256 `f02778f4…`, `10,324,976` bytes |
+| 2.4.0 binary | SHA-256 `f313c0e5…`, `10,454,224` bytes (`+129,248` bytes, `+1.25%`) |

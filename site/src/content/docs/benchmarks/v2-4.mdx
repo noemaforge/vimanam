@@ -1,0 +1,212 @@
+---
+title: "v2.4.0 standalone benchmarks & LLM eval"
+description: "Vimanam 2.4.0's 6-condition serial LLM evaluations on Claude Code (claude-haiku-5-5) and Cursor CLI (auto), results by spec size, tokenizer calibration, and standalone render latency."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+This page is a snapshot of the 2.4.0 release, measured on 2026-12-06. Later fixes don't change it; the next release gets its own page. Every number comes from these checked-in raw captures:
+
+- [`scripts/eval-context-accuracy-v24-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/eval-context-accuracy-v24-results.json): serial graded LLM trials (`--workers 1`) on Claude Code (`claude-haiku-5-5`) with one warm-cache replay per cell and every parsed answer stored.
+- [`scripts/eval-context-accuracy-v24-cursor-auto-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/eval-context-accuracy-v24-cursor-auto-results.json): the same 11-task, 3-trial serial evaluation run through Cursor CLI (`agent`, `--model auto`).
+- [`scripts/benchmark-v24-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-v24-results.json): `hyperfine 2.0.0` render timings (`10` runs per target) and `o200k_base` token counts.
+- [`scripts/eval-context-accuracy-v23-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/eval-context-accuracy-v23-results.json): the 2.3.0 run, used for the comparison with the previous release.
+
+For the 2.3.0 numbers, see [v2.3.0 standalone benchmarks & LLM eval](/vimanam/benchmarks/v2-3/).
+
+---
+
+## Task-accuracy evaluation (Claude Code: `claude-haiku-5-5`)
+
+<Aside type="tip" title="Summary">
+  - Across all `11` tasks (`55` assertions, `3` cold trials each), `routed_e2e` scored **`55 / 55` (`100%`)** on `claude-haiku-5-5`, with `33 / 33` exact route matches.
+  - On specs over 1 MB (`4` tasks), routed slices used **`54.38×` fewer** Claude input tokens than the raw spec (`31,321` vs `1,703,359`) at identical `19 / 19` accuracy. Both sides uncached, routing cost **`215.78×` less** (`$0.0079` vs `$1.7042`).
+  - A cached raw spec still cost **`42.07×` more** than a cached routed run, and **`10.90×` more** than an uncached routed run.
+  - On specs under 30 KB (`5` tasks), the raw spec remains the better choice: `2.1×` fewer tokens (`0.47×`), `2.2×` lower cold cost (`0.45×`), and `8.6 s` vs `26.7 s` API latency at `28 / 28`.
+  - Both 7.9 MB Stripe tasks failed raw with `Prompt is too long`. Routed scored `8 / 8`.
+</Aside>
+
+The method is identical to 2.3.0. Eleven contract tasks ran serially on `claude-haiku-5-5` through `claude -p` (`2.1.335`), with `--tools ''`, `--strict-mcp-config`, `--setting-sources ''`, and an isolated system prompt. Each cell got `3` graded cold trials, and large raw specs got `1`. Deterministic JSON assertions graded every trial (`55` total), with no LLM judge.
+
+The six conditions are:
+
+1. `no_spec`: the question alone, as a memorization control.
+2. `summary`: `vimanam --detail summary --no-report`.
+3. `routed_e2e`, the real workflow:
+   - Turn 1 reads the summary and picks `--operation-id` or `--operation`, plus up to `3` `--schema` names.
+   - The harness runs `vimanam` with `--schema-depth 2` on every call.
+   - Turn 2 either answers or asks for up to `3` more schemas with `{"fetch_schemas": [...]}`, and Turn 3 answers.
+   - Totals sum every turn's tokens, cost, and API latency.
+4. `fixed_slice`: one `--operation … --detail full --include-schemas --schema-depth 2` call, a naive single-turn baseline.
+5. `oracle_slice`: the same slice plus `--schema` (depth 2) for the exact types holding the answers. The harness refuses to run unless every answer marker appears in it.
+6. `raw_spec`: raw YAML, JSON, concatenated `.proto` files, or `.graphql` SDL.
+
+Every graded trial prepends a fresh nonce to each user prompt so every graded call is cold-cache. Immediately after trial 1, the harness replays its exact prompts with the same nonce to measure warm-cache cost (not graded).
+
+### Results by spec size (Claude Code)
+
+Token, cost, and latency columns are sums of per-task medians.
+
+| Subset | Condition | Assertions | Exact task pass | Claude input tokens | Cost, cold | Cost, warm | API latency |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Large (`4` tasks, `19`) | `routed_e2e` | `19 / 19` | `100%` | `31,321` | `$0.0079` | `$0.0020` | `19.3 s` |
+| | `oracle_slice` | `18 / 19` | `75%` | `16,438` | `$0.0039` | `$0.0009` | `7.7 s` |
+| | `fixed_slice` | `17 / 19` | `50%` | `12,811` | `$0.0033` | `$0.0010` | `8.4 s` |
+| | `raw_spec` | `19 / 19` | `100%` | `1,703,359` | `$1.7042` | `$0.0861` | `13.4 s` |
+| Small (`5` tasks, `28`) | `routed_e2e` | `28 / 28` | `100%` | `59,412` | `$0.0141` | `$0.0031` | `26.7 s` |
+| | `oracle_slice` | `28 / 28` | `100%` | `31,519` | `$0.0070` | `$0.0010` | `8.6 s` |
+| | `fixed_slice` | `13 / 28` | `40%` | `18,214` | `$0.0048` | `$0.0013` | `13.3 s` |
+| | `raw_spec` | `28 / 28` | `100%` | `28,168` | `$0.0064` | `$0.0010` | `8.6 s` |
+| Too large (`2` Stripe, `8`) | `routed_e2e` | `8 / 8` | `100%` | `62,190` | `$0.0136` | `$0.0021` | `13.7 s` |
+| | `oracle_slice` | `7.33 / 8` | `67%` | `35,035` | `$0.0074` | `$0.0008` | `5.2 s` |
+| | `fixed_slice` | `8 / 8` | `100%` | `35,034` | `$0.0074` | `$0.0008` | `4.3 s` |
+| | `raw_spec` | `0 / 8` | `0%` | `Prompt is too long` | n/a | n/a | n/a |
+
+Ratios of raw spec to routed, from `raw_over_routed_ratios`:
+
+| Subset | Input tokens | Cost, cold vs cold | Cost, warm vs warm | Cached raw vs uncached routed |
+|---|---:|---:|---:|---:|
+| Large (`4` tasks) | `54.38×` | `215.78×` | `42.07×` | `10.90×` |
+| All `9` tasks that fit in context | `19.08×` | `77.76×` | `16.84×` | `3.96×` |
+| Small (`5` tasks) | `0.47×` (raw uses fewer) | `0.45×` (raw is cheaper) | `0.33×` | `0.07×` |
+
+Each large task individually used `44×` to `63×` fewer tokens: `6,662`, `7,271`, `6,515`, and `10,873` routed against `408,102` to `479,019` raw.
+
+### All 11 tasks (`55` assertions, Claude Code)
+
+| Condition | Assertions | Exact task pass | Answer coverage | Claude input tokens | Cost, cold | Cost, warm | API latency |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `no_spec` | `0 / 55` (`0.0%`) | `0.0%` | `0%` | `15,381` | `$0.0047` | `$0.0019` | `22.5 s` |
+| `summary` | `7 / 55` (`12.7%`) | `3.0%` | `10.4%` | `47,879` | `$0.0118` | `$0.0031` | `28.8 s` |
+| `fixed_slice` | `38 / 55` (`69.1%`) | `54.5%` | `75.0%` | `66,059` | `$0.0155` | `$0.0030` | `26.0 s` |
+| `oracle_slice` | `53.33 / 55` (`97.0%`) | `84.8%` | `100%` | `82,992` | `$0.0183` | `$0.0027` | `21.4 s` |
+| `routed_e2e` (`2.27` turns on average) | `55 / 55` (`100.0%`) | `100.0%` | `100%` | `152,923` | `$0.0356` | `$0.0072` | `59.6 s` |
+| `raw_spec` | `47 / 55` (`85.5%`) | `81.8%` | `100%` | `1,731,527` (`9` fit) | `$1.7106` (`9` fit) | `$0.0871` (`9` fit) | `22.0 s` (`9` fit) |
+
+### Per-task breakdown (Claude Code)
+
+| Task | Size | `no_spec` | `summary` | `routed_e2e` (score · turns · tokens · cold $) | `fixed_slice` | `oracle_slice` | `raw_spec` (score · tokens · cold $) |
+|---|---|---:|---:|---|---:|---:|---|
+| `oa_embeddings` | large, 1.3 MB | `0/5` | `1/5` | `5/5` · `2` · `6,662` · `$0.0018` | `4.67/5`¹ | `4.67/5`¹ | `5/5` · `408,123` · `$0.4083` |
+| `oa_batches` | large, 1.3 MB | `0/5` | `1/5` | `5/5` · `2` · `7,271` · `$0.0019` | `4.33/5`¹ | `4.33/5`¹ | `5/5` · `408,115` · `$0.4084` |
+| `oa_files` | large, 1.3 MB | `0/4` | `1/4` | `4/4` · `2` · `6,515` · `$0.0017` | `3/4`¹ | `4/4` | `4/4` · `408,102` · `$0.4083` |
+| `gql_github_create_issue` | large, 1.2 MB | `0/5` | `0/5` | `5/5` · `2` · `10,873` · `$0.0025` | `5/5` | `5/5` | `5/5` · `479,019` · `$0.4792` |
+| `pb_ledger_stream` | small, 2.3 KB | `0/6` | `0/6` | `6/6` · `2` · `5,318` · `$0.0013` | `6/6` | `6/6` | `6/6` · `2,464` · `$0.0005` |
+| `pb_fleet_dispatch` | small, 4.5 KB | `0/6` | `0/6` | `6/6` · `3` · `10,471` · `$0.0026` | `2/6` | `6/6` | `6/6` · `3,501` · `$0.0009` |
+| `pb_vault_audit` | small, 4.1 KB | `0/5` | `0/5` | `5/5` · `3` · `11,109` · `$0.0025` | `0/5` | `5/5` | `5/5` · `3,212` · `$0.0008` |
+| `gql_spacex_launches` | small, 12 KB | `0/5` | `0/5` | `5/5` · `2` · `8,603` · `$0.0021` | `5/5` | `5/5` | `5/5` · `7,022` · `$0.0016` |
+| `pb_otel_trace_export` | small, 28 KB (real) | `0/6` | `2/6` | `6/6` · `3` · `23,911` · `$0.0056` | `0/6` | `6/6` | `6/6` · `11,969` · `$0.0026` |
+| `oa_stripe_customers` | too large, 7.9 MB | `0/4` | `1/4` | `4/4` · `2` · `21,974` · `$0.0050` | `4/4` | `3.33/4`¹ | `0/4` · `Prompt is too long` |
+| `oa_stripe_payment_intents` | too large, 7.9 MB | `0/4` | `1/4` | `4/4` · `2` · `40,216` · `$0.0086` | `4/4` | `4/4` | `0/4` · `Prompt is too long` |
+
+1. Every miss marked ¹ is `response_schema`: the single-turn slice conditions described the response object in prose (`"Batch object (200 application/json) with fields …"`) instead of returning the bare schema name (`"Batch"`, `"CreateEmbeddingResponse"`, `"OpenAIFile"`, `"customer"`). All `33 / 33` `routed_e2e` trials returned the exact schema name and zero trials used the old `request.` prefix.
+
+---
+
+## Second client run: Cursor CLI (`agent --model auto`)
+
+To verify that routing and slice readability generalize beyond a single CLI harness and model, we ran the exact same 11-task, 3-trial serial suite through Cursor CLI (`agent 2026.12.04-3564be9`, `--mode ask --model auto --output-format json`, isolated in an empty temporary workspace with no tools). Raw capture: [`scripts/eval-context-accuracy-v24-cursor-auto-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/eval-context-accuracy-v24-cursor-auto-results.json).
+
+| Condition (all `11` tasks, `55` assertions) | Assertions | Exact task pass | Answer coverage | Total API input tokens (incl. harness) | API latency |
+|---|---:|---:|---:|---:|---:|
+| `no_spec` | `6 / 55` (`10.9%`)¹ | `9.1%` | `0%` | `268,637` | `116.2 s` |
+| `summary` | `14 / 55` (`25.5%`) | `15.1%` | `10.4%` | `301,131` | `125.5 s` |
+| `fixed_slice` | `40 / 55` (`72.7%`) | `72.7%` | `75.0%` | `319,326` | `115.3 s` |
+| `oracle_slice` | `55 / 55` (`100.0%`) | `100.0%` | `100%` | `336,259` | `104.4 s` |
+| `routed_e2e` (`2.27` turns on average) | `54.67 / 55` (`99.4%`)² | `97.0%` | `100%` | `727,349` | `294.9 s` |
+| `raw_spec` | `47 / 55` (`85.5%`)³ | `81.8%` | `100%` | `1,989,715` | `242.4 s` |
+
+1. All `6 / 6` `no_spec` points came from `pb_otel_trace_export` (`6`, `6`, `6` across three trials — known training-data memorization on public OpenTelemetry protos); every other task scored `0` in `no_spec`.
+2. Turn 1 chose the exact expected operation in `33 / 33` trials (`100%`), follow-ups fired in `9 / 9` depth-limited proto trials and `0 / 24` others, and zero trials used the `request.` prefix. The sole miss was one trial of `pb_otel_trace_export` where the follow-up fetched `ResourceSpans` and `ExportTracePartialSuccess` without `ScopeSpans`, leaving `scope_spans_schema_url_field_number` null.
+3. On the `9` specs that fit (`4` large + `5` small), `raw_spec` scored `47 / 47` (`100%`). On both `7.9 MB` Stripe JSON tasks, Cursor CLI returned `status: ok` with an empty JSON object (`0 / 8` assertions) and only `25,384` / `25,570` input tokens counted (its base harness overhead alone, indicating the oversized raw payload didn't reach the model intact), whereas `routed_e2e`, `fixed_slice`, and `oracle_slice` all scored `8 / 8`.
+
+### Claude Code vs Cursor CLI (`auto`) on large fitting specs (`> 1 MB`, `4` tasks, `19` assertions)
+
+| Client & model | `routed_e2e` score | `oracle_slice` score | `raw_spec` score | Total API tokens (routed vs raw) | Raw / routed token ratio |
+|---|---:|---:|---:|---:|---:|
+| Claude Code (`claude-haiku-5-5`, `2.1.335`) | `19 / 19` | `18 / 19` | `19 / 19` | `31,321` vs `1,703,359` | **`54.38×`** |
+| Cursor CLI (`auto`, `2026.12.04-3564be9`) | `19 / 19` | `19 / 19` | `19 / 19` | `215,449` vs `1,795,422` | **`8.33×`** |
+
+Cursor CLI's JSON output does not report USD cost, and its agent harness includes roughly `24.4K` cached system/tool tokens per turn (`268,637` across `11` `no_spec` calls, versus `15,381` for Claude Code with `--tools '' --strict-mcp-config`). Because `routed_e2e` makes `2` turns per large task (`8` turns total vs `4` for raw), that fixed harness overhead dominates the `8.33×` total-token ratio. Subtracting each client's `no_spec` baseline confirms both clients receive the exact same net payload reduction (~`85×` fewer net context tokens on large specs) and identical Markdown tokenization (`2.31` chars/token).
+
+---
+
+## Compared with the 2.3.0 Claude run
+
+Default Markdown output is **byte-identical** between `2.3.0` and `2.4.0` on every evaluation spec (verified across OpenAI YAML, Stripe JSON, GitHub GraphQL SDL, OpenTelemetry `.proto`, and synthetic `.proto` fixtures), and `meta.corpus_sha256` hashes match.
+
+The main environmental delta between runs is Claude Code CLI moving from `2.1.332` to `2.1.335`, which reduced per-call CLI harness overhead by about `568` input tokens (`no_spec` across 11 tasks fell from `21,630` to `15,381`), restoring the large-spec raw/routed ratio from `45.36×` back to `54.38×`:
+
+| Measure (Claude Code `claude-haiku-5-5`) | 2.2.0 (`2.1.319`) | 2.3.0 (`2.1.332`) | 2.4.0 (`2.1.335`) |
+|---|---:|---:|---:|
+| `routed_e2e` assertions, all `11` tasks | `55 / 55` | `54.67 / 55` | **`55 / 55`** |
+| `routed_e2e` trials using the `request.` prefix | `5` | `0` | **`0`** |
+| `fixed_slice` assertions, all `11` tasks | `31 / 55` | `38.66 / 55` | `38 / 55` |
+| `oracle_slice` assertions, all `11` tasks | `53 / 55` | `54 / 55` | `53.33 / 55` |
+| `raw_spec` assertions, all `11` tasks | `47 / 55` | `46 / 55` | `47 / 55` |
+| `no_spec` assertions, all `11` tasks | `0 / 55` | `4 / 55` | `0 / 55` |
+| `routed_e2e` tokens, large tasks (`4`) | `32,077` | `37,602` | `31,321` |
+| Raw over routed tokens, large tasks | `53.1×` | `45.36×` | **`54.38×`** |
+| Raw over routed cost, cold, large tasks | `208×` | `186.87×` | **`215.78×`** |
+| Raw over routed cost, warm, large tasks | `33.2×` | `29.71×` | **`42.07×`** |
+
+---
+
+## Tokenizer calibration: Claude API tokens vs `--token-estimator claude` vs `o200k_base`
+
+Vimanam defaults to `chars / 4` (`--token-estimator default`, alias `o200k`) and added `--token-estimator claude` (`(chars * 5).div_ceil(12)`, i.e. `chars / 2.4`) in 2.4.0 ([#165](https://github.com/noemaforge/vimanam/issues/165)). Both 2.4.0 LLM runs measured net input tokens (median input tokens minus the `no_spec` baseline) across payloads of at least `1,000` characters:
+
+| Content format | Samples | Median chars / `o200k_base` token | Median chars / Claude token (`claude-haiku-5-5`) | Median chars / Cursor `auto` token | Median Claude / `o200k_base` |
+|---|---:|---:|---:|---:|---:|
+| Vimanam Markdown | `28` | `4.00` | `2.31` | `2.31` | `1.66×` |
+| GraphQL SDL | `2` | `3.83` | `2.38` | `2.38` | `1.60×` |
+| Protobuf / gRPC | `4` | `4.22` | `2.27` | `2.27` | `1.86×` |
+| OpenAPI YAML | `3` | `4.89` | `3.38` | `3.38` | `1.45×` |
+
+On Vimanam Markdown, `chars / 4` undercounts Claude API tokens by `1.73×` (`4 / 2.31`), whereas `--token-estimator claude` (`chars / 2.4`) lands within `3.9%` (`2.4 / 2.31 = 1.04×`).
+
+Full-spec `o200k_base` sizes against full Markdown and single-operation slices (`benchmark-v24-results.json`):
+
+| Public specification | Raw `o200k_base` | Raw `chars / 4` (chars per token) | Full Markdown `o200k_base` | Full Markdown `chars / 4` (chars per token) | Focused slice `o200k_base` | Reduction against raw |
+|---|---:|---:|---:|---:|---:|---:|
+| Stripe OpenAPI 3.0 (7.9 MB JSON) | `1,418,244` | `2,079,211` (`5.86`) | `1,081,302` | `1,119,870` (`4.14`) | `3,890` (`POST /v1/customers`) | `99.7%` |
+| OpenAI OpenAPI 3.0 (1.3 MB YAML) | `281,146` | `343,997` (`4.89`) | `152,167` | `154,574` (`4.06`) | `1,313` (`POST /chat/completions`) | `99.5%` |
+| GitHub GraphQL API (1.2 MB SDL) | `286,673` | `305,959` (`4.27`) | `496,216` | `513,030` (`4.14`) | `10,348` (`Query.repository`) | `96.4%` |
+| SpaceX Land GraphQL (12 KB SDL) | `3,672` | `3,110` (`3.39`) | `18,215` | `16,036` (`3.52`) | `1,909` (`Query.launchesPastResult`) | `48.0%` |
+| OTel TraceService (`4` `.proto` files) | `6,696` | `7,036` (`4.20`) | `9,371` | `9,363` (`4.00`) | `1,405` (`TraceService.Export`, depth 3) | `79.0%` |
+
+---
+
+## Standalone v2.4.0 render latency
+
+Each target ran `10` times after `2` warmup runs, with `--detail full --include-schemas --no-report`.
+
+| Public specification | Median | IQR (Q1–Q3) | Peak RSS | CPU instructions |
+|---|---:|---:|---:|---:|
+| Petstore OAS3 (2.6 KB JSON) | `7.55 ms` | `6.96–9.66 ms` | `4.3 MB` | `20.4M` |
+| Petstore OAS3 (1.9 KB YAML) | `8.63 ms` | `7.77–11.17 ms` | `5.3 MB` | `21.5M` |
+| gRPC Health v1.20.0 (`.pb` descriptor) | `9.50 ms` | `7.89–11.12 ms` | `5.7 MB` | `24.7M` |
+| gRPC Health v1.20.0 (`.proto`, no `protoc`) | `9.96 ms` | `8.46–15.12 ms` | `6.2 MB` | `26.2M` |
+| OTel Collector LogsService (`.proto`) | `8.42 ms` | `7.79–11.53 ms` | `7.5 MB` | `37.8M` |
+| OTel Collector TraceService (`.proto`) | `9.54 ms` | `8.27–10.62 ms` | `7.6 MB` | `40.5M` |
+| OTel Collector MetricsService (`.proto`) | `9.84 ms` | `9.39–10.58 ms` | `8.2 MB` | `47.8M` |
+| SpaceX Land GraphQL (12 KB SDL) | `11.89 ms` | `9.50–12.28 ms` | `5.6 MB` | `55.0M` |
+| SpaceX Land GraphQL (120 KB introspection JSON) | `12.71 ms` | `11.19–13.75 ms` | `6.5 MB` | `82.3M` |
+| OpenAI OpenAPI 3.0 (1.3 MB YAML) | `53.09 ms` | `50.87–53.68 ms` | `25.7 MB` | `478.1M` |
+| GitHub GraphQL API (1.2 MB SDL) | `73.56 ms` | `73.09–76.21 ms` | `24.9 MB` | `885.3M` |
+| GitHub GraphQL API (5.0 MB introspection JSON) | `107.51 ms` | `102.64–111.47 ms` | `44.3 MB` | `1,307.1M` |
+| Stripe OpenAPI 3.0 (7.9 MB JSON) | `122.31 ms` | `121.05–123.79 ms` | `125.1 MB` | `1,457.6M` |
+| Stripe OpenAPI 3.0 (6.3 MB YAML) | `217.64 ms` | `216.38–219.80 ms` | `122.9 MB` | `2,832.9M` |
+
+For the comparison with 2.3.0 on the same run, see [Version comparison: v2.4.0 vs v2.3.0](/vimanam/benchmarks/v2-4-vs-v2-3/).
+
+---
+
+## Limits in v2.4.0
+
+<Aside type="caution" title="Measured limits and methodology notes">
+  - Default `chars / 4` still undercounts Claude API tokens by `1.73×` on Vimanam Markdown for backwards compatibility; pass `--token-estimator claude` (`chars / 2.4`) when budgeting for Claude.
+  - Single-turn depth-2 slices miss answers that sit deeper, as `fixed_slice` shows on the three depth-limited proto tasks. Use the follow-up turn or name deeper types with `--schema`.
+  - Below about 30 KB, passing the raw spec directly remains cheaper and faster than multi-turn routing.
+  - Under Cursor CLI (`agent`), per-turn harness overhead (~`24.4K` cached tokens) dominates multi-turn token totals on small and medium specs, and USD cost is not emitted in `--output-format json`. On `pb_otel_trace_export`, Cursor `auto` answered `6 / 6` from memory in all `3` `no_spec` trials.
+</Aside>

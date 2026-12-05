@@ -43,6 +43,7 @@ import re
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 from pathlib import Path
@@ -123,34 +124,44 @@ def norm_fields(xs) -> set[str]:
     return out
 
 
+PROVIDER = "claude"
+CURSOR_WORKSPACE: str | None = None
+
+
 def call_claude(model: str, prompt: str, system_prompt: str, timeout: int = 180, nonce: str | None = None) -> dict:
-    """One isolated `claude -p` call.
+    """One isolated LLM call via `claude -p` or Cursor CLI `agent -p`.
 
     `nonce` is prepended to the user prompt. A fresh nonce per measured trial guarantees a
     cold prompt cache for everything after the (shared, tiny) system prompt, so repeated
     trials of one cell cannot read each other's cache. Re-sending the same prompt with the
     same nonce is the warm-cache replay.
     """
+    if PROVIDER == "cursor":
+        return call_cursor(model, prompt, system_prompt, timeout=timeout, nonce=nonce)
     if nonce:
         prompt = f"[eval-run {nonce}]\n{prompt}"
     t0 = time.perf_counter()
-    p = subprocess.run(
-        [
-            "claude",
-            "-p",
-            "--model", model,
-            "--no-session-persistence",
-            "--tools", "",
-            "--strict-mcp-config",
-            "--setting-sources", "",
-            "--system-prompt", system_prompt,
-            "--output-format", "json",
-        ],
-        input=prompt,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-    )
+    try:
+        p = subprocess.run(
+            [
+                "claude",
+                "-p",
+                "--model", model,
+                "--no-session-persistence",
+                "--tools", "",
+                "--strict-mcp-config",
+                "--setting-sources", "",
+                "--system-prompt", system_prompt,
+                "--output-format", "json",
+            ],
+            input=prompt,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        wall_ms = round((time.perf_counter() - t0) * 1000)
+        return {"error": f"claude -p timed out after {timeout}s", "exit_code": -1, "wall_ms": wall_ms}
     wall_ms = round((time.perf_counter() - t0) * 1000)
     data = None
     try:
@@ -187,6 +198,77 @@ def call_claude(model: str, prompt: str, system_prompt: str, timeout: int = 180,
         "cache_creation_input_tokens": usage.get("cache_creation_input_tokens", 0),
         "cache_read_input_tokens": usage.get("cache_read_input_tokens", 0),
         "api_output_tokens": usage.get("output_tokens", 0),
+    }
+
+
+def call_cursor(model: str, prompt: str, system_prompt: str, timeout: int = 180, nonce: str | None = None) -> dict:
+    """One isolated Cursor CLI (`agent -p --mode ask`) call inside an empty workspace."""
+    workspace = CURSOR_WORKSPACE or tempfile.gettempdir()
+    prefix = (
+        f"<instructions>\n{system_prompt}\n"
+        "Do not call any tools or read any workspace files. Answer strictly from this prompt.\n"
+        "</instructions>\n\n"
+    )
+    if nonce:
+        full_prompt = f"{prefix}[eval-run {nonce}]\n{prompt}"
+    else:
+        full_prompt = f"{prefix}{prompt}"
+    t0 = time.perf_counter()
+    try:
+        p = subprocess.run(
+            [
+                "agent",
+                "-p",
+                "--trust",
+                "--mode", "ask",
+                "--model", model,
+                "--output-format", "json",
+                "--workspace", workspace,
+            ],
+            input=full_prompt,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        wall_ms = round((time.perf_counter() - t0) * 1000)
+        return {"error": f"agent -p timed out after {timeout}s", "exit_code": -1, "wall_ms": wall_ms}
+    wall_ms = round((time.perf_counter() - t0) * 1000)
+    data = None
+    try:
+        data = json.loads(p.stdout)
+    except Exception:
+        pass
+    if p.returncode != 0 or (isinstance(data, dict) and data.get("is_error")):
+        err_msg = (
+            str(data.get("result") or data.get("error") or p.stderr or p.stdout).strip()[:400]
+            if isinstance(data, dict)
+            else (p.stderr or p.stdout).strip()[:400]
+        )
+        return {
+            "error": err_msg,
+            "exit_code": p.returncode,
+            "terminal_reason": data.get("subtype") if isinstance(data, dict) else None,
+            "duration_ms": data.get("duration_ms") if isinstance(data, dict) else None,
+            "wall_ms": wall_ms,
+        }
+    if not isinstance(data, dict):
+        return {"error": f"non-json cli output: {p.stdout[:300]}", "exit_code": p.returncode, "wall_ms": wall_ms}
+    usage = data.get("usage") or {}
+    uncached = usage.get("inputTokens", 0)
+    cache_create = usage.get("cacheWriteTokens", 0)
+    cache_read = usage.get("cacheReadTokens", 0)
+    return {
+        "model": data.get("model") or model,
+        "result": data.get("result", ""),
+        "duration_api_ms": data.get("duration_api_ms") or data.get("duration_ms") or 0,
+        "wall_ms": wall_ms,
+        "cost_usd": round(data.get("total_cost_usd", 0.0), 6),
+        "api_input_tokens": uncached + cache_create + cache_read,
+        "uncached_input_tokens": uncached,
+        "cache_creation_input_tokens": cache_create,
+        "cache_read_input_tokens": cache_read,
+        "api_output_tokens": usage.get("outputTokens", 0),
     }
 
 
@@ -622,7 +704,16 @@ def run_single_turn_trial(model: str, task: dict, ctx: str, nonce: str) -> dict:
     if "error" in res:
         n_assert = len(task["grade"]({}))
         err_low = str(res["error"]).lower()
-        is_too_long = ("prompt is too long" in err_low) or (res.get("terminal_reason") == "blocking_limit")
+        is_too_long = (
+            ("prompt is too long" in err_low)
+            or ("context length" in err_low)
+            or ("too large" in err_low)
+            or ("token limit" in err_low)
+            or ("maximum context" in err_low)
+            or ("exceeds the maximum" in err_low)
+            or ("413" in err_low)
+            or (res.get("terminal_reason") == "blocking_limit")
+        )
         return {
             "status": "prompt_too_long" if is_too_long else "error",
             "error": res["error"],
@@ -892,15 +983,21 @@ def aggregate_trials(
 
 
 def main():
+    global PROVIDER, CURSOR_WORKSPACE
     ap = argparse.ArgumentParser()
     ap.add_argument("--vimanam", "--vbin", dest="vimanam", required=True, help="vimanam release binary to evaluate")
     ap.add_argument("--corpus", required=True)
+    ap.add_argument("--provider", choices=["claude", "cursor"], default="claude")
     ap.add_argument("--model", default="haiku")
     ap.add_argument("--trials", type=int, default=3)
     ap.add_argument("--workers", type=int, default=1)
     ap.add_argument("--output", required=True)
     ap.add_argument("--only-tasks", default="", help="comma-separated task ids (smoke runs)")
     args = ap.parse_args()
+
+    PROVIDER = args.provider
+    tmp_ws = tempfile.TemporaryDirectory(prefix="vimanam-cursor-eval-") if PROVIDER == "cursor" else None
+    CURSOR_WORKSPACE = tmp_ws.name if tmp_ws is not None else None
 
     vbin = str(Path(args.vimanam).resolve())
     corpus = Path(args.corpus).resolve()
@@ -909,7 +1006,7 @@ def main():
     # before it writes a results file in which every trial scored 0 and cost $0.
     probe = call_claude(args.model, "Reply with the single word OK.", "Answer tersely.", timeout=120)
     if probe.get("error"):
-        sys.exit(f"claude -p preflight failed; no trials were run: {probe['error']}")
+        sys.exit(f"{PROVIDER} preflight failed; no trials were run: {probe['error']}")
 
     tasks = build_tasks(vbin, corpus)
     corpus_hashes = {}
@@ -1105,14 +1202,21 @@ def main():
                 "median_claude_over_o200k": round(statistics.median(r["claude_over_o200k"] for r in rows), 2),
             }
 
+    cli_version = (
+        subprocess.check_output(["agent", "--version"], text=True).strip()
+        if PROVIDER == "cursor"
+        else subprocess.check_output(["claude", "--version"], text=True).strip()
+    )
     report = {
         "meta": {
+            "provider": PROVIDER,
             "model": model_seen,
             "vimanam_version": subprocess.check_output([vbin, "--version"], text=True).strip(),
             "trials_per_cell": args.trials,
             "raw_large_spec_trials": 1,
             "workers": args.workers,
-            "claude_cli_version": subprocess.check_output(["claude", "--version"], text=True).strip(),
+            ("cursor_cli_version" if PROVIDER == "cursor" else "claude_cli_version"): cli_version,
+            "cost_reported": PROVIDER != "cursor",
             "task_count": len(tasks),
             "size_classes": {k: sorted(v) for k, v in by_size.items()},
             "corpus_sha256": corpus_hashes,
@@ -1124,7 +1228,11 @@ def main():
                 "immediately after trial 1 of each cell its exact prompts are re-sent with the same nonce (warm_replay, cost only, not graded)"
             ),
             "grading": "deterministic programmatic JSON assertions (no LLM judge)",
-            "isolation": "claude -p --tools '' --strict-mcp-config --setting-sources ''",
+            "isolation": (
+                "agent -p --trust --mode ask inside an empty temp workspace with no-tools instruction"
+                if PROVIDER == "cursor"
+                else "claude -p --tools '' --strict-mcp-config --setting-sources ''"
+            ),
         },
         "summary_all_tasks": summarize(all_ids),
         "summary_fitting_tasks": summarize(fitting_ids),
