@@ -1,0 +1,69 @@
+---
+title: "Vimanam 2.5.0"
+description: "Source descriptions on v2 JSON entities across Protobuf, GraphQL, and OpenAPI, Lean-certified Protobuf wire/presence/syntax fixes, and GitHub build-provenance attestations for release archives."
+sidebar:
+  label: "2.5.0"
+  order: -1
+---
+
+import { Aside, Badge } from '@astrojs/starlight/components';
+
+Vimanam 2.5.0 was released on 2026-12-07. It carries source documentation directly on neutral contract v2 JSON entities across Protocol Buffers, GraphQL, and OpenAPI, closes the remaining Protobuf Lean model gaps for moved enum labels and `/presence` / `/syntax` rules, and publishes GitHub SLSA build-provenance attestations for every release archive.
+
+Existing `ve2_` entity IDs and `vc2_` change IDs are unchanged across OpenAPI, GraphQL, and Protocol Buffers (`Change ID impact: None`), and default Markdown output is byte-identical to 2.4.0.
+
+For more information, refer to the [2.5.0 changelog entry](https://github.com/noemaforge/vimanam/blob/main/CHANGELOG.md#250---2026-12-07).
+
+## Always-on `attributes.description` on v2 JSON entities
+
+<Badge text="New" variant="success" />
+
+Neutral contract v2 surfaces (`vimanam diff --format json`) now carry source documentation on entities across all three contract formats without altering `ve2_`/`vc2_` IDs or generating change records for description-only edits:
+
+- **Protocol Buffers:** `attributes.description` (`string | null`) populated from `source_code_info` leading and trailing comments (detached comments excluded) across messages, `oneof` declarations, fields (including `map<K, V>`), extensions, enums, enum values, services, and RPCs. File and package metadata entities and descriptors compiled without `--include_source_info` emit `null`.
+- **GraphQL:** `attributes.description` (`string | null`) from SDL and introspection across `service`, `type`, custom `@directive`, `operation`, `field`, `argument`, and `value` entities, kept out of `Change.details`.
+- **OpenAPI:** `attributes.description` (`string | null`) on `service` (tag descriptions), `operation` (alongside `attributes.summary`), and `argument` (parameters and OpenAPI 3 `requestBody` descriptions), while leaving schema `type`, `field`, and `result` serialization unchanged.
+
+Callers that want compact CI changelogs without embedded surfaces can continue to pass `--omit-surfaces`, whose output is byte-identical to 2.4.0.
+
+For more information, see [Neutral JSON contract v2](/vimanam/json-contracts/).
+
+## GitHub build-provenance attestations for release archives
+
+<Badge text="New" variant="success" />
+
+Release workflows now generate SLSA build-provenance attestations for every platform release archive using SHA-pinned `actions/attest`, verifiable with the GitHub CLI alongside SHA-256 checksums:
+
+```bash
+gh attestation verify vimanam-x86_64-unknown-linux-gnu.tar.xz --repo noemaforge/vimanam
+```
+
+For more information, see [Installation & completions](/vimanam/installation/).
+
+## Protobuf moved enum label wire fix (`ENUM_VALUE_NUMBER_REUSED`)
+
+<Badge text="Behavior change" variant="caution" />
+
+`--breaking wire --fail-on-breaking` now exits `3` whenever an existing enum label moves onto a number that another label keeps — even when the moved label's old number is reserved or still held by an alias (`ENUM_VALUE_NUMBER_REUSED`, `Breaking`, `wire`). Prior-label lookups are also scoped to the same parent enum, eliminating C++-scoped cross-enum false positives and replacing a cubic child scan with parent-grouped indexing.
+
+The Lean 4 Protobuf model (`formal/VimanamProofs/ProtobufCompat.lean`) now proves exact `iff` wire-gate equivalence across both messages and enums (`enum_wire_gate_iff_hazard`, `fragment_wire_gate_iff_hazard`) with zero open gaps.
+
+For more information, see [Protocol Buffers and gRPC](/vimanam/protobuf/).
+
+## Dedicated Protobuf `/presence` and `/syntax` rules
+
+<Badge text="Behavior change" variant="caution" />
+
+- **Field explicit presence (`FIELD_SAME_PRESENCE`):** Switching a proto3 scalar between implicit and explicit presence (`int32 a` ↔ `optional int32 a`) is now rated `Breaking` with `source`-only impact (`--breaking wire --fail-on-breaking` exits `0`; `--breaking source` and `--breaking all` exit `3`) instead of failing wire gates under `PROTOBUF_SURFACE_CHANGED`.
+- **File syntax (`FILE_SAME_SYNTAX`):** Switching between `proto2` and `proto3` (including on empty, extension-only, and uniquely paired renamed files) now reports `FILE_SAME_SYNTAX` (`Breaking`, `wire` + `source`). Both rules keep neutral `ChangeKind::ConstraintChanged`, preserving `vc2_` IDs.
+
+For more information, see [Protocol Buffers and gRPC](/vimanam/protobuf/).
+
+## Before you upgrade
+
+<Aside type="caution" title="Checklist for Protobuf wire gates and v2 JSON surface consumers">
+  OpenAPI and GraphQL CLI users, Markdown renders, `--omit-surfaces` diffs, and all existing `ve2_`/`vc2_` IDs stay identical. Check these two items before upgrading:
+</Aside>
+
+1. **Protobuf `--breaking wire` CI gates:** Moving an enum label onto a number kept by another label now fails with exit `3` (`ENUM_VALUE_NUMBER_REUSED`), while toggling proto3 `optional` explicit presence now passes `--breaking wire` (remaining `Breaking` under `--breaking source` / `--breaking all` via `FIELD_SAME_PRESENCE`).
+2. **Full-surface v2 JSON size:** Full `old.contract` / `new.contract` surfaces now include entity descriptions (`+0.7–0.9%` on OpenAPI/Stripe, `+11.8%` on heavily documented GraphQL schemas). Pass `--omit-surfaces` when you only need `changes` and `summary`.
