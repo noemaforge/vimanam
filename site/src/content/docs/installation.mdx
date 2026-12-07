@@ -12,7 +12,7 @@ Vimanam ships as a single static binary for macOS (Apple Silicon and Intel), Lin
 
 <InstallSwitcher />
 
-Every GitHub Release attaches compressed archives and SHA-256 checksums on the [Releases page](https://github.com/noemaforge/vimanam/releases).
+Every GitHub Release attaches compressed archives, SHA-256 checksums, and GitHub build-provenance attestations on the [Releases page](https://github.com/noemaforge/vimanam/releases).
 
 ## Verify your installation
 
@@ -21,6 +21,13 @@ Run `--version` to confirm the installed release:
 ```bash
 vimanam --version
 # vimanam 2.4.0
+```
+
+When downloading a release archive directly (for example in a hardened CI image), verify its GitHub build-provenance attestation alongside its SHA-256 checksum:
+
+```bash
+gh attestation verify vimanam-x86_64-unknown-linux-gnu.tar.xz --repo noemaforge/vimanam
+sha256sum -c vimanam-x86_64-unknown-linux-gnu.tar.xz.sha256
 ```
 
 ## Enable shell completions
