@@ -33,16 +33,16 @@ If you already produce descriptor sets in CI (for example with `protoc --include
   The underlying reflection engine supports `proto2` and `proto3` only. Protobuf Editions (`edition = "2023"`) and unknown syntax values fail explicitly before any output file is created so resolved edition features are never silently dropped.
 </Aside>
 
-## Display `.proto` source comments in Markdown
+## Surface `.proto` source comments in Markdown and JSON
 
-When `source_code_info` is present (always generated for `.proto` inputs and retained from descriptors built with `--include_source_info`), Vimanam displays leading and trailing `.proto` comments across:
+When `source_code_info` is present (always generated for `.proto` inputs and retained from descriptors built with `--include_source_info`), Vimanam extracts leading and trailing `.proto` comments (detached comments excluded) for Markdown documentation and populates `attributes.description` (`string | null`) on neutral v2 JSON entities across:
 
 - gRPC services and RPC methods (including streaming modes)
-- Messages and nested message types
-- Scalar fields, repeated fields, singular message fields, singular enum fields, and `map<K, V>` fields (paired with `Field #N`, JSON name, `oneof`, and presence metadata)
+- Messages and nested message types (plus `oneof` declarations in v2 JSON)
+- Scalar fields, repeated fields, singular message fields, singular enum fields, and `map<K, V>` fields (paired with `Field #N`, JSON name, `oneof`, and presence metadata in Markdown), plus extensions in v2 JSON
 - Enums and individual enum values
 
-Neutral contract v2 identities (`ve2_`) and diff facts (`vc2_`) ignore comments, source locations, and declaration order. Adding or editing `.proto` comments never triggers a false diff.
+File and package metadata entities always carry `attributes.description: null` (as do entities from binary descriptor sets built without `--include_source_info`). Neutral contract v2 identities (`ve2_`) and diff facts (`vc2_`) ignore comments, source locations, and declaration order, so adding or editing `.proto` comments never triggers a false diff.
 
 ## Compare versions and scope wire vs source gates
 
@@ -78,20 +78,25 @@ vimanam diff old/proto/svc/api.proto new/proto/svc/api.proto \
 | Evidence | Impact dimensions | Native rule |
 |---|---|---|
 | Field type changed | Breaking wire, source, JSON | `FIELD_SAME_TYPE` |
+| Field cardinality (`optional`, `required`, `repeated`) changed | Breaking wire and source | `FIELD_SAME_CARDINALITY` |
+| Field explicit-presence tracking changed (proto3 `int32` ↔ `optional int32`) | Breaking source | `FIELD_SAME_PRESENCE` |
+| Required proto2 field added to an existing message | Breaking wire and source | `PROTOBUF_SURFACE_CHANGED` |
 | Required proto2 field removed | Breaking wire and source (even if reserved) | `FIELD_REQUIRED_NO_DELETE` |
 | Field removed without reserving number | Breaking wire; removal also breaks source | `FIELD_NO_DELETE_UNLESS_NUMBER_RESERVED`, `FIELD_NO_DELETE` |
-| Proto2 group changed to embedded message | Breaking wire (wire types 3/4) | `FIELD_SAME_GROUP_ENCODING` |
+| Proto2 group changed to embedded message | Breaking wire and source (wire types 3/4) | `FIELD_SAME_GROUP_ENCODING` |
 | Enum value removed without reserving number | Breaking wire; removal also breaks source | `ENUM_VALUE_NO_DELETE_UNLESS_NUMBER_RESERVED`, `ENUM_VALUE_NO_DELETE` |
 | Enum label reassigned to another used number | Breaking wire | `ENUM_VALUE_NUMBER_REUSED` |
-| Previously reserved number or name reused | Breaking wire (number) or source/JSON (name) | `RESERVED_IDENTITY_REUSED` |
+| Previously reserved number or name reused | Breaking wire and source (number) or source and JSON (name) | `RESERVED_IDENTITY_REUSED` |
 | Field `oneof` membership changed | Breaking wire and source | `FIELD_SAME_ONEOF` |
 | Field renamed at the same number and type | Breaking source and JSON only | `FIELD_SAME_NAME` |
 | JSON name changed | Breaking source and JSON | `FIELD_SAME_JSON_NAME` |
-| Message, enum, service, or RPC removed/renamed | Breaking source | `MESSAGE_NO_DELETE`, `ENUM_NO_DELETE`, `SERVICE_NO_DELETE`, `RPC_NO_DELETE` |
+| Message, enum, oneof, package, service, or RPC removed/renamed | Breaking source | `MESSAGE_NO_DELETE`, `ENUM_NO_DELETE`, `ONEOF_NO_DELETE`, `TYPE_NO_DELETE` (package), `SERVICE_NO_DELETE`, `RPC_NO_DELETE` |
+| File syntax (`proto2` ↔ `proto3`) changed | Breaking wire and source | `FILE_SAME_SYNTAX` |
 | File package changed | Breaking source | `FILE_SAME_PACKAGE` |
-| RPC client or server streaming changed | Breaking wire, source, JSON | `RPC_SAME_CLIENT_STREAMING`, `RPC_SAME_SERVER_STREAMING` |
-| Optional field, type, enum alias, or RPC added | Non-breaking | `PROTOBUF_SURFACE_CHANGED` |
-| Effective default, deprecation, or custom option changed | Review | `DefaultChanged`, `DEPRECATED_CHANGED`, `PROTOBUF_SURFACE_CHANGED` |
+| RPC request or response message type changed | Breaking wire and source | `RPC_SAME_REQUEST_TYPE`, `RPC_SAME_RESPONSE_TYPE` |
+| RPC client or server streaming changed | Breaking wire (gRPC framing), source, JSON | `RPC_SAME_CLIENT_STREAMING`, `RPC_SAME_SERVER_STREAMING` |
+| New message, optional/repeated field, enum, enum label, oneof, service, or RPC (or required field in a new message) | Non-breaking | `PROTOBUF_SURFACE_CHANGED` |
+| Effective default, deprecation, inferred pagination, file options, or unknown/custom options changed | Review (`source` for defaults, deprecation, pagination) | `DEPRECATED_CHANGED`, `FILE_OPTIONS_CHANGED`, `RPC_PAGINATION_CHANGED`, `PROTOBUF_SURFACE_CHANGED` |
 
 ### Bundled `google/protobuf` files
 
@@ -103,7 +108,8 @@ Applied options declared `retention = RETENTION_SOURCE` are dropped before compa
 
 - **Field identity**: uses containing message FQN plus field number, so a same-number rename remains a surviving wire entity and reports a source/JSON break rather than a false wire break.
 - **Enum value identity**: includes both number and name to preserve distinct `allow_alias` labels.
-- **AIP-158 pagination**: RPCs with `page_size` and `page_token` request fields and `next_page_token` plus repeated items in the response emit review-only `pagination_changed` facts when the shape changes.
+- **File and package metadata**: each descriptor file is represented as a `type` entity with `kind: file` (carrying file options and syntax), and each package namespace as a `type` entity with `kind: package`. File-option changes are compared once per file, and file syntax changes are also tracked on the file entity itself so empty, extension-only, and uniquely paired renamed files still report `FILE_SAME_SYNTAX` (in addition to messages, enums, and services that carry `syntax`).
+- **AIP-158 pagination**: RPCs with `page_size` and `page_token` request fields and `next_page_token` response fields emit review-only `pagination_changed` (`RPC_PAGINATION_CHANGED`) facts when the shape changes.
 
 ## Resolve Git-ref `.proto` imports in memory
 

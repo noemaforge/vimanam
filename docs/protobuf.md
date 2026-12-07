@@ -71,9 +71,12 @@ full names and numbers. Entities and facts are sorted; comments, source-info,
 file order and declaration order do not alter identity or change IDs.
 Each descriptor file is represented by a `type` entity with `kind: file` and
 its file options. File additions/removals are provenance metadata and do not
-act as removed/added message APIs. File syntax and file-option changes are
-compared once per file, including empty and extension-only files; renamed files
-are paired only when their declared symbols identify a unique counterpart.
+act as removed/added message APIs. File-option changes are compared once per
+file, and file syntax changes are also tracked on the file entity itself (in
+addition to messages, enums, and services that carry `syntax`) so empty,
+extension-only, and uniquely paired renamed files still report
+`FILE_SAME_SYNTAX`; renamed files are paired only when their declared symbols
+identify a unique counterpart.
 
 `--breaking wire|source|all` scopes **only** the protobuf failure gate. The full
 report always includes every fact. Default `all` fails on any breaking fact;
@@ -95,7 +98,7 @@ Changes needing review never trigger exit 3.
 | Existing field's oneof membership changes | Conservatively breaking wire/source | `FIELD_SAME_ONEOF` |
 | Field renamed at the same number/type | Breaking source/JSON | `FIELD_SAME_NAME` |
 | JSON name changes | Breaking source/JSON | `FIELD_SAME_JSON_NAME` |
-| Message/enum/oneof/service/RPC removed or renamed | Breaking source | `MESSAGE_NO_DELETE`, `ENUM_NO_DELETE`, `ONEOF_NO_DELETE`, `SERVICE_NO_DELETE`, `RPC_NO_DELETE` |
+| Message/enum/oneof/package/service/RPC removed or renamed | Breaking source | `MESSAGE_NO_DELETE`, `ENUM_NO_DELETE`, `ONEOF_NO_DELETE`, `TYPE_NO_DELETE` (package), `SERVICE_NO_DELETE`, `RPC_NO_DELETE` |
 | File syntax (`proto2` ↔ `proto3`) changes | Breaking wire and source | `FILE_SAME_SYNTAX` |
 | Package changes | Breaking source | `FILE_SAME_PACKAGE` |
 | RPC request or response message type changes | Breaking wire and source | `RPC_SAME_REQUEST_TYPE`, `RPC_SAME_RESPONSE_TYPE` |

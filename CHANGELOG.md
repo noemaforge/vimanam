@@ -12,6 +12,41 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
 
 **Change ID impact:** None.
 
+### Added
+
+- **Always-on `attributes.description` on v2 JSON entities** (#220). Neutral
+  contract v2 entities now always carry `attributes.description`
+  (`string | null`) across Protocol Buffers (`source_code_info` leading and
+  trailing comments, detached comments excluded; `null` on `file`/`package`
+  entities and descriptors without `source_code_info`), GraphQL (SDL and
+  introspection descriptions), and OpenAPI (`Service`, `Operation` alongside
+  `summary`, and `Argument` including `requestBody`, while leaving OpenAPI
+  schema `Type`, `Field`, and `Result` serialization unchanged). Descriptions
+  and operation `summary` values are excluded from `ve2_`/`vc2_` hashing and
+  diff facts.
+- **GitHub build-provenance attestations for release archives** (#221). The
+  release workflow now generates SLSA build-provenance attestations for every
+  release archive via SHA-pinned `actions/attest`, documented alongside
+  `gh attestation verify` and SHA-256 checksum verification in installation
+  docs.
+
+### Fixed
+
+- **Protobuf: catch moved enum labels reusing an occupied number on the wire**
+  (#190). `ENUM_VALUE_NUMBER_REUSED` now catches moved enum labels reusing an
+  occupied number even when the old number is reserved or shared by an alias,
+  and scopes label lookup to the same parent enum (fixing C++-scoped cross-enum
+  false positives). Upgraded the Lean Protobuf model to full wire-gate `iff`
+  equivalence (`enum_wire_gate_iff_hazard`, `fragment_wire_gate_iff_hazard`)
+  with zero open gaps.
+- **Protobuf: rate `/presence` as source-only and emit dedicated presence and
+  syntax rules** (#192). Protobuf `/presence` changes are now rated `Breaking`
+  with `source`-only impact under `FIELD_SAME_PRESENCE` instead of
+  wire-breaking under `PROTOBUF_SURFACE_CHANGED`, and `/syntax` changes
+  (including empty, extension-only, and uniquely paired renamed files) emit
+  `FILE_SAME_SYNTAX` (`Breaking`, `wire` + `source`), certified in
+  `ProtobufCompat.lean` and synced across `docs/protobuf.md` and the docs site.
+
 ## [2.4.0] - 2026-12-05
 
 **Change ID impact:** None — existing `ve2_` entity IDs and `vc2_` change IDs

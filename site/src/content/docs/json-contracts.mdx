@@ -145,7 +145,7 @@ Source documentation is included directly on v2 surface entities without affecti
 Pagination changes emit a `pagination_changed` fact carrying structured evidence and confidence (`declared` > `corroborated` > `inferred`):
 
 - **OpenAPI** *(always `review`)*: combines query controls (`page`, `size`, `pageToken`, `cursor`, `limit`, `offset`) with a 2xx response containing an array property and a continuation field (top-level or one level deep, plus optional end-of-results flags such as `has_more` or `is_last`).
-- **Protobuf** *(always `review`)*: matches AIP-158 RPCs with `page_size` and `page_token` request fields and `next_page_token` plus repeated items in the response.
+- **Protobuf** *(always `review`)*: matches AIP-158 RPCs with `page_size` and `page_token` request fields and a `next_page_token` response field.
 - **GraphQL** *(`breaking` when switching between list and connection; `review` for control edits)*: matches Relay `edges { node }` or `nodes` connections with `pageInfo` and `first`/`after` or `last`/`before`.
 
 ## Legacy OpenAPI v1 contract (`--contract 1`)
