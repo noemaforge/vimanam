@@ -185,7 +185,8 @@ def classify (required : Bool) (k : ChangeKind) (p : Ptr) : Severity × List Imp
     | _ => (.breaking, [.source, .wireJson])
   | _ =>
     match p with
-    | .cardinality | .presence | .input | .output | .syntax => (.breaking, [.wire, .source])
+    | .cardinality | .input | .output | .syntax => (.breaking, [.wire, .source])
+    | .presence => (.breaking, [.source])
     | _ => (.review, [])
 
 /-- `rule`: the native rule name of a neutral fact. -/
@@ -204,8 +205,10 @@ def rule (k : ChangeKind) (p : Ptr) : String :=
   | .wireIdentityChanged, .serverStreaming => "RPC_SAME_SERVER_STREAMING"
   | .wireIdentityChanged, _ => "FIELD_SAME_NAME"
   | _, .cardinality => "FIELD_SAME_CARDINALITY"
+  | _, .presence => "FIELD_SAME_PRESENCE"
   | _, .input => "RPC_SAME_REQUEST_TYPE"
   | _, .output => "RPC_SAME_RESPONSE_TYPE"
+  | _, .syntax => "FILE_SAME_SYNTAX"
   | .deprecatedChanged, _ => "DEPRECATED_CHANGED"
   | _, _ => "PROTOBUF_SURFACE_CHANGED"
 
@@ -455,18 +458,23 @@ def EVal.subject (v : EVal) : Subject := .value v.label v.num
 /-- A value entity (`E#n:label`) gone from a surviving `E`:
 `EnumValueRemoved`, then `diff`'s
 `ENUM_VALUE_NO_DELETE_UNLESS_NUMBER_RESERVED` (unless the new `E` reserves
-the number or another label keeps it) and `ENUM_VALUE_NUMBER_REUSED` (some
-label of the new `E` at the number had another number in the old `E`). -/
-def valueGoneFacts (o g : Enum) (v : EVal) : List Fact :=
+the number or another label keeps it). -/
+def valueGoneFacts (g : Enum) (v : EVal) : List Fact :=
   let reused := g.values.any (·.num == v.num)
   [neutral v.subject false .other .enumValueRemoved .other] ++
   (if !enumReserved g.resNums v.num && !reused then
     [{ subject := v.subject, native := "ENUM_VALUE_NO_DELETE_UNLESS_NUMBER_RESERVED",
-       sev := .breaking, impacts := [.wire] }] else []) ++
-  (if g.values.any (fun w => w.num == v.num &&
+       sev := .breaking, impacts := [.wire] }] else [])
+
+/-- `ENUM_VALUE_NUMBER_REUSED` for a value of the old `E` (gone or kept) whose
+number in the surviving `E` holds a label that had another number in the old
+`E`. -/
+def valueNumberReusedFacts (o g : Enum) (v : EVal) : List Fact :=
+  if g.values.any (fun w => w.num == v.num &&
         o.values.any (fun p => p.label == w.label && p.num != w.num)) then
     [{ subject := v.subject, native := "ENUM_VALUE_NUMBER_REUSED",
-       sev := .breaking, impacts := [.wire] }] else [])
+       sev := .breaking, impacts := [.wire] }]
+  else []
 
 /-- `RESERVED_IDENTITY_REUSED` for a value of the new `E` whose number or
 label the old `E` reserves. -/
@@ -482,7 +490,9 @@ its change is a Review `ConstraintChanged` on `E`. -/
 def enumPairFacts (o g : Enum) : List Fact :=
   (if o.allowAlias != g.allowAlias then
     [neutral .enum false .other .constraintChanged .other] else []) ++
-  o.values.flatMap (fun v => if g.values.contains v then [] else valueGoneFacts o g v) ++
+  o.values.flatMap (fun v =>
+    (if g.values.contains v then [] else valueGoneFacts g v) ++
+    valueNumberReusedFacts o g v) ++
   g.values.flatMap (fun w =>
     (if o.values.contains w then [] else
       [neutral w.subject false .other .enumValueAdded .other]) ++

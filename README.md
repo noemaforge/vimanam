@@ -26,7 +26,7 @@ cargo binstall vimanam
 cargo install vimanam
 ```
 
-Windows PowerShell installers, SHA-256 archives, shell completions (`bash`, `zsh`, `fish`, `elvish`, `nushell`, `powershell`), and `vimanam man` manual pages are documented in [Installation & completions](https://noemaforge.github.io/vimanam/installation/).
+Windows PowerShell installers, SHA-256 archives, GitHub build-provenance attestations (`gh attestation verify`), shell completions (`bash`, `zsh`, `fish`, `elvish`, `nushell`, `powershell`), and `vimanam man` manual pages are documented in [Installation & completions](https://noemaforge.github.io/vimanam/installation/).
 
 ## Quickstart
 

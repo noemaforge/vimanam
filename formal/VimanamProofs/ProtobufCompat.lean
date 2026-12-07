@@ -42,16 +42,16 @@ Neither side of the specification looks at verdicts or impacts.
 
 ## What is proved
 
-For `M` the wire gate is exact: on a surviving `M`, `--breaking wire` fails
-if and only if the evolution is a wire hazard (`wire_gate_iff_hazard`), so
-renames and deprecations at a number, removals of optional fields whose
-number is reserved, and optional additions at unreserved numbers are never
-wire-breaking (`no_wire_of_kept_shapes`). For `E` the wire gate is sound
-(`enum_wire_gate_sound`) and catches every vacated and every reused reserved
-number (`enum_vacated_fails_wire`, `enum_reserved_reuse_fails_wire`), but
-not every moved label: the finding #190 (`enum_label_moved_wire_gap`,
-`enum_alias_moved_wire_gap`), which `wire_gap_is_label_move` shows is the
-only wire hazard the gate misses on the fragment. Every source hazard fails
+The wire gate is exact on both `M` and `E`, and across the whole fragment:
+on a surviving `M`, `--breaking wire` fails if and only if the evolution is a
+wire hazard (`wire_gate_iff_hazard`), so renames and deprecations at a number,
+removals of optional fields whose number is reserved, and optional additions
+at unreserved numbers are never wire-breaking (`no_wire_of_kept_shapes`); on a
+surviving `E`, `--breaking wire` likewise fails if and only if the evolution
+is a wire hazard (`enum_wire_gate_iff_hazard`, `fragment_wire_gate_iff_hazard`),
+catching every vacated number, every reused reserved number and every moved
+label reusing an occupied number (`enum_vacated_fails_wire`,
+`enum_reserved_reuse_fails_wire`, `issue190_repros`). Every source hazard fails
 `--breaking source` (`source_hazard_fails_source`), and `--breaking all`
 fails exactly when `wire` or `source` does (`fails_all_iff`). The rule table
 theorems pin which pointers supply wire evidence, that renames are
@@ -225,21 +225,27 @@ theorem classify_not_breaking_no_wire :
 
 /-- The pointers the docs' rule table names as wire rules: `FIELD_SAME_TYPE`,
 `FIELD_SAME_ONEOF`, `FIELD_SAME_GROUP_ENCODING`, the RPC streaming rules,
-`FIELD_SAME_CARDINALITY` and the RPC request/response types. -/
+`FIELD_SAME_CARDINALITY`, the RPC request/response types and
+`FILE_SAME_SYNTAX`. -/
 def documentedWirePtrs : List Ptr :=
-  [.type, .oneof, .group, .clientStreaming, .serverStreaming, .cardinality, .input, .output]
+  [.type, .oneof, .group, .clientStreaming, .serverStreaming, .cardinality, .input, .output,
+   .syntax]
 
-/-- Which attribute changes supply wire evidence: the documented wire rules,
-each Breaking, and, as current Rust behaviour with no documented row
-(#192, open), `presence` and `syntax` under `PROTOBUF_SURFACE_CHANGED`. No
-other attribute pointer gives a wire impact. This pins the behaviour; it does
-not certify the `presence` and `syntax` rows. -/
+/-- Which attribute changes supply wire evidence: exactly the documented wire
+rules, each Breaking under its dedicated native rule (never the generic
+`PROTOBUF_SURFACE_CHANGED`), while `presence` (`FIELD_SAME_PRESENCE`) breaks
+source only and `syntax` (`FILE_SAME_SYNTAX`) breaks wire and source
+(#192). -/
 theorem attribute_wire_evidence :
     ∀ r p, ((classify r (attributeKind p) p).2.contains .wire = true ↔
-      p ∈ documentedWirePtrs ∨ p ∈ [.presence, .syntax]) ∧
+      p ∈ documentedWirePtrs) ∧
     ((classify r (attributeKind p) p).2.contains .wire = true →
-      (classify r (attributeKind p) p).1 = .breaking) ∧
-    (p ∈ [.presence, .syntax] → rule (attributeKind p) p = "PROTOBUF_SURFACE_CHANGED") := by
+      (classify r (attributeKind p) p).1 = .breaking ∧
+      rule (attributeKind p) p ≠ "PROTOBUF_SURFACE_CHANGED") ∧
+    classify r (attributeKind .presence) .presence = (.breaking, [.source]) ∧
+    rule (attributeKind .presence) .presence = "FIELD_SAME_PRESENCE" ∧
+    classify r (attributeKind .syntax) .syntax = (.breaking, [.wire, .source]) ∧
+    rule (attributeKind .syntax) .syntax = "FILE_SAME_SYNTAX" := by
   intro r p
   cases r <;> cases p <;> decide
 
@@ -351,7 +357,7 @@ theorem fails_nil (sc : Scope) : fails sc [] = false := rfl
 theorem fails_cons (sc : Scope) (x : Fact) (xs : List Fact) :
     fails sc (x :: xs) = (breakingGate sc x.sev x.impacts || fails sc xs) := rfl
 
-/-- A field kept at its number fails the wire gate exactly when its shape changes (`FIELD_SAME_TYPE`, `FIELD_SAME_CARDINALITY`, presence, `FIELD_SAME_ONEOF`). -/
+/-- A field kept at its number fails the wire gate exactly when its shape changes (`FIELD_SAME_TYPE`, `FIELD_SAME_CARDINALITY`, `FIELD_SAME_ONEOF`). -/
 theorem wire_fieldPairFacts (f h : Field) :
     fails .wire (fieldPairFacts f h) = (f.shape != h.shape) := by
   obtain ⟨n, nm, ty, lb, oo, dp⟩ := f
@@ -539,15 +545,21 @@ theorem source_hazard_msg (o g : Msg) (hg : g.valid = true)
 @[simp]
 theorem elabel_beq_eq (x y : ELabel) : (x == y) = decide (x = y) := rfl
 
-/-- A value gone from a surviving `E` fails the wire gate exactly when its number is vacated and unreserved, or holds a label that had another number. -/
-theorem wire_valueGoneFacts (o g : Enum) (v : EVal) :
-    fails .wire (valueGoneFacts o g v) =
-      ((!enumReserved g.resNums v.num && !g.values.any (·.num == v.num)) ||
-       g.values.any (fun w => w.num == v.num &&
-         o.values.any (fun p => p.label == w.label && p.num != w.num))) := by
+/-- A value gone from a surviving `E` fails the wire gate when its number is vacated and unreserved. -/
+theorem wire_valueGoneFacts (g : Enum) (v : EVal) :
+    fails .wire (valueGoneFacts g v) =
+      (!enumReserved g.resNums v.num && !g.values.any (·.num == v.num)) := by
   unfold valueGoneFacts
   simp only [fails_append, fails_ite]
-  split <;> split <;> simp_all [neutral, classify, breakingGate, inScope]
+  split <;> simp_all [neutral, classify, breakingGate, inScope]
+
+/-- An old value of a surviving `E` emits `ENUM_VALUE_NUMBER_REUSED` on the wire gate exactly when its number now holds a label that had another number. -/
+theorem wire_valueNumberReusedFacts (o g : Enum) (v : EVal) :
+    fails .wire (valueNumberReusedFacts o g v) =
+      g.values.any (fun w => w.num == v.num &&
+        o.values.any (fun p => p.label == w.label && p.num != w.num)) := by
+  unfold valueNumberReusedFacts
+  split <;> simp_all [breakingGate, inScope]
   all_goals assumption
 
 /-- A value of the new `E` fails the wire gate exactly when the old `E` reserved its number. -/
@@ -579,35 +591,6 @@ theorem enum_numOf_eq {e : Enum} (he : e.valid = true) {w : EVal} (hw : w ∈ e.
     have := nodup_map_inj (enum_valid_labels he) hx hw hl
     simp [this]
 
-/-- **The enum wire gate is sound**: `--breaking wire` fails on `E` only
-for a wire hazard. -/
-theorem enum_wire_gate_sound (o g : Enum) (hg : g.valid = true)
-    (h : fails .wire (enumPairFacts o g) = true) : wireHazardEnum o g = true := by
-  unfold enumPairFacts at h
-  simp only [fails_append, fails_flatMap, Bool.or_eq_true, List.any_eq_true] at h
-  unfold wireHazardEnum labelMoved
-  simp only [Bool.or_eq_true, List.any_eq_true]
-  rcases h with ((halias | ⟨v, hv, hgone⟩) | ⟨w, hw, hnew⟩)
-  · exfalso; revert halias; split <;> simp [neutral, classify, breakingGate, inScope]
-  · split at hgone
-    · simp at hgone
-    rw [wire_valueGoneFacts] at hgone
-    simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true', List.any_eq_true] at hgone
-    rcases hgone with ⟨hnr, hfree⟩ | ⟨w, hw, hwn, p, hp, hpl⟩
-    · refine Or.inl (Or.inl ⟨v, hv, ?_⟩)
-      simp only [Bool.and_eq_true, Bool.not_eq_true']
-      exact ⟨hfree, hnr⟩
-    · refine Or.inr ⟨p, hp, ?_⟩
-      simp at hpl hwn
-      rw [hpl.1, enum_numOf_eq hg hw]
-      simp only [bne_iff_ne, ne_eq, Bool.and_eq_true, List.any_eq_true,
-        beq_iff_eq]
-      exact ⟨Ne.symm hpl.2, v, hv, hwn.symm⟩
-  · rcases hnew with hadd | hres
-    · exfalso; revert hadd; split <;> simp [neutral, classify, breakingGate, inScope]
-    · rw [wire_valueReservedFacts] at hres
-      exact Or.inl (Or.inr ⟨w, hw, hres⟩)
-
 /-- A vacated, unreserved enum number fails `--breaking wire`
 (`ENUM_VALUE_NO_DELETE_UNLESS_NUMBER_RESERVED`). -/
 theorem enum_vacated_fails_wire (o g : Enum) (v : EVal) (hv : v ∈ o.values)
@@ -618,7 +601,7 @@ theorem enum_vacated_fails_wire (o g : Enum) (v : EVal) (hv : v ∈ o.values)
     simp at this
   unfold enumPairFacts
   simp only [fails_append, fails_flatMap, Bool.or_eq_true, List.any_eq_true]
-  refine Or.inl (Or.inr ⟨v, hv, ?_⟩)
+  refine Or.inl (Or.inr ⟨v, hv, Or.inl ?_⟩)
   simp [hvg, wire_valueGoneFacts, hr, hfree]
 
 /-- A value at a number the old `E` reserved fails `--breaking wire`
@@ -630,36 +613,90 @@ theorem enum_reserved_reuse_fails_wire (o g : Enum) (w : EVal) (hw : w ∈ g.val
   refine Or.inr ⟨w, hw, ?_⟩
   simp [wire_valueReservedFacts, hr]
 
-/-- Finding (#190): a label moved onto a number another label keeps, with
-its old number reserved, passes `--breaking wire` although it is a wire
-hazard: `A` was sent as `1` and is now sent as `2`, which an old peer reads
-as `B`. -/
+/-- **The wire gate is exact on `E`**: on a surviving `E` (the new one
+valid), `--breaking wire` fails if and only if `wireHazardEnum` holds. -/
+theorem enum_wire_gate_iff_hazard (o g : Enum) (hg : g.valid = true) :
+    fails .wire (enumPairFacts o g) = wireHazardEnum o g := by
+  apply Bool.eq_iff_iff.mpr
+  constructor
+  · intro h
+    unfold enumPairFacts at h
+    simp only [fails_append, fails_flatMap, Bool.or_eq_true, List.any_eq_true] at h
+    unfold wireHazardEnum labelMoved
+    simp only [Bool.or_eq_true, List.any_eq_true]
+    rcases h with ((halias | ⟨v, hv, hgone | hreused⟩) | ⟨w, hw, hnew⟩)
+    · exfalso; revert halias; split <;> simp [neutral, classify, breakingGate, inScope]
+    · split at hgone
+      · simp at hgone
+      rw [wire_valueGoneFacts] at hgone
+      simp only [Bool.and_eq_true, Bool.not_eq_true'] at hgone
+      refine Or.inl (Or.inl ⟨v, hv, ?_⟩)
+      simp only [Bool.and_eq_true, Bool.not_eq_true']
+      exact ⟨hgone.2, hgone.1⟩
+    · rw [wire_valueNumberReusedFacts] at hreused
+      simp only [List.any_eq_true, Bool.and_eq_true] at hreused
+      rcases hreused with ⟨w, hw, hwn, p, hp, hpl, hpn⟩
+      refine Or.inr ⟨p, hp, ?_⟩
+      simp at hpl hpn hwn
+      rw [hpl, enum_numOf_eq hg hw]
+      simp only [bne_iff_ne, ne_eq, Bool.and_eq_true, List.any_eq_true, beq_iff_eq]
+      exact ⟨Ne.symm hpn, v, hv, hwn.symm⟩
+    · rcases hnew with hadd | hres
+      · exfalso; revert hadd; split <;> simp [neutral, classify, breakingGate, inScope]
+      · rw [wire_valueReservedFacts] at hres
+        exact Or.inl (Or.inr ⟨w, hw, hres⟩)
+  · intro hz
+    unfold wireHazardEnum at hz
+    simp only [Bool.or_eq_true, List.any_eq_true] at hz
+    rcases hz with (⟨v, hv, hz⟩ | ⟨w, hw, hz⟩) | hz
+    · simp only [Bool.and_eq_true, Bool.not_eq_true'] at hz
+      exact enum_vacated_fails_wire o g v hv hz.1 hz.2
+    · exact enum_reserved_reuse_fails_wire o g w hw hz
+    · unfold labelMoved Enum.numOf at hz
+      rw [List.any_eq_true] at hz
+      rcases hz with ⟨p, hp, hm⟩
+      cases hf : g.values.find? (·.label == p.label) with
+      | none => rw [hf] at hm; contradiction
+      | some w =>
+        rw [hf] at hm
+        simp only [Option.map_some, Bool.and_eq_true, bne_iff_ne, ne_eq,
+          List.any_eq_true, beq_iff_eq] at hm
+        have hw := List.mem_of_find?_eq_some hf
+        have hwl := List.find?_some hf
+        simp at hwl
+        rcases hm with ⟨hwn, v, hv, hvn⟩
+        unfold enumPairFacts
+        simp only [fails_append, fails_flatMap, Bool.or_eq_true, List.any_eq_true]
+        refine Or.inl (Or.inr ⟨v, hv, Or.inr ?_⟩)
+        rw [wire_valueNumberReusedFacts]
+        simp only [List.any_eq_true, Bool.and_eq_true, beq_iff_eq, bne_iff_ne, ne_eq]
+        exact ⟨w, hw, hvn.symm, p, hp, hwl.symm, Ne.symm hwn⟩
+
+/-- Regression (#190): a label moved onto a number another label keeps, with
+its old number reserved (`A` was sent as `1` and is now sent as `2`, which an
+old peer reads as `B`). -/
 def movedOld : Enum := { values := [⟨.A, 1⟩, ⟨.B, 2⟩], resNums := [], resNames := [] }
 /-- The new side of `movedOld`. -/
 def movedNew : Enum := { values := [⟨.B, 2⟩, ⟨.A, 2⟩], resNums := [(1, 1)], resNames := [] }
 
-/-- Finding (#190), first repro: valid documents, a wire hazard, and no
-fact with a wire impact. -/
-theorem enum_label_moved_wire_gap :
-    movedOld.valid = true ∧ movedNew.valid = true ∧ wireHazardEnum movedOld movedNew = true ∧
-      fails .wire (enumPairFacts movedOld movedNew) = false := by
-  decide
-
 /-! ## The whole fragment -/
 
-/-- The second shape of the gap, with aliases and no reservation: `B` moves
-from `1` (which `A` keeps) to `2` (which `C` keeps). -/
+/-- Second repro (#190), with aliases and no reservation: `B` moves from `1`
+(which `A` keeps) to `2` (which `C` keeps). -/
 def aliasOld : Enum :=
   { values := [⟨.A, 1⟩, ⟨.B, 1⟩, ⟨.C, 2⟩], resNums := [], resNames := [] }
 /-- The new side of `aliasOld`. -/
 def aliasNew : Enum :=
   { values := [⟨.A, 1⟩, ⟨.B, 2⟩, ⟨.C, 2⟩], resNums := [], resNames := [] }
 
-/-- Finding (#190), second repro: the same with aliases and nothing
-reserved. -/
-theorem enum_alias_moved_wire_gap :
-    aliasOld.valid = true ∧ aliasNew.valid = true ∧ wireHazardEnum aliasOld aliasNew = true ∧
-      fails .wire (enumPairFacts aliasOld aliasNew) = false := by
+/-- Regression (#190): both moved-label repros fail `--breaking wire`. -/
+theorem issue190_repros :
+    movedOld.valid = true ∧ movedNew.valid = true ∧
+      wireHazardEnum movedOld movedNew = true ∧
+      fails .wire (enumPairFacts movedOld movedNew) = true ∧
+    aliasOld.valid = true ∧ aliasNew.valid = true ∧
+      wireHazardEnum aliasOld aliasNew = true ∧
+      fails .wire (enumPairFacts aliasOld aliasNew) = true := by
   decide
 
 /-- Changes a surviving `M` may make without a wire impact: renames and
@@ -721,59 +758,28 @@ theorem enumReserved_inclusive (rs : List (Int × Int)) (n : Int) :
   congr 1; funext r
   simp [Int.lt_add_one_iff]
 
-/-- **Finding (#190): the only wire hazards `--breaking wire` misses are
-moved enum labels.** Whenever the fragment has a wire hazard and the wire gate
-passes, both sides declare `E`, a label moved to another number, and no
-number was vacated without reservation or reused from a reservation. -/
-theorem wire_gap_is_label_move (om gm : Option Msg) (oe ge : Option Enum)
-    (hom : om.all Msg.valid = true) (hge : ge.all Enum.valid = true)
-    (h : wireHazard om gm oe ge = true) (hn : fails .wire (diff om gm oe ge) = false) :
-    ∃ o g, oe = some o ∧ ge = some g ∧ labelMoved o g = true ∧
-      o.values.all (fun v => g.values.any (·.num == v.num) || enumReserved g.resNums v.num) ∧
-      g.values.all (fun w => !enumReserved o.resNums w.num) := by
-  unfold diff at hn
-  rw [fails_append, Bool.or_eq_false_iff] at hn
-  unfold wireHazard at h
-  rw [Bool.or_eq_true] at h
-  rcases h with hm | he
-  · exfalso
-    match om, gm, hom, hm, hn with
-    | some o, some g, hom, hm, hn =>
+/-- **The wire gate is exact on the whole fragment**: `--breaking wire`
+fails if and only if `wireHazard` holds. -/
+theorem fragment_wire_gate_iff_hazard (om gm : Option Msg) (oe ge : Option Enum)
+    (hom : om.all Msg.valid = true) (hge : ge.all Enum.valid = true) :
+    fails .wire (diff om gm oe ge) = wireHazard om gm oe ge := by
+  unfold diff wireHazard
+  rw [fails_append]
+  congr 1
+  · cases om <;> cases gm
+    · rfl
+    · simp [fails, msgFacts, neutral, classify, breakingGate, inScope]
+    · simp [fails, msgFacts, neutral, classify, breakingGate, inScope]
+    · rename_i o g
       simp only [Option.all_some] at hom
-      simp only [msgFacts, wire_gate_iff_hazard o g hom] at hn
-      simp [hm] at hn
-  · match oe, ge, hge, he, hn with
-    | some o, some g, hge, he, hn =>
+      exact wire_gate_iff_hazard o g hom
+  · cases oe <;> cases ge
+    · rfl
+    · simp [fails, enumFacts, neutral, classify, breakingGate, inScope]
+    · simp [fails, enumFacts, neutral, classify, breakingGate, inScope]
+    · rename_i o g
       simp only [Option.all_some] at hge
-      simp only [enumFacts] at hn
-      refine ⟨o, g, rfl, rfl, ?_⟩
-      unfold wireHazardEnum at he
-      simp only [Bool.or_eq_true, List.any_eq_true] at he
-      have hne : fails .wire (enumPairFacts o g) = false := hn.2
-      have hvac : o.values.all (fun v => g.values.any (·.num == v.num) ||
-          enumReserved g.resNums v.num) = true := by
-        rw [List.all_eq_true]; intro v hv
-        cases hf : g.values.any (·.num == v.num)
-        · cases hr : enumReserved g.resNums v.num
-          · have := enum_vacated_fails_wire o g v hv hf hr
-            rw [hne] at this; contradiction
-          · rfl
-        · rfl
-      have hres : g.values.all (fun w => !enumReserved o.resNums w.num) = true := by
-        rw [List.all_eq_true]; intro w hw
-        cases hr : enumReserved o.resNums w.num
-        · rfl
-        · have := enum_reserved_reuse_fails_wire o g w hw hr
-          rw [hne] at this; contradiction
-      rcases he with (⟨v, hv, hz⟩ | ⟨w, hw, hz⟩) | hz
-      · exfalso
-        have := List.all_eq_true.mp hvac v hv
-        simp only [Bool.and_eq_true, Bool.not_eq_true'] at hz
-        rw [hz.1, hz.2] at this; contradiction
-      · exfalso
-        have := List.all_eq_true.mp hres w hw
-        rw [hz] at this; contradiction
-      · exact ⟨hz, hvac, hres⟩
+      exact enum_wire_gate_iff_hazard o g hge
 
 /-- **Every source hazard fails `--breaking source`.** -/
 theorem source_hazard_fails_source (om gm : Option Msg) (oe ge : Option Enum)
@@ -800,11 +806,11 @@ theorem source_hazard_fails_source (om gm : Option Msg) (oe ge : Option Enum)
       unfold enumFacts enumPairFacts
       simp only [fails_append, fails_flatMap, Bool.or_eq_true, List.any_eq_true]
       rcases he with ⟨v, hv, hgone⟩ | ⟨w, hw, hname⟩
-      · refine Or.inl (Or.inr ⟨v, hv, ?_⟩)
+      · refine Or.inl (Or.inr ⟨v, hv, Or.inl ?_⟩)
         have hvg : v ∉ g.values := fun hm => by
           simp only [Bool.not_eq_true', List.any_eq_false] at hgone
           exact hgone v hm (by simp)
-        simp [hvg, valueGoneFacts, fails_append, neutral, classify, breakingGate, inScope]
+        simp [hvg, valueGoneFacts, neutral, classify, breakingGate, inScope]
       · refine Or.inr ⟨w, hw, Or.inr ?_⟩
         unfold valueReservedFacts
         simp only [hname, Bool.or_true, ite_true]
@@ -847,10 +853,16 @@ theorem fieldReservedFacts_ok (o : Msg) (h : Field) :
   · rfl
 
 /-- The facts of a gone value are gated. -/
-theorem valueGoneFacts_ok (o g : Enum) (v : EVal) : (valueGoneFacts o g v).all Fact.ok = true := by
+theorem valueGoneFacts_ok (g : Enum) (v : EVal) : (valueGoneFacts g v).all Fact.ok = true := by
   unfold valueGoneFacts
   simp only [List.all_append, all_ite, List.all_cons, List.all_nil, neutral_ok]
-  split <;> split <;> simp [Fact.ok, gated, inScope]
+  split <;> simp [Fact.ok, gated, inScope]
+
+/-- Reused-number facts of a value are gated. -/
+theorem valueNumberReusedFacts_ok (o g : Enum) (v : EVal) :
+    (valueNumberReusedFacts o g v).all Fact.ok = true := by
+  unfold valueNumberReusedFacts
+  split <;> simp [Fact.ok, gated, inScope]
 
 /-- Reserved-identity facts of a value are gated. -/
 theorem valueReservedFacts_ok (o : Enum) (w : EVal) :
@@ -893,7 +905,7 @@ theorem diff_ok (om gm : Option Msg) (oe ge : Option Enum) :
       simp only [enumFacts, enumPairFacts, List.all_append, all_ite, List.all_cons, List.all_nil,
         neutral_ok, Bool.and_self, ite_self, Bool.true_and, List.all_flatMap, Bool.and_eq_true]
       refine ⟨List.all_eq_true.mpr fun v _ => ?_, List.all_eq_true.mpr fun w _ => ?_⟩
-      · split <;> simp [valueGoneFacts_ok]
+      · split <;> simp [valueGoneFacts_ok, valueNumberReusedFacts_ok]
       · simp [valueReservedFacts_ok]
   simp [diff, List.all_append, hm, he]
 

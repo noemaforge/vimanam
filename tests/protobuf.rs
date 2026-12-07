@@ -114,6 +114,67 @@ fn enum_number_reassignment_is_wire_break() {
     ));
 }
 #[test]
+fn enum_moved_onto_occupied_number_is_wire_break_and_cross_enum_move_is_not() {
+    // #190 repro 1: A moves onto occupied 2 (kept by B) while reserving old number 1.
+    let repro1_old = source("enum E { ZERO=0; A=1; B=2; }");
+    let repro1_new = source("enum E { option allow_alias=true; reserved 1; ZERO=0; B=2; A=2; }");
+    for (old, new) in [
+        (&repro1_old, &repro1_new),
+        (
+            &Document::decode(&repro1_old.descriptor_bytes).unwrap(),
+            &Document::decode(&repro1_new.descriptor_bytes).unwrap(),
+        ),
+    ] {
+        let changes = protobuf::diff(old, new).unwrap();
+        assert!(has_rule(&changes, "ENUM_VALUE_NUMBER_REUSED", "wire"));
+        assert!(changes.iter().any(|c| {
+            c.native_kind == "ENUM_VALUE_NUMBER_REUSED"
+                && c.details == json!({"number": 2, "reused": true})
+                && matches!(
+                    &c.native,
+                    vimanam::contract::NativeLocation::Protobuf {
+                        full_name,
+                        number: Some(2),
+                    } if full_name == "demo.B"
+                )
+        }));
+    }
+
+    // #190 repro 2: aliased B moves from 1 (kept by A) onto 2 (kept by C), nothing reserved.
+    let repro2 = compare(
+        "enum E { option allow_alias=true; ZERO=0; A=1; B=1; C=2; }",
+        "enum E { option allow_alias=true; ZERO=0; A=1; B=2; C=2; }",
+    );
+    assert!(has_rule(&repro2, "ENUM_VALUE_NUMBER_REUSED", "wire"));
+
+    // Moving a label to a fresh number with its old number reserved is source-only.
+    let fresh = compare(
+        "enum E { ZERO=0; A=1; B=2; }",
+        "enum E { reserved 1; ZERO=0; A=3; B=2; }",
+    );
+    assert!(has_rule(&fresh, "ENUM_VALUE_NO_DELETE", "source"));
+    assert!(!fresh.iter().any(|c| c.impacts.iter().any(|i| i == "wire")));
+
+    // Moving a C++-scoped enum value name from E1 to a sibling enum E2 in the same package
+    // must not false-fire ENUM_VALUE_NUMBER_REUSED across unrelated enums.
+    let cross_enum = compare(
+        "enum E1 { E1_ZERO=0; FOO=1; } enum E2 { E2_ZERO=0; BAR=2; }",
+        "enum E1 { reserved 1; E1_ZERO=0; } enum E2 { option allow_alias=true; E2_ZERO=0; BAR=2; FOO=2; }",
+    );
+    assert!(
+        !cross_enum
+            .iter()
+            .any(|c| c.native_kind == "ENUM_VALUE_NUMBER_REUSED"),
+        "{cross_enum:#?}"
+    );
+    assert!(
+        !cross_enum
+            .iter()
+            .any(|c| c.impacts.iter().any(|i| i == "wire")),
+        "{cross_enum:#?}"
+    );
+}
+#[test]
 fn enum_unreserved_removal_is_wire_break() {
     assert!(has_rule(
         &compare("enum E { ZERO=0; A=1; }", "enum E { ZERO=0; }"),
@@ -137,6 +198,83 @@ fn oneof_membership_is_wire_break() {
         "FIELD_SAME_ONEOF",
         "wire"
     ));
+}
+#[test]
+fn presence_breaks_source_only_while_syntax_and_renamed_extension_syntax_break_wire() {
+    // #192: proto3 explicit presence (`int32` <-> `optional int32`) breaks source only.
+    for (old, new) in [
+        (
+            source("message M { int32 a = 1; }"),
+            source("message M { optional int32 a = 1; }"),
+        ),
+        (
+            source("message M { optional int32 a = 1; }"),
+            source("message M { int32 a = 1; }"),
+        ),
+    ] {
+        for (o, n) in [
+            (&old, &new),
+            (
+                &Document::decode(&old.descriptor_bytes).unwrap(),
+                &Document::decode(&new.descriptor_bytes).unwrap(),
+            ),
+        ] {
+            let changes = protobuf::diff(o, n).unwrap();
+            assert_eq!(changes.len(), 1, "{changes:#?}");
+            assert_eq!(changes[0].kind, ChangeKind::ConstraintChanged);
+            assert_eq!(changes[0].native_kind, "FIELD_SAME_PRESENCE");
+            assert_eq!(changes[0].severity, Severity::Breaking);
+            assert_eq!(changes[0].impacts, ["source"]);
+        }
+    }
+
+    // #192: file syntax (`proto2` <-> `proto3`) breaks wire and source under FILE_SAME_SYNTAX.
+    let (p2, p3) = proto2_pair(
+        "syntax = \"proto2\"; package demo; message M { optional int32 a = 1; }",
+        "syntax = \"proto3\"; package demo; message M { optional int32 a = 1; }",
+    );
+    for (old, new) in [
+        (&p2, &p3),
+        (
+            &Document::decode(&p2.descriptor_bytes).unwrap(),
+            &Document::decode(&p3.descriptor_bytes).unwrap(),
+        ),
+    ] {
+        let changes = protobuf::diff(old, new).unwrap();
+        assert!(has_rule(&changes, "FILE_SAME_SYNTAX", "wire"));
+        assert!(has_rule(&changes, "FILE_SAME_SYNTAX", "source"));
+        assert!(changes.iter().all(|c| {
+            c.native_kind != "PROTOBUF_SURFACE_CHANGED" || c.details["pointer"] != "/syntax"
+        }));
+    }
+
+    // Renamed extension-only file switching proto2 -> proto3 still emits FILE_SAME_SYNTAX.
+    let root = tempfile::tempdir().unwrap();
+    let old_dir = root.path().join("old");
+    let new_dir = root.path().join("new");
+    fs::create_dir_all(&old_dir).unwrap();
+    fs::create_dir_all(&new_dir).unwrap();
+    fs::write(
+        old_dir.join("v1_ext.proto"),
+        "syntax = \"proto2\"; package demo; import \"google/protobuf/descriptor.proto\"; extend google.protobuf.FieldOptions { optional string tag = 50001; }",
+    )
+    .unwrap();
+    fs::write(
+        new_dir.join("v2_ext.proto"),
+        "syntax = \"proto3\"; package demo; import \"google/protobuf/descriptor.proto\"; extend google.protobuf.FieldOptions { optional string tag = 50001; }",
+    )
+    .unwrap();
+    let old_ext = Document::read(&old_dir.join("v1_ext.proto"), &[]).unwrap();
+    let new_ext = Document::read(&new_dir.join("v2_ext.proto"), &[]).unwrap();
+    let renamed_changes = protobuf::diff(&old_ext, &new_ext).unwrap();
+    assert!(
+        has_rule(&renamed_changes, "FILE_SAME_SYNTAX", "wire"),
+        "{renamed_changes:#?}"
+    );
+    assert!(
+        has_rule(&renamed_changes, "FILE_SAME_SYNTAX", "source"),
+        "{renamed_changes:#?}"
+    );
 }
 #[test]
 fn field_rename_is_source_not_wire_break() {
@@ -515,13 +653,39 @@ fn enum_alias_addition_is_not_wire_reuse() {
     assert!(c.iter().all(|c| c.severity != Severity::Breaking));
 }
 #[test]
-fn order_and_comments_do_not_change_surface_or_ids() {
+fn order_and_comments_do_not_change_ids_or_diffs() {
     let a =
         source("message M {string a=1; int32 b=2;} message N {} service S {rpc R(M) returns (N);}");
+    let reordered =
+        source("service S {rpc R(M) returns (N);} message N {} message M {int32 b=2; string a=1;}");
     let b = source(
-        "// description\nservice S {rpc R(M) returns (N);} message N {} message M {int32 b=2; string a=1;}",
+        "\n// description\nservice S {rpc R(M) returns (N);} message N {} message M {int32 b=2; string a=1;}",
     );
-    assert_eq!(protobuf::adapt(&a), protobuf::adapt(&b));
+    assert_eq!(protobuf::adapt(&a), protobuf::adapt(&reordered));
+    let surface_a = protobuf::adapt(&a);
+    let surface_b = protobuf::adapt(&b);
+    assert_eq!(
+        surface_a.entities.iter().map(|e| &e.id).collect::<Vec<_>>(),
+        surface_b.entities.iter().map(|e| &e.id).collect::<Vec<_>>()
+    );
+    assert_eq!(
+        surface_a
+            .entities
+            .iter()
+            .find(|e| e.name == "demo.S")
+            .unwrap()
+            .attributes["description"],
+        Value::Null
+    );
+    assert_eq!(
+        surface_b
+            .entities
+            .iter()
+            .find(|e| e.name == "demo.S")
+            .unwrap()
+            .attributes["description"],
+        json!("description")
+    );
     assert!(protobuf::diff(&a, &b).unwrap().is_empty());
     let c =
         source("message N {} message M {int32 b=2; bool a=1;} service S {rpc R(M) returns (N);}");
@@ -684,7 +848,7 @@ fn malformed_descriptor_fields_and_duplicate_symbols_return_errors() {
     );
 }
 #[test]
-fn source_comments_appear_in_documentation_only() {
+fn source_comments_appear_in_surface_and_documentation_without_affecting_ids_or_diff() {
     let commented = source(
         r#"
 // Manages widget records.
@@ -734,9 +898,66 @@ message Widget {
 "#,
     );
 
-    // Comments never change neutral entities or diff facts.
-    assert_eq!(protobuf::adapt(&commented), protobuf::adapt(&plain));
+    // Comments never change neutral entity IDs or diff facts.
+    let commented_surface = protobuf::adapt(&commented);
+    let plain_surface = protobuf::adapt(&plain);
+    assert_eq!(
+        commented_surface
+            .entities
+            .iter()
+            .map(|e| &e.id)
+            .collect::<Vec<_>>(),
+        plain_surface
+            .entities
+            .iter()
+            .map(|e| &e.id)
+            .collect::<Vec<_>>()
+    );
     assert!(protobuf::diff(&commented, &plain).unwrap().is_empty());
+    assert!(
+        plain_surface
+            .entities
+            .iter()
+            .all(|e| e.attributes["description"].is_null())
+    );
+    let desc_of = |name: &str| -> Value {
+        commented_surface
+            .entities
+            .iter()
+            .find(|e| e.name == name)
+            .unwrap_or_else(|| panic!("missing entity {name}"))
+            .attributes["description"]
+            .clone()
+    };
+    assert_eq!(
+        desc_of("demo.WidgetService"),
+        json!("Manages widget records.")
+    );
+    assert_eq!(
+        desc_of("demo.WidgetService.GetWidget"),
+        json!("Fetch a single widget by ID.\nReturns NOT_FOUND when absent.")
+    );
+    assert_eq!(
+        desc_of("demo.GetWidgetRequest"),
+        json!("Request payload for GetWidget.")
+    );
+    assert_eq!(
+        desc_of("demo.GetWidgetRequest.id"),
+        json!("Unique widget identifier.")
+    );
+    assert_eq!(
+        desc_of("demo.Status"),
+        json!("Lifecycle status of a widget.")
+    );
+    assert_eq!(
+        desc_of("demo.STATUS_UNSPECIFIED"),
+        json!("Default unset status.")
+    );
+    assert_eq!(
+        desc_of("demo.STATUS_ACTIVE"),
+        json!("Active and serving traffic.")
+    );
+    assert_eq!(desc_of("demo.Widget.status"), Value::Null);
 
     let api_doc = protobuf::documentation(&commented);
     let service = api_doc
@@ -791,6 +1012,120 @@ message Widget {
             .description
             .as_deref(),
         Some("Protocol Buffers message")
+    );
+}
+
+#[test]
+fn v2_surface_descriptions_cover_all_protobuf_entities_and_degrade_without_source_info() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("documented.proto");
+    fs::write(
+        &path,
+        r#"// License header attached directly to syntax must never leak onto file/package entities.
+syntax = "proto3";
+// Package comment must never leak onto package entity.
+package demo.v1;
+
+import "google/protobuf/descriptor.proto";
+
+// Detached comment separated by a blank line must be excluded.
+
+// Custom field tag extension.
+extend google.protobuf.FieldOptions {
+  // Extension field doc.
+  optional string field_tag = 50055;
+}
+
+// Item payload.
+message Item {
+  // Leading field doc.
+  string id = 1; // Trailing field doc.
+  // Map of arbitrary labels.
+  map<string, string> labels = 2;
+  // Explicit proto3 optional field.
+  optional string nickname = 3;
+  // Exclusive target selector.
+  oneof target {
+    // Target URI.
+    string uri = 4;
+  }
+}
+"#,
+    )
+    .unwrap();
+    let doc = Document::read(&path, &[]).unwrap();
+    let surface = protobuf::adapt(&doc);
+    let attr_desc = |name: &str| -> Value {
+        surface
+            .entities
+            .iter()
+            .find(|e| e.name == name)
+            .unwrap_or_else(|| panic!("missing {name}"))
+            .attributes["description"]
+            .clone()
+    };
+    assert_eq!(attr_desc("documented.proto"), Value::Null);
+    assert_eq!(attr_desc("demo.v1"), Value::Null);
+    assert_eq!(attr_desc("demo.v1.Item"), json!("Item payload."));
+    assert_eq!(
+        attr_desc("demo.v1.Item.id"),
+        json!("Leading field doc.\n\nTrailing field doc.")
+    );
+    assert_eq!(
+        attr_desc("demo.v1.Item.labels"),
+        json!("Map of arbitrary labels.")
+    );
+    assert_eq!(attr_desc("demo.v1.Item.LabelsEntry"), Value::Null);
+    assert_eq!(
+        attr_desc("demo.v1.Item.nickname"),
+        json!("Explicit proto3 optional field.")
+    );
+    assert_eq!(
+        attr_desc("demo.v1.Item.target"),
+        json!("Exclusive target selector.")
+    );
+    assert_eq!(attr_desc("demo.v1.Item.uri"), json!("Target URI."));
+    assert_eq!(
+        attr_desc("demo.v1.field_tag"),
+        json!("Extension field doc.")
+    );
+
+    // Binary FileDescriptorSet built without `--include_source_info` (`health-v1.20.0.pb`)
+    // yields `null` descriptions and zero diff against the commented `.proto` source.
+    let health_proto = Document::read(&fixture("health-v1.20.0.proto"), &[]).unwrap();
+    let health_pb = Document::read(&fixture("health-v1.20.0.pb"), &[]).unwrap();
+    let proto_surface = protobuf::adapt(&health_proto);
+    let pb_surface = protobuf::adapt(&health_pb);
+    assert!(
+        pb_surface
+            .entities
+            .iter()
+            .all(|e| e.attributes["description"].is_null())
+    );
+    assert!(
+        proto_surface
+            .entities
+            .iter()
+            .find(|e| e.name == "grpc.health.v1.Health.Watch")
+            .unwrap()
+            .attributes["description"]
+            .as_str()
+            .unwrap()
+            .contains("Performs a watch for the serving status")
+    );
+    assert_eq!(
+        proto_surface
+            .entities
+            .iter()
+            .find(|e| e.name == "grpc.health.v1.HealthCheckResponse.SERVICE_UNKNOWN")
+            .unwrap()
+            .attributes["description"],
+        json!("Used only by the Watch method.")
+    );
+    assert!(
+        protobuf::diff(&health_proto, &health_pb)
+            .unwrap()
+            .is_empty()
     );
 }
 

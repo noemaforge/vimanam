@@ -7,11 +7,8 @@
 //! input. See `formal/README.md`, "Differential oracle".
 //!
 //! Each document pair also carries the specification's hazards
-//! (`ProtobufCompat.lean`). A wire hazard must fail `--breaking wire` and a
-//! source hazard `--breaking source`, except a case pinned as a known gap
-//! (an issue number), which must still pass the gate: when the issue is
-//! fixed the pin fails here, and the pin, the Lean finding and the model are
-//! updated together.
+//! (`ProtobufCompat.lean`). Every wire hazard must fail `--breaking wire` and
+//! every source hazard `--breaking source`.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -388,18 +385,9 @@ fn replay(rust: &str, cases: &[Value], classified: &mut BTreeSet<String>) -> Vec
                 let changes = diff(&document(&input["old"]), &document(&input["new"]))
                     .expect("protobuf::diff");
                 let fails = |name: &str| changes.iter().any(|c| breaking_gate(c, scope(name)));
-                let gap = &expected["known_gap"];
                 for dimension in ["wire", "source"] {
-                    if !expected["hazard"][dimension].as_bool().expect("hazard") {
-                        continue;
-                    }
-                    let pinned = dimension == "wire" && !gap.is_null();
-                    if pinned && fails(dimension) {
-                        extra.push(format!(
-                            "the known gap #{gap} no longer holds: --breaking wire now fails; \
-                             remove the pin and the Lean finding"
-                        ));
-                    } else if !pinned && !fails(dimension) {
+                    if expected["hazard"][dimension].as_bool().expect("hazard") && !fails(dimension)
+                    {
                         extra.push(format!(
                             "a {dimension} hazard passes --breaking {dimension}"
                         ));
@@ -412,7 +400,7 @@ fn replay(rust: &str, cases: &[Value], classified: &mut BTreeSet<String>) -> Vec
             }
             other => panic!("no replay for {other}"),
         };
-        // The model's facts are a set; hazards and gaps are checked above.
+        // The model's facts are a set; hazards are checked above.
         let expected_cmp = if rust == "protobuf::diff, protobuf::breaking_gate" {
             json!({
                 "facts": record_set(expected["facts"].as_array().expect("facts").iter().cloned()),

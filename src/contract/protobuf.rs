@@ -915,6 +915,7 @@ fn type_name(kind: Kind) -> String {
 }
 /// Adapt all files, including imported and nested symbols, into a sorted neutral surface.
 pub fn adapt(doc: &Document) -> Contract {
+    let comments = SourceComments::from_pool(&doc.pool);
     let mut entities = vec![];
     let mut packages = std::collections::BTreeSet::new();
     for file in doc.pool.files() {
@@ -924,6 +925,7 @@ pub fn adapt(doc: &Document) -> Contract {
     entities.extend(packages.into_iter().map(|name| package_entity(&name)));
     for m in doc.pool.all_messages() {
         let d = m.descriptor_proto();
+        let file_name = m.parent_file().name().to_owned();
         let parent = m
             .parent_message()
             .map(|p| id(EntityKind::Type, p.full_name()));
@@ -932,7 +934,7 @@ pub fn adapt(doc: &Document) -> Contract {
             m.full_name(),
             parent,
             None,
-            json!({"kind":"message","package":m.parent_file().package_name(),"syntax":m.parent_file().file_descriptor_proto().syntax(),"options":options(m.options()),"deprecated":d.options.as_ref().is_some_and(|o|o.deprecated()),"reserved_numbers":d.reserved_range.iter().map(|r|json!([r.start(),r.end()])).collect::<Vec<_>>(),"reserved_names":d.reserved_name}),
+            json!({"kind":"message","description":comments.get(&file_name,m.path()),"package":m.parent_file().package_name(),"syntax":m.parent_file().file_descriptor_proto().syntax(),"options":options(m.options()),"deprecated":d.options.as_ref().is_some_and(|o|o.deprecated()),"reserved_numbers":d.reserved_range.iter().map(|r|json!([r.start(),r.end()])).collect::<Vec<_>>(),"reserved_names":d.reserved_name}),
         );
         entities.push(entity);
         for one in m.oneofs().filter(|o| !o.is_synthetic()) {
@@ -941,7 +943,7 @@ pub fn adapt(doc: &Document) -> Contract {
                 one.full_name(),
                 Some(id(EntityKind::Type, m.full_name())),
                 None,
-                json!({"kind":"oneof","options":options(one.options())}),
+                json!({"kind":"oneof","description":comments.get(&file_name,one.path()),"options":options(one.options())}),
             ));
         }
         for f in m.fields() {
@@ -951,7 +953,7 @@ pub fn adapt(doc: &Document) -> Contract {
                 f.full_name(),
                 m.full_name(),
                 f.number() as i32,
-                json!({"type":type_name(f.kind()),"cardinality":format!("{:?}",f.cardinality()).to_lowercase(),"json_name":f.json_name(),"oneof":f.containing_oneof().filter(|o|!o.is_synthetic()).map(|o|o.full_name().to_owned()),"presence":f.supports_presence(),"default":default_value(f.default_value()),"group":f.is_group(),"deprecated":raw.options.as_ref().is_some_and(|o|o.deprecated()),"options":options(f.options())}),
+                json!({"description":comments.get(&file_name,f.path()),"type":type_name(f.kind()),"cardinality":format!("{:?}",f.cardinality()).to_lowercase(),"json_name":f.json_name(),"oneof":f.containing_oneof().filter(|o|!o.is_synthetic()).map(|o|o.full_name().to_owned()),"presence":f.supports_presence(),"default":default_value(f.default_value()),"group":f.is_group(),"deprecated":raw.options.as_ref().is_some_and(|o|o.deprecated()),"options":options(f.options())}),
             );
             match f.kind() {
                 Kind::Message(t) => e.references.push(id(EntityKind::Type, t.full_name())),
@@ -969,7 +971,7 @@ pub fn adapt(doc: &Document) -> Contract {
             extension.containing_message().full_name(),
             extension.number() as i32,
             json!({
-                "extension":true,"type":type_name(extension.kind()),"cardinality":format!("{:?}",extension.cardinality()).to_lowercase(),"json_name":extension.json_name(),"oneof":null,"presence":extension.supports_presence(),"default":default_value(extension.default_value()),"group":extension.is_group(),"deprecated":raw.options.as_ref().is_some_and(|o|o.deprecated()),"options":options(extension.options())
+                "extension":true,"description":comments.get(extension.parent_file().name(),extension.path()),"type":type_name(extension.kind()),"cardinality":format!("{:?}",extension.cardinality()).to_lowercase(),"json_name":extension.json_name(),"oneof":null,"presence":extension.supports_presence(),"default":default_value(extension.default_value()),"group":extension.is_group(),"deprecated":raw.options.as_ref().is_some_and(|o|o.deprecated()),"options":options(extension.options())
             }),
         );
         match extension.kind() {
@@ -981,27 +983,29 @@ pub fn adapt(doc: &Document) -> Contract {
     }
     for en in doc.pool.all_enums() {
         let d = en.enum_descriptor_proto();
+        let file_name = en.parent_file().name().to_owned();
         let entity = node(
             EntityKind::Type,
             en.full_name(),
             en.parent_message()
                 .map(|p| id(EntityKind::Type, p.full_name())),
             None,
-            json!({"kind":"enum","package":en.parent_file().package_name(),"syntax":en.parent_file().file_descriptor_proto().syntax(),"options":options(en.options()),"deprecated":d.options.as_ref().is_some_and(|o|o.deprecated()),"reserved_numbers":d.reserved_range.iter().map(|r|json!([r.start(),i64::from(r.end())+1])).collect::<Vec<_>>(),"reserved_names":d.reserved_name}),
+            json!({"kind":"enum","description":comments.get(&file_name,en.path()),"package":en.parent_file().package_name(),"syntax":en.parent_file().file_descriptor_proto().syntax(),"options":options(en.options()),"deprecated":d.options.as_ref().is_some_and(|o|o.deprecated()),"reserved_numbers":d.reserved_range.iter().map(|r|json!([r.start(),i64::from(r.end())+1])).collect::<Vec<_>>(),"reserved_names":d.reserved_name}),
         );
         entities.push(entity);
         for v in en.values() {
-            entities.push(numbered(EntityKind::Value,v.full_name(),en.full_name(),v.number(),json!({"deprecated":v.enum_value_descriptor_proto().options.as_ref().is_some_and(|o|o.deprecated()),"options":options(v.options())})));
+            entities.push(numbered(EntityKind::Value,v.full_name(),en.full_name(),v.number(),json!({"description":comments.get(&file_name,v.path()),"deprecated":v.enum_value_descriptor_proto().options.as_ref().is_some_and(|o|o.deprecated()),"options":options(v.options())})));
         }
     }
     for service in doc.pool.services() {
         let sid = id(EntityKind::Service, service.full_name());
+        let file_name = service.parent_file().name().to_owned();
         let entity = node(
             EntityKind::Service,
             service.full_name(),
             None,
             None,
-            json!({"package":service.package_name(),"syntax":service.parent_file_descriptor_proto().syntax(),"options":options(service.options()),"deprecated":service.service_descriptor_proto().options.as_ref().is_some_and(|o|o.deprecated())}),
+            json!({"description":comments.get(&file_name,service.path()),"package":service.package_name(),"syntax":service.parent_file_descriptor_proto().syntax(),"options":options(service.options()),"deprecated":service.service_descriptor_proto().options.as_ref().is_some_and(|o|o.deprecated())}),
         );
         entities.push(entity);
         for rpc in service.methods() {
@@ -1010,7 +1014,7 @@ pub fn adapt(doc: &Document) -> Contract {
                 rpc.full_name(),
                 Some(sid.clone()),
                 None,
-                json!({"input":rpc.input().full_name(),"output":rpc.output().full_name(),"client_streaming":rpc.is_client_streaming(),"server_streaming":rpc.is_server_streaming(),"deprecated":rpc.method_descriptor_proto().options.as_ref().is_some_and(|o|o.deprecated()),"options":options(rpc.options())}),
+                json!({"description":comments.get(&file_name,rpc.path()),"input":rpc.input().full_name(),"output":rpc.output().full_name(),"client_streaming":rpc.is_client_streaming(),"server_streaming":rpc.is_server_streaming(),"deprecated":rpc.method_descriptor_proto().options.as_ref().is_some_and(|o|o.deprecated()),"options":options(rpc.options())}),
             );
             e.services.push(sid.clone());
             e.references = vec![
@@ -1041,6 +1045,7 @@ impl Adapter for ProtobufAdapter {
             o.remove("deprecated");
         }
         if let Some(o) = v.as_object_mut() {
+            o.remove("description");
             o.remove("reserved_numbers");
             o.remove("reserved_names");
         }
@@ -1100,9 +1105,10 @@ impl Adapter for ProtobufAdapter {
                 (Severity::Breaking, vec!["wire", "source", "wire_json"])
             }
             ChangeKind::WireIdentityChanged => (Severity::Breaking, vec!["source", "wire_json"]),
-            _ if ["/cardinality", "/presence", "/input", "/output", "/syntax"].contains(&p) => {
+            _ if ["/cardinality", "/input", "/output", "/syntax"].contains(&p) => {
                 (Severity::Breaking, vec!["wire", "source"])
             }
+            _ if p == "/presence" => (Severity::Breaking, vec!["source"]),
             _ => (Severity::Review, vec![]),
         };
         (s, imp.into_iter().map(str::to_owned).collect())
@@ -1123,8 +1129,10 @@ fn rule(c: &Change) -> &'static str {
         (ChangeKind::WireIdentityChanged, "/server_streaming") => "RPC_SAME_SERVER_STREAMING",
         (ChangeKind::WireIdentityChanged, _) => "FIELD_SAME_NAME",
         (_, "/cardinality") => "FIELD_SAME_CARDINALITY",
+        (_, "/presence") => "FIELD_SAME_PRESENCE",
         (_, "/input") => "RPC_SAME_REQUEST_TYPE",
         (_, "/output") => "RPC_SAME_RESPONSE_TYPE",
+        (_, "/syntax") => "FILE_SAME_SYNTAX",
         (ChangeKind::DeprecatedChanged, _) => "DEPRECATED_CHANGED",
         _ => "PROTOBUF_SURFACE_CHANGED",
     }
@@ -1289,6 +1297,20 @@ pub fn diff(old: &Document, new: &Document) -> Result<Vec<Change>> {
     for (old_name, new_name) in renamed_pairs {
         let old_entity = old_file_entities[old_name.as_str()];
         let new_entity = new_file_entities[new_name.as_str()];
+        if old_entity.attributes["syntax"] != new_entity.attributes["syntax"] {
+            changes.push(fact(
+                old_entity,
+                ChangeKind::ConstraintChanged,
+                "FILE_SAME_SYNTAX",
+                json!({
+                    "pointer": "/syntax",
+                    "before": {"present": true, "value": old_entity.attributes["syntax"]},
+                    "after": {"present": true, "value": new_entity.attributes["syntax"]},
+                }),
+                &["wire", "source"],
+                Severity::Breaking,
+            ));
+        }
         let mut values = vec![];
         crate::diff::diff_values(
             &old_entity.attributes["file_options"],
@@ -1317,9 +1339,20 @@ pub fn diff(old: &Document, new: &Document) -> Result<Vec<Change>> {
         }
     }
     let new_by_id: HashMap<_, _> = new.entities.iter().map(|e| (&e.id, e)).collect();
+    let mut old_children: HashMap<&str, Vec<&Entity>> = HashMap::new();
+    for entity in &old.entities {
+        if let Some(parent) = entity.parent.as_deref() {
+            old_children.entry(parent).or_default().push(entity);
+        }
+    }
+    let mut new_children: HashMap<&str, Vec<&Entity>> = HashMap::new();
+    for entity in &new.entities {
+        if let Some(parent) = entity.parent.as_deref() {
+            new_children.entry(parent).or_default().push(entity);
+        }
+    }
     for e in &old.entities {
-        if matches!(e.kind, EntityKind::Field | EntityKind::Value) && !new_by_id.contains_key(&e.id)
-        {
+        if matches!(e.kind, EntityKind::Field | EntityKind::Value) {
             let NativeLocation::Protobuf {
                 number: Some(number),
                 ..
@@ -1327,45 +1360,87 @@ pub fn diff(old: &Document, new: &Document) -> Result<Vec<Change>> {
             else {
                 continue;
             };
-            if let Some(parent) = e.parent.as_ref().and_then(|p| new_by_id.get(p)) {
-                let reserved = parent.attributes["reserved_numbers"]
-                    .as_array()
-                    .is_some_and(|ranges| {
-                        ranges.iter().any(|r| {
-                            r[0].as_i64().is_some_and(|lo| i64::from(number) >= lo)
-                                && r[1].as_i64().is_some_and(|hi| i64::from(number) < hi)
-                        })
+            if let Some(parent_id) = e.parent.as_ref()
+                && let Some(parent) = new_by_id.get(parent_id)
+            {
+                let siblings_new = new_children
+                    .get(parent_id.as_str())
+                    .map_or(&[][..], Vec::as_slice);
+                if !new_by_id.contains_key(&e.id) {
+                    let reserved = parent.attributes["reserved_numbers"]
+                        .as_array()
+                        .is_some_and(|ranges| {
+                            ranges.iter().any(|r| {
+                                r[0].as_i64().is_some_and(|lo| i64::from(number) >= lo)
+                                    && r[1].as_i64().is_some_and(|hi| i64::from(number) < hi)
+                            })
+                        });
+                    let reused = siblings_new.iter().any(|n| {
+                        n.kind == e.kind
+                            && matches!(
+                                n.native,
+                                NativeLocation::Protobuf {
+                                    number: Some(n),
+                                    ..
+                                } if n == number
+                            )
                     });
-                let reused = new.entities.iter().any(|n|n.parent==e.parent && n.kind==e.kind && matches!(n.native,NativeLocation::Protobuf{number:Some(n),..}if n==number));
-                if !reserved && !reused {
-                    changes.push(fact(
-                        e,
-                        ChangeKind::WireIdentityChanged,
-                        if e.kind == EntityKind::Field {
-                            "FIELD_NO_DELETE_UNLESS_NUMBER_RESERVED"
-                        } else {
-                            "ENUM_VALUE_NO_DELETE_UNLESS_NUMBER_RESERVED"
-                        },
-                        json!({"number":number,"reserved":false}),
-                        &["wire"],
-                        Severity::Breaking,
-                    ));
+                    if !reserved && !reused {
+                        changes.push(fact(
+                            e,
+                            ChangeKind::WireIdentityChanged,
+                            if e.kind == EntityKind::Field {
+                                "FIELD_NO_DELETE_UNLESS_NUMBER_RESERVED"
+                            } else {
+                                "ENUM_VALUE_NO_DELETE_UNLESS_NUMBER_RESERVED"
+                            },
+                            json!({"number":number,"reserved":false}),
+                            &["wire"],
+                            Severity::Breaking,
+                        ));
+                    }
+                    if e.kind == EntityKind::Field
+                        && e.attributes["cardinality"] == "required"
+                        && !reused
+                    {
+                        changes.push(fact(
+                            e,
+                            ChangeKind::WireIdentityChanged,
+                            "FIELD_REQUIRED_NO_DELETE",
+                            json!({"number":number,"required":true,"reserved":reserved}),
+                            &["wire", "source"],
+                            Severity::Breaking,
+                        ));
+                    }
                 }
-                if e.kind == EntityKind::Field
-                    && e.attributes["cardinality"] == "required"
-                    && !reused
-                {
-                    changes.push(fact(
-                        e,
-                        ChangeKind::WireIdentityChanged,
-                        "FIELD_REQUIRED_NO_DELETE",
-                        json!({"number":number,"required":true,"reserved":reserved}),
-                        &["wire", "source"],
-                        Severity::Breaking,
-                    ));
-                }
-                if e.kind == EntityKind::Value && new.entities.iter().any(|n| n.parent==e.parent && n.kind==e.kind && matches!(n.native,NativeLocation::Protobuf{number:Some(n),..}if n==number) && old.entities.iter().any(|previous|previous.name==n.name && previous.native!=n.native)) {
-                    changes.push(fact(e,ChangeKind::WireIdentityChanged,"ENUM_VALUE_NUMBER_REUSED",json!({"number":number,"reused":true}),&["wire"],Severity::Breaking));
+                if e.kind == EntityKind::Value {
+                    let siblings_old = old_children
+                        .get(parent_id.as_str())
+                        .map_or(&[][..], Vec::as_slice);
+                    if siblings_new.iter().any(|n| {
+                        n.kind == EntityKind::Value
+                            && matches!(
+                                n.native,
+                                NativeLocation::Protobuf {
+                                    number: Some(n),
+                                    ..
+                                } if n == number
+                            )
+                            && siblings_old.iter().any(|previous| {
+                                previous.kind == EntityKind::Value
+                                    && previous.name == n.name
+                                    && previous.native != n.native
+                            })
+                    }) {
+                        changes.push(fact(
+                            e,
+                            ChangeKind::WireIdentityChanged,
+                            "ENUM_VALUE_NUMBER_REUSED",
+                            json!({"number":number,"reused":true}),
+                            &["wire"],
+                            Severity::Breaking,
+                        ));
+                    }
                 }
             }
         }
@@ -1543,7 +1618,7 @@ fn package_entity(package: &str) -> Entity {
         package,
         None,
         None,
-        json!({"kind":"package"}),
+        json!({"kind":"package","description":null}),
     );
     e.id = id(EntityKind::Type, &format!("package\0{package}"));
     e
@@ -1556,7 +1631,7 @@ fn file_entity(file: prost_reflect::FileDescriptor) -> Entity {
         &name,
         None,
         None,
-        json!({"kind":"file","syntax":file.file_descriptor_proto().syntax(),"file_options":options(file.options())}),
+        json!({"kind":"file","description":null,"syntax":file.file_descriptor_proto().syntax(),"file_options":options(file.options())}),
     );
     e.id = id(EntityKind::Type, &format!("file\0{name}"));
     e
@@ -1623,8 +1698,8 @@ fn annotate_inline(comment: Option<&str>, note: String) -> Option<String> {
 }
 
 /// Source comments indexed by `(file_name, source_code_info path)`.
-/// Used only by [`documentation`]; neutral contract identity and diff facts
-/// deliberately ignore comments.
+/// Used by [`adapt`] and [`documentation`]; neutral contract identity and diff
+/// facts deliberately ignore comments.
 struct SourceComments {
     by_file: HashMap<String, HashMap<Vec<i32>, String>>,
 }

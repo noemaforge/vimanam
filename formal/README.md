@@ -758,16 +758,14 @@ only when its old number is vacated without being reserved, as for a field.
 | --- | --- |
 | `wire_gate_iff_hazard` | On a surviving message, `--breaking wire` fails if and only if the evolution is a wire hazard. |
 | `no_wire_of_kept_shapes` | Renames and deprecations at a number, removals of optional fields whose number the new message reserves, and optional additions at numbers the old one did not reserve, never fail `--breaking wire`. |
-| `enum_wire_gate_sound` | On a surviving enum, `--breaking wire` fails only for a wire hazard. |
-| `enum_vacated_fails_wire`, `enum_reserved_reuse_fails_wire` | A vacated, unreserved enum number and a reused reserved one fail `--breaking wire`. |
-| `wire_gap_is_label_move` | Finding (open, #190): the only wire hazard `--breaking wire` misses on the fragment is a moved enum label. |
-| `enum_label_moved_wire_gap`, `enum_alias_moved_wire_gap` | Finding (open, #190): the two repros, with and without a reservation. |
+| `enum_wire_gate_iff_hazard`, `fragment_wire_gate_iff_hazard` | On a surviving enum (and across the whole fragment), `--breaking wire` fails if and only if the evolution is a wire hazard. |
+| `enum_vacated_fails_wire`, `enum_reserved_reuse_fails_wire`, `issue190_repros` | A vacated unreserved enum number, a reused reserved one, and a moved label reusing an occupied number (#190) fail `--breaking wire`. |
 | `source_hazard_fails_source`, `source_hazard_msg` | Every source hazard fails `--breaking source`. |
 | `fails_all_iff`, `diff_ok` | Every Breaking fact names a wire or source impact, so `--breaking all` fails exactly when `wire` or `source` does. |
 | `doc_rows` | Pins of the docs' rule-table rows the fragment reaches. |
 | `enumReserved_inclusive` | The enum reserved-range test is inclusive at both ends (the Rust widens to 64 bits before adding one). |
 | `classify_breaking_gated`, `classify_not_breaking_no_wire` | Over every `classify` input: a Breaking verdict names a wire or source impact; Review and Non-breaking verdicts carry no wire impact, and Non-breaking none at all. |
-| `attribute_wire_evidence` | Exactly the documented wire rules (`type`, `oneof`, `group`, streaming, `cardinality`, `input`, `output`) and, as current behaviour pinned pending #192, `presence` and `syntax` (under `PROTOBUF_SURFACE_CHANGED`) supply wire evidence, each Breaking. |
+| `attribute_wire_evidence` | Exactly the documented wire rules (`type`, `oneof`, `group`, streaming, `cardinality`, `input`, `output`, `syntax`) supply wire evidence, each Breaking under its dedicated native rule (never `PROTOBUF_SURFACE_CHANGED`), while `presence` (`FIELD_SAME_PRESENCE`) breaks source only and `syntax` (`FILE_SAME_SYNTAX`) breaks wire and source (#192). |
 | `rename_source_only`, `structural_only_name` | A same-number rename and a JSON name change are Breaking in source/JSON only (`FIELD_SAME_NAME`, `FIELD_SAME_JSON_NAME`); no other structural difference is a fact. |
 | `type_change_wire`, `streaming_breaks_wire` | Every field type change, and every streaming change, is Breaking on the wire, in source and in JSON. |
 | `additions`, `removals_source`, `deprecation_default_review` | Additions are Non-breaking except a required field; removals are Breaking in source only; deprecation and default changes are Review. |
@@ -775,29 +773,21 @@ only when its old number is vacated without being reserved, as for a field.
 
 ### Findings
 
-#190 (open, not fixed here): `ENUM_VALUE_NUMBER_REUSED` fires only for a
-value entity that is gone *and* whose number now holds a label that had
-another number. A label that moves onto a number another label keeps, when
-its old number is reserved (`A = 1; B = 2` to `reserved 1; B = 2; A = 2`) or
-still has another label (`A = 1; B = 1; C = 2` to `A = 1; B = 2; C = 2`),
-gets no fact with a `wire` impact, so `--breaking wire --fail-on-breaking`
-exits 0. `docs/protobuf.md` rates this Breaking on the wire ("Existing enum
-label reassigned to another used number"). Once #190 is fixed,
-`enum_wire_gate_sound` should become an equivalence like
-`wire_gate_iff_hazard`, replacing the three finding theorems. A label moved
-to a fresh number with its old number reserved (`A = 1; B = 2` to
-`reserved 1; A = 3; B = 2`) is not this gap: it is a removal with
-reservation plus an addition, source-only, as for a field.
+#190 (fixed): `ENUM_VALUE_NUMBER_REUSED` used to fire only for a value entity
+that was gone *and* whose number then held a label that had another number, so
+a label moved onto a number another label kept (with its old number reserved
+or aliased) missed `--breaking wire`. Running `valueNumberReusedFacts` on
+every old value of a surviving enum upgrades the enum wire gate to an exact
+equivalence (`enum_wire_gate_iff_hazard`, `fragment_wire_gate_iff_hazard`),
+pinned by `issue190_repros`. A label moved to a fresh number with its old
+number reserved (`A = 1; B = 2` to `reserved 1; A = 3; B = 2`) remains a
+removal with reservation plus an addition, source-only, as for a field.
 
-#192 (open): a `presence` change (proto3 `int32 a` to `optional int32 a`)
-and a `syntax` change are rated Breaking on the wire and in source under the
-generic `PROTOBUF_SURFACE_CHANGED`, with no row in the docs. The fragment is
-proto2, where presence changes only with the label, so the model pins this
-behaviour in `attribute_wire_evidence` and does not certify it.
-
-The docs' table also names `DefaultChanged` in its native-rule column; that
-is the neutral kind, and the native rule `diff` reports for a default change
-is `PROTOBUF_SURFACE_CHANGED` (`deprecation_default_review`, the oracle).
+#192 (fixed): `presence` changes (proto3 `int32 a` ↔ `optional int32 a`) are
+rated Breaking in source only under `FIELD_SAME_PRESENCE`, and `syntax`
+changes (`proto2` ↔ `proto3`) are rated Breaking on the wire and in source
+under `FILE_SAME_SYNTAX`, both certified by `attribute_wire_evidence` and
+documented in `docs/protobuf.md`.
 
 ### The oracle
 
@@ -808,19 +798,15 @@ attribute and removed type's `kind`; every scope, severity and impact list),
 then 625 fragment pairs (fixed ones for each docs row the fragment reaches,
 the #190 repros, a label moved to a fresh number, and the 32-bit reserved bounds, then generated ones, about
 half by editing the old side one to three times). For each pair it records
-the model's fact set, the gate under each scope, the specification's hazards,
-and `known_gap`: the issue a wire hazard the wire gate misses is filed as
-(3 cases, all #190-shaped).
-The exporter refuses invalid documents and a gap that is not a moved label.
+the model's fact set, the gate under each scope, and the specification's
+hazards; the exporter refuses invalid documents and any disagreement between
+`wireHazard` and `fails .wire`.
 
 `src/contract/protobuf/formal_oracle.rs` (part of the default `cargo test`)
 rebuilds each pair as a `FileDescriptorSet` (`prost_types`, no compiler),
 runs the real `protobuf::diff` and `breaking_gate`, and compares the fact
 sets and the gates. It also asserts that every wire hazard fails `--breaking
-wire` and every source hazard `--breaking source`, except a pair pinned as
-a known gap, which must still pass the wire gate: fixing #190 fails the test
-until the pin, the finding theorems and, if the fix changes the rules, the
-model are updated together. A `variants!` invocation lists every neutral
+wire` and every source hazard `--breaking source`. A `variants!` invocation lists every neutral
 `ChangeKind` (an exhaustive match, so a new variant does not compile until
 listed) and the test fails unless the oracle classifies each one.
 

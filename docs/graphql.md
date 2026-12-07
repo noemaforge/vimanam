@@ -63,9 +63,10 @@ vimanam diff --from-ref v1 --to-ref v2 --spec api/schema.graphql
 | Argument `Query.user(id:)`, directive argument `@tag(name:)` | argument (parent = its field/operation/directive) |
 | Enum value `Role.ADMIN` | value |
 | `@deprecated(reason:)` | `deprecated` / `deprecation_reason` attributes; `deprecated_changed` |
+| SDL / introspection descriptions | `attributes.description` (`string \| null`) on services, types, directives, operations, fields, arguments, and enum values |
 
 Entity IDs hash the schema coordinate (`ve2_`), so descriptions and declaration
-order never change them. Native locations carry the coordinate. A root type
+order never change them, and description-only edits never emit diff facts. Native locations carry the coordinate. A root type
 renamed through `schema { query: … }` changes its operation coordinates and is
 reported as removal plus addition.
 

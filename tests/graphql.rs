@@ -1742,7 +1742,24 @@ type Query { ok: Boolean }
     });
     let from_intro = Document::from_introspection(&serde_json::to_vec(&intro).unwrap()).unwrap();
     assert!(graphql::diff(&sdl_a, &from_intro).unwrap().is_empty());
-    assert_eq!(graphql::adapt(&sdl_a), graphql::adapt(&from_intro));
+    assert_eq!(
+        graphql::adapt(&sdl_a)
+            .entities
+            .iter()
+            .map(|e| &e.id)
+            .collect::<Vec<_>>(),
+        graphql::adapt(&from_intro)
+            .entities
+            .iter()
+            .map(|e| &e.id)
+            .collect::<Vec<_>>()
+    );
+    let mut matching_intro = intro.clone();
+    matching_intro["__schema"]["directives"][5]["description"] = json!("Old directive doc");
+    matching_intro["__schema"]["directives"][5]["args"][0]["description"] = json!("Old arg doc");
+    let from_matching_intro =
+        Document::from_introspection(&serde_json::to_vec(&matching_intro).unwrap()).unwrap();
+    assert_eq!(graphql::adapt(&sdl_a), graphql::adapt(&from_matching_intro));
 
     // Verify argument entity references the named enum type.
     let surface = graphql::adapt(&sdl_a);
@@ -2005,5 +2022,238 @@ fn introspection_directive_validation_rejects_malformed_and_incomplete_metadata(
             err.contains(expected_substr),
             "case {label}: expected {expected_substr:?} in {err:?}"
         );
+    }
+}
+
+#[test]
+fn v2_surface_descriptions_match_between_sdl_and_introspection_and_stay_out_of_change_details() {
+    let sdl_text = r#"
+"""Root query operations."""
+type Query {
+  "Fetch a user by ID."
+  user("Target user ID." id: ID!, includeArchived: Boolean = false): User
+}
+
+"Custom auth directive."
+directive @auth("Required role." role: Role!) on FIELD_DEFINITION
+
+"Custom timestamp scalar."
+scalar Timestamp
+
+"Identifiable entity."
+interface Node {
+  "Global ID."
+  id: ID!
+}
+
+"Account record."
+type User implements Node {
+  "Global ID."
+  id: ID!
+  bio: String
+}
+
+"User filter input."
+input UserFilter {
+  "Substring match."
+  query: String
+}
+
+"Access role."
+enum Role {
+  "Administrator."
+  ADMIN
+  GUEST
+}
+
+"Search result."
+union SearchHit = User
+"#;
+    let intro = json!({
+        "__schema": {
+            "description": "Schema-level doc ignored on entities",
+            "queryType": { "name": "Query" },
+            "mutationType": null,
+            "subscriptionType": null,
+            "types": [
+                {
+                    "kind": "OBJECT",
+                    "name": "Query",
+                    "description": "Root query operations.",
+                    "fields": [{
+                        "name": "user",
+                        "description": "Fetch a user by ID.",
+                        "args": [
+                            {
+                                "name": "id",
+                                "description": "Target user ID.",
+                                "type": { "kind": "NON_NULL", "ofType": { "kind": "SCALAR", "name": "ID", "ofType": null } },
+                                "defaultValue": null
+                            },
+                            {
+                                "name": "includeArchived",
+                                "description": null,
+                                "type": { "kind": "SCALAR", "name": "Boolean", "ofType": null },
+                                "defaultValue": "false"
+                            }
+                        ],
+                        "type": { "kind": "OBJECT", "name": "User", "ofType": null },
+                        "isDeprecated": false,
+                        "deprecationReason": null
+                    }],
+                    "interfaces": []
+                },
+                {
+                    "kind": "SCALAR",
+                    "name": "Timestamp",
+                    "description": "Custom timestamp scalar."
+                },
+                {
+                    "kind": "INTERFACE",
+                    "name": "Node",
+                    "description": "Identifiable entity.",
+                    "fields": [{
+                        "name": "id",
+                        "description": "Global ID.",
+                        "args": [],
+                        "type": { "kind": "NON_NULL", "ofType": { "kind": "SCALAR", "name": "ID", "ofType": null } },
+                        "isDeprecated": false,
+                        "deprecationReason": null
+                    }],
+                    "interfaces": []
+                },
+                {
+                    "kind": "OBJECT",
+                    "name": "User",
+                    "description": "Account record.",
+                    "fields": [
+                        {
+                            "name": "id",
+                            "description": "Global ID.",
+                            "args": [],
+                            "type": { "kind": "NON_NULL", "ofType": { "kind": "SCALAR", "name": "ID", "ofType": null } },
+                            "isDeprecated": false,
+                            "deprecationReason": null
+                        },
+                        {
+                            "name": "bio",
+                            "description": null,
+                            "args": [],
+                            "type": { "kind": "SCALAR", "name": "String", "ofType": null },
+                            "isDeprecated": false,
+                            "deprecationReason": null
+                        }
+                    ],
+                    "interfaces": [{ "name": "Node" }]
+                },
+                {
+                    "kind": "INPUT_OBJECT",
+                    "name": "UserFilter",
+                    "description": "User filter input.",
+                    "inputFields": [{
+                        "name": "query",
+                        "description": "Substring match.",
+                        "type": { "kind": "SCALAR", "name": "String", "ofType": null },
+                        "defaultValue": null
+                    }]
+                },
+                {
+                    "kind": "ENUM",
+                    "name": "Role",
+                    "description": "Access role.",
+                    "enumValues": [
+                        { "name": "ADMIN", "description": "Administrator.", "isDeprecated": false, "deprecationReason": null },
+                        { "name": "GUEST", "description": null, "isDeprecated": false, "deprecationReason": null }
+                    ]
+                },
+                {
+                    "kind": "UNION",
+                    "name": "SearchHit",
+                    "description": "Search result.",
+                    "possibleTypes": [{ "name": "User" }]
+                }
+            ],
+            "directives": [{
+                "name": "auth",
+                "description": "Custom auth directive.",
+                "isRepeatable": false,
+                "locations": ["FIELD_DEFINITION"],
+                "args": [{
+                    "name": "role",
+                    "description": "Required role.",
+                    "type": { "kind": "NON_NULL", "ofType": { "kind": "ENUM", "name": "Role", "ofType": null } },
+                    "defaultValue": null
+                }]
+            }]
+        }
+    });
+
+    let from_sdl = sdl(sdl_text);
+    let from_intro = Document::from_introspection(&serde_json::to_vec(&intro).unwrap()).unwrap();
+    let surface_sdl = graphql::adapt(&from_sdl);
+    let surface_intro = graphql::adapt(&from_intro);
+    assert_eq!(surface_sdl, surface_intro);
+
+    let find = |kind: vimanam::contract::EntityKind, name: &str| -> Value {
+        surface_sdl
+            .entities
+            .iter()
+            .find(|e| e.kind == kind && e.name == name)
+            .unwrap_or_else(|| panic!("missing {kind:?} {name}"))
+            .attributes["description"]
+            .clone()
+    };
+    use vimanam::contract::EntityKind as K;
+    assert_eq!(find(K::Service, "Query"), json!("Root query operations."));
+    assert_eq!(find(K::Type, "Query"), json!("Root query operations."));
+    assert_eq!(
+        find(K::Operation, "Query.user"),
+        json!("Fetch a user by ID.")
+    );
+    assert_eq!(
+        find(K::Argument, "Query.user(id:)"),
+        json!("Target user ID.")
+    );
+    assert_eq!(
+        find(K::Argument, "Query.user(includeArchived:)"),
+        Value::Null
+    );
+    assert_eq!(
+        find(K::Type, "Timestamp"),
+        json!("Custom timestamp scalar.")
+    );
+    assert_eq!(find(K::Type, "Node"), json!("Identifiable entity."));
+    assert_eq!(find(K::Field, "Node.id"), json!("Global ID."));
+    assert_eq!(find(K::Type, "User"), json!("Account record."));
+    assert_eq!(find(K::Field, "User.bio"), Value::Null);
+    assert_eq!(find(K::Type, "UserFilter"), json!("User filter input."));
+    assert_eq!(
+        find(K::Field, "UserFilter.query"),
+        json!("Substring match.")
+    );
+    assert_eq!(find(K::Type, "Role"), json!("Access role."));
+    assert_eq!(find(K::Value, "Role.ADMIN"), json!("Administrator."));
+    assert_eq!(find(K::Value, "Role.GUEST"), Value::Null);
+    assert_eq!(find(K::Type, "SearchHit"), json!("Search result."));
+    assert_eq!(find(K::Type, "@auth"), json!("Custom auth directive."));
+    assert_eq!(find(K::Argument, "@auth(role:)"), json!("Required role."));
+
+    // Added/removed fields, arguments, and input fields must NEVER leak `description` into `Change.details`.
+    let minimal = sdl("type Query { ok: Boolean }\ninput UserFilter { x: Int }");
+    for facts in [
+        graphql::diff(&minimal, &from_sdl).unwrap(),
+        graphql::diff(&from_sdl, &minimal).unwrap(),
+    ] {
+        assert!(!facts.is_empty());
+        for fact in &facts {
+            for side in ["before", "after"] {
+                if let Some(obj) = fact.details.get(side).and_then(Value::as_object) {
+                    assert!(
+                        !obj.contains_key("description"),
+                        "description leaked into Change.details[{side}] on {fact:#?}"
+                    );
+                }
+            }
+        }
     }
 }

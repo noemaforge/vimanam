@@ -1511,3 +1511,212 @@ fn exclude_extensions_prunes_undeclared_services_and_recomputes_untagged_default
         doc3.changes
     );
 }
+
+#[test]
+fn openapi_v2_entities_carry_descriptions_and_summaries_without_affecting_diffs_or_results() {
+    let make_oas3 = |tag_desc: Option<&str>,
+                     op_summary: Option<&str>,
+                     op_desc: Option<&str>,
+                     param_desc: Option<&str>,
+                     body_desc: Option<&str>| {
+        json!({
+            "openapi": "3.0.3",
+            "info": {"title": "Orders API", "version": "1.0.0"},
+            "tags": [{"name": "Orders", "description": tag_desc}],
+            "paths": {
+                "/orders": {
+                    "post": {
+                        "tags": ["Orders", "UndeclaredTag"],
+                        "operationId": "createOrder",
+                        "summary": op_summary,
+                        "description": op_desc,
+                        "parameters": [{
+                            "name": "dry_run",
+                            "in": "query",
+                            "description": param_desc,
+                            "schema": {"type": "boolean"}
+                        }],
+                        "requestBody": {
+                            "description": body_desc,
+                            "required": true,
+                            "content": {
+                                "application/json": {"schema": {"$ref": "#/components/schemas/OrderInput"}},
+                                "application/xml": {"schema": {"$ref": "#/components/schemas/OrderInput"}}
+                            }
+                        },
+                        "responses": {
+                            "201": {
+                                "description": "Created response boilerplate",
+                                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Order"}}}
+                            },
+                            "204": {
+                                "description": "No content"
+                            }
+                        }
+                    }
+                }
+            },
+            "components": {
+                "schemas": {
+                    "OrderInput": {
+                        "type": "object",
+                        "description": "Order creation payload.",
+                        "properties": {
+                            "sku": {"type": "string", "description": "Item SKU."}
+                        }
+                    },
+                    "Order": {
+                        "type": "object",
+                        "description": "Created order.",
+                        "properties": {
+                            "id": {"type": "string", "description": "Order ID."}
+                        }
+                    }
+                }
+            }
+        })
+    };
+
+    let documented = parse(&make_oas3(
+        Some("Order management endpoints."),
+        Some("Create an order"),
+        Some("Creates a new order record."),
+        Some("Validate without persisting."),
+        Some("Order payload to submit."),
+    ));
+    let undocumented = parse(&make_oas3(None, None, None, None, None));
+
+    let doc_surface = contract::openapi::adapt(&documented);
+    let undoc_surface = contract::openapi::adapt(&undocumented);
+
+    // Identical entity IDs despite adding/removing all descriptions and summaries.
+    assert_eq!(
+        doc_surface
+            .entities
+            .iter()
+            .map(|e| &e.id)
+            .collect::<Vec<_>>(),
+        undoc_surface
+            .entities
+            .iter()
+            .map(|e| &e.id)
+            .collect::<Vec<_>>()
+    );
+
+    // Zero diff in both `openapi::diff` AND direct `contract::compare(..., &OpenApiAdapter)`.
+    assert!(openapi_diff(&documented, &undocumented).is_empty());
+    assert!(
+        contract::compare(
+            &doc_surface,
+            &undoc_surface,
+            &contract::openapi::OpenApiAdapter
+        )
+        .unwrap()
+        .is_empty()
+    );
+
+    fn find<'a>(
+        surface: &'a contract::Contract,
+        kind: EntityKind,
+        name: &str,
+    ) -> &'a contract::Entity {
+        surface
+            .entities
+            .iter()
+            .find(|e| e.kind == kind && e.name == name)
+            .unwrap_or_else(|| panic!("missing {kind:?} {name}"))
+    }
+
+    assert_eq!(
+        find(&doc_surface, EntityKind::Service, "Orders").attributes,
+        json!({"description": "Order management endpoints."})
+    );
+    assert_eq!(
+        find(&doc_surface, EntityKind::Service, "UndeclaredTag").attributes,
+        json!({"description": null})
+    );
+    assert_eq!(
+        find(&doc_surface, EntityKind::Operation, "createOrder").attributes,
+        json!({
+            "operation_id": "createOrder",
+            "summary": "Create an order",
+            "description": "Creates a new order record.",
+            "deprecated": false
+        })
+    );
+    assert_eq!(
+        find(&undoc_surface, EntityKind::Operation, "createOrder").attributes,
+        json!({
+            "operation_id": "createOrder",
+            "summary": null,
+            "description": null,
+            "deprecated": false
+        })
+    );
+    assert_eq!(
+        find(&doc_surface, EntityKind::Argument, "dry_run").attributes["description"],
+        json!("Validate without persisting.")
+    );
+    assert_eq!(
+        find(
+            &doc_surface,
+            EntityKind::Argument,
+            "requestBody (application/json)"
+        )
+        .attributes["description"],
+        json!("Order payload to submit.")
+    );
+    assert_eq!(
+        find(
+            &doc_surface,
+            EntityKind::Argument,
+            "requestBody (application/xml)"
+        )
+        .attributes["description"],
+        json!("Order payload to submit.")
+    );
+
+    // Result.attributes stays the bare response schema (or null), never polluted by Response.description.
+    assert_eq!(
+        find(&doc_surface, EntityKind::Result, "204").attributes,
+        Value::Null
+    );
+    assert_eq!(
+        find(&doc_surface, EntityKind::Result, "201").attributes,
+        json!({"$ref": "#/components/schemas/Order"})
+    );
+
+    // Swagger 2.0 parameter and tag descriptions also populate cleanly and diff to 0 changes.
+    let make_oas2 = |desc: Option<&str>| {
+        let mut param = json!({"name": "limit", "in": "query", "type": "integer"});
+        let mut body = json!({"name": "payload", "in": "body", "schema": {"type": "object"}});
+        let mut op = json!({
+            "operationId": "listOrders",
+            "responses": {"200": {"description": "ok"}}
+        });
+        if let Some(d) = desc {
+            param["description"] = json!(d);
+            body["description"] = json!(d);
+            op["summary"] = json!("Summary");
+            op["description"] = json!(d);
+        }
+        op["parameters"] = json!([param, body]);
+        json!({
+            "swagger": "2.0",
+            "info": {"title": "OAS2", "version": "1.0"},
+            "paths": {"/orders": {"post": op}}
+        })
+    };
+    let oas2_doc = parse(&make_oas2(Some("OAS2 doc")));
+    let oas2_plain = parse(&make_oas2(None));
+    let oas2_surface = contract::openapi::adapt(&oas2_doc);
+    assert_eq!(
+        find(&oas2_surface, EntityKind::Argument, "limit").attributes["description"],
+        json!("OAS2 doc")
+    );
+    assert_eq!(
+        find(&oas2_surface, EntityKind::Argument, "payload").attributes["description"],
+        json!("OAS2 doc")
+    );
+    assert!(openapi_diff(&oas2_doc, &oas2_plain).is_empty());
+}

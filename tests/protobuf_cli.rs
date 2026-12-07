@@ -1,6 +1,6 @@
 #![cfg(feature = "cli")]
 use assert_cmd::Command as AssertCommand;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::{fs, path::Path, process::Command};
 fn fixture(n: &str) -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -176,6 +176,166 @@ fn required_reserved_removal_fails_wire_gate() {
         .args(["--fail-on-breaking", "--breaking", "wire"])
         .assert()
         .code(3);
+}
+
+#[test]
+fn moved_enum_label_reusing_occupied_number_fails_wire_gate() {
+    let t = tempfile::tempdir().unwrap();
+    // #190 repro 1: A=1; B=2 -> allow_alias; reserved 1; B=2; A=2
+    let r1_old = file(
+        &t,
+        "r1_old.proto",
+        "syntax=\"proto3\"; package demo; enum E { ZERO=0; A=1; B=2; }",
+    );
+    let r1_new = file(
+        &t,
+        "r1_new.proto",
+        "syntax=\"proto3\"; package demo; enum E { option allow_alias=true; reserved 1; ZERO=0; B=2; A=2; }",
+    );
+    binary()
+        .arg("diff")
+        .arg(&r1_old)
+        .arg(&r1_new)
+        .args(["--fail-on-breaking", "--breaking", "wire"])
+        .assert()
+        .code(3)
+        .stdout(predicates::str::contains("ENUM_VALUE_NUMBER_REUSED"));
+
+    // #190 repro 2: A=1; B=1; C=2 -> A=1; B=2; C=2
+    let r2_old = file(
+        &t,
+        "r2_old.proto",
+        "syntax=\"proto3\"; package demo; enum E { option allow_alias=true; ZERO=0; A=1; B=1; C=2; }",
+    );
+    let r2_new = file(
+        &t,
+        "r2_new.proto",
+        "syntax=\"proto3\"; package demo; enum E { option allow_alias=true; ZERO=0; A=1; B=2; C=2; }",
+    );
+    binary()
+        .arg("diff")
+        .arg(&r2_old)
+        .arg(&r2_new)
+        .args(["--fail-on-breaking", "--breaking", "wire"])
+        .assert()
+        .code(3)
+        .stdout(predicates::str::contains("ENUM_VALUE_NUMBER_REUSED"));
+
+    // Moving a label to a fresh number with its old number reserved stays source-only.
+    let fresh_new = file(
+        &t,
+        "fresh_new.proto",
+        "syntax=\"proto3\"; package demo; enum E { reserved 1; ZERO=0; A=3; B=2; }",
+    );
+    binary()
+        .arg("diff")
+        .arg(&r1_old)
+        .arg(&fresh_new)
+        .args(["--fail-on-breaking", "--breaking", "wire"])
+        .assert()
+        .success();
+    binary()
+        .arg("diff")
+        .arg(&r1_old)
+        .arg(&fresh_new)
+        .args(["--fail-on-breaking", "--breaking", "source"])
+        .assert()
+        .code(3);
+
+    // Cross-enum C++-scoped label move in the same package is not an enum number reuse on the wire.
+    let cross_old = file(
+        &t,
+        "cross_old.proto",
+        "syntax=\"proto3\"; package demo; enum E1 { E1_ZERO=0; FOO=1; } enum E2 { E2_ZERO=0; BAR=2; }",
+    );
+    let cross_new = file(
+        &t,
+        "cross_new.proto",
+        "syntax=\"proto3\"; package demo; enum E1 { reserved 1; E1_ZERO=0; } enum E2 { option allow_alias=true; E2_ZERO=0; BAR=2; FOO=2; }",
+    );
+    binary()
+        .arg("diff")
+        .arg(&cross_old)
+        .arg(&cross_new)
+        .args(["--fail-on-breaking", "--breaking", "wire"])
+        .assert()
+        .success();
+}
+
+#[test]
+fn presence_and_syntax_rules_honor_wire_and_source_gates() {
+    let t = tempfile::tempdir().unwrap();
+    // #192: proto3 `int32 a = 1;` <-> `optional int32 a = 1;` is source-only (FIELD_SAME_PRESENCE).
+    let pres_old = file(
+        &t,
+        "pres_old.proto",
+        "syntax=\"proto3\"; package demo; message M { int32 a = 1; }",
+    );
+    let pres_new = file(
+        &t,
+        "pres_new.proto",
+        "syntax=\"proto3\"; package demo; message M { optional int32 a = 1; }",
+    );
+    binary()
+        .arg("diff")
+        .arg(&pres_old)
+        .arg(&pres_new)
+        .args(["--fail-on-breaking", "--breaking", "wire"])
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("FIELD_SAME_PRESENCE"));
+    for scope in ["source", "all"] {
+        binary()
+            .arg("diff")
+            .arg(&pres_old)
+            .arg(&pres_new)
+            .args(["--fail-on-breaking", "--breaking", scope])
+            .assert()
+            .code(3)
+            .stdout(predicates::str::contains("FIELD_SAME_PRESENCE"));
+    }
+
+    // #192: `proto2` <-> `proto3` breaks wire and source (FILE_SAME_SYNTAX).
+    let syn_old = file(
+        &t,
+        "syn_old.proto",
+        "syntax=\"proto2\"; package demo; message M { optional int32 a = 1; }",
+    );
+    let syn_new = file(
+        &t,
+        "syn_new.proto",
+        "syntax=\"proto3\"; package demo; message M { optional int32 a = 1; }",
+    );
+    for scope in ["wire", "source", "all"] {
+        binary()
+            .arg("diff")
+            .arg(&syn_old)
+            .arg(&syn_new)
+            .args(["--fail-on-breaking", "--breaking", scope])
+            .assert()
+            .code(3)
+            .stdout(predicates::str::contains("FILE_SAME_SYNTAX"));
+    }
+
+    // Renamed extension-only `.proto` file switching proto2 -> proto3 fails `--breaking wire`.
+    let ext_old = file(
+        &t,
+        "old_ext.proto",
+        "syntax=\"proto2\"; package demo; import \"google/protobuf/descriptor.proto\"; extend google.protobuf.FieldOptions { optional string tag = 50001; }",
+    );
+    let ext_new = file(
+        &t,
+        "new_ext.proto",
+        "syntax=\"proto3\"; package demo; import \"google/protobuf/descriptor.proto\"; extend google.protobuf.FieldOptions { optional string tag = 50001; }",
+    );
+    binary()
+        .arg("diff")
+        .arg(&ext_old)
+        .arg(&ext_new)
+        .args(["--fail-on-breaking", "--breaking", "wire"])
+        .assert()
+        .code(3)
+        .stdout(predicates::str::contains("FILE_SAME_SYNTAX"));
 }
 
 #[test]
@@ -1542,4 +1702,78 @@ message PingResponse {{ string ok = 1; }}
         .clone();
     let git_json: Value = serde_json::from_slice(&git_diff_out).unwrap();
     assert_eq!(git_json["changes"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn v2_json_carries_protobuf_descriptions_and_omit_surfaces_drops_them() {
+    let t = tempfile::tempdir().unwrap();
+    let proto = file(
+        &t,
+        "widgets.proto",
+        r#"syntax = "proto3";
+package demo.v1;
+
+// Widget management service.
+service WidgetService {
+  // Fetch one widget.
+  rpc GetWidget(Widget) returns (Widget);
+}
+
+// Stored widget.
+message Widget {
+  // Primary widget ID.
+  string id = 1;
+  // Key-value metadata labels.
+  map<string, string> labels = 2;
+}
+"#,
+    );
+    let out = binary()
+        .args(["diff"])
+        .arg(&proto)
+        .arg(&proto)
+        .args(["--format", "json"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let doc: Value = serde_json::from_slice(&out).unwrap();
+    assert_eq!(doc["changes"], json!([]));
+    let entities = doc["new"]["contract"]["entities"].as_array().unwrap();
+    let desc = |name: &str| -> &Value {
+        &entities
+            .iter()
+            .find(|e| e["name"] == name)
+            .unwrap_or_else(|| panic!("missing {name}"))["attributes"]["description"]
+    };
+    assert_eq!(
+        desc("demo.v1.WidgetService"),
+        &json!("Widget management service.")
+    );
+    assert_eq!(
+        desc("demo.v1.WidgetService.GetWidget"),
+        &json!("Fetch one widget.")
+    );
+    assert_eq!(desc("demo.v1.Widget"), &json!("Stored widget."));
+    assert_eq!(desc("demo.v1.Widget.id"), &json!("Primary widget ID."));
+    assert_eq!(
+        desc("demo.v1.Widget.labels"),
+        &json!("Key-value metadata labels.")
+    );
+
+    let omitted_out = binary()
+        .args(["diff"])
+        .arg(&proto)
+        .arg(&proto)
+        .args(["--format", "json", "--omit-surfaces"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let omitted: Value = serde_json::from_slice(&omitted_out).unwrap();
+    assert_eq!(omitted["surfaces_omitted"], true);
+    assert_eq!(omitted["summary"], doc["summary"]);
+    assert_eq!(omitted["changes"], doc["changes"]);
 }
