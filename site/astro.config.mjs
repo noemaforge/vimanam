@@ -109,6 +109,9 @@ export default defineConfig({
           label: 'Benchmarks',
           items: [
             { label: 'Overview & methodology', slug: 'benchmarks' },
+            { label: 'v2.5 standalone & descriptions', slug: 'benchmarks/v2-5' },
+            { label: 'v2.5 vs v2.4 upgrade', slug: 'benchmarks/v2-5-vs-v2-4' },
+            { label: 'v2.5 vs external tools', slug: 'benchmarks/v2-5-external-tools' },
             { label: 'v2.4 standalone & LLM eval', slug: 'benchmarks/v2-4' },
             { label: 'v2.4 vs v2.3 upgrade', slug: 'benchmarks/v2-4-vs-v2-3' },
             { label: 'v2.4 vs external tools', slug: 'benchmarks/v2-4-external-tools' },

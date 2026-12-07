@@ -12,6 +12,11 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
 
 **Change ID impact:** None.
 
+## [2.5.0] - 2026-12-07
+
+**Change ID impact:** None — existing `ve2_` entity IDs and `vc2_` change IDs
+are unchanged across OpenAPI, GraphQL, and Protocol Buffers.
+
 ### Added
 
 - **Always-on `attributes.description` on v2 JSON entities** (#220). Neutral
