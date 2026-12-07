@@ -1317,9 +1317,20 @@ pub fn diff(old: &Document, new: &Document) -> Result<Vec<Change>> {
         }
     }
     let new_by_id: HashMap<_, _> = new.entities.iter().map(|e| (&e.id, e)).collect();
+    let mut old_children: HashMap<&str, Vec<&Entity>> = HashMap::new();
+    for entity in &old.entities {
+        if let Some(parent) = entity.parent.as_deref() {
+            old_children.entry(parent).or_default().push(entity);
+        }
+    }
+    let mut new_children: HashMap<&str, Vec<&Entity>> = HashMap::new();
+    for entity in &new.entities {
+        if let Some(parent) = entity.parent.as_deref() {
+            new_children.entry(parent).or_default().push(entity);
+        }
+    }
     for e in &old.entities {
-        if matches!(e.kind, EntityKind::Field | EntityKind::Value) && !new_by_id.contains_key(&e.id)
-        {
+        if matches!(e.kind, EntityKind::Field | EntityKind::Value) {
             let NativeLocation::Protobuf {
                 number: Some(number),
                 ..
@@ -1327,45 +1338,87 @@ pub fn diff(old: &Document, new: &Document) -> Result<Vec<Change>> {
             else {
                 continue;
             };
-            if let Some(parent) = e.parent.as_ref().and_then(|p| new_by_id.get(p)) {
-                let reserved = parent.attributes["reserved_numbers"]
-                    .as_array()
-                    .is_some_and(|ranges| {
-                        ranges.iter().any(|r| {
-                            r[0].as_i64().is_some_and(|lo| i64::from(number) >= lo)
-                                && r[1].as_i64().is_some_and(|hi| i64::from(number) < hi)
-                        })
+            if let Some(parent_id) = e.parent.as_ref()
+                && let Some(parent) = new_by_id.get(parent_id)
+            {
+                let siblings_new = new_children
+                    .get(parent_id.as_str())
+                    .map_or(&[][..], Vec::as_slice);
+                if !new_by_id.contains_key(&e.id) {
+                    let reserved = parent.attributes["reserved_numbers"]
+                        .as_array()
+                        .is_some_and(|ranges| {
+                            ranges.iter().any(|r| {
+                                r[0].as_i64().is_some_and(|lo| i64::from(number) >= lo)
+                                    && r[1].as_i64().is_some_and(|hi| i64::from(number) < hi)
+                            })
+                        });
+                    let reused = siblings_new.iter().any(|n| {
+                        n.kind == e.kind
+                            && matches!(
+                                n.native,
+                                NativeLocation::Protobuf {
+                                    number: Some(n),
+                                    ..
+                                } if n == number
+                            )
                     });
-                let reused = new.entities.iter().any(|n|n.parent==e.parent && n.kind==e.kind && matches!(n.native,NativeLocation::Protobuf{number:Some(n),..}if n==number));
-                if !reserved && !reused {
-                    changes.push(fact(
-                        e,
-                        ChangeKind::WireIdentityChanged,
-                        if e.kind == EntityKind::Field {
-                            "FIELD_NO_DELETE_UNLESS_NUMBER_RESERVED"
-                        } else {
-                            "ENUM_VALUE_NO_DELETE_UNLESS_NUMBER_RESERVED"
-                        },
-                        json!({"number":number,"reserved":false}),
-                        &["wire"],
-                        Severity::Breaking,
-                    ));
+                    if !reserved && !reused {
+                        changes.push(fact(
+                            e,
+                            ChangeKind::WireIdentityChanged,
+                            if e.kind == EntityKind::Field {
+                                "FIELD_NO_DELETE_UNLESS_NUMBER_RESERVED"
+                            } else {
+                                "ENUM_VALUE_NO_DELETE_UNLESS_NUMBER_RESERVED"
+                            },
+                            json!({"number":number,"reserved":false}),
+                            &["wire"],
+                            Severity::Breaking,
+                        ));
+                    }
+                    if e.kind == EntityKind::Field
+                        && e.attributes["cardinality"] == "required"
+                        && !reused
+                    {
+                        changes.push(fact(
+                            e,
+                            ChangeKind::WireIdentityChanged,
+                            "FIELD_REQUIRED_NO_DELETE",
+                            json!({"number":number,"required":true,"reserved":reserved}),
+                            &["wire", "source"],
+                            Severity::Breaking,
+                        ));
+                    }
                 }
-                if e.kind == EntityKind::Field
-                    && e.attributes["cardinality"] == "required"
-                    && !reused
-                {
-                    changes.push(fact(
-                        e,
-                        ChangeKind::WireIdentityChanged,
-                        "FIELD_REQUIRED_NO_DELETE",
-                        json!({"number":number,"required":true,"reserved":reserved}),
-                        &["wire", "source"],
-                        Severity::Breaking,
-                    ));
-                }
-                if e.kind == EntityKind::Value && new.entities.iter().any(|n| n.parent==e.parent && n.kind==e.kind && matches!(n.native,NativeLocation::Protobuf{number:Some(n),..}if n==number) && old.entities.iter().any(|previous|previous.name==n.name && previous.native!=n.native)) {
-                    changes.push(fact(e,ChangeKind::WireIdentityChanged,"ENUM_VALUE_NUMBER_REUSED",json!({"number":number,"reused":true}),&["wire"],Severity::Breaking));
+                if e.kind == EntityKind::Value {
+                    let siblings_old = old_children
+                        .get(parent_id.as_str())
+                        .map_or(&[][..], Vec::as_slice);
+                    if siblings_new.iter().any(|n| {
+                        n.kind == EntityKind::Value
+                            && matches!(
+                                n.native,
+                                NativeLocation::Protobuf {
+                                    number: Some(n),
+                                    ..
+                                } if n == number
+                            )
+                            && siblings_old.iter().any(|previous| {
+                                previous.kind == EntityKind::Value
+                                    && previous.name == n.name
+                                    && previous.native != n.native
+                            })
+                    }) {
+                        changes.push(fact(
+                            e,
+                            ChangeKind::WireIdentityChanged,
+                            "ENUM_VALUE_NUMBER_REUSED",
+                            json!({"number":number,"reused":true}),
+                            &["wire"],
+                            Severity::Breaking,
+                        ));
+                    }
                 }
             }
         }

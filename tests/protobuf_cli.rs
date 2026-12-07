@@ -179,6 +179,90 @@ fn required_reserved_removal_fails_wire_gate() {
 }
 
 #[test]
+fn moved_enum_label_reusing_occupied_number_fails_wire_gate() {
+    let t = tempfile::tempdir().unwrap();
+    // #190 repro 1: A=1; B=2 -> allow_alias; reserved 1; B=2; A=2
+    let r1_old = file(
+        &t,
+        "r1_old.proto",
+        "syntax=\"proto3\"; package demo; enum E { ZERO=0; A=1; B=2; }",
+    );
+    let r1_new = file(
+        &t,
+        "r1_new.proto",
+        "syntax=\"proto3\"; package demo; enum E { option allow_alias=true; reserved 1; ZERO=0; B=2; A=2; }",
+    );
+    binary()
+        .arg("diff")
+        .arg(&r1_old)
+        .arg(&r1_new)
+        .args(["--fail-on-breaking", "--breaking", "wire"])
+        .assert()
+        .code(3)
+        .stdout(predicates::str::contains("ENUM_VALUE_NUMBER_REUSED"));
+
+    // #190 repro 2: A=1; B=1; C=2 -> A=1; B=2; C=2
+    let r2_old = file(
+        &t,
+        "r2_old.proto",
+        "syntax=\"proto3\"; package demo; enum E { option allow_alias=true; ZERO=0; A=1; B=1; C=2; }",
+    );
+    let r2_new = file(
+        &t,
+        "r2_new.proto",
+        "syntax=\"proto3\"; package demo; enum E { option allow_alias=true; ZERO=0; A=1; B=2; C=2; }",
+    );
+    binary()
+        .arg("diff")
+        .arg(&r2_old)
+        .arg(&r2_new)
+        .args(["--fail-on-breaking", "--breaking", "wire"])
+        .assert()
+        .code(3)
+        .stdout(predicates::str::contains("ENUM_VALUE_NUMBER_REUSED"));
+
+    // Moving a label to a fresh number with its old number reserved stays source-only.
+    let fresh_new = file(
+        &t,
+        "fresh_new.proto",
+        "syntax=\"proto3\"; package demo; enum E { reserved 1; ZERO=0; A=3; B=2; }",
+    );
+    binary()
+        .arg("diff")
+        .arg(&r1_old)
+        .arg(&fresh_new)
+        .args(["--fail-on-breaking", "--breaking", "wire"])
+        .assert()
+        .success();
+    binary()
+        .arg("diff")
+        .arg(&r1_old)
+        .arg(&fresh_new)
+        .args(["--fail-on-breaking", "--breaking", "source"])
+        .assert()
+        .code(3);
+
+    // Cross-enum C++-scoped label move in the same package is not an enum number reuse on the wire.
+    let cross_old = file(
+        &t,
+        "cross_old.proto",
+        "syntax=\"proto3\"; package demo; enum E1 { E1_ZERO=0; FOO=1; } enum E2 { E2_ZERO=0; BAR=2; }",
+    );
+    let cross_new = file(
+        &t,
+        "cross_new.proto",
+        "syntax=\"proto3\"; package demo; enum E1 { reserved 1; E1_ZERO=0; } enum E2 { option allow_alias=true; E2_ZERO=0; BAR=2; FOO=2; }",
+    );
+    binary()
+        .arg("diff")
+        .arg(&cross_old)
+        .arg(&cross_new)
+        .args(["--fail-on-breaking", "--breaking", "wire"])
+        .assert()
+        .success();
+}
+
+#[test]
 fn required_field_in_new_message_does_not_fail_any_breaking_scope() {
     let t = tempfile::tempdir().unwrap();
     let a = file(&t, "old.proto", "syntax=\"proto2\"; message Existing {}");

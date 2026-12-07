@@ -190,18 +190,6 @@ structure Pair where
   oe : Option Enum
   ge : Option Enum
 
-/-- The issue a moved enum label the wire gate misses is filed as
-(`ProtobufCompat.enum_label_moved_wire_gap`). -/
-def labelMovedIssue : Nat := 190
-
-/-- The known gap a case falls in: the specification's wire hazard without
-the wire gate failing, which `ProtobufCompat.wire_gap_is_label_move` shows
-happens only for an enum label moved to another number. -/
-def knownGap (p : Pair) : Option Nat :=
-  if wireHazard p.om p.gm p.oe p.ge && !fails .wire (diff p.om p.gm p.oe p.ge) then
-    some labelMovedIssue
-  else none
-
 def pairCase (p : Pair) : Json :=
   let fs := diff p.om p.gm p.oe p.ge
   case
@@ -213,10 +201,7 @@ def pairCase (p : Pair) : Json :=
       ("fails", Json.mkObj [("wire", toJson (fails .wire fs)), ("source", toJson (fails .source fs)),
         ("all", toJson (fails .all fs))]),
       ("hazard", Json.mkObj [("wire", toJson (wireHazard p.om p.gm p.oe p.ge)),
-        ("source", toJson (sourceHazard p.om p.gm p.oe p.ge))]),
-      ("known_gap", match knownGap p with
-        | some n => toJson n
-        | none => Json.null)])
+        ("source", toJson (sourceHazard p.om p.gm p.oe p.ge))])])
 
 /-! ## Generated documents -/
 
@@ -425,7 +410,7 @@ def fixedPairs : List Pair := [
   -- A label moved to a fresh number, its old number reserved: a removal
   -- with reservation plus an addition, not a wire hazard
   onlyEnum (enm [(.A, 1), (.B, 2)]) (enm [(.A, 3), (.B, 2)] [(1, 1)]),
-  -- Known gap: a label moved onto a number another label keeps
+  -- #190: a label moved onto a number another label keeps
   onlyEnum (enm [(.A, 1), (.B, 2)]) (enm [(.B, 2), (.A, 2)] [(1, 1)]),
   onlyEnum (enm [(.A, 1), (.B, 1), (.C, 2)]) (enm [(.A, 1), (.B, 2), (.C, 2)]),
   -- MESSAGE_NO_DELETE / ONEOF_NO_DELETE / ENUM_NO_DELETE
@@ -446,11 +431,11 @@ def vectors : Vectors :=
       if !(p.om.all Msg.valid && p.gm.all Msg.valid && p.oe.all Enum.valid &&
           p.ge.all Enum.valid) then
         panic! "an oracle document is not valid protobuf"
-      -- `wire_gap_is_label_move`, checked on the cases themselves.
-      if (knownGap p).isSome && !(match p.oe, p.ge with
-          | some o, some g => labelMoved o g
-          | _, _ => false) then
-        panic! "a known gap that is not a moved enum label"
+      -- `fragment_wire_gate_iff_hazard` and `source_hazard_fails_source`, checked on the cases.
+      if wireHazard p.om p.gm p.oe p.ge != fails .wire (diff p.om p.gm p.oe p.ge) then
+        panic! "wire gate disagrees with wireHazard"
+      if sourceHazard p.om p.gm p.oe p.ge && !fails .source (diff p.om p.gm p.oe p.ge) then
+        panic! "a source hazard passes --breaking source"
     return {
       model := "Protobuf"
       seed := seed
@@ -458,7 +443,7 @@ def vectors : Vectors :=
         "rule table: attribute_kind and the other functions on every listed pointer string; classify inputs [kind, pointer, cardinality attribute]; native_kind inputs [kind, pointer, removed type's kind attribute] (null: absent; type_removed only has the others); breaking_gate inputs [scope, severity, impacts].",
         "pairs: one proto2 file a.proto, package pkg, declaring message M and enum E when not null. A field is [number, name, type, label, in oneof M.o, deprecated], with json_name equal to its name; message reserved ranges are [start, end) and enum reserved ranges [start, end] (inclusive), as descriptors store them. allow_alias is set exactly when two labels share a number.",
         "facts: the distinct [subject, native_kind, severity, impacts] records of protobuf::diff, sorted; subject is the native full_name without 'pkg.', then '#number' when there is one.",
-        "fails: the --fail-on-breaking verdict under each --breaking scope. hazard: ProtobufCompat's wire and source hazards. known_gap: the issue a wire hazard the wire gate misses is filed as."
+        "fails: the --fail-on-breaking verdict under each --breaking scope. hazard: ProtobufCompat's wire and source hazards."
       ]
       fns := ruleTable ++ [
         { lean := "Protobuf.diff, Protobuf.fails, ProtobufCompat.wireHazard, ProtobufCompat.sourceHazard",

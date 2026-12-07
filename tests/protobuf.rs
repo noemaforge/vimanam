@@ -114,6 +114,67 @@ fn enum_number_reassignment_is_wire_break() {
     ));
 }
 #[test]
+fn enum_moved_onto_occupied_number_is_wire_break_and_cross_enum_move_is_not() {
+    // #190 repro 1: A moves onto occupied 2 (kept by B) while reserving old number 1.
+    let repro1_old = source("enum E { ZERO=0; A=1; B=2; }");
+    let repro1_new = source("enum E { option allow_alias=true; reserved 1; ZERO=0; B=2; A=2; }");
+    for (old, new) in [
+        (&repro1_old, &repro1_new),
+        (
+            &Document::decode(&repro1_old.descriptor_bytes).unwrap(),
+            &Document::decode(&repro1_new.descriptor_bytes).unwrap(),
+        ),
+    ] {
+        let changes = protobuf::diff(old, new).unwrap();
+        assert!(has_rule(&changes, "ENUM_VALUE_NUMBER_REUSED", "wire"));
+        assert!(changes.iter().any(|c| {
+            c.native_kind == "ENUM_VALUE_NUMBER_REUSED"
+                && c.details == json!({"number": 2, "reused": true})
+                && matches!(
+                    &c.native,
+                    vimanam::contract::NativeLocation::Protobuf {
+                        full_name,
+                        number: Some(2),
+                    } if full_name == "demo.B"
+                )
+        }));
+    }
+
+    // #190 repro 2: aliased B moves from 1 (kept by A) onto 2 (kept by C), nothing reserved.
+    let repro2 = compare(
+        "enum E { option allow_alias=true; ZERO=0; A=1; B=1; C=2; }",
+        "enum E { option allow_alias=true; ZERO=0; A=1; B=2; C=2; }",
+    );
+    assert!(has_rule(&repro2, "ENUM_VALUE_NUMBER_REUSED", "wire"));
+
+    // Moving a label to a fresh number with its old number reserved is source-only.
+    let fresh = compare(
+        "enum E { ZERO=0; A=1; B=2; }",
+        "enum E { reserved 1; ZERO=0; A=3; B=2; }",
+    );
+    assert!(has_rule(&fresh, "ENUM_VALUE_NO_DELETE", "source"));
+    assert!(!fresh.iter().any(|c| c.impacts.iter().any(|i| i == "wire")));
+
+    // Moving a C++-scoped enum value name from E1 to a sibling enum E2 in the same package
+    // must not false-fire ENUM_VALUE_NUMBER_REUSED across unrelated enums.
+    let cross_enum = compare(
+        "enum E1 { E1_ZERO=0; FOO=1; } enum E2 { E2_ZERO=0; BAR=2; }",
+        "enum E1 { reserved 1; E1_ZERO=0; } enum E2 { option allow_alias=true; E2_ZERO=0; BAR=2; FOO=2; }",
+    );
+    assert!(
+        !cross_enum
+            .iter()
+            .any(|c| c.native_kind == "ENUM_VALUE_NUMBER_REUSED"),
+        "{cross_enum:#?}"
+    );
+    assert!(
+        !cross_enum
+            .iter()
+            .any(|c| c.impacts.iter().any(|i| i == "wire")),
+        "{cross_enum:#?}"
+    );
+}
+#[test]
 fn enum_unreserved_removal_is_wire_break() {
     assert!(has_rule(
         &compare("enum E { ZERO=0; A=1; }", "enum E { ZERO=0; }"),

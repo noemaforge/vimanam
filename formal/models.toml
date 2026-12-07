@@ -153,8 +153,7 @@ rust = [
 # `adapt` decide which attributes a fragment change touches.
 [[model]]
 lean = "formal/VimanamProofs/Protobuf.lean"
-read_against = "3f087a9277c5"
-read_digest = "v1:sha256:723862f615404dcea7462d81875f2d647ee5367d59a50d174ca5d8ffbdb817f9"
+read_digest = "v1:sha256:e6a0e8703d50a0661725b18936fb0e153e2d27ddc7c94a4236ef71d00b4437e9"
 rust = [
   "src/contract/protobuf.rs#ProtobufAdapter",
   "src/contract/protobuf.rs#rule",
