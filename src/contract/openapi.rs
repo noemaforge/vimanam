@@ -12,7 +12,13 @@ use std::rc::Rc;
 pub struct OpenApiAdapter;
 impl Adapter for OpenApiAdapter {
     fn normalize_attributes(&self, subject: &Entity) -> Value {
-        semantic_attributes(&subject.attributes)
+        let mut value = semantic_attributes(&subject.attributes);
+        if subject.kind == EntityKind::Operation
+            && let Some(map) = value.as_object_mut()
+        {
+            map.remove("summary");
+        }
+        value
     }
     fn change_location(&self, subject: &Entity, suffix: &str) -> NativeLocation {
         let mut native = subject.native.clone();
@@ -251,7 +257,7 @@ pub fn adapt_with_extensions(api: &ApiDocumentation, include_extensions: &[Strin
             &coordinate,
             None,
             native(None, &coordinate, None, None, false),
-            json!({}),
+            json!({"description":service.description}),
         ));
     }
     for e in &api.endpoints {
@@ -262,7 +268,7 @@ pub fn adapt_with_extensions(api: &ApiDocumentation, include_extensions: &[Strin
             &coordinate,
             None,
             native(Some(e), "", None, None, false),
-            json!({"operation_id":e.operation_id,"deprecated":e.deprecated}),
+            json!({"operation_id":e.operation_id,"summary":e.summary,"description":e.description,"deprecated":e.deprecated}),
         );
         operation.extensions = select_extensions(e, include_extensions);
         operation.services = e
@@ -295,7 +301,7 @@ pub fn adapt_with_extensions(api: &ApiDocumentation, include_extensions: &[Strin
                 &path,
                 Some(parent.clone()),
                 native(Some(e), "", Some(p.parameter_in.clone()), None, false),
-                json!({"required":p.required.unwrap_or(false),"schema":value}),
+                json!({"required":p.required.unwrap_or(false),"description":p.description,"schema":value}),
             );
             refs(&value, &mut argument.references);
             let id = argument.id.clone();

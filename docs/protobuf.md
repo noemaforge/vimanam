@@ -42,8 +42,11 @@ message and `result` labels; messages show field numbers, JSON names, oneofs,
 requiredness and presence. Enum descriptions retain value numbers. When
 `source_code_info` is present (always included for `.proto` inputs, and for
 descriptors built with `--include_source_info`), leading and trailing `.proto`
-comments are surfaced on services, RPCs, messages, fields, enums and enum
-values without altering neutral entity IDs or diff facts. The existing
+comments (detached comments excluded) are surfaced in Markdown and as
+`attributes.description` (`string | null`) on v2 JSON entities (services, RPCs,
+messages, oneofs, fields, extensions, enums and enum values; `null` on file and
+package metadata entities and when `source_code_info` is absent) without
+altering neutral entity IDs or diff facts. The existing
 selection, schema-depth, budget and protected split/Skill-tree machinery applies.
 Use `--operation-id example.v1.Service.List` as an alternative to `--operation`.
 Schemas use their fully qualified names, including nested types.

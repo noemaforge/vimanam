@@ -1,6 +1,6 @@
 #![cfg(feature = "cli")]
 use assert_cmd::Command as AssertCommand;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::{fs, path::Path, process::Command};
 fn fixture(n: &str) -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -1702,4 +1702,78 @@ message PingResponse {{ string ok = 1; }}
         .clone();
     let git_json: Value = serde_json::from_slice(&git_diff_out).unwrap();
     assert_eq!(git_json["changes"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn v2_json_carries_protobuf_descriptions_and_omit_surfaces_drops_them() {
+    let t = tempfile::tempdir().unwrap();
+    let proto = file(
+        &t,
+        "widgets.proto",
+        r#"syntax = "proto3";
+package demo.v1;
+
+// Widget management service.
+service WidgetService {
+  // Fetch one widget.
+  rpc GetWidget(Widget) returns (Widget);
+}
+
+// Stored widget.
+message Widget {
+  // Primary widget ID.
+  string id = 1;
+  // Key-value metadata labels.
+  map<string, string> labels = 2;
+}
+"#,
+    );
+    let out = binary()
+        .args(["diff"])
+        .arg(&proto)
+        .arg(&proto)
+        .args(["--format", "json"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let doc: Value = serde_json::from_slice(&out).unwrap();
+    assert_eq!(doc["changes"], json!([]));
+    let entities = doc["new"]["contract"]["entities"].as_array().unwrap();
+    let desc = |name: &str| -> &Value {
+        &entities
+            .iter()
+            .find(|e| e["name"] == name)
+            .unwrap_or_else(|| panic!("missing {name}"))["attributes"]["description"]
+    };
+    assert_eq!(
+        desc("demo.v1.WidgetService"),
+        &json!("Widget management service.")
+    );
+    assert_eq!(
+        desc("demo.v1.WidgetService.GetWidget"),
+        &json!("Fetch one widget.")
+    );
+    assert_eq!(desc("demo.v1.Widget"), &json!("Stored widget."));
+    assert_eq!(desc("demo.v1.Widget.id"), &json!("Primary widget ID."));
+    assert_eq!(
+        desc("demo.v1.Widget.labels"),
+        &json!("Key-value metadata labels.")
+    );
+
+    let omitted_out = binary()
+        .args(["diff"])
+        .arg(&proto)
+        .arg(&proto)
+        .args(["--format", "json", "--omit-surfaces"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let omitted: Value = serde_json::from_slice(&omitted_out).unwrap();
+    assert_eq!(omitted["surfaces_omitted"], true);
+    assert_eq!(omitted["summary"], doc["summary"]);
+    assert_eq!(omitted["changes"], doc["changes"]);
 }

@@ -1933,19 +1933,25 @@ fn directive_attributes(d: &DirectiveDef) -> Value {
     })
 }
 
+fn with_description(mut attrs: Value, description: Option<&str>) -> Value {
+    attrs["description"] = json!(description);
+    attrs
+}
+
 /// Adapt a schema to the neutral surface. Root fields are operations under
 /// their root service; named types, custom directives (`@name`), fields,
 /// arguments (`Type.field(arg:)` and `@name(arg:)`), input fields and enum
-/// values use schema coordinates. Descriptions never enter identities or
-/// attributes.
+/// values use schema coordinates. Descriptions are surfaced in
+/// `attributes.description` and never enter identities or diff facts.
 pub fn adapt(doc: &Document) -> Contract {
     let mut entities = vec![];
     for (kind, root) in &doc.roots {
+        let root_desc = doc.types.get(root).and_then(|t| t.description.as_deref());
         entities.push(entity(
             EntityKind::Service,
             root,
             None,
-            json!({"operation_type": kind}),
+            with_description(json!({"operation_type": kind}), root_desc),
             vec![id(EntityKind::Type, root)],
         ));
     }
@@ -1956,7 +1962,10 @@ pub fn adapt(doc: &Document) -> Contract {
         let mut members = t.members.clone();
         members.sort();
         let root = doc.root_of(&t.name);
-        let mut attrs = json!({"kind": t.kind, "interfaces": interfaces, "members": members});
+        let mut attrs = with_description(
+            json!({"kind": t.kind, "interfaces": interfaces, "members": members}),
+            t.description.as_deref(),
+        );
         if let Some(root) = root {
             attrs["root"] = json!(root);
         }
@@ -1975,7 +1984,7 @@ pub fn adapt(doc: &Document) -> Contract {
             let coordinate = format!("{}.{}", t.name, f.name);
             let mut e = if let Some(root) = root {
                 let service = id(EntityKind::Service, &t.name);
-                let mut attrs = output_attributes(f);
+                let mut attrs = with_description(output_attributes(f), f.description.as_deref());
                 attrs["operation_type"] = json!(root);
                 let mut e = entity(
                     EntityKind::Operation,
@@ -1991,7 +2000,7 @@ pub fn adapt(doc: &Document) -> Contract {
                     EntityKind::Field,
                     &coordinate,
                     Some(type_id.clone()),
-                    output_attributes(f),
+                    with_description(output_attributes(f), f.description.as_deref()),
                     type_reference(doc, &f.ty),
                 )
             };
@@ -2005,7 +2014,7 @@ pub fn adapt(doc: &Document) -> Contract {
                     EntityKind::Argument,
                     &format!("{coordinate}({}:)", a.name),
                     Some(parent.clone()),
-                    input_attributes(a),
+                    with_description(input_attributes(a), a.description.as_deref()),
                     type_reference(doc, &a.ty),
                 ));
             }
@@ -2015,7 +2024,7 @@ pub fn adapt(doc: &Document) -> Contract {
                 EntityKind::Field,
                 &format!("{}.{}", t.name, f.name),
                 Some(type_id.clone()),
-                input_attributes(f),
+                with_description(input_attributes(f), f.description.as_deref()),
                 type_reference(doc, &f.ty),
             ));
         }
@@ -2024,7 +2033,10 @@ pub fn adapt(doc: &Document) -> Contract {
                 EntityKind::Value,
                 &format!("{}.{}", t.name, v.name),
                 Some(type_id.clone()),
-                with_deprecation(json!({}), &v.deprecation),
+                with_description(
+                    with_deprecation(json!({}), &v.deprecation),
+                    v.description.as_deref(),
+                ),
                 vec![],
             ));
         }
@@ -2036,7 +2048,7 @@ pub fn adapt(doc: &Document) -> Contract {
             EntityKind::Type,
             &coordinate,
             None,
-            directive_attributes(d),
+            with_description(directive_attributes(d), d.description.as_deref()),
             vec![],
         ));
         for a in &d.args {
@@ -2044,7 +2056,7 @@ pub fn adapt(doc: &Document) -> Contract {
                 EntityKind::Argument,
                 &format!("{coordinate}({}:)", a.name),
                 Some(directive_id.clone()),
-                input_attributes(a),
+                with_description(input_attributes(a), a.description.as_deref()),
                 type_reference(doc, &a.ty),
             ));
         }

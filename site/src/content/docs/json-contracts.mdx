@@ -134,6 +134,12 @@ vimanam diff old.json new.json --format json --omit-surfaces --fail-on-breaking
 | `field` | Property or composition member | Message field or `oneof` member | Object, interface, or input field |
 | `value` | Canonical JSON enum member | Enum FQN + number + name | Enum value coordinate (`Role.ADMIN`) |
 
+Source documentation is included directly on v2 surface entities without affecting `ve2_`/`vc2_` IDs or diff facts:
+
+- **OpenAPI**: `attributes.description` (`string | null`) on `service` (tag descriptions), `operation` (alongside `attributes.summary`), and `argument` (parameter and `requestBody` descriptions), plus `description` on `type`, `field`, and `result` schemas when present.
+- **Protobuf**: `attributes.description` (`string | null`) from `source_code_info` leading and trailing comments (detached comments excluded; `null` on `file`/`package` metadata entities and on binary descriptor sets built without `--include_source_info`).
+- **GraphQL**: `attributes.description` (`string | null`) from SDL or introspection descriptions across `service`, `type`, custom `@directive`, `operation`, `field`, `argument`, and `value` entities.
+
 ## Pagination inference across formats
 
 Pagination changes emit a `pagination_changed` fact carrying structured evidence and confidence (`declared` > `corroborated` > `inferred`):
