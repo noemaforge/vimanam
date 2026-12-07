@@ -263,6 +263,82 @@ fn moved_enum_label_reusing_occupied_number_fails_wire_gate() {
 }
 
 #[test]
+fn presence_and_syntax_rules_honor_wire_and_source_gates() {
+    let t = tempfile::tempdir().unwrap();
+    // #192: proto3 `int32 a = 1;` <-> `optional int32 a = 1;` is source-only (FIELD_SAME_PRESENCE).
+    let pres_old = file(
+        &t,
+        "pres_old.proto",
+        "syntax=\"proto3\"; package demo; message M { int32 a = 1; }",
+    );
+    let pres_new = file(
+        &t,
+        "pres_new.proto",
+        "syntax=\"proto3\"; package demo; message M { optional int32 a = 1; }",
+    );
+    binary()
+        .arg("diff")
+        .arg(&pres_old)
+        .arg(&pres_new)
+        .args(["--fail-on-breaking", "--breaking", "wire"])
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("FIELD_SAME_PRESENCE"));
+    for scope in ["source", "all"] {
+        binary()
+            .arg("diff")
+            .arg(&pres_old)
+            .arg(&pres_new)
+            .args(["--fail-on-breaking", "--breaking", scope])
+            .assert()
+            .code(3)
+            .stdout(predicates::str::contains("FIELD_SAME_PRESENCE"));
+    }
+
+    // #192: `proto2` <-> `proto3` breaks wire and source (FILE_SAME_SYNTAX).
+    let syn_old = file(
+        &t,
+        "syn_old.proto",
+        "syntax=\"proto2\"; package demo; message M { optional int32 a = 1; }",
+    );
+    let syn_new = file(
+        &t,
+        "syn_new.proto",
+        "syntax=\"proto3\"; package demo; message M { optional int32 a = 1; }",
+    );
+    for scope in ["wire", "source", "all"] {
+        binary()
+            .arg("diff")
+            .arg(&syn_old)
+            .arg(&syn_new)
+            .args(["--fail-on-breaking", "--breaking", scope])
+            .assert()
+            .code(3)
+            .stdout(predicates::str::contains("FILE_SAME_SYNTAX"));
+    }
+
+    // Renamed extension-only `.proto` file switching proto2 -> proto3 fails `--breaking wire`.
+    let ext_old = file(
+        &t,
+        "old_ext.proto",
+        "syntax=\"proto2\"; package demo; import \"google/protobuf/descriptor.proto\"; extend google.protobuf.FieldOptions { optional string tag = 50001; }",
+    );
+    let ext_new = file(
+        &t,
+        "new_ext.proto",
+        "syntax=\"proto3\"; package demo; import \"google/protobuf/descriptor.proto\"; extend google.protobuf.FieldOptions { optional string tag = 50001; }",
+    );
+    binary()
+        .arg("diff")
+        .arg(&ext_old)
+        .arg(&ext_new)
+        .args(["--fail-on-breaking", "--breaking", "wire"])
+        .assert()
+        .code(3)
+        .stdout(predicates::str::contains("FILE_SAME_SYNTAX"));
+}
+
+#[test]
 fn required_field_in_new_message_does_not_fail_any_breaking_scope() {
     let t = tempfile::tempdir().unwrap();
     let a = file(&t, "old.proto", "syntax=\"proto2\"; message Existing {}");

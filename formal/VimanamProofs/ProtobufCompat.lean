@@ -225,21 +225,27 @@ theorem classify_not_breaking_no_wire :
 
 /-- The pointers the docs' rule table names as wire rules: `FIELD_SAME_TYPE`,
 `FIELD_SAME_ONEOF`, `FIELD_SAME_GROUP_ENCODING`, the RPC streaming rules,
-`FIELD_SAME_CARDINALITY` and the RPC request/response types. -/
+`FIELD_SAME_CARDINALITY`, the RPC request/response types and
+`FILE_SAME_SYNTAX`. -/
 def documentedWirePtrs : List Ptr :=
-  [.type, .oneof, .group, .clientStreaming, .serverStreaming, .cardinality, .input, .output]
+  [.type, .oneof, .group, .clientStreaming, .serverStreaming, .cardinality, .input, .output,
+   .syntax]
 
-/-- Which attribute changes supply wire evidence: the documented wire rules,
-each Breaking, and, as current Rust behaviour with no documented row
-(#192, open), `presence` and `syntax` under `PROTOBUF_SURFACE_CHANGED`. No
-other attribute pointer gives a wire impact. This pins the behaviour; it does
-not certify the `presence` and `syntax` rows. -/
+/-- Which attribute changes supply wire evidence: exactly the documented wire
+rules, each Breaking under its dedicated native rule (never the generic
+`PROTOBUF_SURFACE_CHANGED`), while `presence` (`FIELD_SAME_PRESENCE`) breaks
+source only and `syntax` (`FILE_SAME_SYNTAX`) breaks wire and source
+(#192). -/
 theorem attribute_wire_evidence :
     ∀ r p, ((classify r (attributeKind p) p).2.contains .wire = true ↔
-      p ∈ documentedWirePtrs ∨ p ∈ [.presence, .syntax]) ∧
+      p ∈ documentedWirePtrs) ∧
     ((classify r (attributeKind p) p).2.contains .wire = true →
-      (classify r (attributeKind p) p).1 = .breaking) ∧
-    (p ∈ [.presence, .syntax] → rule (attributeKind p) p = "PROTOBUF_SURFACE_CHANGED") := by
+      (classify r (attributeKind p) p).1 = .breaking ∧
+      rule (attributeKind p) p ≠ "PROTOBUF_SURFACE_CHANGED") ∧
+    classify r (attributeKind .presence) .presence = (.breaking, [.source]) ∧
+    rule (attributeKind .presence) .presence = "FIELD_SAME_PRESENCE" ∧
+    classify r (attributeKind .syntax) .syntax = (.breaking, [.wire, .source]) ∧
+    rule (attributeKind .syntax) .syntax = "FILE_SAME_SYNTAX" := by
   intro r p
   cases r <;> cases p <;> decide
 
@@ -351,7 +357,7 @@ theorem fails_nil (sc : Scope) : fails sc [] = false := rfl
 theorem fails_cons (sc : Scope) (x : Fact) (xs : List Fact) :
     fails sc (x :: xs) = (breakingGate sc x.sev x.impacts || fails sc xs) := rfl
 
-/-- A field kept at its number fails the wire gate exactly when its shape changes (`FIELD_SAME_TYPE`, `FIELD_SAME_CARDINALITY`, presence, `FIELD_SAME_ONEOF`). -/
+/-- A field kept at its number fails the wire gate exactly when its shape changes (`FIELD_SAME_TYPE`, `FIELD_SAME_CARDINALITY`, `FIELD_SAME_ONEOF`). -/
 theorem wire_fieldPairFacts (f h : Field) :
     fails .wire (fieldPairFacts f h) = (f.shape != h.shape) := by
   obtain ⟨n, nm, ty, lb, oo, dp⟩ := f

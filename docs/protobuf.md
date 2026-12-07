@@ -68,9 +68,9 @@ full names and numbers. Entities and facts are sorted; comments, source-info,
 file order and declaration order do not alter identity or change IDs.
 Each descriptor file is represented by a `type` entity with `kind: file` and
 its file options. File additions/removals are provenance metadata and do not
-act as removed/added message APIs. File-option changes are compared once per
-file, including empty and extension-only files; renamed files are paired only
-when their declared symbols identify a unique counterpart.
+act as removed/added message APIs. File syntax and file-option changes are
+compared once per file, including empty and extension-only files; renamed files
+are paired only when their declared symbols identify a unique counterpart.
 
 `--breaking wire|source|all` scopes **only** the protobuf failure gate. The full
 report always includes every fact. Default `all` fails on any breaking fact;
@@ -80,20 +80,25 @@ Changes needing review never trigger exit 3.
 | Evidence | Verdict / dimension | Native rule |
 |---|---|---|
 | Field type changes | Breaking wire, source, JSON | `FIELD_SAME_TYPE` |
+| Field cardinality (`optional`, `required`, `repeated`) changes | Breaking wire and source | `FIELD_SAME_CARDINALITY` |
+| Field explicit-presence tracking changes (proto3 `int32` ↔ `optional int32`) | Breaking source | `FIELD_SAME_PRESENCE` |
+| Required field added to an existing message | Breaking wire and source | `PROTOBUF_SURFACE_CHANGED` |
 | Required field removed | Breaking wire and source even when its number is reserved | `FIELD_REQUIRED_NO_DELETE` |
 | Field removed without reserving its number | Breaking wire; removal also breaks source | `FIELD_NO_DELETE_UNLESS_NUMBER_RESERVED`, `FIELD_NO_DELETE` |
-| Proto2 group changes to an embedded message | Breaking wire because group tags use wire types 3/4 | `FIELD_SAME_GROUP_ENCODING` |
+| Proto2 group changes to an embedded message | Breaking wire and source because group tags use wire types 3/4 | `FIELD_SAME_GROUP_ENCODING` |
 | Enum value removed without reserving number | Breaking wire; removal also breaks source | `ENUM_VALUE_NO_DELETE_UNLESS_NUMBER_RESERVED`, `ENUM_VALUE_NO_DELETE` |
 | Existing enum label reassigned to another used number | Breaking wire | `ENUM_VALUE_NUMBER_REUSED` |
-| Previously reserved number/name becomes active | Breaking wire for number; source/JSON for name | `RESERVED_IDENTITY_REUSED` |
+| Previously reserved number/name becomes active | Breaking wire and source for number; source/JSON for name | `RESERVED_IDENTITY_REUSED` |
 | Existing field's oneof membership changes | Conservatively breaking wire/source | `FIELD_SAME_ONEOF` |
 | Field renamed at the same number/type | Breaking source/JSON | `FIELD_SAME_NAME` |
-| Message/enum/service/RPC removed or renamed | Breaking source | `MESSAGE_NO_DELETE`, `ENUM_NO_DELETE`, `SERVICE_NO_DELETE`, `RPC_NO_DELETE` |
-| Package changes | Breaking source | `FILE_SAME_PACKAGE` |
-| RPC streaming changes | Breaking wire (gRPC framing), source, JSON | `RPC_SAME_CLIENT_STREAMING`, `RPC_SAME_SERVER_STREAMING` |
 | JSON name changes | Breaking source/JSON | `FIELD_SAME_JSON_NAME` |
-| New optional field, type, enum label, RPC | Non-breaking | `PROTOBUF_SURFACE_CHANGED` |
-| Effective defaults, deprecation, unknown/custom options | Review | `DefaultChanged`, `DEPRECATED_CHANGED`, `PROTOBUF_SURFACE_CHANGED` |
+| Message/enum/oneof/service/RPC removed or renamed | Breaking source | `MESSAGE_NO_DELETE`, `ENUM_NO_DELETE`, `ONEOF_NO_DELETE`, `SERVICE_NO_DELETE`, `RPC_NO_DELETE` |
+| File syntax (`proto2` ↔ `proto3`) changes | Breaking wire and source | `FILE_SAME_SYNTAX` |
+| Package changes | Breaking source | `FILE_SAME_PACKAGE` |
+| RPC request or response message type changes | Breaking wire and source | `RPC_SAME_REQUEST_TYPE`, `RPC_SAME_RESPONSE_TYPE` |
+| RPC streaming changes | Breaking wire (gRPC framing), source, JSON | `RPC_SAME_CLIENT_STREAMING`, `RPC_SAME_SERVER_STREAMING` |
+| New message, optional/repeated field, enum, enum label, oneof, service, RPC (or required field in a new message) | Non-breaking | `PROTOBUF_SURFACE_CHANGED` |
+| Effective defaults, deprecation, inferred pagination, file options, unknown/custom options | Review (`source` for defaults, deprecation, pagination) | `DEPRECATED_CHANGED`, `FILE_OPTIONS_CHANGED`, `RPC_PAGINATION_CHANGED`, `PROTOBUF_SURFACE_CHANGED` |
 
 These native names align with [Buf's rule vocabulary](https://buf.build/docs/breaking/rules/)
 where applicable; Vimanam does not claim to implement every Buf category/rule.

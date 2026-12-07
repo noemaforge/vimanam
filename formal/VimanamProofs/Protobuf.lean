@@ -185,7 +185,8 @@ def classify (required : Bool) (k : ChangeKind) (p : Ptr) : Severity × List Imp
     | _ => (.breaking, [.source, .wireJson])
   | _ =>
     match p with
-    | .cardinality | .presence | .input | .output | .syntax => (.breaking, [.wire, .source])
+    | .cardinality | .input | .output | .syntax => (.breaking, [.wire, .source])
+    | .presence => (.breaking, [.source])
     | _ => (.review, [])
 
 /-- `rule`: the native rule name of a neutral fact. -/
@@ -204,8 +205,10 @@ def rule (k : ChangeKind) (p : Ptr) : String :=
   | .wireIdentityChanged, .serverStreaming => "RPC_SAME_SERVER_STREAMING"
   | .wireIdentityChanged, _ => "FIELD_SAME_NAME"
   | _, .cardinality => "FIELD_SAME_CARDINALITY"
+  | _, .presence => "FIELD_SAME_PRESENCE"
   | _, .input => "RPC_SAME_REQUEST_TYPE"
   | _, .output => "RPC_SAME_RESPONSE_TYPE"
+  | _, .syntax => "FILE_SAME_SYNTAX"
   | .deprecatedChanged, _ => "DEPRECATED_CHANGED"
   | _, _ => "PROTOBUF_SURFACE_CHANGED"
 

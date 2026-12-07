@@ -765,7 +765,7 @@ only when its old number is vacated without being reserved, as for a field.
 | `doc_rows` | Pins of the docs' rule-table rows the fragment reaches. |
 | `enumReserved_inclusive` | The enum reserved-range test is inclusive at both ends (the Rust widens to 64 bits before adding one). |
 | `classify_breaking_gated`, `classify_not_breaking_no_wire` | Over every `classify` input: a Breaking verdict names a wire or source impact; Review and Non-breaking verdicts carry no wire impact, and Non-breaking none at all. |
-| `attribute_wire_evidence` | Exactly the documented wire rules (`type`, `oneof`, `group`, streaming, `cardinality`, `input`, `output`) and, as current behaviour pinned pending #192, `presence` and `syntax` (under `PROTOBUF_SURFACE_CHANGED`) supply wire evidence, each Breaking. |
+| `attribute_wire_evidence` | Exactly the documented wire rules (`type`, `oneof`, `group`, streaming, `cardinality`, `input`, `output`, `syntax`) supply wire evidence, each Breaking under its dedicated native rule (never `PROTOBUF_SURFACE_CHANGED`), while `presence` (`FIELD_SAME_PRESENCE`) breaks source only and `syntax` (`FILE_SAME_SYNTAX`) breaks wire and source (#192). |
 | `rename_source_only`, `structural_only_name` | A same-number rename and a JSON name change are Breaking in source/JSON only (`FIELD_SAME_NAME`, `FIELD_SAME_JSON_NAME`); no other structural difference is a fact. |
 | `type_change_wire`, `streaming_breaks_wire` | Every field type change, and every streaming change, is Breaking on the wire, in source and in JSON. |
 | `additions`, `removals_source`, `deprecation_default_review` | Additions are Non-breaking except a required field; removals are Breaking in source only; deprecation and default changes are Review. |
@@ -783,15 +783,11 @@ pinned by `issue190_repros`. A label moved to a fresh number with its old
 number reserved (`A = 1; B = 2` to `reserved 1; A = 3; B = 2`) remains a
 removal with reservation plus an addition, source-only, as for a field.
 
-#192 (open): a `presence` change (proto3 `int32 a` to `optional int32 a`)
-and a `syntax` change are rated Breaking on the wire and in source under the
-generic `PROTOBUF_SURFACE_CHANGED`, with no row in the docs. The fragment is
-proto2, where presence changes only with the label, so the model pins this
-behaviour in `attribute_wire_evidence` and does not certify it.
-
-The docs' table also names `DefaultChanged` in its native-rule column; that
-is the neutral kind, and the native rule `diff` reports for a default change
-is `PROTOBUF_SURFACE_CHANGED` (`deprecation_default_review`, the oracle).
+#192 (fixed): `presence` changes (proto3 `int32 a` ↔ `optional int32 a`) are
+rated Breaking in source only under `FIELD_SAME_PRESENCE`, and `syntax`
+changes (`proto2` ↔ `proto3`) are rated Breaking on the wire and in source
+under `FILE_SAME_SYNTAX`, both certified by `attribute_wire_evidence` and
+documented in `docs/protobuf.md`.
 
 ### The oracle
 

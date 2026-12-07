@@ -1100,9 +1100,10 @@ impl Adapter for ProtobufAdapter {
                 (Severity::Breaking, vec!["wire", "source", "wire_json"])
             }
             ChangeKind::WireIdentityChanged => (Severity::Breaking, vec!["source", "wire_json"]),
-            _ if ["/cardinality", "/presence", "/input", "/output", "/syntax"].contains(&p) => {
+            _ if ["/cardinality", "/input", "/output", "/syntax"].contains(&p) => {
                 (Severity::Breaking, vec!["wire", "source"])
             }
+            _ if p == "/presence" => (Severity::Breaking, vec!["source"]),
             _ => (Severity::Review, vec![]),
         };
         (s, imp.into_iter().map(str::to_owned).collect())
@@ -1123,8 +1124,10 @@ fn rule(c: &Change) -> &'static str {
         (ChangeKind::WireIdentityChanged, "/server_streaming") => "RPC_SAME_SERVER_STREAMING",
         (ChangeKind::WireIdentityChanged, _) => "FIELD_SAME_NAME",
         (_, "/cardinality") => "FIELD_SAME_CARDINALITY",
+        (_, "/presence") => "FIELD_SAME_PRESENCE",
         (_, "/input") => "RPC_SAME_REQUEST_TYPE",
         (_, "/output") => "RPC_SAME_RESPONSE_TYPE",
+        (_, "/syntax") => "FILE_SAME_SYNTAX",
         (ChangeKind::DeprecatedChanged, _) => "DEPRECATED_CHANGED",
         _ => "PROTOBUF_SURFACE_CHANGED",
     }
@@ -1289,6 +1292,20 @@ pub fn diff(old: &Document, new: &Document) -> Result<Vec<Change>> {
     for (old_name, new_name) in renamed_pairs {
         let old_entity = old_file_entities[old_name.as_str()];
         let new_entity = new_file_entities[new_name.as_str()];
+        if old_entity.attributes["syntax"] != new_entity.attributes["syntax"] {
+            changes.push(fact(
+                old_entity,
+                ChangeKind::ConstraintChanged,
+                "FILE_SAME_SYNTAX",
+                json!({
+                    "pointer": "/syntax",
+                    "before": {"present": true, "value": old_entity.attributes["syntax"]},
+                    "after": {"present": true, "value": new_entity.attributes["syntax"]},
+                }),
+                &["wire", "source"],
+                Severity::Breaking,
+            ));
+        }
         let mut values = vec![];
         crate::diff::diff_values(
             &old_entity.attributes["file_options"],

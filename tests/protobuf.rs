@@ -200,6 +200,83 @@ fn oneof_membership_is_wire_break() {
     ));
 }
 #[test]
+fn presence_breaks_source_only_while_syntax_and_renamed_extension_syntax_break_wire() {
+    // #192: proto3 explicit presence (`int32` <-> `optional int32`) breaks source only.
+    for (old, new) in [
+        (
+            source("message M { int32 a = 1; }"),
+            source("message M { optional int32 a = 1; }"),
+        ),
+        (
+            source("message M { optional int32 a = 1; }"),
+            source("message M { int32 a = 1; }"),
+        ),
+    ] {
+        for (o, n) in [
+            (&old, &new),
+            (
+                &Document::decode(&old.descriptor_bytes).unwrap(),
+                &Document::decode(&new.descriptor_bytes).unwrap(),
+            ),
+        ] {
+            let changes = protobuf::diff(o, n).unwrap();
+            assert_eq!(changes.len(), 1, "{changes:#?}");
+            assert_eq!(changes[0].kind, ChangeKind::ConstraintChanged);
+            assert_eq!(changes[0].native_kind, "FIELD_SAME_PRESENCE");
+            assert_eq!(changes[0].severity, Severity::Breaking);
+            assert_eq!(changes[0].impacts, ["source"]);
+        }
+    }
+
+    // #192: file syntax (`proto2` <-> `proto3`) breaks wire and source under FILE_SAME_SYNTAX.
+    let (p2, p3) = proto2_pair(
+        "syntax = \"proto2\"; package demo; message M { optional int32 a = 1; }",
+        "syntax = \"proto3\"; package demo; message M { optional int32 a = 1; }",
+    );
+    for (old, new) in [
+        (&p2, &p3),
+        (
+            &Document::decode(&p2.descriptor_bytes).unwrap(),
+            &Document::decode(&p3.descriptor_bytes).unwrap(),
+        ),
+    ] {
+        let changes = protobuf::diff(old, new).unwrap();
+        assert!(has_rule(&changes, "FILE_SAME_SYNTAX", "wire"));
+        assert!(has_rule(&changes, "FILE_SAME_SYNTAX", "source"));
+        assert!(changes.iter().all(|c| {
+            c.native_kind != "PROTOBUF_SURFACE_CHANGED" || c.details["pointer"] != "/syntax"
+        }));
+    }
+
+    // Renamed extension-only file switching proto2 -> proto3 still emits FILE_SAME_SYNTAX.
+    let root = tempfile::tempdir().unwrap();
+    let old_dir = root.path().join("old");
+    let new_dir = root.path().join("new");
+    fs::create_dir_all(&old_dir).unwrap();
+    fs::create_dir_all(&new_dir).unwrap();
+    fs::write(
+        old_dir.join("v1_ext.proto"),
+        "syntax = \"proto2\"; package demo; import \"google/protobuf/descriptor.proto\"; extend google.protobuf.FieldOptions { optional string tag = 50001; }",
+    )
+    .unwrap();
+    fs::write(
+        new_dir.join("v2_ext.proto"),
+        "syntax = \"proto3\"; package demo; import \"google/protobuf/descriptor.proto\"; extend google.protobuf.FieldOptions { optional string tag = 50001; }",
+    )
+    .unwrap();
+    let old_ext = Document::read(&old_dir.join("v1_ext.proto"), &[]).unwrap();
+    let new_ext = Document::read(&new_dir.join("v2_ext.proto"), &[]).unwrap();
+    let renamed_changes = protobuf::diff(&old_ext, &new_ext).unwrap();
+    assert!(
+        has_rule(&renamed_changes, "FILE_SAME_SYNTAX", "wire"),
+        "{renamed_changes:#?}"
+    );
+    assert!(
+        has_rule(&renamed_changes, "FILE_SAME_SYNTAX", "source"),
+        "{renamed_changes:#?}"
+    );
+}
+#[test]
 fn field_rename_is_source_not_wire_break() {
     let c = compare(
         "message M { string old_name=1; }",

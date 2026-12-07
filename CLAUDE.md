@@ -157,6 +157,4 @@ Mathlib, pinned toolchain, `lake build --wfail`, axiom audit
 rule change that disagrees with the model fails there. Changing a modelled item
 makes `scripts/formal/check-model-drift.py` warn until the model is re-read and
 bumped (`--bump Severity`, `--bump Protobuf`); change the Lean model and
-regenerate the vectors together with a deliberate rule change. Fixing #192
-(`presence`/`syntax` wire evidence) needs the pinned
-`attribute_wire_evidence` rows and regenerated vectors.
+regenerate the vectors together with a deliberate rule change.
