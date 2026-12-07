@@ -78,10 +78,10 @@ vimanam man --out-dir ./man/man1
 The stdout page and `DIR/vimanam.1` are byte-identical.
 
 <Aside type="note" title="Core Rust library without CLI dependencies">
-  If you embed Vimanam in a Rust application, disable default features and enable only the adapters you need — for example `cargo add vimanam --no-default-features --features openapi,yaml` (optional features: `openapi`, `yaml`, `protobuf`, `graphql`, `gitrefs`). That omits `clap`, `clap_complete`, `clap_complete_nushell`, `clap_mangen`, `env_logger`, and unused format parsers from your dependency graph. For feature flags and version pinning, see [CI pipelines and Rust library](/vimanam/ci-and-library/#embed-vimanam-as-a-rust-library).
+  If you embed Vimanam in a Rust application, disable default features and enable only the adapters you need — for example `cargo add vimanam --no-default-features --features openapi,yaml` (optional features: `openapi`, `yaml`, `protobuf`, `graphql`, `gitrefs`). That omits `clap`, `clap_complete`, `clap_complete_nushell`, `clap_mangen`, `env_logger`, and unused format parsers from your dependency graph. For feature flags and version pinning, see [CI pipelines and Rust library](../ci-and-library/#embed-vimanam-as-a-rust-library).
 </Aside>
 
 ## Next steps
 
-- See [Quickstart](/vimanam/quickstart/) to run your first conversion and diff.
-- See [CI pipelines & Rust library](/vimanam/ci-and-library/) for GitHub Actions workflows and library usage.
+- See [Quickstart](../quickstart/) to run your first conversion and diff.
+- See [CI pipelines & Rust library](../ci-and-library/) for GitHub Actions workflows and library usage.

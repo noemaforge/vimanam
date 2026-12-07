@@ -1,10 +1,11 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 
-// Deploys to GitHub Pages at https://noemaforge.github.io/vimanam/
+const customDomain = process.env.VIMANAM_SITE_TARGET === 'cloudflare';
+
 export default defineConfig({
-  site: 'https://noemaforge.github.io',
-  base: '/vimanam',
+  site: customDomain ? 'https://vimanam.dev' : 'https://noemaforge.github.io',
+  base: customDomain ? '/' : '/vimanam',
   integrations: [
     starlight({
       title: 'Vimanam',

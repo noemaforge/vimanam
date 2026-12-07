@@ -28,7 +28,7 @@ vimanam = { version = "2.4", default-features = false, features = ["openapi", "y
 
 Browser and `wasm32-unknown-unknown` embedders that only need OpenAPI JSON parsing, schema walking, `$ref` resolution, and diffing can enable `features = ["openapi"]` alone without pulling in YAML, Protobuf, GraphQL, or Git dependencies.
 
-For more information, see [CI gates and Rust library API](/vimanam/ci-and-library/).
+For more information, see [CI gates and Rust library API](../../ci-and-library/).
 
 ## Rust library types with new fields
 
@@ -56,7 +56,7 @@ Two opt-in flags make visibility extensions such as `x-internal: true` usable di
 
 When neither flag is passed, output is byte-identical to 2.3.0.
 
-For more information, see [Contract diff and Git refs](/vimanam/diff/).
+For more information, see [Contract diff and Git refs](../../diff/).
 
 ## Model-aware token estimation presets
 
@@ -67,7 +67,7 @@ For more information, see [Contract diff and Git refs](/vimanam/diff/).
 - `default` keeps exact `chars / 4` arithmetic so existing outputs stay byte-identical.
 - `claude` uses exact integer `(chars * 5).div_ceil(12)` (`chars / 2.4`), calibrated against empirical Claude API token counts on Vimanam Markdown.
 
-For more information, see [Token budgets and selection](/vimanam/llm-context/).
+For more information, see [Token budgets and selection](../../llm-context/).
 
 ## Documented `ve2_`/`vc2_` ID stability contract and `Citation` helpers
 
@@ -77,7 +77,7 @@ The v2 JSON contract now documents its formal ID stability policy — exact hash
 
 Library consumers can call `contract::cite(&entity)`, `Contract::cite(&entity)`, and `Contract::citations()` to produce re-resolvable `Citation { id, format, coordinate }` records, and CI now guards cross-format golden `ve2_`/`vc2_` IDs across OpenAPI, GraphQL, and Protocol Buffers.
 
-For more information, see [Neutral JSON contract v2](/vimanam/json-contracts/).
+For more information, see [Neutral JSON contract v2](../../json-contracts/).
 
 ## Protobuf `grpc-gateway` `openapiv2` custom option syntax
 
@@ -85,7 +85,7 @@ For more information, see [Neutral JSON contract v2](/vimanam/json-contracts/).
 
 Pure-Rust `.proto` compilation now accepts `protoc`-valid colon-less message-list custom option syntax (`field [ { ... } ]` and `field [ < ... > ]`) used in `google.protobuf.Value` / `grpc-gateway` `openapiv2` extensions across local files, in-memory diffs, and Git refs while keeping `source_code_info` comments intact and continuing to reject colon-less scalar lists. `protox` compile errors also preserve `file:line:col:` and inner source details when custom option definitions are invalid or stale.
 
-For more information, see [Protocol Buffers and gRPC](/vimanam/protobuf/).
+For more information, see [Protocol Buffers and gRPC](../../protobuf/).
 
 ## GraphQL custom directive definitions compared in `diff`
 
@@ -97,7 +97,7 @@ For more information, see [Protocol Buffers and gRPC](/vimanam/protobuf/).
 - Adding a directive, location, `repeatable`, or optional argument is non-breaking.
 - `diff --report` adds a `Directives` count row, and duplicate custom directives, conflicting directive arguments, unknown directive argument types, or malformed introspection directive metadata now fail parsing with exit `1`.
 
-For more information, see [GraphQL SDL and introspection](/vimanam/graphql/).
+For more information, see [GraphQL SDL and introspection](../../graphql/).
 
 ## Before you upgrade
 

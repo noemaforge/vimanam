@@ -33,6 +33,21 @@ MSRV deliberately (and call it out in the PR).
 in `tests/fixtures/`. Run a single test by name substring, e.g.
 `cargo test group_by_path`.
 
+### Documentation site
+
+The documentation site is built from `site/src/content/docs/`. From the repository
+root, use Node.js 24 to install dependencies and build for `vimanam.dev`.
+
+```bash
+npm install --prefix site --no-audit --no-fund
+VIMANAM_SITE_TARGET=cloudflare npm run build --prefix site
+```
+
+Upload `site/dist/` as a production deployment to the `vimanam-docs` project in
+Cloudflare Pages. The GitHub Pages workflow runs the default build, which serves
+the same documentation under `/vimanam/`. Use relative links between guides so
+they work on both hosts.
+
 ## Conventions worth knowing
 
 - **Deterministic output is a tested invariant.** `output_is_deterministic` in
