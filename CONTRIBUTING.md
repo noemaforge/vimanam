@@ -33,6 +33,30 @@ MSRV deliberately (and call it out in the PR).
 in `tests/fixtures/`. Run a single test by name substring, e.g.
 `cargo test group_by_path`.
 
+### Documentation site
+
+The homepage at `vimanam.dev` lives in `site/cloudflare/home/`. The Starlight
+guides at `docs.vimanam.dev` live in `site/src/content/docs/`. From the repository
+root, use Node.js 24 to build both.
+
+```bash
+npm install --prefix site --no-audit --no-fund
+npm run build --prefix site
+```
+
+The `Docs` workflow builds both sites on pull requests and deploys `site/dist/`
+to the Cloudflare Pages project `vimanam-docs` on `main` when the repository has
+the `CLOUDFLARE_ACCOUNT_ID` variable and `CLOUDFLARE_API_TOKEN` secret. The API
+token needs Cloudflare Pages edit permission for the hosting account. To deploy
+locally with an authenticated Wrangler session, run this from the repository root.
+
+```bash
+npx --yes wrangler@4.120.0 pages deploy site/dist --project-name vimanam-docs --branch main
+```
+
+The Pages Worker serves the homepage on the apex and redirects old guide paths
+to the docs subdomain. Use relative links between guides.
+
 ## Conventions worth knowing
 
 - **Deterministic output is a tested invariant.** `output_is_deterministic` in

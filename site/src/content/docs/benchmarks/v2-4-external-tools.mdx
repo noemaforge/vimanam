@@ -12,7 +12,7 @@ This page is a snapshot of the 2.4.0 release, measured on 2026-12-06. All tools 
 - [`scripts/benchmark-diff-accuracy-graphql-v24-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-diff-accuracy-graphql-v24-results.json): 8 GitHub GraphQL schema changes against `graphql-inspector 7.0.10`.
 - [`scripts/benchmark-diff-accuracy-protobuf-v24-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-diff-accuracy-protobuf-v24-results.json): 8 OpenTelemetry Proto releases against `buf breaking 1.75.0`.
 
-For the 2.3.0 numbers, see [v2.3.0 vs external tools](/vimanam/benchmarks/v2-3-external-tools/).
+For the 2.3.0 numbers, see [v2.3.0 vs external tools](../v2-3-external-tools/).
 
 ---
 
@@ -51,7 +51,7 @@ The two files in this pair are byte-identical (`8,317,513` bytes each), so the p
 | `vimanam diff --format json --contract 2` | `934.4 ms` | `99.2 MB` |
 | `oasdiff breaking` | `1,160.0 ms` | `3` bytes |
 
-For timings on 15 Stripe releases with real changes, see [Version comparison: v2.4.0 vs v2.3.0](/vimanam/benchmarks/v2-4-vs-v2-3/#stripe-spec3json-79-mb).
+For timings on 15 Stripe releases with real changes, see [Version comparison: v2.4.0 vs v2.3.0](../v2-4-vs-v2-3/#stripe-spec3json-79-mb).
 
 ### 6-case OpenAPI smoke test (`--fail-on-breaking` vs `oasdiff breaking --fail-on ERR`)
 

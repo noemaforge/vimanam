@@ -18,7 +18,7 @@ For more information, refer to the [2.3.0 changelog entry](https://github.com/no
 
 `diff` now reports a change inside a shared component once per direction, not once per operation. A body or response with several media types also reports each media type separately. So `vc2_` and `vc1_` IDs changed for these changes. If you keep a list of accepted change IDs, regenerate it from a 2.3.0 run.
 
-For more information, see [Neutral JSON contract v2](/vimanam/json-contracts/).
+For more information, see [Neutral JSON contract v2](../../json-contracts/).
 
 ## GraphQL schemas with conflicting repeated members
 
@@ -26,7 +26,7 @@ For more information, see [Neutral JSON contract v2](/vimanam/json-contracts/).
 
 A member repeated inside one SDL definition with a different type, arguments, default, or deprecation is now an error. Fix the duplicate in your schema. An identical repeat still loads: Vimanam keeps the first one and prints a warning, so GitHub's published SDL loads as before.
 
-For more information, see [GraphQL SDL and introspection](/vimanam/graphql/).
+For more information, see [GraphQL SDL and introspection](../../graphql/).
 
 ## Rust library types with new fields
 
@@ -58,7 +58,7 @@ For more information, refer to the [formal models README](https://github.com/noe
 
 `diff --format json --omit-surfaces` leaves the full old and new entity graphs out of the v2 JSON. The summary, every change with its IDs, `--report` deltas, and the exit code stay the same. On a 2.9 MB spec with two changes, the output drops from 24 MB to 1.8 KB.
 
-For more information, see [Neutral JSON contract v2](/vimanam/json-contracts/).
+For more information, see [Neutral JSON contract v2](../../json-contracts/).
 
 ## Separate Protobuf import roots for each diff side
 
@@ -66,7 +66,7 @@ For more information, see [Neutral JSON contract v2](/vimanam/json-contracts/).
 
 `diff --old-proto-path` and `--new-proto-path` resolve each side's `.proto` imports against its own directories. With a shared `-I`, Vimanam could read an imported file from the wrong checkout and miss a change inside it. Imports never cross between the two sides.
 
-For more information, see [Protocol Buffers and gRPC](/vimanam/protobuf/).
+For more information, see [Protocol Buffers and gRPC](../../protobuf/).
 
 ## Shared components compared once
 
@@ -74,7 +74,7 @@ For more information, see [Protocol Buffers and gRPC](/vimanam/protobuf/).
 
 `diff` compares each pair of old and new components once. A change inside a shared component appears once per direction, with every operation that reaches it listed in a new `## Affected operations` section. Before, diffs of Stripe's releases timed out. Every recent Stripe release pair now diffs in under 2 seconds.
 
-For more information, see [Contract diff and Git refs](/vimanam/diff/).
+For more information, see [Contract diff and Git refs](../../diff/).
 
 ## Every media type compared
 
@@ -82,7 +82,7 @@ For more information, see [Contract diff and Git refs](/vimanam/diff/).
 
 `diff` used to compare only the first media type of a request body or response. Removing a second media type, or breaking its schema, didn't fail the gate. Now each media type is compared on its own. Removing a request or response media type is breaking, and adding one isn't.
 
-For more information, see [Contract diff and Git refs](/vimanam/diff/).
+For more information, see [Contract diff and Git refs](../../diff/).
 
 ## Breaking changes inside recursive or invalid schemas
 
@@ -90,7 +90,7 @@ For more information, see [Contract diff and Git refs](/vimanam/diff/).
 
 Some schemas are too recursive to expand in full, and some `definitions` entries aren't valid schemas. Vimanam used to stop comparing at these points, so a breaking change behind them could exit 0. Vimanam now compares what it can and treats any change it can't rate in these regions as breaking. An invalid definition also adds a warning to the report.
 
-For more information, see [Contract diff and Git refs](/vimanam/diff/).
+For more information, see [Contract diff and Git refs](../../diff/).
 
 ## Faster diffs
 
@@ -110,7 +110,7 @@ Output is unchanged.
 
 Comparing a `.pb` built by `protoc` with a `.proto` that Vimanam compiles no longer reports differences between the two compilers' copies of `google/protobuf/*.proto`. One such pair reported 94 of these changes. Your own option extensions, custom option values, and fields of well-known types are still compared.
 
-For more information, see [Protocol Buffers and gRPC](/vimanam/protobuf/).
+For more information, see [Protocol Buffers and gRPC](../../protobuf/).
 
 ## GraphQL argument input types in schema tables
 
@@ -118,7 +118,7 @@ For more information, see [Protocol Buffers and gRPC](/vimanam/protobuf/).
 
 `--include-schemas` now expands an argument's input object, enum, or custom scalar type. A mutation that takes `CreateIssueInput` gets a request schema table and a linked definition. Before, the page showed *No request schema available*.
 
-For more information, see [GraphQL SDL and introspection](/vimanam/graphql/).
+For more information, see [GraphQL SDL and introspection](../../graphql/).
 
 ## Grouped omission notices
 
@@ -144,7 +144,7 @@ Changes under `not`, or behind a `$ref` in a position like `default` or `if`, ar
 
 Changing an RPC between unary and streaming changes the gRPC framing, so it's now a wire break. `--breaking wire --fail-on-breaking` exits 3 on it, which matches buf's `WIRE` category. Change IDs are unchanged.
 
-For more information, see [Protocol Buffers and gRPC](/vimanam/protobuf/).
+For more information, see [Protocol Buffers and gRPC](../../protobuf/).
 
 ## OpenAPI 3.1 `null` in type arrays
 
@@ -152,7 +152,7 @@ For more information, see [Protocol Buffers and gRPC](/vimanam/protobuf/).
 
 An OpenAPI 3.1 type array such as `["string", "null"]` now reads as a nullable `string`. Markdown shows it as `string | null`, and `diff` rates it like OpenAPI 3.0 `nullable`. A response that gains `null` or a request that loses it is breaking. Reordering the members of a type array no longer reports a change.
 
-For more information, see [OpenAPI and Swagger](/vimanam/openapi/).
+For more information, see [OpenAPI and Swagger](../../openapi/).
 
 ## Clearer body tables
 
@@ -160,7 +160,7 @@ For more information, see [OpenAPI and Swagger](/vimanam/openapi/).
 
 Request and response schema tables now start with a `(request body)` or `(response body)` row. Fields use their real paths, such as `input_file_id` and `[].id`, instead of `request.input_file_id`. Protobuf RPC message tables use the same labels.
 
-For more information, see [Token budgets and selection](/vimanam/llm-context/).
+For more information, see [Token budgets and selection](../../llm-context/).
 
 ## Bounded schema depth for large output
 
@@ -173,7 +173,7 @@ Two kinds of output now stop at `--schema-depth 2` when you don't set a depth, w
 
 Pass `--schema-depth <N>` to choose a deeper limit. `--costs` reports a bounded schema's figures as lower bounds.
 
-For more information, see [Token budgets and selection](/vimanam/llm-context/).
+For more information, see [Token budgets and selection](../../llm-context/).
 
 ## Upgrade from 2.2
 

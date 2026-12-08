@@ -11,7 +11,7 @@ This page is a snapshot of the 2.5.0 release candidate (`1bc2c9b`, measured on 2
 - [`scripts/benchmark-diff-refs-v25-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-diff-refs-v25-results.json): OpenAI and 15 consecutive Stripe release diffs (`5` runs per mode) against released `2.4.0`.
 - [`scripts/eval-context-accuracy-v24-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/eval-context-accuracy-v24-results.json) & [`scripts/eval-context-accuracy-v24-cursor-auto-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/eval-context-accuracy-v24-cursor-auto-results.json): the 2.4.0 serial 3-trial LLM evaluations on Claude Code (`claude-haiku-5-5`) and Cursor CLI (`auto`), carried forward with verified byte-identical Markdown output across every evaluation spec.
 
-For the full 2.4.0 LLM trial tables, see [v2.4.0 standalone benchmarks & LLM eval](/vimanam/benchmarks/v2-4/).
+For the full 2.4.0 LLM trial tables, see [v2.4.0 standalone benchmarks & LLM eval](../v2-4/).
 
 ---
 
@@ -43,7 +43,7 @@ Because every prompt payload fed into `scripts/eval-context-accuracy.py` is byte
 | Claude Code (`claude-haiku-5-5`, `2.1.335`) | `55 / 55` (`100.0%`) | `33 / 33` (`100%`) | **`54.38×`** (`1,703,359` vs `31,321`) | **`215.78×`** (`$1.7042` vs `$0.0079`) |
 | Cursor CLI (`auto`, `2026.12.04-3564be9`) | `54.67 / 55` (`99.4%`) | `33 / 33` (`100%`) | **`8.33×`** total / ~`85×` net payload | n/a |
 
-See [v2.4.0 standalone benchmarks & LLM eval](/vimanam/benchmarks/v2-4/) for the full 6-condition and per-task breakdowns and Claude tokenizer calibration (`--token-estimator claude`, `chars / 2.4`).
+See [v2.4.0 standalone benchmarks & LLM eval](../v2-4/) for the full 6-condition and per-task breakdowns and Claude tokenizer calibration (`--token-estimator claude`, `chars / 2.4`).
 
 ---
 
@@ -82,4 +82,4 @@ Each target ran `10` times after `2` warmup runs, with `--detail full --include-
 | Stripe OpenAPI 3.0 (7.9 MB JSON) | `113.15 ms` | `111.53–114.60 ms` | `125.1 MB` | `1,465.9M` |
 | Stripe OpenAPI 3.0 (6.3 MB YAML) | `217.97 ms` | `209.31–226.99 ms` | `123.0 MB` | `2,843.7M` |
 
-For the head-to-head comparison with `2.4.0` in the same session, see [Version comparison: v2.5.0 vs v2.4.0](/vimanam/benchmarks/v2-5-vs-v2-4/).
+For the head-to-head comparison with `2.4.0` in the same session, see [Version comparison: v2.5.0 vs v2.4.0](../v2-5-vs-v2-4/).

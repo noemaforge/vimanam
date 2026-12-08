@@ -77,7 +77,7 @@ All five GraphQL and Protobuf diff benchmarks produce **exact matching `changes`
 - **Protobuf wire & rule fixes ([#190](https://github.com/noemaforge/vimanam/issues/190), [#192](https://github.com/noemaforge/vimanam/issues/192)):**
   - `ENUM_VALUE_NUMBER_REUSED` now catches moved enum labels reusing an occupied number even when the old number is reserved or shared by an alias, and scopes prior-label lookups to the same parent enum (fixing C++-scoped cross-enum false positives and replacing a cubic child scan with parent-grouped indexing). Upgraded `ProtobufCompat.lean` to exact wire-gate `iff` equivalence (`enum_wire_gate_iff_hazard`, `fragment_wire_gate_iff_hazard`) with zero open gaps.
   - `/presence` changes (such as proto3 `int32` ↔ `optional int32`) are now rated `Breaking` with `source`-only impact under `FIELD_SAME_PRESENCE` instead of wire-breaking under `PROTOBUF_SURFACE_CHANGED`, and `/syntax` changes (including renamed extension-only files) emit `FILE_SAME_SYNTAX` (`Breaking`, `wire` + `source`).
-- **Real-history accuracy:** Unchanged across all 15 Stripe OpenAPI releases, all 8 GitHub GraphQL commits, and all 8 OpenTelemetry Proto releases (see [v2.5.0 vs external tools](/vimanam/benchmarks/v2-5-external-tools/#accuracy-on-real-release-histories)).
+- **Real-history accuracy:** Unchanged across all 15 Stripe OpenAPI releases, all 8 GitHub GraphQL commits, and all 8 OpenTelemetry Proto releases (see [v2.5.0 vs external tools](../v2-5-external-tools/#accuracy-on-real-release-histories)).
 
 ---
 
