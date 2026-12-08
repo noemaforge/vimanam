@@ -6,6 +6,7 @@ export default defineConfig({
   integrations: [
     starlight({
       title: 'Vimanam',
+      routeMiddleware: './src/route-middleware.ts',
       description:
         'Turn OpenAPI, Protocol Buffers, and GraphQL contracts into token-budgeted Markdown, agent Skill trees, and deterministic breaking-change diffs.',
       favicon: '/favicon.svg',
