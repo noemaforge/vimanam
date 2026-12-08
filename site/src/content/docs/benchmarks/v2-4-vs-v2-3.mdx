@@ -76,7 +76,7 @@ Every GraphQL and Protobuf diff shows overlapping IQRs (`iqrs_disjoint: false`) 
 - **OpenAPI and Protobuf:** Default verdicts and all existing `ve2_`/`vc2_` IDs are unchanged (`Change ID impact: None`).
 - **GraphQL ([#201](https://github.com/noemaforge/vimanam/issues/201)):** Custom directive definitions (`directive @name(...) repeatable on ...`) are now parsed and compared across SDL and introspection. On the 8-commit GitHub GraphQL history, this fixes the sole 2.3.0 miss (`8d8d6f1..ee111b5`, `@defer` removal), bringing breaking-change agreement with `graphql-inspector` to **`100%` (`3 / 3`)**, and detects the upstream `@defer` difference between `schema.graphql` and `schema.json` on `b64979a..8d8d6f1` (`2 → 3` non-breaking differences, dropping to `0` once upstream removed all three in `ee111b5`).
 
-For the full external-tool tables, see [v2.4.0 vs external tools](/vimanam/benchmarks/v2-4-external-tools/#accuracy-on-real-release-histories).
+For the full external-tool tables, see [v2.4.0 vs external tools](../v2-4-external-tools/#accuracy-on-real-release-histories).
 
 ---
 

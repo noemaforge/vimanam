@@ -12,7 +12,7 @@ This page is a snapshot of the 2.3.0 release, measured on 2026-11-27. All tools 
 - [`scripts/benchmark-diff-accuracy-graphql-v23-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-diff-accuracy-graphql-v23-results.json): 8 GitHub GraphQL schema changes against `graphql-inspector`.
 - [`scripts/benchmark-diff-accuracy-protobuf-v23-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-diff-accuracy-protobuf-v23-results.json): 8 OpenTelemetry Proto releases against `buf breaking`.
 
-The machine wasn't idle during the run, so expect noise in wall times and IQRs. For the 2.2.0 numbers, see [v2.2.0 vs external tools](/vimanam/benchmarks/external-tools/).
+The machine wasn't idle during the run, so expect noise in wall times and IQRs. For the 2.2.0 numbers, see [v2.2.0 vs external tools](../external-tools/).
 
 ---
 
@@ -53,7 +53,7 @@ The two files in this pair are byte-identical (`8,317,513` bytes each), so the p
 | `vimanam diff --format json --contract 2` | `1,325.8 ms` | `99.2 MB` |
 | `oasdiff breaking` | `1,460.9 ms` | `3` bytes |
 
-In 2.2.0, `vimanam diff` timed out on this pair. For timings on 15 Stripe releases with real changes, see [Version comparison: v2.3.0 vs v2.2.0](/vimanam/benchmarks/v2-3-vs-v2-2/#stripe-spec3json-79-mb).
+In 2.2.0, `vimanam diff` timed out on this pair. For timings on 15 Stripe releases with real changes, see [Version comparison: v2.3.0 vs v2.2.0](../v2-3-vs-v2-2/#stripe-spec3json-79-mb).
 
 ### 6-case OpenAPI smoke test (`--fail-on-breaking` vs `oasdiff breaking --fail-on ERR`)
 

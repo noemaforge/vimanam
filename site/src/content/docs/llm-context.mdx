@@ -136,7 +136,7 @@ vimanam openapi.yaml --service-filter Payments --detail full --max-tokens 6000 -
 
 ## Model-aware token estimation (`default` vs `claude`)
 
-By default, Vimanam estimates token counts as `chars / 4` (`--token-estimator default`, alias `o200k`), keeping zero runtime tokenizer bloat or network fetches. Empirical calibration in the [v2.3.0 standalone benchmarks](/vimanam/benchmarks/v2-3/#tokenizer-calibration-claude-api-tokens-vs-o200k_base-vs-chars--4) across 37 payloads `>= 1,000` characters (`scripts/eval-context-accuracy-v23-results.json`), comparing net Anthropic Claude API input tokens against `tiktoken` (`o200k_base`), shows that Claude consumes **~1.61×** more tokens than `o200k_base` (and ~1.77× more than `chars / 4`) on Vimanam Markdown:
+By default, Vimanam estimates token counts as `chars / 4` (`--token-estimator default`, alias `o200k`), keeping zero runtime tokenizer bloat or network fetches. Empirical calibration in the [v2.3.0 standalone benchmarks](../benchmarks/v2-3/#tokenizer-calibration-claude-api-tokens-vs-o200k_base-vs-chars--4) across 37 payloads `>= 1,000` characters (`scripts/eval-context-accuracy-v23-results.json`), comparing net Anthropic Claude API input tokens against `tiktoken` (`o200k_base`), shows that Claude consumes **~1.61×** more tokens than `o200k_base` (and ~1.77× more than `chars / 4`) on Vimanam Markdown:
 
 | Content format | Samples (`>= 1,000` chars) | Median chars / `o200k_base` | Median chars / Claude token | Median Claude / `o200k_base` |
 |---|---:|---:|---:|---:|
@@ -161,5 +161,5 @@ vimanam openapi.yaml --output-mode skill -o ./api-skill --token-estimator claude
 
 ## Next steps
 
-- See [Split trees & Skill mode](/vimanam/split-and-skills/) to generate multi-file agent directories with per-file token budgets.
-- See [CLI reference](/vimanam/cli-reference/) for every filter flag and conflict rule.
+- See [Split trees & Skill mode](../split-and-skills/) to generate multi-file agent directories with per-file token budgets.
+- See [CLI reference](../cli-reference/) for every filter flag and conflict rule.

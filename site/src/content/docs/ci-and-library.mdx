@@ -9,7 +9,7 @@ You can integrate Vimanam into GitHub Actions with `noemaforge/vimanam-action` o
 
 ## Gate pull requests in GitHub Actions
 
-[`noemaforge/vimanam-action`](https://github.com/noemaforge/vimanam-action) downloads the matching prebuilt binary, verifies its SHA-256 checksum (with GitHub build-provenance attestations published for every release archive; see [Installation & completions](/vimanam/installation/#verify-your-installation)), and runs Vimanam without installing Rust or `protoc` on the runner.
+[`noemaforge/vimanam-action`](https://github.com/noemaforge/vimanam-action) downloads the matching prebuilt binary, verifies its SHA-256 checksum (with GitHub build-provenance attestations published for every release archive; see [Installation & completions](../installation/#verify-your-installation)), and runs Vimanam without installing Rust or `protoc` on the runner.
 
 ### Block breaking API changes on pull requests
 
@@ -170,5 +170,5 @@ fn inspect_contracts() -> anyhow::Result<()> {
 
 ## Next steps
 
-- See [CLI reference](/vimanam/cli-reference/) for every command-line flag.
-- See [Benchmarks & v2.2 analysis](/vimanam/benchmarks/) for measured latency, memory, and token reduction numbers.
+- See [CLI reference](../cli-reference/) for every command-line flag.
+- See [Benchmarks & v2.2 analysis](../benchmarks/) for measured latency, memory, and token reduction numbers.

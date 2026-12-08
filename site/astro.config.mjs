@@ -1,10 +1,8 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 
-// Deploys to GitHub Pages at https://noemaforge.github.io/vimanam/
 export default defineConfig({
-  site: 'https://noemaforge.github.io',
-  base: '/vimanam',
+  site: 'https://docs.vimanam.dev',
   integrations: [
     starlight({
       title: 'Vimanam',

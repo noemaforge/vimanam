@@ -26,7 +26,7 @@ Neutral contract v2 surfaces (`vimanam diff --format json`) now carry source doc
 
 Callers that want compact CI changelogs without embedded surfaces can continue to pass `--omit-surfaces`, whose output is byte-identical to 2.4.0.
 
-For more information, see [Neutral JSON contract v2](/vimanam/json-contracts/).
+For more information, see [Neutral JSON contract v2](../../json-contracts/).
 
 ## GitHub build-provenance attestations for release archives
 
@@ -38,7 +38,7 @@ Release workflows now generate SLSA build-provenance attestations for every plat
 gh attestation verify vimanam-x86_64-unknown-linux-gnu.tar.xz --repo noemaforge/vimanam
 ```
 
-For more information, see [Installation & completions](/vimanam/installation/).
+For more information, see [Installation & completions](../../installation/).
 
 ## Protobuf moved enum label wire fix (`ENUM_VALUE_NUMBER_REUSED`)
 
@@ -48,7 +48,7 @@ For more information, see [Installation & completions](/vimanam/installation/).
 
 The Lean 4 Protobuf model (`formal/VimanamProofs/ProtobufCompat.lean`) now proves exact `iff` wire-gate equivalence across both messages and enums (`enum_wire_gate_iff_hazard`, `fragment_wire_gate_iff_hazard`) with zero open gaps.
 
-For more information, see [Protocol Buffers and gRPC](/vimanam/protobuf/).
+For more information, see [Protocol Buffers and gRPC](../../protobuf/).
 
 ## Dedicated Protobuf `/presence` and `/syntax` rules
 
@@ -57,7 +57,7 @@ For more information, see [Protocol Buffers and gRPC](/vimanam/protobuf/).
 - **Field explicit presence (`FIELD_SAME_PRESENCE`):** Switching a proto3 scalar between implicit and explicit presence (`int32 a` ↔ `optional int32 a`) is now rated `Breaking` with `source`-only impact (`--breaking wire --fail-on-breaking` exits `0`; `--breaking source` and `--breaking all` exit `3`) instead of failing wire gates under `PROTOBUF_SURFACE_CHANGED`.
 - **File syntax (`FILE_SAME_SYNTAX`):** Switching between `proto2` and `proto3` (including on empty, extension-only, and uniquely paired renamed files) now reports `FILE_SAME_SYNTAX` (`Breaking`, `wire` + `source`). Both rules keep neutral `ChangeKind::ConstraintChanged`, preserving `vc2_` IDs.
 
-For more information, see [Protocol Buffers and gRPC](/vimanam/protobuf/).
+For more information, see [Protocol Buffers and gRPC](../../protobuf/).
 
 ## Before you upgrade
 
