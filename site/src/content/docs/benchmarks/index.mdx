@@ -119,7 +119,16 @@ All measurements on these pages come from public open-source specifications (plu
   - For 2.3.0: [`scripts/benchmark-v23-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-v23-results.json), [`scripts/eval-context-accuracy-v23-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/eval-context-accuracy-v23-results.json), and [`scripts/benchmark-diff-refs-v23-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-diff-refs-v23-results.json)
   - The accuracy checks [`scripts/benchmark-diff-accuracy.py`](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-diff-accuracy.py) and [`scripts/benchmark-diff-accuracy-formats.py`](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-diff-accuracy-formats.py), with 2.3.0 [OpenAPI](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-diff-accuracy-v23-results.json), [GraphQL](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-diff-accuracy-graphql-v23-results.json) and [Protobuf](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-diff-accuracy-protobuf-v23-results.json) results
 
-## Reproduce all captures
+## Reproduce the v2.5.0 benchmarks
+
+The v2.5.0 results were captured from pre-release builds. Some raw captures report
+`vimanam 2.4.0` for the candidate because its version string had yet to be bumped.
+The [v2.5.0 comparison](./v2-5-vs-v2-4/#measurement-conditions) identifies the candidate by
+source commit and binary SHA-256. Use the v2.5.0 release binary to repeat the
+measurements for the released version.
+
+The LLM evaluation commands still use v2.4.0 because they reproduce the original
+trials. The v2.5.0 candidate produced byte-identical Markdown for those prompts.
 
 ```bash
 # 1. Pure-Rust .proto compilation verified with empty PATH
@@ -130,11 +139,11 @@ hyperfine --env PATH= --warmup 2 --runs 10 \
 
 # 2. Full public benchmark suite, pinned revision diffs, and 4 external baselines
 uv run --with tiktoken python3 scripts/benchmark-public.py \
-  --baseline /path/to/vimanam-2.3.0 \
-  --candidate /path/to/vimanam-2.4.0 \
+  --baseline /path/to/vimanam-2.4.0 \
+  --candidate /path/to/vimanam-2.5.0 \
   --corpus /path/to/vimanam-eval-corpus \
   --runs 10 \
-  --output scripts/benchmark-v24-results.json
+  --output scripts/benchmark-v25-results.json
 
 # 3. Serial 6-condition LLM evaluation (cold trials + warm replays; ~1 h, a few USD).
 #    Build the pinned corpus first: see "Corpus" in scripts/README.md.
@@ -157,19 +166,19 @@ uv run --with tiktoken python3 scripts/eval-context-accuracy.py \
   --output scripts/eval-context-accuracy-v24-cursor-auto-results.json
 
 # 4. OpenAI and Stripe diff timings against a baseline binary
-python3 scripts/benchmark-diff-refs.py --binary /path/to/vimanam-2.4.0 \
-  --baseline /path/to/vimanam-2.3.0 --allow-different \
+python3 scripts/benchmark-diff-refs.py --binary /path/to/vimanam-2.5.0 \
+  --baseline /path/to/vimanam-2.4.0 --allow-different \
   --corpus /path/to/vimanam-eval-corpus --runs 5 \
-  --output scripts/benchmark-diff-refs-v24-results.json
+  --output scripts/benchmark-diff-refs-v25-results.json
 
 # 5. Accuracy against oasdiff, graphql-inspector and buf on real histories
-python3 scripts/benchmark-diff-accuracy.py --binary /path/to/vimanam-2.4.0 \
+python3 scripts/benchmark-diff-accuracy.py --binary /path/to/vimanam-2.5.0 \
   --corpus /path/to/vimanam-eval-corpus \
-  --output scripts/benchmark-diff-accuracy-v24-results.json
-python3 scripts/benchmark-diff-accuracy-formats.py graphql --binary /path/to/vimanam-2.4.0 \
+  --output scripts/benchmark-diff-accuracy-v25-results.json
+python3 scripts/benchmark-diff-accuracy-formats.py graphql --binary /path/to/vimanam-2.5.0 \
   --corpus /path/to/vimanam-eval-corpus \
-  --output scripts/benchmark-diff-accuracy-graphql-v24-results.json
-python3 scripts/benchmark-diff-accuracy-formats.py protobuf --binary /path/to/vimanam-2.4.0 \
+  --output scripts/benchmark-diff-accuracy-graphql-v25-results.json
+python3 scripts/benchmark-diff-accuracy-formats.py protobuf --binary /path/to/vimanam-2.5.0 \
   --corpus /path/to/vimanam-eval-corpus \
-  --output scripts/benchmark-diff-accuracy-protobuf-v24-results.json
+  --output scripts/benchmark-diff-accuracy-protobuf-v25-results.json
 ```

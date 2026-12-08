@@ -8,7 +8,7 @@ description = "Turn OpenAPI, Protocol Buffers, and GraphQL contracts into focuse
 license = "Apache-2.0"
 readme = "README.md"
 repository = "https://github.com/noemaforge/vimanam"
-homepage = "https://noemaforge.github.io/vimanam/"
+homepage = "https://vimanam.dev/"
 keywords = ["openapi", "protobuf", "graphql", "markdown", "llm"]
 categories = ["command-line-utilities", "development-tools"]
 
