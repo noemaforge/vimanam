@@ -9,7 +9,9 @@ You can integrate Vimanam into GitHub Actions with `noemaforge/vimanam-action` o
 
 ## Gate pull requests in GitHub Actions
 
-[`noemaforge/vimanam-action`](https://github.com/noemaforge/vimanam-action) downloads the matching prebuilt binary, verifies its SHA-256 checksum (with GitHub build-provenance attestations published for every release archive; see [Installation & completions](../installation/#verify-your-installation)), and runs Vimanam without installing Rust or `protoc` on the runner.
+[Vimanam Action v2](https://github.com/noemaforge/vimanam-action/releases/tag/v2) offers two modes. Use `mode: docs` to generate Markdown from one spec, or `mode: breaking-check` to compare OpenAPI, Protobuf, or GraphQL contracts across Git revisions. The action downloads a prebuilt CLI, verifies its SHA-256 checksum, and checks its GitHub build-provenance attestation by default for CLI releases v2.5.0 and later. You can run it without installing Rust or `protoc`. See [how to verify release archives](../installation/#verify-your-installation).
+
+The commit SHA in `uses:` pins the action code. The separate `version:` input pins the Vimanam CLI release and defaults to `v2.5.0` in action v2.
 
 ### Block breaking API changes on pull requests
 
@@ -19,7 +21,10 @@ name: API compatibility gate
 on:
   pull_request:
     paths:
-      - 'api/openapi.yaml'
+      - 'api/**'
+
+permissions:
+  contents: read
 
 jobs:
   api-diff:
@@ -30,43 +35,64 @@ jobs:
           fetch-depth: 0
 
       - name: Check for breaking API changes
-        uses: noemaforge/vimanam-action@4599a14c84d9d7bce1ec34ed9f12f3036f06b518 # v1
+        id: vimanam
+        uses: noemaforge/vimanam-action@2f1bd08566347dff7484e4606884a349736d07fe # v2
         with:
           version: v2.5.0
-          args: >-
-            diff --from-ref origin/${{ github.base_ref }} --to-ref HEAD
-            --spec api/openapi.yaml --report --fail-on-breaking
+          mode: breaking-check
+          spec: api/openapi.yaml
+          report: true
+
+      - name: Upload the diff reports
+        if: always() && steps.vimanam.outputs.json-report != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vimanam-reports
+          path: |
+            ${{ steps.vimanam.outputs.json-report }}
+            ${{ steps.vimanam.outputs.markdown-report }}
 ```
 
-Because `--fail-on-breaking` exits with status `3` only on breaking changes, non-breaking additions and review notices pass while breaking changes fail the check with a Markdown table in the job log.
+On a pull request, the action defaults to the PR base SHA and compares it with the checked-out `HEAD`. On a push, it defaults to the event's `before` SHA. Set `base-ref` explicitly for a different baseline or a manually dispatched workflow. Use `fetch-depth: 0` to include the base revision, and set `spec` to the repository-relative path at `HEAD`. Vimanam follows detectable renames back to the base.
 
-### Keep committed Markdown or Skill trees fresh
+The action writes JSON and Markdown reports, adds the Markdown to the job summary, and exposes `breaking`, `non_breaking`, and `review` counts. Breaking changes fail the step with exit code 3 after the reports are written. Set `fail-on-breaking: false` for a warning-only check. Optional PR comments use `comment: true` and require `pull-requests: write`. On fork PRs with a read-only token, the action skips the comment and still runs the gate.
+
+### Keep committed Markdown fresh
 
 ```yaml
-- uses: noemaforge/vimanam-action@4599a14c84d9d7bce1ec34ed9f12f3036f06b518 # v1
+- uses: noemaforge/vimanam-action@2f1bd08566347dff7484e4606884a349736d07fe # v2
   with:
     version: v2.5.0
+    mode: docs
     spec: api/openapi.yaml
     output: docs/api-map.md
     detail: summary
 
-- name: Fail if generated API map drifted
+- name: Fail if the generated API map drifted
   run: git diff --exit-code -- docs/api-map.md
 ```
 
-### Gate Protobuf wire compatibility without `protoc`
+Use this after checkout when `docs/api-map.md` is tracked in Git. For CLI flags beyond the named inputs, use `extra-args` with one argument per line.
+
+### Gate Protobuf and GraphQL changes
 
 ```yaml
-- name: Check wire compatibility on .proto changes
-  run: |
-    vimanam diff \
-      --from-ref origin/${{ github.base_ref }} \
-      --to-ref HEAD \
-      --spec proto/service.proto \
-      -I proto \
-      --breaking wire \
-      --fail-on-breaking
+- uses: noemaforge/vimanam-action@2f1bd08566347dff7484e4606884a349736d07fe # v2
+  with:
+    version: v2.5.0
+    mode: breaking-check
+    spec: proto/service.proto
+    proto-path: proto
+    breaking: wire
 ```
+
+For GraphQL SDL, set `spec` to a `.graphql` or `.graphqls` file. For GraphQL introspection JSON, also set `format: graphql`, because automatic detection treats `.json` as OpenAPI. Breaking checks run on supported Linux and macOS runners. Windows x86-64 supports docs mode.
+
+### Upgrade from v1
+
+Update the action pin to the v2 commit shown above. Existing generation workflows use docs mode by default. Pin `version` to control when the generated output changes. For a Git-based compatibility gate, use `mode: breaking-check` and its named inputs. In docs mode, replace the deprecated whitespace-split `args` input with `extra-args`.
+
+See the [v2 action reference](https://github.com/noemaforge/vimanam-action/blob/2f1bd08566347dff7484e4606884a349736d07fe/README.md#inputs) for the full input and output tables.
 
 ## Embed Vimanam as a Rust library
 
