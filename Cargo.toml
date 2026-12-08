@@ -109,7 +109,7 @@ serde = { version = "1.0", features = ["derive"] }
 # preserve_order keeps serde_json::Value object keys in spec order, so the
 # OpenAPI 2.0 `securityDefinitions` (read via the extensions map) and `$ref`
 # resolution preserve declaration order rather than sorting alphabetically.
-serde_json = { version = "1.0", features = ["preserve_order"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
 # Pure-Rust, unsafe-free YAML 1.2 deserializer with parsing budgets (#4)
 serde-saphyr = { version = "2.2", default-features = false, features = ["deserialize"], optional = true }
 
