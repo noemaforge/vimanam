@@ -364,8 +364,9 @@ fn replay(rust: &str, cases: &[Value], seen: &mut BTreeSet<&'static str>) -> Vec
 #[test]
 fn oracle() {
     let replayed = ["Severity.json"];
-    // Replayed by `contract::protobuf::formal_oracle`.
-    let elsewhere = ["Protobuf.json"];
+    // Replayed by contract::protobuf::formal_oracle, and by the removal
+    // policy's CLI harness and cli::removal_policy::tests, respectively.
+    let elsewhere = ["Protobuf.json", "Removal.json"];
     let dir = oracle_dir();
     if !dir.is_dir() {
         // A packaged crate may leave formal/ out; the repository always has it,
@@ -399,7 +400,7 @@ fn oracle() {
     expected.sort();
     assert_eq!(
         present, expected,
-        "every formal/oracle/*.json file needs a replay here"
+        "every formal/oracle/*.json file needs a registered replay"
     );
 
     let mut failures = Vec::new();

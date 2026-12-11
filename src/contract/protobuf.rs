@@ -1233,6 +1233,17 @@ fn fact(
     c.refresh_id();
     c
 }
+pub(crate) fn number_reserved(entity: &Entity, number: i64) -> bool {
+    entity.attributes["reserved_numbers"]
+        .as_array()
+        .is_some_and(|ranges| {
+            ranges.iter().any(|r| {
+                r[0].as_i64().is_some_and(|lo| number >= lo)
+                    && r[1].as_i64().is_some_and(|hi| number < hi)
+            })
+        })
+}
+
 /// Compare native surfaces with adapter-owned source and wire verdicts.
 pub fn diff(old: &Document, new: &Document) -> Result<Vec<Change>> {
     let old_doc = old;
@@ -1395,14 +1406,7 @@ pub fn diff(old: &Document, new: &Document) -> Result<Vec<Change>> {
                     .get(parent_id.as_str())
                     .map_or(&[][..], Vec::as_slice);
                 if !new_by_id.contains_key(&e.id) {
-                    let reserved = parent.attributes["reserved_numbers"]
-                        .as_array()
-                        .is_some_and(|ranges| {
-                            ranges.iter().any(|r| {
-                                r[0].as_i64().is_some_and(|lo| i64::from(number) >= lo)
-                                    && r[1].as_i64().is_some_and(|hi| i64::from(number) < hi)
-                            })
-                        });
+                    let reserved = number_reserved(parent, i64::from(number));
                     let reused = siblings_new.iter().any(|n| {
                         n.kind == e.kind
                             && matches!(
@@ -1520,14 +1524,7 @@ pub fn diff(old: &Document, new: &Document) -> Result<Vec<Change>> {
             continue;
         };
         if let Some(parent) = e.parent.as_ref().and_then(|p| old_by_id.get(p)) {
-            let reserved = parent.attributes["reserved_numbers"]
-                .as_array()
-                .is_some_and(|ranges| {
-                    ranges.iter().any(|r| {
-                        r[0].as_i64().is_some_and(|lo| i64::from(number) >= lo)
-                            && r[1].as_i64().is_some_and(|hi| i64::from(number) < hi)
-                    })
-                });
+            let reserved = number_reserved(parent, i64::from(number));
             let name_reserved =
                 parent.attributes["reserved_names"]
                     .as_array()

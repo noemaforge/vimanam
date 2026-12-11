@@ -121,6 +121,10 @@ fn write_diff_inner<W: Write>(
         write_affected_operations(writer, diff)?;
     }
 
+    write_deltas(writer, deltas)
+}
+
+fn write_deltas<W: Write>(writer: &mut W, deltas: Option<&Deltas>) -> Result<()> {
     if let Some(deltas) = deltas {
         writeln!(writer)?;
         writeln!(writer, "## Deltas")?;
@@ -250,6 +254,88 @@ pub(crate) fn write_diff_v2<W: Write>(
         }
     }
     Ok(())
+}
+
+/// The opt-in report uses the same effective facts and counts as v2 JSON.
+#[cfg(feature = "cli")]
+pub(crate) fn write_removal_policy_diff<W: Write>(
+    writer: &mut W,
+    diff: &SpecDiff,
+    deltas: Option<&Deltas>,
+    document: &crate::contract::json::JsonDiff,
+) -> Result<()> {
+    use crate::contract::{NativeLocation, Severity};
+
+    let title = if diff.old_title == diff.new_title {
+        diff.old_title.clone()
+    } else {
+        format!("{} → {}", diff.old_title, diff.new_title)
+    };
+    writeln!(
+        writer,
+        "# API Diff: {} {} → {}\n",
+        v2_cell(&title),
+        v2_cell(&diff.old_version),
+        v2_cell(&diff.new_version),
+    )?;
+    for entry in &diff.unparsed_definitions {
+        writeln!(writer, "> **Warning:** {}.\n", v2_cell(&entry.to_string()))?;
+    }
+    writeln!(
+        writer,
+        "Deprecation removal policy enabled. This report and `--fail-on-breaking` use the effective contract v2 verdicts.\n"
+    )?;
+    let summary = &document.summary;
+    writeln!(
+        writer,
+        "**Summary:** {} operations added, {} removed, {} changed; {} breaking, {} non-breaking, {} to review",
+        summary.operations_added,
+        summary.operations_removed,
+        summary.operations_changed,
+        summary.breaking,
+        summary.non_breaking,
+        summary.review,
+    )?;
+    for (severity, heading, count) in [
+        (Severity::Breaking, "Breaking changes", summary.breaking),
+        (
+            Severity::NonBreaking,
+            "Non-breaking changes",
+            summary.non_breaking,
+        ),
+        (Severity::Review, "Needs review", summary.review),
+    ] {
+        if count == 0 {
+            continue;
+        }
+        writeln!(writer, "\n## {heading} ({count})\n")?;
+        writeln!(writer, "| Change | Subject | Detail |")?;
+        writeln!(writer, "|--------|---------|--------|")?;
+        for change in document.changes.iter().filter(|c| c.severity == severity) {
+            let subject = match &change.native {
+                NativeLocation::Openapi {
+                    method: Some(method),
+                    path: Some(path),
+                    pointer,
+                    ..
+                } => {
+                    format!("{method} {path}{pointer}")
+                }
+                NativeLocation::Openapi { pointer, .. } => pointer.clone(),
+                _ => continue,
+            };
+            let label = change.native_kind.replace('_', " ");
+            writeln!(
+                writer,
+                "| {} | {} | {} |",
+                v2_cell(&label),
+                v2_cell(&subject),
+                v2_cell(&change.details.to_string())
+            )?;
+        }
+    }
+    write_affected_operations(writer, diff)?;
+    write_deltas(writer, deltas)
 }
 
 #[cfg(feature = "cli")]

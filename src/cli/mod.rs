@@ -2,6 +2,7 @@
 
 mod config;
 mod diff_inputs;
+mod removal_policy;
 use crate::{costs, diff, markdown, parser, report, selection, stats};
 pub use config::Cli;
 
@@ -16,7 +17,7 @@ use log::info;
 use self::config::{Commands, DiffArgs, DiffFormatArg, build_config};
 use crate::markdown::generate_markdown_with_notices;
 use crate::models::{ApiDocumentation, DocConfig};
-use parser::{parse_openapi, parse_openapi_bytes};
+use parser::parse_openapi;
 
 /// Writes the documentation and, unless `--no-report` was given, the spec
 /// hygiene report after it. Both the file and stdout paths go through here so
@@ -66,6 +67,11 @@ fn run_diff<W: Write>(
     check_omit_surfaces(args)?;
     check_context_token_args(args)?;
     let (exclude_extensions, include_extensions) = check_extension_args(args)?;
+    let policy = removal_notice(args);
+    anyhow::ensure!(
+        policy.is_none() || args.contract == 2,
+        "--deprecation-notice-days requires --contract 2"
+    );
     // Each input is read once and parsed from the exact bytes that get hashed,
     // so `file_sha256` can never refer to different contents than the diff.
     let (old_input, new_input) = diff_inputs::read(args)?;
@@ -107,14 +113,19 @@ fn run_diff<W: Write>(
         ensure_openapi_extension_flags(args)?;
         let old = old_input.protobuf(args.old_proto_roots())?;
         let new = new_input.protobuf(args.new_proto_roots())?;
-        let changes = crate::contract::protobuf::diff(&old, &new)?;
+        let mut changes = crate::contract::protobuf::diff(&old, &new)?;
+        let old_surface = crate::contract::protobuf::adapt(&old);
+        let new_surface = crate::contract::protobuf::adapt(&new);
+        if let Some(policy) = policy {
+            policy.apply_native(&mut changes, &old_surface, &new_surface);
+        }
         let scope = args.breaking.scope();
         let breaking = changes
             .iter()
             .any(|c| crate::contract::protobuf::breaking_gate(c, scope));
         let document = crate::contract::json::to_json(
-            crate::contract::protobuf::adapt(&old),
-            crate::contract::protobuf::adapt(&new),
+            old_surface,
+            new_surface,
             changes,
             &old_sha,
             &new_sha,
@@ -138,8 +149,9 @@ fn run_diff<W: Write>(
         return Ok(args.fail_on_breaking && breaking);
     }
 
-    let old_parsed = old_input.parse()?;
-    let new_parsed = new_input.parse()?;
+    let mature_notice = policy.is_some_and(removal_policy::Notice::mature);
+    let (old_parsed, old_evidence) = old_input.parse_openapi(mature_notice)?;
+    let (new_parsed, new_evidence) = new_input.parse_openapi(mature_notice)?;
     let old = diff::exclude_extensions(&old_parsed, &exclude_extensions);
     let new = diff::exclude_extensions(&new_parsed, &exclude_extensions);
 
@@ -162,7 +174,7 @@ fn run_diff<W: Write>(
         None
     };
 
-    let neutral = if args.format == DiffFormatArg::Markdown || args.contract == 2 {
+    let mut neutral = if args.format == DiffFormatArg::Markdown || args.contract == 2 {
         Some(crate::contract::json::openapi_from(
             &old,
             &new,
@@ -176,10 +188,19 @@ fn run_diff<W: Write>(
     } else {
         None
     };
+    if mature_notice && let Some(document) = &mut neutral {
+        old_evidence.apply(
+            &new_evidence,
+            &old_parsed,
+            &new_parsed,
+            &spec_diff.changes,
+            document,
+        );
+    }
     // Decided before the document is written (and, under --omit-surfaces,
     // consumed); the complete document is written and flushed before the
     // exit code is returned, so exit 3 never truncates the report.
-    let breaking = if args.format == DiffFormatArg::Markdown {
+    let breaking = if args.format == DiffFormatArg::Markdown && policy.is_none() {
         spec_diff.has_breaking()
     } else {
         neutral
@@ -189,11 +210,12 @@ fn run_diff<W: Write>(
     match (&args.output, args.format) {
         (Some(output_path), DiffFormatArg::Markdown) => {
             let mut writer = BufWriter::new(create_output_file(output_path)?);
-            diff::write_diff_v2(
+            write_openapi_diff(
                 &mut writer,
                 &spec_diff,
                 deltas.as_ref(),
                 neutral.as_ref().expect("Markdown has v2 facts"),
+                policy.is_some(),
             )
             .context("Failed to write diff")?;
             writer.flush().context("Failed to write diff")?;
@@ -210,11 +232,12 @@ fn run_diff<W: Write>(
             info!("Diff written to: {:?}", output_path);
         }
         (None, DiffFormatArg::Markdown) => {
-            diff::write_diff_v2(
+            write_openapi_diff(
                 output,
                 &spec_diff,
                 deltas.as_ref(),
                 neutral.as_ref().expect("Markdown has v2 facts"),
+                policy.is_some(),
             )
             .context("Failed to write diff")?;
             output.flush().context("Failed to write diff")?;
@@ -229,6 +252,29 @@ fn run_diff<W: Write>(
         }
     }
     Ok(args.fail_on_breaking && breaking)
+}
+
+fn removal_notice(args: &DiffArgs) -> Option<removal_policy::Notice> {
+    let days = std::num::NonZeroU32::new(args.deprecation_notice_days?)?;
+    Some(removal_policy::Notice {
+        days,
+        old_date: args.old_snapshot_date,
+        evaluation_date: args.evaluation_date,
+    })
+}
+
+fn write_openapi_diff<W: Write>(
+    output: &mut W,
+    spec_diff: &diff::SpecDiff,
+    deltas: Option<&diff::Deltas>,
+    document: &crate::contract::json::JsonDiff,
+    policy_enabled: bool,
+) -> Result<()> {
+    if policy_enabled {
+        diff::write_removal_policy_diff(output, spec_diff, deltas, document)
+    } else {
+        diff::write_diff_v2(output, spec_diff, deltas, document)
+    }
 }
 
 /// `--omit-surfaces` only has meaning for v2 JSON, the one output that
@@ -346,15 +392,14 @@ fn run_graphql_diff<W: Write>(
             notice(&format!("vimanam: {side}: {text}"));
         }
     }
-    let changes = graphql::diff(&old, &new)?;
-    let document = crate::contract::json::to_json(
-        graphql::adapt(&old),
-        graphql::adapt(&new),
-        changes,
-        old_sha,
-        new_sha,
-        None,
-    );
+    let mut changes = graphql::diff(&old, &new)?;
+    let old_surface = graphql::adapt(&old);
+    let new_surface = graphql::adapt(&new);
+    if let Some(policy) = removal_notice(args) {
+        policy.apply_native(&mut changes, &old_surface, &new_surface);
+    }
+    let document =
+        crate::contract::json::to_json(old_surface, new_surface, changes, old_sha, new_sha, None);
     let mut writer: Box<dyn Write + '_> = if let Some(path) = &args.output {
         Box::new(BufWriter::new(create_output_file(path)?))
     } else {

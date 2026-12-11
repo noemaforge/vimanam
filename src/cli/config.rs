@@ -368,6 +368,18 @@ pub struct DiffArgs {
     #[arg(long = "include-extensions", value_name = "KEY[,...]")]
     pub include_extensions: Vec<String>,
 
+    /// Rate supported removals of previously deprecated subjects Needs review after DAYS
+    #[arg(long, value_name = "DAYS", value_parser = clap::value_parser!(u32).range(1..))]
+    pub(super) deprecation_notice_days: Option<u32>,
+
+    /// Date by which the old snapshot was available with its deprecation markers
+    #[arg(long, value_name = "YYYY-MM-DD", requires = "deprecation_notice_days", value_parser = super::removal_policy::CalendarDate::parse)]
+    pub(super) old_snapshot_date: Option<super::removal_policy::CalendarDate>,
+
+    /// Date at which to assess the removal
+    #[arg(long, value_name = "YYYY-MM-DD", requires = "deprecation_notice_days", value_parser = super::removal_policy::CalendarDate::parse)]
+    pub(super) evaluation_date: Option<super::removal_policy::CalendarDate>,
+
     /// Exit with status 3 when any breaking change is found, after writing the
     /// full report
     ///

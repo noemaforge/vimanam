@@ -341,4 +341,57 @@ theorem failClosed_keeps_classified (u : Bool) (s : Severity) (h : s ≠ .review
     failClosed u s = s := by
   cases u <;> cases s <;> simp_all [failClosed]
 
+
+/-- Days on a common Gregorian calendar scale. The CLI supplies the old
+snapshot's date and the evaluation date explicitly. -/
+structure RemovalNotice where
+  days : Nat
+  oldDate : Option Nat
+  evaluationDate : Option Nat
+  deriving Repr
+
+def RemovalNotice.mature (n : RemovalNotice) : Bool :=
+  match n.oldDate, n.evaluationDate with
+  | some old, some evaluation => decide (0 < n.days ∧ old + n.days ≤ evaluation)
+  | _, _ => false
+
+/-- State of the same subject on one side. Only an exact, local old-side
+annotation can establish deprecation. -/
+inductive SubjectState
+  | absent
+  | present (deprecated : Bool)
+  deriving DecidableEq, Repr
+
+def eligibleRemoval : SubjectState → SubjectState → Bool
+  | .present true, .absent => true
+  | _, _ => false
+
+/-- Overlay on an existing verdict. The adapter supplies whether the removal
+is a supported kind with an unambiguous subject. -/
+def removalSeverity (policy : Option RemovalNotice) (supported : Bool)
+    (old new : SubjectState) (base : Severity) : Severity :=
+  if supported && eligibleRemoval old new && (policy.any RemovalNotice.mature) &&
+      base == .breaking
+  then .review
+  else base
+
+def openApiRemoval : Change → Bool
+  | .endpointRemoved _ | .parameterRemoved => true
+  | _ => false
+
+/-- Only a direct operation/parameter fact can use exact local evidence.
+References, schema alterations and moves go through their original tables. -/
+def openApiRemovalSeverity (policy : Option RemovalNotice) (directIdentity : Bool)
+    (old new : SubjectState) (change : Change) : Severity :=
+  removalSeverity policy (openApiRemoval change && directIdentity) old new (severity change)
+
+/-- GraphQL removal classes with a native deprecation flag. -/
+inductive GraphqlRemoval
+  | operation | argument | inputField | outputField | enumValue | other
+  deriving DecidableEq, Repr
+
+def graphqlRemovalSeverity (policy : Option RemovalNotice) (kind : GraphqlRemoval)
+    (old new : SubjectState) (base : Severity) : Severity :=
+  removalSeverity policy (kind != .other) old new base
+
 end Vimanam.Severity

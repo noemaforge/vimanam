@@ -10,12 +10,15 @@ through the real Rust and asserts the same outputs. See formal/README.md,
 import OracleExport.Gen
 import OracleExport.Severity
 import OracleExport.Protobuf
+import OracleExport.Removal
+
 
 open Vimanam.Oracle
 
 def allVectors : List Vectors := [
   Severity.vectors,
-  Protobuf.vectors
+  Protobuf.vectors,
+  Removal.vectors
 ]
 
 def main (args : List String) : IO UInt32 := do

@@ -26,8 +26,20 @@
 
 [[model]]
 lean = "formal/VimanamProofs/Severity.lean"
-read_digest = "v1:sha256:838154e07613085c9b00903004580bf396716c92980291fa79ad98e57a0b40ef"
+read_digest = "v1:sha256:83aad30e7b22b21e347d32e216097bee24ec6c352389e829deadbd7ed46d4ce6"
 rust = [
+  "src/cli/removal_policy.rs#CalendarDate",
+  "src/cli/removal_policy.rs#Notice",
+  "src/cli/removal_policy.rs#should_review",
+  "src/cli/removal_policy.rs#OpenApiEvidence",
+  "src/cli/removal_policy.rs#template_shape",
+  "src/cli/removal_policy.rs#move_path_pattern",
+  "src/diff/mod.rs#version_normalized_path",
+  "src/cli/removal_policy.rs#local_parameters",
+  "src/cli/removal_policy.rs#LocalOperation",
+  "src/cli/removal_policy.rs#graphql_removal",
+  "src/cli/mod.rs#removal_notice",
+  "src/parser.rs#parse_openapi_bytes_observed",
   "src/contract/mod.rs#named_type_severity",
   "src/contract/openapi.rs#compatible_presence",
   "src/contract/openapi.rs#compatible_enum_presence",
@@ -157,8 +169,12 @@ rust = [
 # `adapt` decide which attributes a fragment change touches.
 [[model]]
 lean = "formal/VimanamProofs/Protobuf.lean"
-read_digest = "v1:sha256:465543cd2ee6e21fdcdfcbf7e6715214b8b6f86256829adeb077a6f3938e3cc6"
+read_digest = "v1:sha256:79f59936941dbb746dd766f6fa392127d3c300186ca459de46a926be66f78219"
 rust = [
+  "src/cli/removal_policy.rs#NumberedRemoval",
+  "src/cli/removal_policy.rs#protobuf_removal",
+  "src/cli/removal_policy.rs#protobuf_source_only",
+  "src/contract/protobuf.rs#number_reserved",
   "src/contract/protobuf.rs#ProtobufAdapter",
   "src/contract/protobuf.rs#effective_syntax",
   "src/contract/protobuf.rs#rule",

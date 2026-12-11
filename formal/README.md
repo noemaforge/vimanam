@@ -824,6 +824,27 @@ Markdown and JSON rendering. The CLI wiring (`cli::run_diff` mapping
 `--breaking` through `BreakingArg::scope` to `breaking_gate`) is covered by
 `tests/protobuf_cli.rs`, not by the oracle.
 
+## Deprecation removal overlay (#211)
+
+The [policy design](../docs/deprecation-removal-policy.md) limits Review to
+supported removals with exact old-side deprecation evidence and a full
+explicit notice interval. The tables in `Severity.lean` preserve default
+verdicts and leave all OpenAPI schema changes to the request, response and
+reference rules. `Direction.lean` proves no downgrade without old evidence
+or with an unknown or premature date, and proves that reversing a removal
+leaves the addition verdict alone. `RefDiff.lean` preserves its original
+verdicts through the overlay, including negated and fail-closed uses.
+`Protobuf.lean` proves the unchanged wire gate and preserved impact list.
+
+`lake exe oracle` additionally writes `oracle/Removal.json`. The CLI
+harness in `scripts/formal/check-removal-policy.py` builds real input
+pairs and checks the expected verdict and exit status without changing IDs,
+impacts or other records. It flips each checked verdict in isolation and
+verifies the harness rejects it. The policy's Rust unit replay also isolates
+each Protobuf safety predicate, including combinations a valid descriptor
+cannot encode. The Lean calendar is abstracted to day ordinals. The CLI
+harness instantiates those ordinals with Gregorian date strings.
+
 ## Next candidates
 
 Each is a property the current tests check by fuzzing only.

@@ -2,6 +2,9 @@
 
 `diff --format json` defaults to contract 2. `--contract 1` selects the unchanged OpenAPI v1 serializer and `vc1_` identity construction; `--contract 2` makes the default explicit. OpenAPI Markdown preserves the legacy tables and adds a separately labeled v2 summary and independent type and pagination facts. Markdown and v1 JSON exit gates use legacy verdicts; v2 JSON uses v2 adapter verdicts. The two summaries are separate because v2 adds independent facts and can classify them differently. The package version is independent of the JSON schema version. These additions preserve `parse_openapi`, `diff::diff`, and `diff::json::to_json`.
 
+The opt-in removal policy uses effective v2 verdicts for both OpenAPI Markdown
+and v2 JSON, including their exit gates. [Deprecation-aware removals](deprecation-removal-policy.md)
+
 ## Surface
 
 `contract::Contract` holds a source format, title, version and ordered `entities`. Each entity has a category, name, stable ID, parent, service memberships, references, native location and adapter attributes. A flat node forest with explicit edges allows shared and cyclic named types without copies. Operations may belong to several services. Arguments/results belong to operations; fields and enum values belong to their schema root or enclosing field. A reusable type is a root; inline schemas expose member nodes under the argument/result containing them. Native schema attributes retain constraints, defaults, deprecation, composition and `$ref` identity. `references` contains stable named type IDs, including unresolved local targets; the absence of a target is inspectable rather than silently discarded.

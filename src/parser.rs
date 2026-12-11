@@ -38,6 +38,15 @@ pub fn parse_openapi_bytes(
     extension: &str,
     path: Option<&Path>,
 ) -> Result<ApiDocumentation> {
+    parse_openapi_bytes_observed(bytes, extension, path, |_| {})
+}
+
+pub(crate) fn parse_openapi_bytes_observed(
+    bytes: &[u8],
+    extension: &str,
+    path: Option<&Path>,
+    observe_source: impl FnOnce(&OpenApiSpec),
+) -> Result<ApiDocumentation> {
     let content = String::from_utf8(bytes.to_vec()).context("OpenAPI file is not valid UTF-8")?;
 
     // Format is chosen by extension, case-insensitively.
@@ -58,6 +67,7 @@ pub fn parse_openapi_bytes(
 
     // Validate the parsed spec
     validate_openapi(&spec, path)?;
+    observe_source(&spec);
 
     // Serialize the spec to JSON once so `$ref` resolution can navigate
     // it without re-serializing the (potentially multi-MB) spec per ref.

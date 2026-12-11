@@ -1449,4 +1449,18 @@ private def oas3 (comps : List (String × J)) (resp : J) : J :=
     "GET /a response:200 media:application/xml"]
     && g.all fun r => r.owner == .pair "T" "T" && r.dir == .response && r.severity == .breaking
 
+
+open Vimanam.Severity (RemovalNotice removalSeverity)
+
+/-- Reference-walk rows have no exact local deprecation evidence. This also
+protects their negation and fail-closed decisions. -/
+
+def Rec.policySeverity (r : Rec) (policy : Option RemovalNotice) : Severity :=
+  removalSeverity policy false (.present false) .absent r.severity
+
+
+theorem reference_policy_unchanged (r : Rec) (policy : Option RemovalNotice) :
+    r.policySeverity policy = r.severity := by
+  simp [Rec.policySeverity, removalSeverity]
+
 end Vimanam.RefDiff

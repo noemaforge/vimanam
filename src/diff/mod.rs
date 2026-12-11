@@ -99,7 +99,7 @@ mod value;
 
 pub use render::write_diff;
 #[cfg(feature = "cli")]
-pub(crate) use render::write_diff_v2;
+pub(crate) use render::{write_diff_v2, write_removal_policy_diff};
 #[cfg(feature = "openapi")]
 pub(crate) use value::is_schema_position;
 pub(crate) use value::{
@@ -1119,7 +1119,7 @@ pub(crate) fn endpoint_moves(old: &ApiDocumentation, new: &ApiDocumentation) -> 
 
 /// The path with every whole `v<digits>` segment replaced by `v*`, or `None`
 /// when it has no such segment (so unversioned paths never pair this way).
-fn version_normalized_path(path: &str) -> Option<String> {
+pub(crate) fn version_normalized_path(path: &str) -> Option<String> {
     let is_version = |segment: &str| {
         segment
             .strip_prefix(['v', 'V'])

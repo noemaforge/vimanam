@@ -12,6 +12,15 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
 
 **Change ID impact:** None.
 
+### Added
+
+- **Opt-in deprecation removal policy** (#211). `vimanam diff --deprecation-notice-days DAYS`
+  uses explicit old-snapshot and evaluation dates to rate supported, previously
+  deprecated removals Needs review after the notice period. OpenAPI, GraphQL and
+  Protobuf use their native deprecation markers. Protobuf wire hazards retain
+  their breaking verdicts. Default verdicts and change IDs are unchanged.
+  [Removal policy](docs/deprecation-removal-policy.md)
+
 ## [2.5.0] - 2026-12-07
 
 **Change ID impact:** None — existing `ve2_` entity IDs and `vc2_` change IDs
