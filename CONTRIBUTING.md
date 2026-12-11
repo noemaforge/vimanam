@@ -40,7 +40,7 @@ guides at `docs.vimanam.dev` live in `site/src/content/docs/`. From the reposito
 root, use Node.js 24 to build both.
 
 ```bash
-npm install --prefix site --no-audit --no-fund
+npm ci --prefix site --no-audit --no-fund
 npm run build --prefix site
 ```
 
