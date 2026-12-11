@@ -83,7 +83,7 @@ vimanam diff old.graphql new.graphql --context --max-tokens 2000 --fail-on-break
 - **[OpenAPI & Swagger](https://docs.vimanam.dev/openapi/)** · **[Protocol Buffers & gRPC](https://docs.vimanam.dev/protobuf/)** · **[GraphQL](https://docs.vimanam.dev/graphql/)**
 - **[Contract diff & Git refs](https://docs.vimanam.dev/diff/)** — Breaking-change CI gates (`exit 3`), rename-following Git diffs, and hygiene deltas
 - **[Neutral JSON contract v2](https://docs.vimanam.dev/json-contracts/)** — Stable `ve2_`/`vc2_` SHA-256 IDs and `--contract 1` legacy mode
-- **[CI pipelines & Rust library](https://docs.vimanam.dev/ci-and-library/)** — [`noemaforge/vimanam-action`](https://github.com/noemaforge/vimanam-action) and embedding `vimanam` with `default-features = false`
+- **[CI pipelines & Rust library](https://docs.vimanam.dev/ci-and-library/)** — [Vimanam Action v2](https://github.com/noemaforge/vimanam-action/releases/tag/v2) for Markdown generation and compatibility checks, plus Rust embedding with `default-features = false`
 - **[CLI reference](https://docs.vimanam.dev/cli-reference/)** — Complete options, subcommands (`diff`, `completions`, `man`), and exit codes
 - **[Benchmarks & v2.5 analysis](https://docs.vimanam.dev/benchmarks/)** — Task-accuracy evals (Claude Code & Cursor CLI), exact BPE tokenization, breaking-change accuracy against `oasdiff`, `buf`, and `graphql-inspector` on real release histories, and `v2.5.0` vs `v2.4.0` data
 
