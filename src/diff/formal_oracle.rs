@@ -258,6 +258,24 @@ fn replay(rust: &str, cases: &[Value], seen: &mut BTreeSet<&'static str>) -> Vec
         let input = &case["input"];
         let expected = &case["output"];
         let actual = match rust {
+            "contract::named_type_severity" => {
+                use crate::contract::Severity as S;
+                let values = input
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|v| match v.as_str().unwrap() {
+                        "breaking" => S::Breaking,
+                        "non_breaking" => S::NonBreaking,
+                        "review" => S::Review,
+                        other => panic!("unknown severity {other}"),
+                    });
+                json!(match crate::contract::named_type_severity(values) {
+                    S::Breaking => "breaking",
+                    S::NonBreaking => "non_breaking",
+                    S::Review => "review",
+                })
+            }
             "diff::value::locate, diff::value::under_not" => {
                 let pointer = pointer(input);
                 json!([location_name(locate(&pointer)), under_not(&pointer)])
@@ -346,8 +364,9 @@ fn replay(rust: &str, cases: &[Value], seen: &mut BTreeSet<&'static str>) -> Vec
 #[test]
 fn oracle() {
     let replayed = ["Severity.json"];
-    // Replayed by `contract::protobuf::formal_oracle`.
-    let elsewhere = ["Protobuf.json"];
+    // Replayed by contract::protobuf::formal_oracle, and by the removal
+    // policy's CLI harness and cli::removal_policy::tests, respectively.
+    let elsewhere = ["Protobuf.json", "Removal.json"];
     let dir = oracle_dir();
     if !dir.is_dir() {
         // A packaged crate may leave formal/ out; the repository always has it,
@@ -381,7 +400,7 @@ fn oracle() {
     expected.sort();
     assert_eq!(
         present, expected,
-        "every formal/oracle/*.json file needs a replay here"
+        "every formal/oracle/*.json file needs a registered replay"
     );
 
     let mut failures = Vec::new();

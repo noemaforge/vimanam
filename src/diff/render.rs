@@ -21,6 +21,15 @@ pub fn write_diff<W: Write>(
     diff: &SpecDiff,
     deltas: Option<&Deltas>,
 ) -> Result<()> {
+    write_diff_inner(writer, diff, deltas, false)
+}
+
+fn write_diff_inner<W: Write>(
+    writer: &mut W,
+    diff: &SpecDiff,
+    deltas: Option<&Deltas>,
+    v2_only_changes: bool,
+) -> Result<()> {
     let title = if diff.old_title == diff.new_title {
         diff.old_title.clone()
     } else {
@@ -41,7 +50,14 @@ pub fn write_diff<W: Write>(
     }
 
     if diff.changes.is_empty() {
-        writeln!(writer, "**Summary:** No changes.")?;
+        if v2_only_changes {
+            writeln!(
+                writer,
+                "**Legacy summary:** No legacy changes; see contract v2 facts below."
+            )?;
+        } else {
+            writeln!(writer, "**Summary:** No changes.")?;
+        }
     } else {
         // Each change's severity, classified once: classifying walks the
         // change's pointer, which a cut walk makes very long (#196).
@@ -105,6 +121,10 @@ pub fn write_diff<W: Write>(
         write_affected_operations(writer, diff)?;
     }
 
+    write_deltas(writer, deltas)
+}
+
+fn write_deltas<W: Write>(writer: &mut W, deltas: Option<&Deltas>) -> Result<()> {
     if let Some(deltas) = deltas {
         writeln!(writer)?;
         writeln!(writer, "## Deltas")?;
@@ -129,6 +149,224 @@ pub fn write_diff<W: Write>(
     }
 
     Ok(())
+}
+
+/// CLI report supplements the legacy tables with independently computed v2 facts.
+#[cfg(feature = "cli")]
+pub(crate) fn write_diff_v2<W: Write>(
+    writer: &mut W,
+    diff: &SpecDiff,
+    deltas: Option<&Deltas>,
+    document: &crate::contract::json::JsonDiff,
+) -> Result<()> {
+    use crate::contract::{ChangeKind, NativeLocation, Severity};
+
+    write_diff_inner(writer, diff, deltas, !document.changes.is_empty())?;
+    if document.changes.is_empty() && diff.changes.is_empty() {
+        return Ok(());
+    }
+    let summary = &document.summary;
+    writeln!(writer)?;
+    writeln!(writer, "## Contract v2 summary")?;
+    writeln!(writer)?;
+    writeln!(
+        writer,
+        "The tables above use legacy change counts and verdicts. Contract v2 counts independent type and service facts as well as operation and component facts; Markdown `--fail-on-breaking` uses the legacy verdicts; v2 JSON uses v2 verdicts."
+    )?;
+    writeln!(writer)?;
+    writeln!(
+        writer,
+        "**v2 summary:** {} operations added, {} removed, {} changed; {} breaking, {} non-breaking, {} to review",
+        summary.operations_added,
+        summary.operations_removed,
+        summary.operations_changed,
+        summary.breaking,
+        summary.non_breaking,
+        summary.review
+    )?;
+    let additional: Vec<_> = document
+        .changes
+        .iter()
+        .filter(|change| {
+            change.kind == ChangeKind::PaginationChanged
+                || (change.native_kind == "surface_changed"
+                    && matches!(&change.native,
+                NativeLocation::Openapi { pointer, .. } if pointer.starts_with("/types/")))
+        })
+        .collect();
+    let omitted = |severity| {
+        document
+            .changes
+            .iter()
+            .filter(|c| c.severity == severity)
+            .count()
+            - additional.iter().filter(|c| c.severity == severity).count()
+    };
+    writeln!(writer)?;
+    writeln!(
+        writer,
+        "The v2 totals also include {} breaking, {} non-breaking, and {} review facts not listed in the independent-facts table; these include operation, component, and service facts.",
+        omitted(Severity::Breaking),
+        omitted(Severity::NonBreaking),
+        omitted(Severity::Review)
+    )?;
+    if !additional.is_empty() {
+        writeln!(writer)?;
+        writeln!(writer, "### Independent type and pagination facts")?;
+        writeln!(writer)?;
+        writeln!(
+            writer,
+            "These v2 facts are counted independently of the legacy tables and may describe the same schema edit as a component row above."
+        )?;
+        writeln!(writer)?;
+        writeln!(writer, "| Verdict | Change | Subject | Detail |")?;
+        writeln!(writer, "|---------|--------|---------|--------|")?;
+        for change in additional {
+            let verdict = match change.severity {
+                Severity::Breaking => "Breaking",
+                Severity::NonBreaking => "Non-breaking",
+                Severity::Review => "Needs review",
+            };
+            let label = if change.kind == ChangeKind::PaginationChanged {
+                "Pagination changed".to_string()
+            } else {
+                serde_json::to_value(change.kind)?
+                    .as_str()
+                    .unwrap_or("change")
+                    .replace('_', " ")
+            };
+            let subject = match &change.native {
+                NativeLocation::Openapi {
+                    method: Some(method),
+                    path: Some(path),
+                    ..
+                } => format!("{method} {path}"),
+                NativeLocation::Openapi { pointer, .. } => pointer.clone(),
+                _ => continue,
+            };
+            writeln!(
+                writer,
+                "| {verdict} | {} | {} | {} |",
+                v2_cell(&label),
+                v2_cell(&subject),
+                v2_cell(&change.details.to_string())
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// The opt-in report uses the same effective facts and counts as v2 JSON.
+#[cfg(feature = "cli")]
+pub(crate) fn write_removal_policy_diff<W: Write>(
+    writer: &mut W,
+    diff: &SpecDiff,
+    deltas: Option<&Deltas>,
+    document: &crate::contract::json::JsonDiff,
+) -> Result<()> {
+    use crate::contract::{NativeLocation, Severity};
+
+    let title = if diff.old_title == diff.new_title {
+        diff.old_title.clone()
+    } else {
+        format!("{} → {}", diff.old_title, diff.new_title)
+    };
+    writeln!(
+        writer,
+        "# API Diff: {} {} → {}\n",
+        v2_cell(&title),
+        v2_cell(&diff.old_version),
+        v2_cell(&diff.new_version),
+    )?;
+    for entry in &diff.unparsed_definitions {
+        writeln!(writer, "> **Warning:** {}.\n", v2_cell(&entry.to_string()))?;
+    }
+    writeln!(
+        writer,
+        "Deprecation removal policy enabled. This report and `--fail-on-breaking` use the effective contract v2 verdicts.\n"
+    )?;
+    let summary = &document.summary;
+    writeln!(
+        writer,
+        "**Summary:** {} operations added, {} removed, {} changed; {} breaking, {} non-breaking, {} to review",
+        summary.operations_added,
+        summary.operations_removed,
+        summary.operations_changed,
+        summary.breaking,
+        summary.non_breaking,
+        summary.review,
+    )?;
+    for (severity, heading, count) in [
+        (Severity::Breaking, "Breaking changes", summary.breaking),
+        (
+            Severity::NonBreaking,
+            "Non-breaking changes",
+            summary.non_breaking,
+        ),
+        (Severity::Review, "Needs review", summary.review),
+    ] {
+        if count == 0 {
+            continue;
+        }
+        writeln!(writer, "\n## {heading} ({count})\n")?;
+        writeln!(writer, "| Change | Subject | Detail |")?;
+        writeln!(writer, "|--------|---------|--------|")?;
+        for change in document.changes.iter().filter(|c| c.severity == severity) {
+            let subject = match &change.native {
+                NativeLocation::Openapi {
+                    method: Some(method),
+                    path: Some(path),
+                    pointer,
+                    ..
+                } => {
+                    format!("{method} {path}{pointer}")
+                }
+                NativeLocation::Openapi { pointer, .. } => pointer.clone(),
+                _ => continue,
+            };
+            let label = change.native_kind.replace('_', " ");
+            writeln!(
+                writer,
+                "| {} | {} | {} |",
+                v2_cell(&label),
+                v2_cell(&subject),
+                v2_cell(&change.details.to_string())
+            )?;
+        }
+    }
+    write_affected_operations(writer, diff)?;
+    write_deltas(writer, deltas)
+}
+
+#[cfg(feature = "cli")]
+fn v2_cell(text: &str) -> String {
+    // Entities are decoded after Markdown parsing, preserving literal text
+    // without allowing input to create links, markup, HTML or table cells.
+    let mut escaped = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match ch {
+            '\n' | '\r' => escaped.push_str("<br/>"),
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            '|' => escaped.push_str("&#124;"),
+            '`' => escaped.push_str("&#96;"),
+            '[' => escaped.push_str("&#91;"),
+            ']' => escaped.push_str("&#93;"),
+            '(' => escaped.push_str("&#40;"),
+            ')' => escaped.push_str("&#41;"),
+            '*' => escaped.push_str("&#42;"),
+            '_' => escaped.push_str("&#95;"),
+            '~' => escaped.push_str("&#126;"),
+            '\\' => escaped.push_str("&#92;"),
+            '!' => escaped.push_str("&#33;"),
+            ':' => escaped.push_str("&#58;"),
+            '.' => escaped.push_str("&#46;"),
+            '@' => escaped.push_str("&#64;"),
+            _ => escaped.push(ch),
+        }
+    }
+    escaped
 }
 
 /// `` `Widget` ``, or `` `Pet` → `Dog` `` for a retargeted reference.

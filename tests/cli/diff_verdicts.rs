@@ -446,3 +446,82 @@ fn an_enum_member_is_a_value_so_annotations_and_order_count() {
     assert_eq!(records.len(), 1, "{records:?}");
     assert_eq!(records[0].1, "review");
 }
+
+#[test]
+fn markdown_exposes_v2_pagination_and_named_types_with_matching_gate() {
+    let old = json!({
+        "openapi":"3.0.3", "info":{"title":"Patients","version":"1"},
+        "paths": {
+            "/patients":{"get":{"responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"type":"array","items":{"type":"string"}}}}}}}},
+            "/stats":{"get":{"responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Stats"}}}}}}}
+        },
+        "components":{"schemas":{"Stats":{"type":"object","properties":{"count":{"type":"integer"}}}}}
+    });
+    let mut new = old.clone();
+    new["paths"]["/patients"]["get"]["parameters"] = json!([
+        {"name":"cursor","in":"query","schema":{"type":"string"}},
+        {"name":"limit","in":"query","schema":{"type":"integer"}}
+    ]);
+    new["paths"]["/patients"]["get"]["responses"]["200"]["content"]["application/json"]["schema"] =
+        json!({"$ref":"#/components/schemas/PatientPage"});
+    new["components"]["schemas"]["PatientPage"] = json!({"type":"object","properties":{"items":{"type":"array","items":{"type":"string"}},"next_cursor":{"type":"string"}}});
+    new["components"]["schemas"]["Stats"]["properties"]["generated_at"] = json!({"type":"string"});
+    let dir = tempfile::tempdir().unwrap();
+    let old = write_spec(&dir, "old.json", &old);
+    let new = write_spec(&dir, "new.json", &new);
+    let (markdown, md_code) = crate::common::diff_run(&[&old, &new, "--fail-on-breaking"]);
+    let (json, json_code) =
+        crate::common::diff_run(&[&old, &new, "--fail-on-breaking", "--format", "json"]);
+    let document: Value = serde_json::from_str(&json).unwrap();
+    let summary = &document["summary"];
+    let expected = format!(
+        "{} breaking, {} non-breaking, {} to review",
+        summary["breaking"], summary["non_breaking"], summary["review"]
+    );
+    assert!(markdown.contains(&expected), "{markdown}");
+    assert!(
+        markdown.contains("Pagination changed") && markdown.contains("next_cursor"),
+        "{markdown}"
+    );
+    assert!(
+        markdown.contains("/types/Stats") && markdown.contains("generated_at"),
+        "{markdown}"
+    );
+    assert!(
+        markdown.contains("/types/PatientPage") && markdown.contains("type added"),
+        "{markdown}"
+    );
+    assert!(
+        markdown.contains("Non-breaking | field added | /types/Stats"),
+        "{markdown}"
+    );
+    assert_eq!(md_code, json_code);
+    assert_eq!(md_code, 3);
+}
+
+#[test]
+fn v2_only_type_facts_are_labeled_and_table_cells_are_safe() {
+    let old = json!({"openapi":"3.0.3","info":{"title":"My API **Summary:** No changes.","version":"1"},"paths":{},"components":{"schemas":{}}});
+    let mut new = old.clone();
+    new["components"]["schemas"]["Odd|`name\nnext <b>[example](https://example.test)</b> & www.example.com hello@example.com"] =
+        json!({"type":"object"});
+    let dir = tempfile::tempdir().unwrap();
+    let old = write_spec(&dir, "old.json", &old);
+    let new = write_spec(&dir, "new.json", &new);
+    let (markdown, code) = crate::common::diff_run(&[&old, &new, "--fail-on-breaking"]);
+    assert_eq!(code, 0, "{markdown}");
+    assert!(
+        markdown.starts_with("# API Diff: My API **Summary:** No changes. 1 → 1\n"),
+        "{markdown}"
+    );
+    assert!(
+        markdown.contains("No legacy changes; see contract v2 facts below"),
+        "{markdown}"
+    );
+    assert!(markdown.contains("Odd&#124;&#96;name<br/>next &lt;b&gt;&#91;example&#93;&#40;https&#58;&#126;1&#126;1example&#46;test&#41;&lt;&#126;1b&gt; &amp; www&#46;example&#46;com hello&#64;example&#46;com"), "{markdown}");
+    let row = markdown
+        .lines()
+        .find(|line| line.contains("type added"))
+        .unwrap();
+    assert_eq!(row.matches(" | ").count(), 3, "{row}");
+}

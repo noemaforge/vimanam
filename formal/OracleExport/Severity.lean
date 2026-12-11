@@ -174,6 +174,11 @@ def vectors : Vectors :=
         "enum_report: the enum keyword of a root schema, old and new each absent (null) or a list of distinct integers; output is [pointer, kind, request verdict, response verdict] per reported change, in order."
       ]
       fns := [
+        { lean := "Severity.namedTypeSeverity", rust := "contract::named_type_severity",
+          cases := ([[], [.nonBreaking], [.review], [.breaking],
+            [.nonBreaking, .review], [.review, .breaking], [.breaking, .nonBreaking],
+            [.nonBreaking, .nonBreaking]] : List (List Severity)).map fun xs =>
+              case (toJson ((xs.map sevName).toArray)) (toJson (sevName (namedTypeSeverity xs))) },
         { lean := "Severity.locate, Severity.underNot", rust := "diff::value::locate, diff::value::under_not",
           cases := locateCases (fixedPointers ++ randomPtrs) },
         { lean := "Severity.requestSeverity", rust := "diff::severity(RequestSchemaChanged)",

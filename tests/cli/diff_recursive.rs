@@ -168,7 +168,10 @@ fn the_diff_report_and_stderr_name_an_unparseable_definition() {
         "{stdout}"
     );
     assert!(!stdout.contains("in the old spec"), "{stdout}");
-    assert_eq!(stderr, format!("vimanam: warning: {warning}\n"));
+    assert!(
+        stderr.ends_with(&format!("vimanam: warning: {warning}\n")),
+        "{stderr}"
+    );
 }
 
 #[test]

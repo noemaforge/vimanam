@@ -151,3 +151,21 @@ import VimanamProofs
 #print axioms Vimanam.Protobuf.valueReservedFacts_ok
 #print axioms Vimanam.Protobuf.diff_ok
 #print axioms Vimanam.Protobuf.fails_all_iff
+
+#print axioms Vimanam.Severity.named_type_issue204
+
+#print axioms Vimanam.Severity.removal_policy_disabled
+#print axioms Vimanam.Severity.removal_without_old_evidence
+#print axioms Vimanam.Severity.removal_same_change_deprecation
+#print axioms Vimanam.Severity.removal_old_date_unknown
+#print axioms Vimanam.Severity.removal_evaluation_date_unknown
+#print axioms Vimanam.Severity.removal_before_notice
+#print axioms Vimanam.Severity.removal_on_notice
+#print axioms Vimanam.Severity.removal_swap
+#print axioms Vimanam.Severity.openapi_schema_policy_unchanged
+#print axioms Vimanam.Severity.openapi_move_policy_unchanged
+#print axioms Vimanam.RefDiff.reference_policy_unchanged
+#print axioms Vimanam.Protobuf.removal_preserves_impacts
+#print axioms Vimanam.Protobuf.removal_wire_verdict_unchanged
+#print axioms Vimanam.Protobuf.removal_wire_gate_unchanged
+#print axioms Vimanam.Protobuf.removal_unreserved_number

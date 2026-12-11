@@ -114,6 +114,7 @@ to pointers through `locate` and `under_not`; nothing uses `native_decide`.
 | `response_media_type_not_like_enum_member` | The deliberate asymmetry: unlike a response `enum` member (#169), a removed response media type is Breaking. |
 | `media_type_swap` | Swapping old and new turns each media-type verdict into its opposite, in both directions. |
 | `component_follows_direction` | `ComponentSchemaChanged` (#181) with a plain reach uses the table of its direction, so every theorem above holds for component changes too. |
+| `named_type_issue204` | An unused named type remains Review; an exactly matched response use inherits Non-breaking, and mixed use verdicts use the strictest. |
 | `component_negated_review` | `ComponentSchemaChanged` reached through `not` (`negated`) is Review. |
 | `failClosed_never_review`, `failClosed_plain`, `failClosed_keeps_classified` | A change that fails closed (`diff::FailClosed`: inside a `definitions` entry that does not deserialise, #188, or at or beneath a one-sided `$ref` refused past the expansion budget or chain cap, #187) is never Review (`failClosed` makes Review Breaking); without the flag nothing changes, and a Breaking or Non-breaking verdict always stands. |
 | `component_matches_inline` | Reporting a component change once gives each occurrence's verdict: for a `$ref` in schema position at `pre` (not under `not`), the change at component pointer `p ≠ []` gets the verdict the inlined change at `pre ++ p` gets. |
@@ -822,6 +823,27 @@ and renamed files, the bundled-file filter (`google/protobuf/`), Editions
 Markdown and JSON rendering. The CLI wiring (`cli::run_diff` mapping
 `--breaking` through `BreakingArg::scope` to `breaking_gate`) is covered by
 `tests/protobuf_cli.rs`, not by the oracle.
+
+## Deprecation removal overlay (#211)
+
+The [policy design](../docs/deprecation-removal-policy.md) limits Review to
+supported removals with exact old-side deprecation evidence and a full
+explicit notice interval. The tables in `Severity.lean` preserve default
+verdicts and leave all OpenAPI schema changes to the request, response and
+reference rules. `Direction.lean` proves no downgrade without old evidence
+or with an unknown or premature date, and proves that reversing a removal
+leaves the addition verdict alone. `RefDiff.lean` preserves its original
+verdicts through the overlay, including negated and fail-closed uses.
+`Protobuf.lean` proves the unchanged wire gate and preserved impact list.
+
+`lake exe oracle` additionally writes `oracle/Removal.json`. The CLI
+harness in `scripts/formal/check-removal-policy.py` builds real input
+pairs and checks the expected verdict and exit status without changing IDs,
+impacts or other records. It flips each checked verdict in isolation and
+verifies the harness rejects it. The policy's Rust unit replay also isolates
+each Protobuf safety predicate, including combinations a valid descriptor
+cannot encode. The Lean calendar is abstracted to day ordinals. The CLI
+harness instantiates those ordinals with Gregorian date strings.
 
 ## Next candidates
 

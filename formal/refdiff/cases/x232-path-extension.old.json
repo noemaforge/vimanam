@@ -1,0 +1,8 @@
+{
+  "openapi": "3.0.3",
+  "info": {"title": "Paths extension fixture", "version": "1.0.0"},
+  "paths": {
+    "/health": {"get": {"responses": {"200": {"description": "OK"}}}},
+    "x-fake": {"get": {"responses": {"200": {"description": "OK", "content": {"application/json": {"schema": {"type": "string"}}}}}}}
+  }
+}

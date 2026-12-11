@@ -1,3 +1,4 @@
+use prost::Message as _;
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 use vimanam::contract::{
@@ -243,6 +244,24 @@ fn presence_breaks_source_only_while_syntax_and_renamed_extension_syntax_break_w
         let changes = protobuf::diff(old, new).unwrap();
         assert!(has_rule(&changes, "FILE_SAME_SYNTAX", "wire"));
         assert!(has_rule(&changes, "FILE_SAME_SYNTAX", "source"));
+        let syntax_changes = changes
+            .iter()
+            .filter(|c| c.native_kind == "FILE_SAME_SYNTAX")
+            .collect::<Vec<_>>();
+        assert!(!syntax_changes.is_empty());
+        assert!(syntax_changes.iter().all(|c| {
+            c.details["before"]["value"] == "" && c.details["after"]["value"] == "proto3"
+        }));
+        assert_eq!(
+            syntax_changes
+                .iter()
+                .map(|c| c.id.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "vc2_2e660f8fb98af3b41388504f9ea50222aab7b1900ae280e9b8bcee1580827aba",
+                "vc2_9dd7667d5d5217c56beb23dce67e94b9c461286829dab95be6b679545e43297c",
+            ]
+        );
         assert!(changes.iter().all(|c| {
             c.native_kind != "PROTOBUF_SURFACE_CHANGED" || c.details["pointer"] != "/syntax"
         }));
@@ -275,6 +294,53 @@ fn presence_breaks_source_only_while_syntax_and_renamed_extension_syntax_break_w
         has_rule(&renamed_changes, "FILE_SAME_SYNTAX", "source"),
         "{renamed_changes:#?}"
     );
+}
+
+#[test]
+fn implicit_and_explicit_proto2_syntax_compare_equal_and_keep_raw_attributes() {
+    let (implicit, renamed) = proto2_pair(
+        "syntax = \"proto2\"; package demo; message M { optional int32 id = 1; }",
+        "syntax = \"proto2\"; package demo; message M { optional int32 id = 1; }",
+    );
+    let mut descriptor =
+        prost_types::FileDescriptorSet::decode(implicit.descriptor_bytes.as_slice()).unwrap();
+    descriptor.file[0].syntax = Some("proto2".into());
+    let explicit = Document::decode(&descriptor.encode_to_vec()).unwrap();
+
+    assert!(protobuf::diff(&implicit, &explicit).unwrap().is_empty());
+
+    // File renames take a separate syntax comparison path in `protobuf::diff`.
+    let mut renamed_descriptor =
+        prost_types::FileDescriptorSet::decode(renamed.descriptor_bytes.as_slice()).unwrap();
+    renamed_descriptor.file[0].syntax = Some("proto2".into());
+    let renamed_explicit = Document::decode(&renamed_descriptor.encode_to_vec()).unwrap();
+    assert!(
+        protobuf::diff(&implicit, &renamed_explicit)
+            .unwrap()
+            .is_empty()
+    );
+    let implicit_contract = protobuf::adapt(&implicit);
+    let explicit_contract = protobuf::adapt(&explicit);
+    let syntax_values = |contract: &vimanam::contract::Contract| {
+        contract
+            .entities
+            .iter()
+            .filter(|e| e.attributes.get("syntax").is_some())
+            .map(|e| e.attributes["syntax"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert!(
+        syntax_values(&implicit_contract)
+            .iter()
+            .all(|syntax| syntax.is_empty())
+    );
+    assert!(!syntax_values(&implicit_contract).is_empty());
+    assert!(
+        syntax_values(&explicit_contract)
+            .iter()
+            .all(|syntax| syntax == "proto2")
+    );
+    assert!(!syntax_values(&explicit_contract).is_empty());
 }
 #[test]
 fn field_rename_is_source_not_wire_break() {

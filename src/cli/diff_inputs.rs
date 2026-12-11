@@ -9,10 +9,11 @@ use std::{
 use anyhow::{Context, Result, bail};
 use protox::file::{ChainFileResolver, File as ProtoxFile, FileResolver, GoogleFileResolver};
 
-use super::{config::DiffArgs, file_extension, parse_openapi_bytes};
+use super::{config::DiffArgs, file_extension, removal_policy::OpenApiEvidence};
 use crate::{
     gitrefs::{MaterializedSpec, Repository},
     models::ApiDocumentation,
+    parser::parse_openapi_bytes_observed,
 };
 
 pub(super) struct Input {
@@ -229,9 +230,23 @@ impl Input {
         compile_with_resolver(resolver, Path::new(&entry_name))
     }
 
-    pub fn parse(&self) -> Result<ApiDocumentation> {
-        parse_openapi_bytes(&self.bytes, &file_extension(&self.path), Some(&self.path))
-            .with_context(|| format!("Failed to parse {}", self.source))
+    pub(super) fn parse_openapi(
+        &self,
+        capture_evidence: bool,
+    ) -> Result<(ApiDocumentation, OpenApiEvidence)> {
+        let mut evidence = OpenApiEvidence::default();
+        let doc = parse_openapi_bytes_observed(
+            &self.bytes,
+            &file_extension(&self.path),
+            Some(&self.path),
+            |spec| {
+                if capture_evidence {
+                    evidence = OpenApiEvidence::read(spec);
+                }
+            },
+        )
+        .with_context(|| format!("Failed to parse {}", self.source))?;
+        Ok((doc, evidence))
     }
 }
 

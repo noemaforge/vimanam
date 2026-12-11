@@ -847,13 +847,22 @@ structure Endpoint where
 def endpoints (doc : J) : List Endpoint :=
   match doc.field? "paths" with
   | some (.obj ps) =>
-    ps.flatMap fun (path, item) =>
+    ps.filter (fun (path, _) => !path.startsWith "x-") |>.flatMap fun (path, item) =>
       let pp := match item.field? "parameters" with
         | some (.arr xs) => xs
         | _ => []
       methods.filterMap fun m =>
         (item.field? m).map fun op => ⟨m.toUpper, path, op, pp⟩
   | _ => []
+
+-- Paths Object extensions are metadata, even when their values resemble
+-- PathItems with HTTP methods. They must not create oracle endpoints.
+#guard
+  let doc := .obj [("paths", .obj [
+    ("/health", .obj [("get", .obj [])]),
+    ("x-fake", .obj [("get", .obj [])]),
+    ("x-owner", .str "team")])]
+  (endpoints doc).map (fun e => (e.method, e.path)) == [("GET", "/health")]
 
 /-- The document's components (`parser::extract_schemas`): every
 `components.schemas` entry, then every top-level `definitions` entry whose
@@ -1439,5 +1448,19 @@ private def oas3 (comps : List (String × J)) (resp : J) : J :=
   g.map (·.use) == ["GET /a response:200 media:application/json",
     "GET /a response:200 media:application/xml"]
     && g.all fun r => r.owner == .pair "T" "T" && r.dir == .response && r.severity == .breaking
+
+
+open Vimanam.Severity (RemovalNotice removalSeverity)
+
+/-- Reference-walk rows have no exact local deprecation evidence. This also
+protects their negation and fail-closed decisions. -/
+
+def Rec.policySeverity (r : Rec) (policy : Option RemovalNotice) : Severity :=
+  removalSeverity policy false (.present false) .absent r.severity
+
+
+theorem reference_policy_unchanged (r : Rec) (policy : Option RemovalNotice) :
+    r.policySeverity policy = r.severity := by
+  simp [Rec.policySeverity, removalSeverity]
 
 end Vimanam.RefDiff

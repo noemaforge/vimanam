@@ -1,5 +1,5 @@
 //! OpenAPI adapter. Legacy endpoint diff rules are retained; independent named
-//! type facts are review because a type can occur in both input and output.
+//! type facts inherit matching directional use verdicts when available.
 use super::*;
 use crate::diff::{self, Location, ValueChange, ValueChangeKind};
 use crate::resolve::{DocResolver, PairResolver, RefEdge, contains_ref, schema_json};
@@ -406,10 +406,35 @@ fn verdict(s: diff::Severity) -> Severity {
     }
 }
 
+/// Project a present schema for compatibility comparison and preserve its
+/// presence envelope.
+fn compatible_presence(presence: &Value) -> Value {
+    let mut result = presence.clone();
+    if result["present"] == true
+        && let Some(value) = result.get_mut("value")
+    {
+        crate::utils::canonicalize_schema_value(value);
+        *value = semantic_attributes(value);
+    }
+    result
+}
+
+/// Sort a whole enum keyword by canonical literal representation. Objects
+/// remain opaque enum values, including keys named like schema annotations.
+fn compatible_enum_presence(presence: &Value) -> Value {
+    let mut result = presence.clone();
+    if result["present"] == true
+        && let Some(Value::Array(values)) = result.get_mut("value")
+    {
+        values.sort_by_key(diff::json::canonical_json);
+    }
+    result
+}
+
 /// Compare OpenAPI contracts through the neutral change model. Existing
 /// operation-specific severity rules are reused, not inferred from neutral kind.
-/// Unused and shared named type facts are additional review records; affected
-/// operation records provide directional breaking verdicts.
+/// Named type facts inherit their strictest exact directional use verdict;
+/// unmatched facts remain review.
 ///
 /// Duplicate entity IDs in an adapted surface are returned as an error.
 /// Operations match by exact method and path; see [`diff_with`] for moves.
@@ -895,8 +920,8 @@ fn compare_aligned(
         c.refresh_id();
         changes.push(c);
     }
-    // Named type changes remain independent of reachability. Review avoids
-    // claiming a directional verdict for unused or mixed-use definitions.
+    // Named type changes remain independent facts; directional verdicts come
+    // only from corresponding use facts.
     let types = |c: &Contract| Contract {
         entities: c
             .entities
@@ -906,11 +931,75 @@ fn compare_aligned(
             .collect(),
         ..c.clone()
     };
-    changes.extend(compare(
-        &types(old_surface),
-        &types(new_surface),
-        &OpenApiAdapter,
-    )?);
+    let type_ids: HashSet<&str> = old_surface
+        .entities
+        .iter()
+        .chain(&new_surface.entities)
+        .filter(|e| e.kind == EntityKind::Type)
+        .map(|e| e.id.as_str())
+        .collect();
+    // Index each directional edit once. A type can have many facts and a
+    // component many uses; scanning every legacy change per fact is quadratic.
+    let mut by_type_edit: HashMap<(String, &str), Vec<(Value, Severity)>> = HashMap::new();
+    let mut type_id_by_name: HashMap<&str, String> = HashMap::new();
+    for change in &legacy.changes {
+        let diff::ChangeKind::ComponentSchemaChanged {
+            component,
+            change: edit,
+            ..
+        } = &change.kind
+        else {
+            continue;
+        };
+        // Retargets and aliases do not establish the same named edit.
+        if component.old != component.new || is_schema_keyword_pointer(&edit.pointer, "$ref") {
+            continue;
+        }
+        let id = type_id_by_name.entry(&component.old).or_insert_with(|| {
+            entity_id(
+                Format::Openapi,
+                EntityKind::Type,
+                &format!("/types/{}", escape(&component.old)),
+            )
+        });
+        by_type_edit
+            .entry((id.clone(), edit.pointer.as_str()))
+            .or_default()
+            .push((
+                json!(diff::json::json_schema_change(edit)),
+                verdict(diff::severity(change)),
+            ));
+    }
+    let mut type_changes = compare(&types(old_surface), &types(new_surface), &OpenApiAdapter)?;
+    for fact in &mut type_changes {
+        if !type_ids.contains(fact.subject.as_str()) {
+            continue;
+        }
+        let Some(pointer) = fact.details.get("pointer").and_then(Value::as_str) else {
+            continue;
+        };
+        let schema_position = diff::is_schema_position(pointer);
+        let enum_keyword = pointer
+            .strip_suffix("/enum")
+            .is_some_and(diff::is_schema_position);
+        let matches = |left: &Value, right: &Value| {
+            left == right
+                || (schema_position && compatible_presence(left) == compatible_presence(right))
+                || (enum_keyword
+                    && compatible_enum_presence(left) == compatible_enum_presence(right))
+        };
+        let severities = by_type_edit
+            .get(&(fact.subject.clone(), pointer))
+            .into_iter()
+            .flatten()
+            .filter(|(edit, _)| {
+                matches(&edit["before"], &fact.details["before"])
+                    && matches(&edit["after"], &fact.details["after"])
+            })
+            .map(|(_, severity)| *severity);
+        fact.severity = named_type_severity(severities);
+    }
+    changes.extend(type_changes);
     // The mature endpoint differ intentionally omits some neutral facts (for
     // example query defaults and deprecated inline response fields). Compare
     // operation-local schema nodes and append only facts outside its coverage.
@@ -1813,6 +1902,10 @@ fn later_request_body_subject(
 /// `then`, `else`) are already inside the child schema, so that token is
 /// tested. `schema` is the argument-attribute wrapper around a body schema.
 fn is_schema_deprecation_pointer(pointer: &str) -> bool {
+    is_schema_keyword_pointer(pointer, "deprecated")
+}
+
+fn is_schema_keyword_pointer(pointer: &str, keyword: &str) -> bool {
     let Some(path) = pointer.strip_prefix('/') else {
         return false;
     };
@@ -1828,7 +1921,7 @@ fn is_schema_deprecation_pointer(pointer: &str) -> bool {
     }
     let mut node = Node::Schema;
     for token in path.split('/').map(crate::utils::decode_json_pointer_token) {
-        if node == Node::Schema && token == "deprecated" {
+        if node == Node::Schema && token == keyword {
             return true;
         }
         node = match node {
@@ -2135,6 +2228,24 @@ fn pagination_strength(evidence: &Value) -> (&'static str, String) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn compatibility_projection_preserves_presence_and_literals() {
+        use super::*;
+        let absent = json!({"present":false});
+        let null = json!({"present":true,"value":null});
+        assert_ne!(compatible_presence(&absent), compatible_presence(&null));
+        let schema = json!({"present":true,"value":{"type":"object","properties":{"deprecated":{"type":"string","deprecated":true}},"default":{"description":"data"}}});
+        let projected = compatible_presence(&schema);
+        assert_eq!(
+            projected["value"]["properties"]["deprecated"],
+            json!({"type":"string"})
+        );
+        assert_eq!(projected["value"]["default"]["description"], "data");
+        assert!(!diff::is_schema_position("/enum/0"));
+        assert!(!diff::is_schema_position("/default"));
+        assert!(diff::is_schema_position("/properties/deprecated"));
+    }
+
     use super::{PAGINATION_LEVELS, pagination_with};
     use crate::models::ApiDocumentation;
     use crate::resolve::DocResolver;

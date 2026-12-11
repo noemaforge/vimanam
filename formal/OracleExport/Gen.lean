@@ -62,6 +62,7 @@ structure Fn where
 /-- One model's vector file. -/
 structure Vectors where
   model : String
+  leanFile : Option String := none
   seed : UInt64
   /-- How the model's abstractions were instantiated, and any restriction on
   the inputs; free text, for people. -/
@@ -74,7 +75,8 @@ def Vectors.render (v : Vectors) : String := Id.run do
   let q (s : String) : String := (toJson s).compress
   let mut out := "{\n"
   out := out ++ s!"\"model\": {q v.model},\n"
-  out := out ++ s!"\"lean\": {q s!"formal/VimanamProofs/{v.model}.lean"},\n"
+  let modelFile := v.leanFile.getD v.model
+  out := out ++ s!"\"lean\": {q s!"formal/VimanamProofs/{modelFile}.lean"},\n"
   out := out ++ s!"\"generator\": {q "formal/OracleExport/Main.lean"},\n"
   out := out ++ s!"\"seed\": {v.seed.toNat},\n"
   out := out ++ "\"notes\": [\n"

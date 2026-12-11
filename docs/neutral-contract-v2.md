@@ -1,6 +1,9 @@
 # Neutral contract and JSON v2
 
-`diff --format json` defaults to contract 2. `--contract 1` selects the unchanged OpenAPI v1 serializer and `vc1_` identity construction; `--contract 2` makes the default explicit. Markdown remains the existing OpenAPI report. A v2 JSON exit gate uses v2 adapter verdicts; a v1 gate uses v1 verdicts. The package version is independent of the JSON schema version. These additions preserve `parse_openapi`, `diff::diff`, and `diff::json::to_json`.
+`diff --format json` defaults to contract 2. `--contract 1` selects the unchanged OpenAPI v1 serializer and `vc1_` identity construction; `--contract 2` makes the default explicit. OpenAPI Markdown preserves the legacy tables and adds a separately labeled v2 summary and independent type and pagination facts. Markdown and v1 JSON exit gates use legacy verdicts; v2 JSON uses v2 adapter verdicts. The two summaries are separate because v2 adds independent facts and can classify them differently. The package version is independent of the JSON schema version. These additions preserve `parse_openapi`, `diff::diff`, and `diff::json::to_json`.
+
+The opt-in removal policy uses effective v2 verdicts for both OpenAPI Markdown
+and v2 JSON, including their exit gates. [Deprecation-aware removals](deprecation-removal-policy.md)
 
 ## Surface
 
@@ -121,7 +124,7 @@ GraphQL service and type roots may refer to the same named root type through an 
 
 ## Shared and unused types
 
-All named types are present, including unused types. An added type is non-breaking; a removed or changed type is review, because a declaration alone does not establish input/output direction or a client dependency. These independent type facts (`native_kind` `surface_changed`) compare each type's own attributes, with nested `$ref`s as edges.
+All named types are present, including unused types. Added types are non-breaking. Removed types are review. Independent type facts (`native_kind` `surface_changed`) compare each type’s own attributes, with nested `$ref`s as edges. A schema edit inherits the strictest directional use verdict for the same component, pointer and before/after values, compared under the schema compatibility projection. If no use matches, it remains review. A match requires the same reference target on both sides. Verdict changes preserve the change ID.
 
 `$ref` targets are compared as edges (#181). An operation's parameters, request body and responses are compared locally: wherever both sides reference a component at the same position, the pair of target names is an edge and the comparison does not descend into it; where only one side references a component and the other is an inline object, that reference is expanded in place, so inline ↔ referenced moves stay use-site facts. Keys beside a `$ref` other than annotations (`description`, `title`, `example`, `examples`, `deprecated` and `x-*`, the keys canonicalization strips; `default` counts as semantic) override the target in resolution, so they form an overlay: each is compared at the reference with its effective value (the sibling's, else the target's), and a change in the target under an overlaid top-level key is not listed for a use that reaches the target only through that overlay. Edges under an overlaid key of the next component are likewise not followed; an alias passes its incoming overlay on to its target. Cycles are ordinary graph cycles. Each `(old component, new component)` pair an edge reaches (directly or through other changed components) is compared once, the same way. A shared schema can be both input and output, with opposite nullability or enum verdicts, so a change inside a component is reported once **per usage direction** that reaches it, with the existing directional verdict:
 

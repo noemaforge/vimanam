@@ -620,4 +620,66 @@ theorem issue184_component_repros :
       = .nonBreaking := by
   decide
 
+/-- Unused types remain conservative; response-only additions agree. -/
+theorem named_type_issue204 :
+    namedTypeSeverity [] = .review ∧
+    namedTypeSeverity [severity (.componentSchemaChanged .response false
+      ["properties", "generated_at"] (.added .other))] = .nonBreaking ∧
+    namedTypeSeverity [.nonBreaking, .review, .breaking] = .breaking := by
+  decide
+
+
+theorem removal_policy_disabled (supported : Bool) (old new : SubjectState) (base : Severity) :
+    removalSeverity none supported old new base = base := by
+  simp [removalSeverity]
+
+theorem removal_without_old_evidence (policy : Option RemovalNotice) (supported : Bool)
+    (old new : SubjectState) (base : Severity) (h : old ≠ .present true) :
+    removalSeverity policy supported old new base = base := by
+  cases old with
+  | absent => simp [removalSeverity, eligibleRemoval]
+  | present d => cases d <;> simp_all [removalSeverity, eligibleRemoval]
+
+theorem removal_same_change_deprecation (policy : Option RemovalNotice) (supported : Bool) :
+    removalSeverity policy supported (.present false) .absent .breaking = .breaking := by
+  simp [removalSeverity, eligibleRemoval]
+
+theorem removal_old_date_unknown (days : Nat) (evaluation : Option Nat)
+    (supported : Bool) (old new : SubjectState) (base : Severity) :
+    removalSeverity (some ⟨days, none, evaluation⟩) supported old new base = base := by
+  simp [removalSeverity, RemovalNotice.mature]
+
+theorem removal_evaluation_date_unknown (days : Nat) (snapshot : Option Nat)
+    (supported : Bool) (old new : SubjectState) (base : Severity) :
+    removalSeverity (some ⟨days, snapshot, none⟩) supported old new base = base := by
+  cases snapshot <;> simp [removalSeverity, RemovalNotice.mature]
+
+theorem removal_before_notice (days old endDate : Nat) (h : endDate < old + days) :
+    removalSeverity (some ⟨days, some old, some endDate⟩) true
+      (.present true) .absent .breaking = .breaking := by
+  simp [removalSeverity, eligibleRemoval, RemovalNotice.mature, Nat.not_le_of_lt h]
+
+theorem removal_on_notice (days old : Nat) (h : 0 < days) :
+    removalSeverity (some ⟨days, some old, some (old + days)⟩) true
+      (.present true) .absent .breaking = .review := by
+  simp [removalSeverity, eligibleRemoval, RemovalNotice.mature, h]
+
+theorem removal_swap (policy : Option RemovalNotice) (supported d : Bool) (addition : Severity) :
+    removalSeverity policy supported .absent (.present d) addition = addition ∧
+    (eligibleRemoval (.present d) .absent = d) := by
+  cases d <;> simp [removalSeverity, eligibleRemoval]
+
+theorem openapi_schema_policy_unchanged (policy : Option RemovalNotice) (direct : Bool)
+    (old new : SubjectState) (p : Pointer) (k : Kind) :
+    openApiRemovalSeverity policy direct old new (.requestSchemaChanged p k) =
+      requestSeverity p k ∧
+    openApiRemovalSeverity policy direct old new (.responseSchemaChanged p k) =
+      responseSeverity p k := by
+  simp [openApiRemovalSeverity, removalSeverity, openApiRemoval, severity]
+
+theorem openapi_move_policy_unchanged (policy : Option RemovalNotice) (direct : Bool)
+    (old new : SubjectState) :
+    openApiRemovalSeverity policy direct old new .endpointMoved = .breaking := by
+  simp [openApiRemovalSeverity, removalSeverity, openApiRemoval, severity]
+
 end Vimanam.Severity

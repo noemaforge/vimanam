@@ -82,6 +82,7 @@ vimanam diff old.graphql new.graphql --context --max-tokens 2000 --fail-on-break
 - **[Split trees & Skill mode](https://docs.vimanam.dev/split-and-skills/)** — `--split`, `--output-mode skill`, `--overview-max-tokens`, and manifest protections
 - **[OpenAPI & Swagger](https://docs.vimanam.dev/openapi/)** · **[Protocol Buffers & gRPC](https://docs.vimanam.dev/protobuf/)** · **[GraphQL](https://docs.vimanam.dev/graphql/)**
 - **[Contract diff & Git refs](https://docs.vimanam.dev/diff/)** — Breaking-change CI gates (`exit 3`), rename-following Git diffs, and hygiene deltas
+- **[Deprecation-aware removals](docs/deprecation-removal-policy.md)** — Opt-in notice periods and compatibility gates for supported OpenAPI, GraphQL and Protobuf removals
 - **[Neutral JSON contract v2](https://docs.vimanam.dev/json-contracts/)** — Stable `ve2_`/`vc2_` SHA-256 IDs and `--contract 1` legacy mode
 - **[CI pipelines & Rust library](https://docs.vimanam.dev/ci-and-library/)** — [Vimanam Action v2](https://github.com/noemaforge/vimanam-action/releases/tag/v2) for Markdown generation and compatibility checks, plus Rust embedding with `default-features = false`
 - **[CLI reference](https://docs.vimanam.dev/cli-reference/)** — Complete options, subcommands (`diff`, `completions`, `man`), and exit codes

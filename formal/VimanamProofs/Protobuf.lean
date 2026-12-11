@@ -53,6 +53,8 @@ file and package changes and renamed files, the bundled-file filter, Editions
 (rejected before diffing), and how descriptors are compiled or decoded.
 -/
 
+import VimanamProofs.Severity
+
 namespace Vimanam.Protobuf
 
 /-! ## The rule table (`ProtobufAdapter`, `rule`) -/
@@ -517,5 +519,61 @@ def diff (om gm : Option Msg) (oe ge : Option Enum) : List Fact :=
 gate (`cli::run_diff`). -/
 def fails (sc : Scope) (fs : List Fact) : Bool :=
   fs.any fun f => breakingGate sc f.sev f.impacts
+
+
+open Vimanam.Severity (RemovalNotice SubjectState removalSeverity)
+
+/-- Only direct RPC removals and genuinely vacated, reserved optional field
+or enum numbers in surviving containers qualify. These guards are independent
+of the base verdict and preserve separately reported wire hazards. -/
+inductive RemovalSubject
+  | rpc
+  | numbered (parentSurvives reserved vacated sameNameSurvives required : Bool)
+  | other
+  deriving Repr
+
+def RemovalSubject.safe : RemovalSubject → Bool
+  | .rpc => true
+  | .numbered parent reserved vacated sameName required =>
+    parent && reserved && vacated && !sameName && !required
+  | .other => false
+
+def removalVerdict (policy : Option RemovalNotice) (subject : RemovalSubject)
+    (old new : SubjectState) (base : Severity) (impacts : List Impact) : Severity :=
+  match base with
+  | .breaking =>
+    if removalSeverity policy (subject.safe && !impacts.contains .wire) old new .breaking ==
+        .review then .review else .breaking
+  | s => s
+
+def Fact.withRemovalPolicy (f : Fact) (policy : Option RemovalNotice)
+    (subject : RemovalSubject) (old new : SubjectState) : Fact :=
+  { f with sev := removalVerdict policy subject old new f.sev f.impacts }
+
+theorem removal_preserves_impacts (f : Fact) (policy : Option RemovalNotice)
+    (subject : RemovalSubject) (old new : SubjectState) :
+    (f.withRemovalPolicy policy subject old new).impacts = f.impacts := rfl
+
+theorem removal_wire_verdict_unchanged (policy : Option RemovalNotice)
+    (subject : RemovalSubject) (old new : SubjectState) (base : Severity)
+    (impacts : List Impact) (h : Impact.wire ∈ impacts) :
+    removalVerdict policy subject old new base impacts = base := by
+  cases base <;> simp [removalVerdict, removalSeverity, h]
+
+theorem removal_wire_gate_unchanged (f : Fact) (policy : Option RemovalNotice)
+    (subject : RemovalSubject) (old new : SubjectState) :
+    breakingGate .wire (f.withRemovalPolicy policy subject old new).sev
+      (f.withRemovalPolicy policy subject old new).impacts = breakingGate .wire f.sev f.impacts := by
+  by_cases h : Impact.wire ∈ f.impacts
+  · rw [removal_preserves_impacts]
+    unfold Fact.withRemovalPolicy
+    rw [removal_wire_verdict_unchanged policy subject old new f.sev f.impacts h]
+  · simp [breakingGate, inScope, removal_preserves_impacts, h]
+
+theorem removal_unreserved_number (policy : Option RemovalNotice)
+    (parent vacated sameName required : Bool) :
+    removalVerdict policy (.numbered parent false vacated sameName required)
+      (.present true) .absent .breaking [.source, .wireJson] = .breaking := by
+  simp [removalVerdict, RemovalSubject.safe, removalSeverity]
 
 end Vimanam.Protobuf

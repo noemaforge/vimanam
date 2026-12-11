@@ -268,12 +268,14 @@ pub fn to_json(
         .chain(&new.entities)
         .map(|e| (e.id.as_str(), e))
         .collect();
+    // Preserve membership against every old entity ID while avoiding a full
+    // old-surface scan for each new operation.
+    let old_ids: std::collections::HashSet<_> =
+        old.entities.iter().map(|e| e.id.as_str()).collect();
     let surviving: BTreeSet<_> = new
         .entities
         .iter()
-        .filter(|e| {
-            e.kind == super::EntityKind::Operation && old.entities.iter().any(|o| o.id == e.id)
-        })
+        .filter(|e| e.kind == super::EntityKind::Operation && old_ids.contains(e.id.as_str()))
         .map(|e| e.id.as_str())
         // A moved operation survives under its new coordinate.
         .chain(

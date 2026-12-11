@@ -203,6 +203,18 @@ pub enum Severity {
     Review,
 }
 
+/// Aggregate only already matched directional verdicts; absence is conservative.
+#[cfg(any(test, feature = "openapi"))]
+pub(crate) fn named_type_severity(uses: impl IntoIterator<Item = Severity>) -> Severity {
+    uses.into_iter()
+        .reduce(|a, b| match (a, b) {
+            (Severity::Breaking, _) | (_, Severity::Breaking) => Severity::Breaking,
+            (Severity::Review, _) | (_, Severity::Review) => Severity::Review,
+            _ => Severity::NonBreaking,
+        })
+        .unwrap_or(Severity::Review)
+}
+
 /// Opt-in before/after operation vendor-extension metadata attached to a
 /// [`Change`] (`diff --include-extensions`). Excluded from [`change_id`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -483,6 +495,18 @@ pub trait Adapter {
         subject.attributes.clone()
     }
 
+    /// Present the source surface value for a difference in normalized
+    /// attributes. Adapters that normalize equivalent representations can
+    /// preserve the original value in change details and IDs.
+    fn attribute_detail_value<'a>(
+        &self,
+        _subject: &'a Entity,
+        _pointer: &str,
+        value: &'a Value,
+    ) -> &'a Value {
+        value
+    }
+
     /// Refine a native location for an attribute pointer.
     fn change_location(&self, subject: &Entity, _pointer: &str) -> NativeLocation {
         subject.native.clone()
@@ -553,11 +577,17 @@ pub fn compare(
             for value in values {
                 use crate::diff::ValueChangeKind as V;
                 let (before, after) = match &value.kind {
-                    V::Added(v) => (json!({"present":false}), json!({"present":true,"value":v})),
-                    V::Removed(v) => (json!({"present":true,"value":v}), json!({"present":false})),
+                    V::Added(v) => (
+                        json!({"present":false}),
+                        json!({"present":true,"value":adapter.attribute_detail_value(next, &value.pointer, v)}),
+                    ),
+                    V::Removed(v) => (
+                        json!({"present":true,"value":adapter.attribute_detail_value(entity, &value.pointer, v)}),
+                        json!({"present":false}),
+                    ),
                     V::Changed { old, new } => (
-                        json!({"present":true,"value":old}),
-                        json!({"present":true,"value":new}),
+                        json!({"present":true,"value":adapter.attribute_detail_value(entity, &value.pointer, old)}),
+                        json!({"present":true,"value":adapter.attribute_detail_value(next, &value.pointer, new)}),
                     ),
                 };
                 let kind = adapter.attribute_kind(entity, &value.pointer, &value.kind);

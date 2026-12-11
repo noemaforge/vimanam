@@ -38,6 +38,15 @@ pub fn parse_openapi_bytes(
     extension: &str,
     path: Option<&Path>,
 ) -> Result<ApiDocumentation> {
+    parse_openapi_bytes_observed(bytes, extension, path, |_| {})
+}
+
+pub(crate) fn parse_openapi_bytes_observed(
+    bytes: &[u8],
+    extension: &str,
+    path: Option<&Path>,
+    observe_source: impl FnOnce(&OpenApiSpec),
+) -> Result<ApiDocumentation> {
     let content = String::from_utf8(bytes.to_vec()).context("OpenAPI file is not valid UTF-8")?;
 
     // Format is chosen by extension, case-insensitively.
@@ -58,6 +67,7 @@ pub fn parse_openapi_bytes(
 
     // Validate the parsed spec
     validate_openapi(&spec, path)?;
+    observe_source(&spec);
 
     // Serialize the spec to JSON once so `$ref` resolution can navigate
     // it without re-serializing the (potentially multi-MB) spec per ref.
@@ -243,7 +253,7 @@ fn extract_services(
     // Union with every tag actually used by an operation — including operations
     // inside `$ref` path items — so an operation tagged with an undeclared tag
     // gets its own service instead of being silently reassigned to the first one.
-    for (_, path_item) in &spec.paths {
+    for (_, path_item) in spec.paths.routes() {
         let resolved_path_item;
         let path_item = if path_item.reference.is_some() {
             match resolve_path_item_ref(spec_json, path_item) {
@@ -320,7 +330,7 @@ fn extract_endpoints(
     // A map of service names to ensure all endpoints are associated with valid services
     let service_map: HashSet<String> = services.iter().map(|s| s.name.clone()).collect();
 
-    for (path, path_item) in &spec.paths {
+    for (path, path_item) in spec.paths.routes() {
         // A path item may itself be a `$ref`; resolve it (warn + skip when it
         // can't be resolved) so its operations aren't silently dropped.
         let resolved_path_item;
@@ -437,7 +447,7 @@ fn extract_endpoints(
                     .collect();
 
                 endpoints.push(Endpoint {
-                    path: path.clone(),
+                    path: path.to_owned(),
                     method: method.to_uppercase(),
                     services: service_tags,
                     summary: operation.summary.clone(),
