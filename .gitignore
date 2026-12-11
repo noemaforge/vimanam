@@ -53,7 +53,6 @@ swagger*.json
 site/node_modules/
 site/dist/
 site/.astro/
-site/package-lock.json
 
 # Lean build output (formal/)
 formal/.lake/
