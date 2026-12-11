@@ -162,7 +162,7 @@ fn run_diff<W: Write>(
         None
     };
 
-    let neutral = if args.format == DiffFormatArg::Json && args.contract == 2 {
+    let neutral = if args.format == DiffFormatArg::Markdown || args.contract == 2 {
         Some(crate::contract::json::openapi_from(
             &old,
             &new,
@@ -179,14 +179,23 @@ fn run_diff<W: Write>(
     // Decided before the document is written (and, under --omit-surfaces,
     // consumed); the complete document is written and flushed before the
     // exit code is returned, so exit 3 never truncates the report.
-    let breaking = neutral
-        .as_ref()
-        .map_or_else(|| spec_diff.has_breaking(), |d| d.has_breaking());
+    let breaking = if args.format == DiffFormatArg::Markdown {
+        spec_diff.has_breaking()
+    } else {
+        neutral
+            .as_ref()
+            .map_or_else(|| spec_diff.has_breaking(), |d| d.has_breaking())
+    };
     match (&args.output, args.format) {
         (Some(output_path), DiffFormatArg::Markdown) => {
             let mut writer = BufWriter::new(create_output_file(output_path)?);
-            diff::write_diff(&mut writer, &spec_diff, deltas.as_ref())
-                .context("Failed to write diff")?;
+            diff::write_diff_v2(
+                &mut writer,
+                &spec_diff,
+                deltas.as_ref(),
+                neutral.as_ref().expect("Markdown has v2 facts"),
+            )
+            .context("Failed to write diff")?;
             writer.flush().context("Failed to write diff")?;
             info!("Diff written to: {:?}", output_path);
         }
@@ -201,8 +210,13 @@ fn run_diff<W: Write>(
             info!("Diff written to: {:?}", output_path);
         }
         (None, DiffFormatArg::Markdown) => {
-            diff::write_diff(output, &spec_diff, deltas.as_ref())
-                .context("Failed to write diff")?;
+            diff::write_diff_v2(
+                output,
+                &spec_diff,
+                deltas.as_ref(),
+                neutral.as_ref().expect("Markdown has v2 facts"),
+            )
+            .context("Failed to write diff")?;
             output.flush().context("Failed to write diff")?;
         }
         (None, DiffFormatArg::Json) => {

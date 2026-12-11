@@ -71,7 +71,7 @@ and compares OpenAPI beside unchanged `parse_openapi` / `diff::diff` APIs.
 `diff --format json` defaults to `--contract 2`; `--contract 1` selects the
 unchanged v1 serializer/IDs/verdict. V2 adds independent named-type/service facts
 and conservative review-only pagination inference; v2 JSON breaking exits use
-v2 summary verdicts. Markdown remains the existing OpenAPI report. Preserve
+v2 summary verdicts. Markdown keeps legacy tables and gating, with a separate v2 summary and independent type and pagination facts. Preserve
 explicit v1 fixture expectations. See `docs/neutral-contract-v2.md` for identity,
 input/output direction, pagination evidence and future GraphQL/protobuf mappings.
 

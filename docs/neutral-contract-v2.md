@@ -1,6 +1,6 @@
 # Neutral contract and JSON v2
 
-`diff --format json` defaults to contract 2. `--contract 1` selects the unchanged OpenAPI v1 serializer and `vc1_` identity construction; `--contract 2` makes the default explicit. Markdown remains the existing OpenAPI report. A v2 JSON exit gate uses v2 adapter verdicts; a v1 gate uses v1 verdicts. The package version is independent of the JSON schema version. These additions preserve `parse_openapi`, `diff::diff`, and `diff::json::to_json`.
+`diff --format json` defaults to contract 2. `--contract 1` selects the unchanged OpenAPI v1 serializer and `vc1_` identity construction; `--contract 2` makes the default explicit. OpenAPI Markdown preserves the legacy tables and adds a separately labeled v2 summary and independent type and pagination facts. Markdown and v1 JSON exit gates use legacy verdicts; v2 JSON uses v2 adapter verdicts. The two summaries are separate because v2 adds independent facts and can classify them differently. The package version is independent of the JSON schema version. These additions preserve `parse_openapi`, `diff::diff`, and `diff::json::to_json`.
 
 ## Surface
 

@@ -75,7 +75,7 @@ broader rules match the other side — intentional, tested);
 moved operations: `openapi::diff_from` aligns old paths, then
 `restore_removal_sides` gives removals old-side subjects/natives
 (additions/changes stay new-side); v2 JSON breaking exits use
-v2 summary verdicts. Markdown remains the existing OpenAPI report. Preserve
+v2 summary verdicts. Markdown keeps legacy tables and gating, with a separate v2 summary and independent type and pagination facts. Preserve
 explicit v1 fixture expectations. See `docs/neutral-contract-v2.md` for identity,
 input/output direction, pagination evidence and future GraphQL/protobuf mappings.
 

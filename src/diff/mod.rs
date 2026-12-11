@@ -98,6 +98,8 @@ mod render;
 mod value;
 
 pub use render::write_diff;
+#[cfg(feature = "cli")]
+pub(crate) use render::write_diff_v2;
 #[cfg(feature = "openapi")]
 pub(crate) use value::is_schema_position;
 pub(crate) use value::{
