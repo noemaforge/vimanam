@@ -1041,6 +1041,9 @@ pub struct ProtobufAdapter;
 impl Adapter for ProtobufAdapter {
     fn normalize_attributes(&self, e: &Entity) -> Value {
         let mut v = e.attributes.clone();
+        if let Some(syntax) = v.get_mut("syntax") {
+            *syntax = effective_syntax(syntax);
+        }
         if let Some(o) = v.get_mut("options").and_then(Value::as_object_mut) {
             o.remove("deprecated");
         }
@@ -1050,6 +1053,18 @@ impl Adapter for ProtobufAdapter {
             o.remove("reserved_names");
         }
         v
+    }
+    fn attribute_detail_value<'a>(
+        &self,
+        e: &'a Entity,
+        pointer: &str,
+        value: &'a Value,
+    ) -> &'a Value {
+        if pointer == "/syntax" {
+            e.attributes.get("syntax").unwrap_or(value)
+        } else {
+            value
+        }
     }
     fn structural_kind(&self, _: &Entity, f: &str) -> Option<ChangeKind> {
         match f {
@@ -1112,6 +1127,17 @@ impl Adapter for ProtobufAdapter {
             _ => (Severity::Review, vec![]),
         };
         (s, imp.into_iter().map(str::to_owned).collect())
+    }
+}
+
+/// An omitted protobuf syntax is the descriptor representation of proto2.
+/// Keep the original value on adapted entities, but compare the two forms as
+/// the same language version.
+fn effective_syntax(syntax: &Value) -> Value {
+    if syntax.as_str() == Some("") {
+        json!("proto2")
+    } else {
+        syntax.clone()
     }
 }
 fn rule(c: &Change) -> &'static str {
@@ -1297,7 +1323,9 @@ pub fn diff(old: &Document, new: &Document) -> Result<Vec<Change>> {
     for (old_name, new_name) in renamed_pairs {
         let old_entity = old_file_entities[old_name.as_str()];
         let new_entity = new_file_entities[new_name.as_str()];
-        if old_entity.attributes["syntax"] != new_entity.attributes["syntax"] {
+        if effective_syntax(&old_entity.attributes["syntax"])
+            != effective_syntax(&new_entity.attributes["syntax"])
+        {
             changes.push(fact(
                 old_entity,
                 ChangeKind::ConstraintChanged,
