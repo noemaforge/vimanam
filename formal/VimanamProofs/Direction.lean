@@ -620,4 +620,12 @@ theorem issue184_component_repros :
       = .nonBreaking := by
   decide
 
+/-- Unused types remain conservative; response-only additions agree. -/
+theorem named_type_issue204 :
+    namedTypeSeverity [] = .review ∧
+    namedTypeSeverity [severity (.componentSchemaChanged .response false
+      ["properties", "generated_at"] (.added .other))] = .nonBreaking ∧
+    namedTypeSeverity [.nonBreaking, .review, .breaking] = .breaking := by
+  decide
+
 end Vimanam.Severity

@@ -181,7 +181,11 @@ fn a_component_used_both_ways_gets_one_record_per_direction_and_trips_the_gate()
         let (document, code) =
             json_run(&old, &new, &["--contract", contract, "--fail-on-breaking"]);
         assert_eq!(code, 3, "contract {contract}: {document}");
-        assert_eq!(document["summary"]["breaking"], 1, "contract {contract}");
+        assert_eq!(
+            document["summary"]["breaking"],
+            if contract == "1" { 1 } else { 2 },
+            "contract {contract}"
+        );
     }
 
     // Widening the enum instead breaks nobody on the request side and only

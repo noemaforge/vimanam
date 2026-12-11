@@ -26,9 +26,14 @@
 
 [[model]]
 lean = "formal/VimanamProofs/Severity.lean"
-read_against = "faa5d66b8c7f"
-read_digest = "v1:sha256:daeb6dd4c6e32c412d6196ce15a34207c7a804cd78895bdaa654b77e6f1597f0"
+read_digest = "v1:sha256:838154e07613085c9b00903004580bf396716c92980291fa79ad98e57a0b40ef"
 rust = [
+  "src/contract/mod.rs#named_type_severity",
+  "src/contract/openapi.rs#compatible_presence",
+  "src/contract/openapi.rs#compatible_enum_presence",
+  "src/diff/value.rs#is_schema_position",
+  "src/contract/openapi.rs#compare_aligned",
+  "src/contract/openapi.rs#is_schema_keyword_pointer",
   "src/diff/mod.rs#Severity",
   "src/diff/mod.rs#ChangeKind",
   "src/diff/mod.rs#Direction",

@@ -239,13 +239,11 @@ fn escaped_named_refs_compositions_and_mixed_usage_keep_coherent_ids() {
     assert_eq!(directional[0].details["direction"], "request");
     assert_eq!(directional[1].details["direction"], "response");
     assert_ne!(directional[0].uses, directional[1].uses);
-    // The independent named-type facts stay review.
-    assert!(
-        facts
-            .iter()
-            .filter(|c| c.subject == ty.id && c.native_kind == "surface_changed")
-            .all(|c| c.severity == Severity::Review)
-    );
+    // The matching named-type edit inherits the strictest directional verdict.
+    assert!(facts.iter().any(|c| c.subject == ty.id
+        && c.native_kind == "surface_changed"
+        && c.details["pointer"] == "/properties/~0field~1/type"
+        && c.severity == Severity::Breaking));
     let ids: std::collections::BTreeSet<_> = facts.iter().map(|c| &c.id).collect();
     assert_eq!(ids.len(), facts.len());
 }
@@ -1719,4 +1717,99 @@ fn openapi_v2_entities_carry_descriptions_and_summaries_without_affecting_diffs_
         json!("OAS2 doc")
     );
     assert!(openapi_diff(&oas2_doc, &oas2_plain).is_empty());
+}
+
+#[test]
+fn named_type_verdict_tracks_only_exact_component_edits() {
+    let mut old = spec();
+    old["openapi"] = json!("3.1.0");
+    old["components"]["schemas"]["Stats"] =
+        json!({"type":"object","properties":{"count":{"type":"integer"}}});
+    old["paths"]["/stats"] = json!({"get":{"responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Stats"}}}}}}});
+    let mut new = old.clone();
+    new["components"]["schemas"]["Stats"]["properties"]["generated_at"] =
+        json!({"type":"string","deprecated":true});
+    new["components"]["schemas"]["Unused"]["properties"]["generated_at"] = json!({"type":"string"});
+    new["components"]["schemas"]["Stats"]["properties"]["$ref"] = json!({"type":"string"});
+    new["components"]["schemas"]["Stats"]["properties"]["count"]["enum"] =
+        json!([{"z":0,"a":0},{"b":0}]);
+    new["components"]["schemas"]["Stats"]["properties"]["condition"] =
+        json!({"if":{"type":"string","description":"annotation"}});
+    new["components"]["schemas"]["Stats"]["properties"]["choice"] =
+        json!({"enum":[{"z":0,"a":0},{"b":0}]});
+    let before = parse(&old);
+    let after = parse(&new);
+    let facts = openapi_diff(&before, &after);
+    let surface = contract::openapi::adapt(&after);
+    let id = |name: &str| {
+        surface
+            .entities
+            .iter()
+            .find(|e| e.kind == EntityKind::Type && e.name == name)
+            .unwrap()
+            .id
+            .clone()
+    };
+    let type_fact = |name: &str| {
+        facts
+            .iter()
+            .find(|c| {
+                c.subject == id(name)
+                    && c.native_kind == "surface_changed"
+                    && c.details["pointer"] == "/properties/generated_at"
+            })
+            .unwrap()
+    };
+    assert_eq!(type_fact("Stats").severity, Severity::NonBreaking);
+    assert_eq!(
+        type_fact("Stats").details["after"]["value"]["deprecated"],
+        true
+    );
+    assert!(facts.iter().any(|c| c.subject == id("Stats")
+        && c.native_kind == "surface_changed"
+        && c.details["pointer"] == "/properties/$ref"
+        && c.severity == Severity::NonBreaking));
+    for pointer in ["/properties/condition", "/properties/choice"] {
+        assert!(
+            facts.iter().any(|c| c.subject == id("Stats")
+                && c.native_kind == "surface_changed"
+                && c.details["pointer"] == pointer
+                && c.severity == Severity::NonBreaking),
+            "{pointer}: {facts:#?}"
+        );
+    }
+    let enum_facts: Vec<_> = facts
+        .iter()
+        .filter(|c| c.subject == id("Stats") && c.details["pointer"] == "/properties/count/enum")
+        .collect();
+    let enum_use = facts
+        .iter()
+        .find(|c| {
+            c.subject == id("Stats")
+                && c.native_kind == "component_schema_changed"
+                && c.details["schema_change"]["pointer"] == "/properties/count/enum"
+        })
+        .unwrap();
+    assert_eq!(enum_facts.len(), 1);
+    assert_eq!(enum_facts[0].severity, enum_use.severity);
+    assert_ne!(enum_facts[0].severity, Severity::Review);
+    assert_eq!(type_fact("Unused").severity, Severity::Review);
+    let original_id = type_fact("Stats").id.clone();
+    assert!(facts.iter().any(|c| c.subject == id("Stats")
+        && c.native_kind == "component_schema_changed"
+        && c.severity == Severity::NonBreaking));
+    // A negated occurrence is review and must participate without changing IDs.
+    old["paths"]["/negated"] = json!({"get":{"responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"not":{"$ref":"#/components/schemas/Stats"}}}}}}}});
+    new["paths"]["/negated"] = old["paths"]["/negated"].clone();
+    let mixed = openapi_diff(&parse(&old), &parse(&new));
+    let changed = mixed
+        .iter()
+        .find(|c| {
+            c.subject == id("Stats")
+                && c.native_kind == "surface_changed"
+                && c.details["pointer"] == "/properties/generated_at"
+        })
+        .unwrap();
+    assert_eq!(changed.severity, Severity::Review);
+    assert_eq!(changed.id, original_id);
 }

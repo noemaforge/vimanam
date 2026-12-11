@@ -56,6 +56,14 @@ inductive Severity
   | review
   deriving DecidableEq, Repr
 
+/-- Strictest exact use verdict; no matching use remains Review. -/
+def namedTypeSeverity : List Severity → Severity
+  | [] => .review
+  | s :: ss => ss.foldl (fun a b => match a, b with
+      | .breaking, _ | _, .breaking => .breaking
+      | .review, _ | _, .review => .review
+      | _, _ => .nonBreaking) s
+
 /-- A `serde_json::Value`, as far as the table can tell values apart. -/
 inductive Val
   | tru

@@ -98,6 +98,8 @@ mod render;
 mod value;
 
 pub use render::write_diff;
+#[cfg(feature = "openapi")]
+pub(crate) use value::is_schema_position;
 pub(crate) use value::{
     Location, diff_set_member, diff_values, locate, pointer_of, set_member_rewritten, under_not,
 };

@@ -129,6 +129,26 @@ pub(crate) fn locate(pointer: &str) -> Location {
     location
 }
 
+/// Whether a pointer denotes a schema value, not an opaque literal or name map.
+#[cfg(feature = "openapi")]
+pub(crate) fn is_schema_position(pointer: &str) -> bool {
+    if pointer.is_empty() {
+        return true;
+    }
+    if !pointer.starts_with('/') {
+        return false;
+    }
+    let mut node = Node::Schema;
+    for segment in pointer.split('/').skip(1) {
+        let segment = decode_json_pointer_token(segment);
+        if node == Node::SchemaList && segment.parse::<usize>().is_err() {
+            return false;
+        }
+        node = node.child(&segment);
+    }
+    node == Node::Schema
+}
+
 /// The value to compare `present` against when the key for `child` exists on
 /// only one side of a schema object: an empty set for `required` and an empty
 /// map for `properties`, so that members are reported one by one

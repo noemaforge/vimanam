@@ -12,6 +12,16 @@
 "enum_report: the enum keyword of a root schema, old and new each absent (null) or a list of distinct integers; output is [pointer, kind, request verdict, response verdict] per reported change, in order."
 ],
 "functions": [
+{"lean": "Severity.namedTypeSeverity", "rust": "contract::named_type_severity", "cases": [
+{"input":[],"output":"review"},
+{"input":["non_breaking"],"output":"non_breaking"},
+{"input":["review"],"output":"review"},
+{"input":["breaking"],"output":"breaking"},
+{"input":["non_breaking","review"],"output":"review"},
+{"input":["review","breaking"],"output":"breaking"},
+{"input":["breaking","non_breaking"],"output":"breaking"},
+{"input":["non_breaking","non_breaking"],"output":"non_breaking"}
+]},
 {"lean": "Severity.locate, Severity.underNot", "rust": "diff::value::locate, diff::value::under_not", "cases": [
 {"input":[],"output":["other",false]},
 {"input":["type"],"output":["type",false]},

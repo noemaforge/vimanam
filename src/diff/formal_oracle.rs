@@ -258,6 +258,24 @@ fn replay(rust: &str, cases: &[Value], seen: &mut BTreeSet<&'static str>) -> Vec
         let input = &case["input"];
         let expected = &case["output"];
         let actual = match rust {
+            "contract::named_type_severity" => {
+                use crate::contract::Severity as S;
+                let values = input
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|v| match v.as_str().unwrap() {
+                        "breaking" => S::Breaking,
+                        "non_breaking" => S::NonBreaking,
+                        "review" => S::Review,
+                        other => panic!("unknown severity {other}"),
+                    });
+                json!(match crate::contract::named_type_severity(values) {
+                    S::Breaking => "breaking",
+                    S::NonBreaking => "non_breaking",
+                    S::Review => "review",
+                })
+            }
             "diff::value::locate, diff::value::under_not" => {
                 let pointer = pointer(input);
                 json!([location_name(locate(&pointer)), under_not(&pointer)])

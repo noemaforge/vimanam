@@ -203,6 +203,18 @@ pub enum Severity {
     Review,
 }
 
+/// Aggregate only already matched directional verdicts; absence is conservative.
+#[cfg(any(test, feature = "openapi"))]
+pub(crate) fn named_type_severity(uses: impl IntoIterator<Item = Severity>) -> Severity {
+    uses.into_iter()
+        .reduce(|a, b| match (a, b) {
+            (Severity::Breaking, _) | (_, Severity::Breaking) => Severity::Breaking,
+            (Severity::Review, _) | (_, Severity::Review) => Severity::Review,
+            _ => Severity::NonBreaking,
+        })
+        .unwrap_or(Severity::Review)
+}
+
 /// Opt-in before/after operation vendor-extension metadata attached to a
 /// [`Change`] (`diff --include-extensions`). Excluded from [`change_id`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

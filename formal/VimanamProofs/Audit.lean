@@ -151,3 +151,5 @@ import VimanamProofs
 #print axioms Vimanam.Protobuf.valueReservedFacts_ok
 #print axioms Vimanam.Protobuf.diff_ok
 #print axioms Vimanam.Protobuf.fails_all_iff
+
+#print axioms Vimanam.Severity.named_type_issue204
