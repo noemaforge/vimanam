@@ -21,6 +21,33 @@ const OVERRIDE_PARAM: &str = "tests/fixtures/override_param.json";
 const UNKNOWN_TAG: &str = "tests/fixtures/unknown_tag.json";
 
 #[test]
+fn paths_object_vendor_extensions_are_ignored_for_both_openapi_versions() {
+    let dir = tempfile::tempdir().unwrap();
+    for (version, version_field) in [("2.0", "swagger"), ("3.0.3", "openapi")] {
+        let spec = serde_json::json!({
+            version_field: version,
+            "info": {"title": "Demo API", "version": "1.0.0"},
+            "paths": {
+                "/health": {"$ref": "#/paths/x-health"},
+                "x-owner": "team",
+                "x-tags": ["demo", {"anything": true}],
+                "x-config": {"enabled": true},
+                "x-health": {"get": {"responses": {"200": {"description": "OK"}}}},
+                "x-fake-route": {"get": {"responses": {"200": {"description": "Not a route"}}}}
+            }
+        });
+        let path = crate::common::write_spec(&dir, &format!("{version}.json"), &spec);
+        vimanam()
+            .arg(path)
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("GET /health"))
+            .stdout(predicate::str::contains("x-owner").not())
+            .stdout(predicate::str::contains("Not a route").not());
+    }
+}
+
+#[test]
 fn version_flag_reports_crate_version() {
     vimanam()
         .arg("--version")

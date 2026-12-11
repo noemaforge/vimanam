@@ -847,13 +847,22 @@ structure Endpoint where
 def endpoints (doc : J) : List Endpoint :=
   match doc.field? "paths" with
   | some (.obj ps) =>
-    ps.flatMap fun (path, item) =>
+    ps.filter (fun (path, _) => !path.startsWith "x-") |>.flatMap fun (path, item) =>
       let pp := match item.field? "parameters" with
         | some (.arr xs) => xs
         | _ => []
       methods.filterMap fun m =>
         (item.field? m).map fun op => ⟨m.toUpper, path, op, pp⟩
   | _ => []
+
+-- Paths Object extensions are metadata, even when their values resemble
+-- PathItems with HTTP methods. They must not create oracle endpoints.
+#guard
+  let doc := .obj [("paths", .obj [
+    ("/health", .obj [("get", .obj [])]),
+    ("x-fake", .obj [("get", .obj [])]),
+    ("x-owner", .str "team")])]
+  (endpoints doc).map (fun e => (e.method, e.path)) == [("GET", "/health")]
 
 /-- The document's components (`parser::extract_schemas`): every
 `components.schemas` entry, then every top-level `definitions` entry whose

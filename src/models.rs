@@ -2,6 +2,74 @@ use indexmap::{IndexMap, IndexSet};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+/// One entry in the Paths Object. Extensions stay in the serialized OpenAPI
+/// value so path-item `$ref`s can target vendor metadata entries, but are not
+/// treated as routes during extraction.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+enum PathEntry {
+    Route(Box<PathItem>),
+    Extension(serde_json::Value),
+}
+
+/// Paths Object preserving its input order and arbitrary vendor extensions.
+#[derive(Debug, Default, Serialize)]
+#[serde(transparent)]
+pub(crate) struct PathsObject {
+    entries: IndexMap<String, PathEntry>,
+}
+
+impl PathsObject {
+    pub(crate) fn is_empty(&self) -> bool {
+        !self
+            .entries
+            .values()
+            .any(|entry| matches!(entry, PathEntry::Route(_)))
+    }
+
+    pub(crate) fn routes(&self) -> impl Iterator<Item = (&str, &PathItem)> {
+        self.entries.iter().filter_map(|(name, entry)| match entry {
+            PathEntry::Route(item) => Some((name.as_str(), item.as_ref())),
+            PathEntry::Extension(_) => None,
+        })
+    }
+}
+
+impl<'de> Deserialize<'de> for PathsObject {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        struct PathsVisitor;
+
+        impl<'de> serde::de::Visitor<'de> for PathsVisitor {
+            type Value = PathsObject;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+                formatter.write_str("an OpenAPI Paths Object")
+            }
+
+            fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
+            where
+                A: serde::de::MapAccess<'de>,
+            {
+                let mut entries = IndexMap::new();
+                while let Some(key) = map.next_key::<String>()? {
+                    let entry = if key.starts_with("x-") {
+                        PathEntry::Extension(map.next_value::<serde_json::Value>()?)
+                    } else {
+                        PathEntry::Route(Box::new(map.next_value::<PathItem>()?))
+                    };
+                    entries.insert(key, entry);
+                }
+                Ok(PathsObject { entries })
+            }
+        }
+
+        deserializer.deserialize_map(PathsVisitor)
+    }
+}
+
 /// Serializes a flattened `extensions` map with sorted keys. `HashMap`
 /// iteration order is random per process and serde_json's `preserve_order`
 /// would keep it, so JSON built from these models (neutral contract v2
@@ -28,7 +96,7 @@ pub(crate) struct OpenApiSpec {
     pub tags: Option<Vec<Tag>>,
 
     // Paths are mandatory; IndexMap preserves spec order for deterministic output
-    pub paths: IndexMap<String, PathItem>,
+    pub paths: PathsObject,
 
     // Optional servers field (OpenAPI 3.0+)
     pub servers: Option<Vec<Server>>,

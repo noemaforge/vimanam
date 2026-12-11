@@ -73,8 +73,7 @@ rust = [
 # facts in `contract::openapi`, which the model does not describe.
 [[model]]
 lean = "formal/VimanamProofs/RefDiff.lean"
-read_against = "3f087a9277c5"
-read_digest = "v1:sha256:509e46aa6c387b67dc3975808d027f3624cd20821cda40f056685c6f65433b86"
+read_digest = "v1:sha256:5a2f25779935b430de47d725b314b68a90fb2da05710148957cd5908e9bb01b3"
 rust = [
   "src/resolve.rs#reference_name",
   "src/resolve.rs#DocResolver",
