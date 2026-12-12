@@ -157,15 +157,15 @@ pub(crate) fn write_diff_v2<W: Write>(
     writer: &mut W,
     diff: &SpecDiff,
     deltas: Option<&Deltas>,
-    document: &crate::contract::json::JsonDiff,
+    summary: &crate::contract::json::Summary,
+    changes: &[crate::contract::Change],
 ) -> Result<()> {
     use crate::contract::{ChangeKind, NativeLocation, Severity};
 
-    write_diff_inner(writer, diff, deltas, !document.changes.is_empty())?;
-    if document.changes.is_empty() && diff.changes.is_empty() {
+    write_diff_inner(writer, diff, deltas, !changes.is_empty())?;
+    if changes.is_empty() && diff.changes.is_empty() {
         return Ok(());
     }
-    let summary = &document.summary;
     writeln!(writer)?;
     writeln!(writer, "## Contract v2 summary")?;
     writeln!(writer)?;
@@ -184,8 +184,7 @@ pub(crate) fn write_diff_v2<W: Write>(
         summary.non_breaking,
         summary.review
     )?;
-    let additional: Vec<_> = document
-        .changes
+    let additional: Vec<_> = changes
         .iter()
         .filter(|change| {
             change.kind == ChangeKind::PaginationChanged
@@ -195,11 +194,7 @@ pub(crate) fn write_diff_v2<W: Write>(
         })
         .collect();
     let omitted = |severity| {
-        document
-            .changes
-            .iter()
-            .filter(|c| c.severity == severity)
-            .count()
+        changes.iter().filter(|c| c.severity == severity).count()
             - additional.iter().filter(|c| c.severity == severity).count()
     };
     writeln!(writer)?;
@@ -230,10 +225,7 @@ pub(crate) fn write_diff_v2<W: Write>(
             let label = if change.kind == ChangeKind::PaginationChanged {
                 "Pagination changed".to_string()
             } else {
-                serde_json::to_value(change.kind)?
-                    .as_str()
-                    .unwrap_or("change")
-                    .replace('_', " ")
+                change.kind.as_str().replace('_', " ")
             };
             let subject = match &change.native {
                 NativeLocation::Openapi {
@@ -262,7 +254,8 @@ pub(crate) fn write_removal_policy_diff<W: Write>(
     writer: &mut W,
     diff: &SpecDiff,
     deltas: Option<&Deltas>,
-    document: &crate::contract::json::JsonDiff,
+    summary: &crate::contract::json::Summary,
+    changes: &[crate::contract::Change],
 ) -> Result<()> {
     use crate::contract::{NativeLocation, Severity};
 
@@ -285,7 +278,6 @@ pub(crate) fn write_removal_policy_diff<W: Write>(
         writer,
         "Deprecation removal policy enabled. This report and `--fail-on-breaking` use the effective contract v2 verdicts.\n"
     )?;
-    let summary = &document.summary;
     writeln!(
         writer,
         "**Summary:** {} operations added, {} removed, {} changed; {} breaking, {} non-breaking, {} to review",
@@ -311,7 +303,7 @@ pub(crate) fn write_removal_policy_diff<W: Write>(
         writeln!(writer, "\n## {heading} ({count})\n")?;
         writeln!(writer, "| Change | Subject | Detail |")?;
         writeln!(writer, "|--------|---------|--------|")?;
-        for change in document.changes.iter().filter(|c| c.severity == severity) {
+        for change in changes.iter().filter(|c| c.severity == severity) {
             let subject = match &change.native {
                 NativeLocation::Openapi {
                     method: Some(method),

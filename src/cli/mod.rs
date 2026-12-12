@@ -55,6 +55,55 @@ fn write_output<W: Write>(
     Ok(())
 }
 
+const DIFF_BUF_CAPACITY: usize = 64 * 1024;
+
+/// Buffers Markdown diff writes to stdout (line-buffered by default) in 64 KiB
+/// chunks and flushes both the buffer and the underlying writer so flush errors
+/// and exit-3 reports stay intact.
+fn write_buffered_markdown<W: Write>(
+    output: &mut W,
+    render: impl FnOnce(&mut BufWriter<&mut W>) -> Result<()>,
+) -> Result<()> {
+    let mut buffered = BufWriter::with_capacity(DIFF_BUF_CAPACITY, &mut *output);
+    render(&mut buffered)?;
+    buffered.flush().context("Failed to write diff")?;
+    drop(buffered);
+    output.flush().context("Failed to write diff")
+}
+
+enum OpenApiNeutral {
+    Full(Box<crate::contract::json::JsonDiff>),
+    WithoutSurfaces(Box<crate::contract::json::JsonDiffWithoutSurfaces>),
+}
+
+impl OpenApiNeutral {
+    fn has_breaking(&self) -> bool {
+        match self {
+            Self::Full(doc) => doc.has_breaking(),
+            Self::WithoutSurfaces(doc) => doc.has_breaking(),
+        }
+    }
+
+    fn summary_and_changes(&self) -> (&crate::contract::json::Summary, &[crate::contract::Change]) {
+        match self {
+            Self::Full(doc) => (&doc.summary, &doc.changes),
+            Self::WithoutSurfaces(doc) => (&doc.summary, &doc.changes),
+        }
+    }
+
+    fn summary_and_changes_mut(
+        &mut self,
+    ) -> (
+        &mut crate::contract::json::Summary,
+        &mut [crate::contract::Change],
+    ) {
+        match self {
+            Self::Full(doc) => (&mut doc.summary, &mut doc.changes),
+            Self::WithoutSurfaces(doc) => (&mut doc.summary, &mut doc.changes),
+        }
+    }
+}
+
 /// Runs file-pair or Git-ref `vimanam diff`: parses both specs, writes the comparison
 /// (with deltas under `--report`) to the file or stdout, and returns exit
 /// status 3 under `--fail-on-breaking` when a breaking change was found. The
@@ -131,21 +180,38 @@ fn run_diff<W: Write>(
             &new_sha,
             None,
         );
-        let mut writer: Box<dyn Write + '_> = if let Some(path) = &args.output {
-            Box::new(BufWriter::new(create_output_file(path)?))
-        } else {
-            Box::new(output)
-        };
-        match args.format {
-            DiffFormatArg::Json => write_neutral_diff(&mut writer, document, args.omit_surfaces)?,
-            DiffFormatArg::Markdown => crate::contract::protobuf::write_diff(
-                &mut writer,
-                &document.changes,
-                args.report,
-                &old,
-                &new,
-            )?,
-        };
+        match (&args.output, args.format) {
+            (Some(path), DiffFormatArg::Json) => {
+                let mut file = create_output_file(path)?;
+                write_neutral_diff(&mut file, document, args.omit_surfaces)?;
+            }
+            (None, DiffFormatArg::Json) => {
+                write_neutral_diff(output, document, args.omit_surfaces)?;
+            }
+            (Some(path), DiffFormatArg::Markdown) => {
+                let mut writer =
+                    BufWriter::with_capacity(DIFF_BUF_CAPACITY, create_output_file(path)?);
+                crate::contract::protobuf::write_diff(
+                    &mut writer,
+                    &document.changes,
+                    args.report,
+                    &old,
+                    &new,
+                )?;
+                writer.flush().context("Failed to write diff")?;
+            }
+            (None, DiffFormatArg::Markdown) => {
+                write_buffered_markdown(output, |writer| {
+                    crate::contract::protobuf::write_diff(
+                        writer,
+                        &document.changes,
+                        args.report,
+                        &old,
+                        &new,
+                    )
+                })?;
+            }
+        }
         return Ok(args.fail_on_breaking && breaking);
     }
 
@@ -174,27 +240,45 @@ fn run_diff<W: Write>(
         None
     };
 
-    let mut neutral = if args.format == DiffFormatArg::Markdown || args.contract == 2 {
-        Some(crate::contract::json::openapi_from(
-            &old,
-            &new,
-            deltas.as_ref(),
-            &old_sha,
-            &new_sha,
-            &spec_diff,
-            &resolver,
-            &include_extensions,
-        )?)
-    } else {
-        None
-    };
+    let mut neutral =
+        if args.format == DiffFormatArg::Markdown || (args.contract == 2 && args.omit_surfaces) {
+            Some(OpenApiNeutral::WithoutSurfaces(Box::new(
+                crate::contract::json::openapi_from_without_surfaces(
+                    &old,
+                    &new,
+                    deltas.as_ref(),
+                    &old_sha,
+                    &new_sha,
+                    &spec_diff,
+                    &resolver,
+                    &include_extensions,
+                )?,
+            )))
+        } else if args.contract == 2 {
+            Some(OpenApiNeutral::Full(Box::new(
+                crate::contract::json::openapi_from(
+                    &old,
+                    &new,
+                    deltas.as_ref(),
+                    &old_sha,
+                    &new_sha,
+                    &spec_diff,
+                    &resolver,
+                    &include_extensions,
+                )?,
+            )))
+        } else {
+            None
+        };
     if mature_notice && let Some(document) = &mut neutral {
+        let (summary, changes) = document.summary_and_changes_mut();
         old_evidence.apply(
             &new_evidence,
             &old_parsed,
             &new_parsed,
             &spec_diff.changes,
-            document,
+            summary,
+            changes,
         );
     }
     // Decided before the document is written (and, under --omit-surfaces,
@@ -205,16 +289,22 @@ fn run_diff<W: Write>(
     } else {
         neutral
             .as_ref()
-            .map_or_else(|| spec_diff.has_breaking(), |d| d.has_breaking())
+            .map_or_else(|| spec_diff.has_breaking(), OpenApiNeutral::has_breaking)
     };
     match (&args.output, args.format) {
         (Some(output_path), DiffFormatArg::Markdown) => {
-            let mut writer = BufWriter::new(create_output_file(output_path)?);
+            let mut writer =
+                BufWriter::with_capacity(DIFF_BUF_CAPACITY, create_output_file(output_path)?);
+            let (summary, changes) = neutral
+                .as_ref()
+                .expect("Markdown has v2 facts")
+                .summary_and_changes();
             write_openapi_diff(
                 &mut writer,
                 &spec_diff,
                 deltas.as_ref(),
-                neutral.as_ref().expect("Markdown has v2 facts"),
+                summary,
+                changes,
                 policy.is_some(),
             )
             .context("Failed to write diff")?;
@@ -222,34 +312,51 @@ fn run_diff<W: Write>(
             info!("Diff written to: {:?}", output_path);
         }
         (Some(output_path), DiffFormatArg::Json) => {
-            let mut writer = BufWriter::new(create_output_file(output_path)?);
-            if let Some(neutral) = neutral {
-                write_neutral_diff(&mut writer, neutral, args.omit_surfaces)?;
-            } else {
-                let document = diff::json::to_json(&spec_diff, deltas.as_ref(), &old_sha, &new_sha);
-                write_json_diff(&mut writer, &document)?;
+            let mut file = create_output_file(output_path)?;
+            match neutral {
+                Some(OpenApiNeutral::Full(document)) => {
+                    write_json_diff(&mut file, &*document)?;
+                }
+                Some(OpenApiNeutral::WithoutSurfaces(document)) => {
+                    write_json_diff(&mut file, &*document)?;
+                }
+                None => {
+                    let document =
+                        diff::json::to_json(&spec_diff, deltas.as_ref(), &old_sha, &new_sha);
+                    write_json_diff(&mut file, &document)?;
+                }
             }
             info!("Diff written to: {:?}", output_path);
         }
         (None, DiffFormatArg::Markdown) => {
-            write_openapi_diff(
-                output,
-                &spec_diff,
-                deltas.as_ref(),
-                neutral.as_ref().expect("Markdown has v2 facts"),
-                policy.is_some(),
-            )
-            .context("Failed to write diff")?;
-            output.flush().context("Failed to write diff")?;
+            let (summary, changes) = neutral
+                .as_ref()
+                .expect("Markdown has v2 facts")
+                .summary_and_changes();
+            write_buffered_markdown(output, |writer| {
+                write_openapi_diff(
+                    writer,
+                    &spec_diff,
+                    deltas.as_ref(),
+                    summary,
+                    changes,
+                    policy.is_some(),
+                )
+                .context("Failed to write diff")
+            })?;
         }
-        (None, DiffFormatArg::Json) => {
-            if let Some(neutral) = neutral {
-                write_neutral_diff(output, neutral, args.omit_surfaces)?;
-            } else {
+        (None, DiffFormatArg::Json) => match neutral {
+            Some(OpenApiNeutral::Full(document)) => {
+                write_json_diff(output, &*document)?;
+            }
+            Some(OpenApiNeutral::WithoutSurfaces(document)) => {
+                write_json_diff(output, &*document)?;
+            }
+            None => {
                 let document = diff::json::to_json(&spec_diff, deltas.as_ref(), &old_sha, &new_sha);
                 write_json_diff(output, &document)?;
             }
-        }
+        },
     }
     Ok(args.fail_on_breaking && breaking)
 }
@@ -267,13 +374,14 @@ fn write_openapi_diff<W: Write>(
     output: &mut W,
     spec_diff: &diff::SpecDiff,
     deltas: Option<&diff::Deltas>,
-    document: &crate::contract::json::JsonDiff,
+    summary: &crate::contract::json::Summary,
+    changes: &[crate::contract::Change],
     policy_enabled: bool,
 ) -> Result<()> {
     if policy_enabled {
-        diff::write_removal_policy_diff(output, spec_diff, deltas, document)
+        diff::write_removal_policy_diff(output, spec_diff, deltas, summary, changes)
     } else {
-        diff::write_diff_v2(output, spec_diff, deltas, document)
+        diff::write_diff_v2(output, spec_diff, deltas, summary, changes)
     }
 }
 
@@ -400,31 +508,51 @@ fn run_graphql_diff<W: Write>(
     }
     let document =
         crate::contract::json::to_json(old_surface, new_surface, changes, old_sha, new_sha, None);
-    let mut writer: Box<dyn Write + '_> = if let Some(path) = &args.output {
-        Box::new(BufWriter::new(create_output_file(path)?))
-    } else {
-        Box::new(output)
-    };
     let breaking = document.has_breaking();
-    match args.format {
-        DiffFormatArg::Json => write_neutral_diff(&mut writer, document, args.omit_surfaces)?,
-        DiffFormatArg::Markdown => {
-            graphql::write_diff(&mut writer, &document.changes, args.report, &old, &new)?;
-            if args.context {
-                writeln!(writer, "## Focused context\n")?;
-                graphql::write_focused_context_with(
-                    &mut writer,
-                    &new,
-                    &document.changes,
-                    args.max_tokens,
-                    args.context_token_estimator(),
-                    notice,
-                )?;
-                writer.flush()?;
-            }
+    match (&args.output, args.format) {
+        (Some(path), DiffFormatArg::Json) => {
+            let mut file = create_output_file(path)?;
+            write_neutral_diff(&mut file, document, args.omit_surfaces)?;
+        }
+        (None, DiffFormatArg::Json) => {
+            write_neutral_diff(output, document, args.omit_surfaces)?;
+        }
+        (Some(path), DiffFormatArg::Markdown) => {
+            let mut writer = BufWriter::with_capacity(DIFF_BUF_CAPACITY, create_output_file(path)?);
+            write_graphql_markdown(&mut writer, args, &document.changes, &old, &new, notice)?;
+            writer.flush().context("Failed to write diff")?;
+        }
+        (None, DiffFormatArg::Markdown) => {
+            write_buffered_markdown(output, |writer| {
+                write_graphql_markdown(writer, args, &document.changes, &old, &new, notice)
+            })?;
         }
     }
     Ok(args.fail_on_breaking && breaking)
+}
+
+fn write_graphql_markdown<W: Write>(
+    writer: &mut W,
+    args: &DiffArgs,
+    changes: &[crate::contract::Change],
+    old: &crate::contract::graphql::Document,
+    new: &crate::contract::graphql::Document,
+    notice: &mut dyn FnMut(&str),
+) -> Result<()> {
+    use crate::contract::graphql;
+    graphql::write_diff(writer, changes, args.report, old, new)?;
+    if args.context {
+        writeln!(writer, "## Focused context\n")?;
+        graphql::write_focused_context_with(
+            writer,
+            new,
+            changes,
+            args.max_tokens,
+            args.context_token_estimator(),
+            notice,
+        )?;
+    }
+    Ok(())
 }
 
 /// The raw file extension of `path`, used to pick the parser. Empty when the
@@ -441,7 +569,7 @@ fn file_extension(path: &Path) -> String {
 fn write_json_diff<W: Write, T: serde::Serialize>(writer: &mut W, document: &T) -> Result<()> {
     // Stdout is line-buffered, and pretty JSON is millions of short lines on a
     // large spec: buffer here so every destination gets large writes.
-    let mut buffered = BufWriter::new(&mut *writer);
+    let mut buffered = BufWriter::with_capacity(DIFF_BUF_CAPACITY, &mut *writer);
     serde_json::to_writer_pretty(&mut buffered, document).context("Failed to write diff")?;
     buffered.write_all(b"\n").context("Failed to write diff")?;
     buffered.flush().context("Failed to write diff")?;

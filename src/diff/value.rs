@@ -265,6 +265,18 @@ pub(crate) fn diff_values(old: &Value, new: &Value, path: &mut String, out: &mut
     diff_nodes(old, new, Node::Schema, path, out);
 }
 
+/// [`diff_values`] starting at an opaque node (matching how `diff_values` walks
+/// an OpenAPI `Argument`'s `"schema"` attribute key under `Node::Opaque`).
+#[cfg(feature = "openapi")]
+pub(crate) fn diff_opaque_values(
+    old: &Value,
+    new: &Value,
+    path: &mut String,
+    out: &mut Vec<ValueChange>,
+) {
+    diff_nodes(old, new, Node::Opaque, path, out);
+}
+
 fn diff_nodes(old: &Value, new: &Value, node: Node, path: &mut String, out: &mut Vec<ValueChange>) {
     match (old, new) {
         (Value::Object(old_map), Value::Object(new_map)) => {

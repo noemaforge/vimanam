@@ -175,6 +175,33 @@ pub enum JsonChangeKind {
     ResponseMediaTypeRemoved,
 }
 
+impl JsonChangeKind {
+    /// Stable snake_case name matching serde serialization.
+    #[cfg(feature = "openapi")]
+    pub(crate) fn as_str(&self) -> &'static str {
+        match self {
+            JsonChangeKind::EndpointAdded => "endpoint_added",
+            JsonChangeKind::EndpointRemoved => "endpoint_removed",
+            JsonChangeKind::EndpointMoved => "endpoint_moved",
+            JsonChangeKind::ParameterAdded => "parameter_added",
+            JsonChangeKind::ParameterRemoved => "parameter_removed",
+            JsonChangeKind::ParameterRequiredChanged => "parameter_required_changed",
+            JsonChangeKind::ParameterLocationChanged => "parameter_location_changed",
+            JsonChangeKind::ParameterSchemaChanged => "parameter_schema_changed",
+            JsonChangeKind::ResponseAdded => "response_added",
+            JsonChangeKind::ResponseRemoved => "response_removed",
+            JsonChangeKind::OperationIdChanged => "operation_id_changed",
+            JsonChangeKind::DeprecatedChanged => "deprecated_changed",
+            JsonChangeKind::RequestSchemaChanged => "request_schema_changed",
+            JsonChangeKind::ResponseSchemaChanged => "response_schema_changed",
+            JsonChangeKind::RequestMediaTypeAdded => "request_media_type_added",
+            JsonChangeKind::RequestMediaTypeRemoved => "request_media_type_removed",
+            JsonChangeKind::ResponseMediaTypeAdded => "response_media_type_added",
+            JsonChangeKind::ResponseMediaTypeRemoved => "response_media_type_removed",
+        }
+    }
+}
+
 /// Impact classification used by the JSON contract.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -342,24 +369,29 @@ pub fn to_json(diff: &SpecDiff, deltas: Option<&Deltas>, old_sha: &str, new_sha:
             review: count(JsonSeverity::Review),
         },
         changes,
-        deltas: deltas.map(|deltas| JsonDeltas {
-            hygiene: deltas
-                .hygiene
-                .iter()
-                .map(|(check, old, new)| JsonHygieneRow {
-                    check: (*check).to_string(),
-                    old: *old,
-                    new: *new,
-                })
-                .collect(),
-            tokens: JsonTokenEstimate {
-                old: deltas.tokens_old,
-                new: deltas.tokens_new,
-                estimate: "chars/4".to_string(),
-                detail: "full+schemas".to_string(),
-            },
-        }),
+        deltas: json_deltas(deltas),
     }
+}
+
+/// Converts whole-document hygiene and token deltas into their JSON shape.
+pub(crate) fn json_deltas(deltas: Option<&Deltas>) -> Option<JsonDeltas> {
+    deltas.map(|deltas| JsonDeltas {
+        hygiene: deltas
+            .hygiene
+            .iter()
+            .map(|(check, old, new)| JsonHygieneRow {
+                check: (*check).to_string(),
+                old: *old,
+                new: *new,
+            })
+            .collect(),
+        tokens: JsonTokenEstimate {
+            old: deltas.tokens_old,
+            new: deltas.tokens_new,
+            estimate: "chars/4".to_string(),
+            detail: "full+schemas".to_string(),
+        },
+    })
 }
 
 /// The stable ID of a change record: `vc1_` + hex(SHA-256(canonical_json({
@@ -1523,5 +1555,35 @@ mod tests {
         assert_eq!(ids.len(), document.changes.len(), "IDs must be unique");
         // deltas stays omitted without --report.
         assert!(document.deltas.is_none());
+    }
+
+    #[cfg(feature = "openapi")]
+    #[test]
+    fn json_change_kind_as_str_matches_serde() {
+        for kind in [
+            JsonChangeKind::EndpointAdded,
+            JsonChangeKind::EndpointRemoved,
+            JsonChangeKind::EndpointMoved,
+            JsonChangeKind::ParameterAdded,
+            JsonChangeKind::ParameterRemoved,
+            JsonChangeKind::ParameterRequiredChanged,
+            JsonChangeKind::ParameterLocationChanged,
+            JsonChangeKind::ParameterSchemaChanged,
+            JsonChangeKind::ResponseAdded,
+            JsonChangeKind::ResponseRemoved,
+            JsonChangeKind::OperationIdChanged,
+            JsonChangeKind::DeprecatedChanged,
+            JsonChangeKind::RequestSchemaChanged,
+            JsonChangeKind::ResponseSchemaChanged,
+            JsonChangeKind::RequestMediaTypeAdded,
+            JsonChangeKind::RequestMediaTypeRemoved,
+            JsonChangeKind::ResponseMediaTypeAdded,
+            JsonChangeKind::ResponseMediaTypeRemoved,
+        ] {
+            assert_eq!(
+                serde_json::to_value(&kind).unwrap().as_str().unwrap(),
+                kind.as_str()
+            );
+        }
     }
 }

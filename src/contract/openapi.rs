@@ -2,9 +2,13 @@
 //! type facts inherit matching directional use verdicts when available.
 use super::*;
 use crate::diff::{self, Location, ValueChange, ValueChangeKind};
-use crate::resolve::{DocResolver, PairResolver, RefEdge, contains_ref, schema_json};
+use crate::models::AdditionalProperties;
+use crate::resolve::{
+    DocResolver, PairResolver, RefEdge, schema_contains_ref, schema_json, schemas_identical,
+};
 use crate::{ApiDocumentation, Endpoint, Schema};
 use serde_json::json;
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -473,8 +477,8 @@ pub fn diff_with_extensions(
 ) -> anyhow::Result<Vec<Change>> {
     let resolver = PairResolver::for_docs(old, new);
     let legacy = diff::diff_with_resolver(old, new, matching, &resolver);
-    diff_from_surfaces_with_extensions(old, new, &legacy, &resolver, include_extensions)
-        .map(|(changes, _, _)| changes)
+    diff_from_without_surfaces_with_extensions(old, new, &legacy, &resolver, include_extensions)
+        .map(|(changes, _)| changes)
 }
 
 /// [`diff_with`] over an already computed endpoint diff of the same specs, so
@@ -489,30 +493,20 @@ pub(crate) fn diff_from(
     legacy: &diff::SpecDiff,
     resolver: &PairResolver,
 ) -> anyhow::Result<Vec<Change>> {
-    diff_from_surfaces(old, new, legacy, resolver).map(|(changes, _, _)| changes)
+    diff_from_without_surfaces_with_extensions(old, new, legacy, resolver, &[])
+        .map(|(changes, _)| changes)
 }
 
-/// [`diff_from`], also returning the old and new surfaces ([`adapt`]) it
-/// built, so a caller that serializes them does not adapt each spec again.
-#[cfg(test)]
-pub(crate) fn diff_from_surfaces(
-    old: &ApiDocumentation,
-    new: &ApiDocumentation,
-    legacy: &diff::SpecDiff,
-    resolver: &PairResolver,
-) -> anyhow::Result<(Vec<Change>, Contract, Contract)> {
-    diff_from_surfaces_with_extensions(old, new, legacy, resolver, &[])
-}
-
-/// [`diff_from_surfaces`] with opt-in `x-*` vendor-extension metadata attached
-/// to operation [`Entity`] and [`Change`] records.
-pub(crate) fn diff_from_surfaces_with_extensions(
+/// [`diff_from_surfaces_with_extensions`] without building full [`Contract`]
+/// surfaces (`diff --format markdown` and `diff --format json --omit-surfaces`).
+/// Produces identical changes, IDs, duplicate-ID errors, and [`json::Summary`].
+pub(crate) fn diff_from_without_surfaces_with_extensions(
     old: &ApiDocumentation,
     new: &ApiDocumentation,
     legacy: &diff::SpecDiff,
     resolver: &PairResolver,
     include_extensions: &[String],
-) -> anyhow::Result<(Vec<Change>, Contract, Contract)> {
+) -> anyhow::Result<(Vec<Change>, super::json::Summary)> {
     // Moved operations: (method, old path) -> new path.
     let moved: HashMap<(&str, &str), &str> = legacy
         .changes
@@ -525,43 +519,209 @@ pub(crate) fn diff_from_surfaces_with_extensions(
             _ => None,
         })
         .collect();
-    // The old spec with each moved operation re-keyed to its new path, so the
-    // supplemental passes below compare a moved pair as one operation.
-    let aligned;
-    let original_old = old;
-    let old = if moved.is_empty() {
-        old
+    // Re-key only the endpoints slice (never cloning `old.schemas` / `examples`)
+    // so supplemental passes compare each moved pair as one operation.
+    let aligned_endpoints;
+    let old_endpoints: &[Endpoint] = if moved.is_empty() {
+        &old.endpoints
     } else {
-        let mut copy = old.clone();
-        for endpoint in &mut copy.endpoints {
+        let mut endpoints = old.endpoints.clone();
+        for endpoint in &mut endpoints {
             if let Some(path) = moved.get(&(endpoint.method.as_str(), endpoint.path.as_str())) {
                 endpoint.path = (*path).to_string();
             }
         }
-        aligned = copy;
-        &aligned
+        aligned_endpoints = endpoints;
+        &aligned_endpoints
     };
-    let new_surface = adapt_with_extensions(new, include_extensions);
-    let aligned_surface = adapt_with_extensions(old, include_extensions);
-    let mut changes = compare_aligned(old, new, legacy, resolver, &aligned_surface, &new_surface)?;
-    if moved.is_empty() {
-        if !include_extensions.is_empty() {
-            attach_change_extensions(&mut changes, original_old, new, &moved, include_extensions);
-        }
-        return Ok((changes, aligned_surface, new_surface));
+    validate_unique_entity_ids(&old.services, old_endpoints, &new.services, &new.endpoints)?;
+    let (mut changes, use_ops) =
+        compare_aligned(old, old_endpoints, new, legacy, resolver, &moved)?;
+    if !moved.is_empty() {
+        restore_removal_sides_direct(&mut changes, old, new, &moved);
     }
-    let original_surface = adapt_with_extensions(original_old, include_extensions);
-    let mut changes = restore_removal_sides(
-        changes,
-        &original_surface,
-        &aligned_surface,
-        &new_surface,
-        &moved,
-    );
     if !include_extensions.is_empty() {
-        attach_change_extensions(&mut changes, original_old, new, &moved, include_extensions);
+        attach_change_extensions(&mut changes, old, new, &moved, include_extensions);
     }
-    Ok((changes, original_surface, new_surface))
+    let summary = summarize_openapi(old, new, &changes, &use_ops);
+    Ok((changes, summary))
+}
+
+/// [`diff_from`], also returning the old and new surfaces ([`adapt`]) it
+/// built, so a caller that serializes them does not adapt each spec again.
+pub(crate) fn diff_from_surfaces_with_extensions(
+    old: &ApiDocumentation,
+    new: &ApiDocumentation,
+    legacy: &diff::SpecDiff,
+    resolver: &PairResolver,
+    include_extensions: &[String],
+) -> anyhow::Result<(Vec<Change>, Contract, Contract)> {
+    let (changes, _) =
+        diff_from_without_surfaces_with_extensions(old, new, legacy, resolver, include_extensions)?;
+    let old_surface = adapt_with_extensions(old, include_extensions);
+    let new_surface = adapt_with_extensions(new, include_extensions);
+    Ok((changes, old_surface, new_surface))
+}
+
+fn method_lower(method: &str) -> Cow<'_, str> {
+    match method {
+        "GET" | "get" => Cow::Borrowed("get"),
+        "POST" | "post" => Cow::Borrowed("post"),
+        "PUT" | "put" => Cow::Borrowed("put"),
+        "DELETE" | "delete" => Cow::Borrowed("delete"),
+        "PATCH" | "patch" => Cow::Borrowed("patch"),
+        "OPTIONS" | "options" => Cow::Borrowed("options"),
+        "HEAD" | "head" => Cow::Borrowed("head"),
+        "TRACE" | "trace" => Cow::Borrowed("trace"),
+        other => Cow::Owned(other.to_lowercase()),
+    }
+}
+
+/// Direct equivalent of `contract::compare`'s duplicate entity ID validation for
+/// OpenAPI `types` (`Service`, `Type`) and `operations` (`Operation`,
+/// `Argument`, `Result`, `Field`). `Type` (`IndexMap`) and `Result` (`IndexMap`)
+/// keys are unique by construction, and `schema_nodes`'s prefix-free RFC 6901
+/// grammar makes `Field` IDs unique whenever `Operation` and `Argument` IDs are.
+/// Only formats `entity_id` on the error path.
+fn validate_unique_entity_ids(
+    old_services: &[crate::models::Service],
+    old_endpoints: &[Endpoint],
+    new_services: &[crate::models::Service],
+    new_endpoints: &[Endpoint],
+) -> anyhow::Result<()> {
+    for services in [old_services, new_services] {
+        let mut seen: HashSet<&str> = HashSet::with_capacity(services.len());
+        for service in services {
+            if !seen.insert(service.name.as_str()) {
+                let id = entity_id(
+                    Format::Openapi,
+                    EntityKind::Service,
+                    &format!("/services/{}", escape(&service.name)),
+                );
+                anyhow::bail!("Duplicate contract entity ID: {id}");
+            }
+        }
+    }
+    let mut seen_params: HashSet<(&str, &str)> = HashSet::new();
+    for endpoints in [old_endpoints, new_endpoints] {
+        let mut seen_ops: HashSet<(&str, Cow<'_, str>)> = HashSet::with_capacity(endpoints.len());
+        for endpoint in endpoints {
+            if !seen_ops.insert((endpoint.path.as_str(), method_lower(&endpoint.method))) {
+                let id = entity_id(
+                    Format::Openapi,
+                    EntityKind::Operation,
+                    &operation_coordinate(endpoint),
+                );
+                anyhow::bail!("Duplicate contract entity ID: {id}");
+            }
+            seen_params.clear();
+            for p in &endpoint.parameters {
+                if !seen_params.insert((p.parameter_in.as_str(), p.name.as_str())) {
+                    let id = entity_id(
+                        Format::Openapi,
+                        EntityKind::Argument,
+                        &format!(
+                            "{}/arguments/{}/{}",
+                            operation_coordinate(endpoint),
+                            escape(&p.parameter_in),
+                            escape(&p.name)
+                        ),
+                    );
+                    anyhow::bail!("Duplicate contract entity ID: {id}");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Counts v2 summary totals directly over `original_old`, `new`, `changes`, and
+/// the `use_id -> (path, method_lower)` map recorded while emitting component
+/// facts, without constructing full `Contract` surfaces.
+fn summarize_openapi(
+    original_old: &ApiDocumentation,
+    new: &ApiDocumentation,
+    changes: &[Change],
+    use_ops: &HashMap<String, (String, String)>,
+) -> super::json::Summary {
+    if changes.is_empty() {
+        return super::json::Summary {
+            operations_added: 0,
+            operations_removed: 0,
+            operations_changed: 0,
+            breaking: 0,
+            non_breaking: 0,
+            review: 0,
+        };
+    }
+    let old_ops: HashSet<(&str, Cow<'_, str>)> = original_old
+        .endpoints
+        .iter()
+        .map(|e| (e.path.as_str(), method_lower(&e.method)))
+        .collect();
+    let mut surviving: HashSet<(&str, Cow<'_, str>)> = new
+        .endpoints
+        .iter()
+        .map(|e| (e.path.as_str(), method_lower(&e.method)))
+        .filter(|key| old_ops.contains(key))
+        .collect();
+    for change in changes {
+        if change.kind == ChangeKind::OperationMoved
+            && let NativeLocation::Openapi {
+                method: Some(method),
+                path: Some(path),
+                ..
+            } = &change.native
+        {
+            surviving.insert((path.as_str(), method_lower(method)));
+        }
+    }
+    let mut changed_ops: HashSet<(&str, Cow<'_, str>)> = HashSet::new();
+    let mut operations_added = 0;
+    let mut operations_removed = 0;
+    let mut breaking = 0;
+    let mut non_breaking = 0;
+    let mut review = 0;
+    for change in changes {
+        match change.kind {
+            ChangeKind::OperationAdded => operations_added += 1,
+            ChangeKind::OperationRemoved => operations_removed += 1,
+            _ => {
+                if let NativeLocation::Openapi {
+                    method: Some(method),
+                    path: Some(path),
+                    ..
+                } = &change.native
+                {
+                    let key = (path.as_str(), method_lower(method));
+                    if surviving.contains(&key) {
+                        changed_ops.insert(key);
+                    }
+                }
+                for use_id in &change.uses {
+                    if let Some((path, method_l)) = use_ops.get(use_id) {
+                        let key = (path.as_str(), Cow::Borrowed(method_l.as_str()));
+                        if surviving.contains(&key) {
+                            changed_ops.insert(key);
+                        }
+                    }
+                }
+            }
+        }
+        match change.severity {
+            Severity::Breaking => breaking += 1,
+            Severity::NonBreaking => non_breaking += 1,
+            Severity::Review => review += 1,
+        }
+    }
+    super::json::Summary {
+        operations_added,
+        operations_removed,
+        operations_changed: changed_ops.len(),
+        breaking,
+        non_breaking,
+        review,
+    }
 }
 
 fn select_extensions(
@@ -649,28 +809,91 @@ fn attach_change_extensions(
 /// Re-keys removal facts on moved operations from the aligned old copy (old
 /// operation at the new path) back to the real old subject and native
 /// location, so they resolve in the old surface exactly as in exact mode.
-fn restore_removal_sides(
-    mut changes: Vec<Change>,
-    original: &Contract,
-    aligned: &Contract,
-    new: &Contract,
+/// OpenAPI v2 facts only ever carry `Operation`, `Argument`, or `Result`
+/// operation-scoped subjects, so only moved endpoints' IDs are mapped.
+fn restore_removal_sides_direct(
+    changes: &mut [Change],
+    original_old: &ApiDocumentation,
+    new: &ApiDocumentation,
     moved: &HashMap<(&str, &str), &str>,
-) -> Vec<Change> {
-    debug_assert_eq!(original.entities.len(), aligned.entities.len());
-    let subjects: HashMap<&str, &str> = aligned
-        .entities
-        .iter()
-        .zip(&original.entities)
-        .filter(|(a, o)| a.id != o.id)
-        .map(|(a, o)| (a.id.as_str(), o.id.as_str()))
-        .collect();
-    let new_ids: HashSet<&str> = new.entities.iter().map(|e| e.id.as_str()).collect();
+) {
+    let mut subjects: HashMap<String, String> = HashMap::new();
+    for ep in &original_old.endpoints {
+        let Some(&new_path) = moved.get(&(ep.method.as_str(), ep.path.as_str())) else {
+            continue;
+        };
+        let orig_root = operation_coordinate(ep);
+        let aligned_root = format!("/paths/{}/{}", escape(new_path), method_lower(&ep.method));
+        let orig_op = entity_id(Format::Openapi, EntityKind::Operation, &orig_root);
+        let aligned_op = entity_id(Format::Openapi, EntityKind::Operation, &aligned_root);
+        if aligned_op != orig_op {
+            subjects.insert(aligned_op, orig_op);
+        }
+        for p in &ep.parameters {
+            let suffix = format!("/arguments/{}/{}", escape(&p.parameter_in), escape(&p.name));
+            let orig_arg = entity_id(
+                Format::Openapi,
+                EntityKind::Argument,
+                &format!("{orig_root}{suffix}"),
+            );
+            let aligned_arg = entity_id(
+                Format::Openapi,
+                EntityKind::Argument,
+                &format!("{aligned_root}{suffix}"),
+            );
+            if aligned_arg != orig_arg {
+                subjects.insert(aligned_arg, orig_arg);
+            }
+        }
+        for status in ep.responses.keys() {
+            let suffix = format!("/results/{}", escape(status));
+            let orig_res = entity_id(
+                Format::Openapi,
+                EntityKind::Result,
+                &format!("{orig_root}{suffix}"),
+            );
+            let aligned_res = entity_id(
+                Format::Openapi,
+                EntityKind::Result,
+                &format!("{aligned_root}{suffix}"),
+            );
+            if aligned_res != orig_res {
+                subjects.insert(aligned_res, orig_res);
+            }
+        }
+    }
     // (method, new path) -> old path
     let old_paths: HashMap<(&str, &str), &str> = moved
         .iter()
         .map(|(&(method, from), &to)| ((method, to), from))
         .collect();
-    for change in &mut changes {
+    let mut new_ids: HashSet<String> = HashSet::new();
+    for ep in &new.endpoints {
+        if !old_paths.contains_key(&(ep.method.as_str(), ep.path.as_str())) {
+            continue;
+        }
+        let root = operation_coordinate(ep);
+        new_ids.insert(entity_id(Format::Openapi, EntityKind::Operation, &root));
+        for p in &ep.parameters {
+            new_ids.insert(entity_id(
+                Format::Openapi,
+                EntityKind::Argument,
+                &format!(
+                    "{root}/arguments/{}/{}",
+                    escape(&p.parameter_in),
+                    escape(&p.name)
+                ),
+            ));
+        }
+        for status in ep.responses.keys() {
+            new_ids.insert(entity_id(
+                Format::Openapi,
+                EntityKind::Result,
+                &format!("{root}/results/{}", escape(status)),
+            ));
+        }
+    }
+    for change in changes {
         let removal = matches!(
             change.kind,
             ChangeKind::ArgumentRemoved
@@ -678,13 +901,13 @@ fn restore_removal_sides(
                 | ChangeKind::FieldRemoved
                 | ChangeKind::EnumValueRemoved
         );
-        let Some(&subject) = subjects.get(change.subject.as_str()) else {
+        let Some(subject) = subjects.get(change.subject.as_str()) else {
             continue;
         };
         if !removal && new_ids.contains(change.subject.as_str()) {
             continue;
         }
-        change.subject = subject.to_string();
+        change.subject = subject.clone();
         if let NativeLocation::Openapi {
             method: Some(method),
             path: Some(path),
@@ -696,22 +919,200 @@ fn restore_removal_sides(
         }
         change.refresh_id();
     }
-    changes
 }
 
-/// The fact passes of [`diff_from`] over specs whose moved operations share a
-/// path, so every pair is compared as one operation.
+fn value_change_presence(kind: &ValueChangeKind) -> (Value, Value) {
+    match kind {
+        ValueChangeKind::Added(v) => (
+            json!({"present": false}),
+            json!({"present": true, "value": v}),
+        ),
+        ValueChangeKind::Removed(v) => (
+            json!({"present": true, "value": v}),
+            json!({"present": false}),
+        ),
+        ValueChangeKind::Changed { old, new } => (
+            json!({"present": true, "value": old}),
+            json!({"present": true, "value": new}),
+        ),
+    }
+}
+
+fn value_has_key(value: &Value, target: &str) -> bool {
+    match value {
+        Value::Object(map) => {
+            map.contains_key(target) || map.values().any(|child| value_has_key(child, target))
+        }
+        Value::Array(items) => items.iter().any(|item| value_has_key(item, target)),
+        _ => false,
+    }
+}
+
+/// Zero-allocation check for whether a `deprecated` keyword can appear anywhere
+/// inside `schema` at a schema position.
+fn schema_has_deprecated_key(schema: &Schema) -> bool {
+    let Schema {
+        title: _,
+        description: _,
+        schema_type: _,
+        format: _,
+        reference: _,
+        properties,
+        items,
+        required: _,
+        all_of,
+        one_of,
+        any_of,
+        enum_values: _,
+        nullable: _,
+        additional_properties,
+        extensions,
+    } = schema;
+
+    extensions
+        .iter()
+        .any(|(key, value)| key == "deprecated" || value_has_key(value, "deprecated"))
+        || items.as_deref().is_some_and(schema_has_deprecated_key)
+        || properties
+            .as_ref()
+            .is_some_and(|map| map.values().any(schema_has_deprecated_key))
+        || all_of
+            .as_deref()
+            .is_some_and(|list| list.iter().any(schema_has_deprecated_key))
+        || one_of
+            .as_deref()
+            .is_some_and(|list| list.iter().any(schema_has_deprecated_key))
+        || any_of
+            .as_deref()
+            .is_some_and(|list| list.iter().any(schema_has_deprecated_key))
+        || matches!(
+            additional_properties,
+            Some(AdditionalProperties::Schema(extra)) if schema_has_deprecated_key(extra)
+        )
+}
+
+fn collect_ref_target_names(value: &Value, out: &mut Vec<String>) {
+    match value {
+        Value::Object(map) => {
+            if let Some(reference) = map.get("$ref").and_then(Value::as_str)
+                && let Some(name) = reference
+                    .strip_prefix("#/components/schemas/")
+                    .or_else(|| reference.strip_prefix("#/definitions/"))
+            {
+                let decoded = crate::utils::decode_json_pointer_token(name).into_owned();
+                if !out.contains(&decoded) {
+                    out.push(decoded);
+                }
+            }
+            for child in map.values() {
+                collect_ref_target_names(child, out);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                collect_ref_target_names(item, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[derive(PartialEq, Eq, Hash)]
+enum PointerKey {
+    None,
+    Str(String),
+    Other(String),
+}
+
+fn pointer_key(details: &Value) -> PointerKey {
+    match details.get("pointer") {
+        None => PointerKey::None,
+        Some(Value::String(s)) => PointerKey::Str(s.clone()),
+        Some(v) => PointerKey::Other(canonical_json(v)),
+    }
+}
+
+const SWAGGER_CONSTRAINT_SUFFIXES: [&str; 8] = [
+    "/maximum",
+    "/minimum",
+    "/maxLength",
+    "/minLength",
+    "/maxItems",
+    "/minItems",
+    "/pattern",
+    "/multipleOf",
+];
+
+fn pagination_inputs_equal(old_ep: &Endpoint, new_ep: &Endpoint, resolver: &PairResolver) -> bool {
+    let mut old_ctrls = old_ep
+        .parameters
+        .iter()
+        .filter(|p| p.parameter_in == "query" && PAGINATION_CONTROLS.contains(&p.name.as_str()));
+    let mut new_ctrls = new_ep
+        .parameters
+        .iter()
+        .filter(|p| p.parameter_in == "query" && PAGINATION_CONTROLS.contains(&p.name.as_str()));
+    loop {
+        match (old_ctrls.next(), new_ctrls.next()) {
+            (None, None) => break,
+            (Some(a), Some(b)) => {
+                if a.name != b.name {
+                    return false;
+                }
+                let same_schema = match (&a.schema, &b.schema) {
+                    (Some(sa), Some(sb)) => schemas_identical(sa, sb),
+                    (None, None) => a.extensions == b.extensions,
+                    _ => false,
+                };
+                if !same_schema {
+                    return false;
+                }
+            }
+            _ => return false,
+        }
+    }
+    let mut old_2xx = old_ep
+        .responses
+        .iter()
+        .filter(|(s, _)| s.starts_with('2'))
+        .filter_map(|(s, r)| crate::markdown::response_schema(r).map(|schema| (s, schema)));
+    let mut new_2xx = new_ep
+        .responses
+        .iter()
+        .filter(|(s, _)| s.starts_with('2'))
+        .filter_map(|(s, r)| crate::markdown::response_schema(r).map(|schema| (s, schema)));
+    loop {
+        match (old_2xx.next(), new_2xx.next()) {
+            (None, None) => return true,
+            (Some((sa, schema_a)), Some((sb, schema_b))) => {
+                if sa != sb || !resolver.schemas_equal(schema_a, schema_b) {
+                    return false;
+                }
+            }
+            _ => return false,
+        }
+    }
+}
+
+/// Maps a `ve2_` use entity ID (`Argument` or `Result`) to its containing
+/// operation's `(path, lowercase method)`.
+type UseOperationMap = HashMap<String, (String, String)>;
+
+/// The fact passes of [`diff_from`] directly over the IR (`old_endpoints` has
+/// moved operations re-keyed to their new path), without constructing full
+/// [`Contract`] surfaces. Returns `(changes, use_id -> (path, method_lower))`.
 fn compare_aligned(
     old: &ApiDocumentation,
+    old_endpoints: &[Endpoint],
     new: &ApiDocumentation,
     legacy: &diff::SpecDiff,
     resolver: &PairResolver,
-    old_surface: &Contract,
-    new_surface: &Contract,
-) -> anyhow::Result<Vec<Change>> {
+    moved: &HashMap<(&str, &str), &str>,
+) -> anyhow::Result<(Vec<Change>, UseOperationMap)> {
     // Endpoint lookup for each legacy change: old spec first, then new.
-    let mut by_key: HashMap<(&str, &str), &Endpoint> = HashMap::new();
-    for e in old.endpoints.iter().chain(&new.endpoints) {
+    let mut by_key: HashMap<(&str, &str), &Endpoint> =
+        HashMap::with_capacity(old_endpoints.len() + new.endpoints.len());
+    for e in old_endpoints.iter().chain(&new.endpoints) {
         by_key
             .entry((e.method.as_str(), e.path.as_str()))
             .or_insert(e);
@@ -721,7 +1122,20 @@ fn compare_aligned(
         .iter()
         .map(|e| ((e.method.as_str(), e.path.as_str()), e))
         .collect();
+    let new_by_op_key: HashMap<(&str, Cow<'_, str>), &Endpoint> = new
+        .endpoints
+        .iter()
+        .map(|e| ((e.path.as_str(), method_lower(&e.method)), e))
+        .collect();
+    let moved_destinations: HashSet<(&str, &str)> = moved
+        .iter()
+        .map(|(&(method, _), &to)| (method, to))
+        .collect();
+
     let mut changes = vec![];
+    let mut use_id_cache: HashMap<&diff::SchemaUse, String> = HashMap::new();
+    let mut use_ops: HashMap<String, (String, String)> = HashMap::new();
+
     for change in &legacy.changes {
         use diff::ChangeKind as K;
         if let K::ComponentSchemaChanged {
@@ -744,6 +1158,8 @@ fn compare_aligned(
                     value,
                     uses,
                     diff::severity(change),
+                    &mut use_id_cache,
+                    &mut use_ops,
                 ));
             }
             continue;
@@ -761,7 +1177,7 @@ fn compare_aligned(
         let mut status = None;
         let mut pointer = String::new();
         let mut resolved = false;
-        let mut details = serde_json::to_value(record_details).unwrap();
+        let mut details = Value::Object(record_details.0);
         let kind = match &change.kind {
             K::EndpointAdded => ChangeKind::OperationAdded,
             K::EndpointMoved { from, .. } => {
@@ -771,7 +1187,7 @@ fn compare_aligned(
                     &format!(
                         "/paths/{}/{}",
                         escape(&from.path),
-                        from.method.to_lowercase()
+                        method_lower(&from.method)
                     ),
                 ));
                 ChangeKind::OperationMoved
@@ -907,11 +1323,7 @@ fn compare_aligned(
             native: native(Some(e), &pointer, parameter_in, status, resolved),
             native_kind: match diff::fail_closed_of(&change.kind) {
                 Some(reason) => reason.native_kind().into(),
-                None => serde_json::to_value(record_kind)
-                    .unwrap()
-                    .as_str()
-                    .unwrap()
-                    .into(),
+                None => record_kind.as_str().into(),
             },
             details,
             uses: Vec::new(),
@@ -920,198 +1332,580 @@ fn compare_aligned(
         c.refresh_id();
         changes.push(c);
     }
-    // Named type changes remain independent facts; directional verdicts come
-    // only from corresponding use facts.
-    let types = |c: &Contract| Contract {
-        entities: c
-            .entities
-            .iter()
-            .filter(|e| matches!(e.kind, EntityKind::Type | EntityKind::Service))
-            .cloned()
-            .collect(),
-        ..c.clone()
+
+    // Named type and service changes remain independent facts; directional
+    // verdicts come only from corresponding use facts. Emitted directly in the
+    // exact order `contract::compare(&types(old), &types(new), &OpenApiAdapter)`
+    // produces: old services, old schemas, new services, new schemas.
+    let new_services: HashSet<&str> = new.services.iter().map(|s| s.name.as_str()).collect();
+    for service in &old.services {
+        if !new_services.contains(service.name.as_str()) {
+            let coordinate = format!("/services/{}", escape(&service.name));
+            let mut fact = Change {
+                id: String::new(),
+                subject: entity_id(Format::Openapi, EntityKind::Service, &coordinate),
+                kind: ChangeKind::ServiceRemoved,
+                severity: Severity::Review,
+                impacts: vec!["source".into()],
+                native: native(None, &coordinate, None, None, false),
+                native_kind: "surface_changed".into(),
+                details: json!({}),
+                uses: Vec::new(),
+                extensions: None,
+            };
+            fact.refresh_id();
+            changes.push(fact);
+        }
+    }
+
+    // Built lazily only when at least one surviving modified Type emits edits.
+    type TypeEditIndex<'l> = HashMap<(&'l str, &'l str), Vec<(Value, Severity)>>;
+    let mut by_type_edit: Option<TypeEditIndex<'_>> = None;
+
+    for name in old.schemas.keys() {
+        if !new.schemas.contains_key(name) {
+            let coordinate = format!("/types/{}", escape(name));
+            let mut fact = Change {
+                id: String::new(),
+                subject: entity_id(Format::Openapi, EntityKind::Type, &coordinate),
+                kind: ChangeKind::TypeRemoved,
+                severity: Severity::Review,
+                impacts: vec!["source".into()],
+                native: native(None, &coordinate, None, None, false),
+                native_kind: "surface_changed".into(),
+                details: json!({}),
+                uses: Vec::new(),
+                extensions: None,
+            };
+            fact.refresh_id();
+            changes.push(fact);
+            continue;
+        }
+        if !resolver.is_component_modified(name) {
+            continue;
+        }
+        let old_val = resolver.old.component_value_rc(name);
+        let new_val = resolver.new.component_value_rc(name);
+        let mut values = Vec::new();
+        diff::diff_values(
+            &semantic_attributes(&old_val),
+            &semantic_attributes(&new_val),
+            &mut String::new(),
+            &mut values,
+        );
+        let mut old_ref_names = Vec::new();
+        let mut new_ref_names = Vec::new();
+        collect_ref_target_names(&old_val, &mut old_ref_names);
+        collect_ref_target_names(&new_val, &mut new_ref_names);
+        old_ref_names.sort_unstable();
+        new_ref_names.sort_unstable();
+        let refs_differ = old_ref_names != new_ref_names;
+        if values.is_empty() && !refs_differ {
+            continue;
+        }
+        let coordinate = format!("/types/{}", escape(name));
+        let type_id = entity_id(Format::Openapi, EntityKind::Type, &coordinate);
+        if !values.is_empty() {
+            let index = by_type_edit.get_or_insert_with(|| {
+                let mut map: TypeEditIndex<'_> = HashMap::new();
+                for change in &legacy.changes {
+                    let diff::ChangeKind::ComponentSchemaChanged {
+                        component,
+                        change: edit,
+                        ..
+                    } = &change.kind
+                    else {
+                        continue;
+                    };
+                    // Retargets and aliases do not establish the same named edit.
+                    if component.old != component.new
+                        || is_schema_keyword_pointer(&edit.pointer, "$ref")
+                    {
+                        continue;
+                    }
+                    map.entry((component.old.as_str(), edit.pointer.as_str()))
+                        .or_default()
+                        .push((
+                            json!(diff::json::json_schema_change(edit)),
+                            verdict(diff::severity(change)),
+                        ));
+                }
+                map
+            });
+            for value in values {
+                let (before, after) = value_change_presence(&value.kind);
+                let kind = if value.pointer == "/type" {
+                    ChangeKind::TypeKindChanged
+                } else if is_schema_deprecation_pointer(&value.pointer) {
+                    ChangeKind::DeprecatedChanged
+                } else {
+                    schema_kind(&value, false)
+                };
+                let schema_position = diff::is_schema_position(&value.pointer);
+                let enum_keyword = value
+                    .pointer
+                    .strip_suffix("/enum")
+                    .is_some_and(diff::is_schema_position);
+                let matches = |left: &Value, right: &Value| {
+                    left == right
+                        || (schema_position
+                            && compatible_presence(left) == compatible_presence(right))
+                        || (enum_keyword
+                            && compatible_enum_presence(left) == compatible_enum_presence(right))
+                };
+                let severities = index
+                    .get(&(name.as_str(), value.pointer.as_str()))
+                    .into_iter()
+                    .flatten()
+                    .filter(|(edit, _)| {
+                        matches(&edit["before"], &before) && matches(&edit["after"], &after)
+                    })
+                    .map(|(_, severity)| *severity);
+                let severity = named_type_severity(severities);
+                let details = json!({
+                    "pointer": value.pointer,
+                    "before": before,
+                    "after": after
+                });
+                let mut fact = Change {
+                    id: String::new(),
+                    subject: type_id.clone(),
+                    kind,
+                    severity,
+                    impacts: vec!["source".into()],
+                    native: native(
+                        None,
+                        &format!("{coordinate}{}", value.pointer),
+                        None,
+                        None,
+                        false,
+                    ),
+                    native_kind: "surface_changed".into(),
+                    details,
+                    uses: Vec::new(),
+                    extensions: None,
+                };
+                fact.refresh_id();
+                changes.push(fact);
+            }
+        }
+        if refs_differ {
+            let to_sorted_ids = |names: Vec<String>| -> Vec<String> {
+                let mut ids: Vec<String> = names
+                    .into_iter()
+                    .map(|target| {
+                        entity_id(
+                            Format::Openapi,
+                            EntityKind::Type,
+                            &format!("/types/{}", escape(&target)),
+                        )
+                    })
+                    .collect();
+                ids.sort();
+                ids
+            };
+            let before_refs = to_sorted_ids(old_ref_names);
+            let after_refs = to_sorted_ids(new_ref_names);
+            let mut fact = Change {
+                id: String::new(),
+                subject: type_id,
+                kind: ChangeKind::ConstraintChanged,
+                severity: Severity::Review,
+                impacts: vec!["source".into()],
+                native: native(None, &coordinate, None, None, false),
+                native_kind: "surface_changed".into(),
+                details: json!({
+                    "structural": "references",
+                    "before": before_refs,
+                    "after": after_refs
+                }),
+                uses: Vec::new(),
+                extensions: None,
+            };
+            fact.refresh_id();
+            changes.push(fact);
+        }
+    }
+
+    let old_services: HashSet<&str> = old.services.iter().map(|s| s.name.as_str()).collect();
+    for service in &new.services {
+        if !old_services.contains(service.name.as_str()) {
+            let coordinate = format!("/services/{}", escape(&service.name));
+            let mut fact = Change {
+                id: String::new(),
+                subject: entity_id(Format::Openapi, EntityKind::Service, &coordinate),
+                kind: ChangeKind::ServiceAdded,
+                severity: Severity::NonBreaking,
+                impacts: vec!["source".into()],
+                native: native(None, &coordinate, None, None, false),
+                native_kind: "surface_changed".into(),
+                details: json!({}),
+                uses: Vec::new(),
+                extensions: None,
+            };
+            fact.refresh_id();
+            changes.push(fact);
+        }
+    }
+
+    for name in new.schemas.keys() {
+        if !old.schemas.contains_key(name) {
+            let coordinate = format!("/types/{}", escape(name));
+            let mut fact = Change {
+                id: String::new(),
+                subject: entity_id(Format::Openapi, EntityKind::Type, &coordinate),
+                kind: ChangeKind::TypeAdded,
+                severity: Severity::NonBreaking,
+                impacts: vec!["source".into()],
+                native: native(None, &coordinate, None, None, false),
+                native_kind: "surface_changed".into(),
+                details: json!({}),
+                uses: Vec::new(),
+                extensions: None,
+            };
+            fact.refresh_id();
+            changes.push(fact);
+        }
+    }
+
+    // Direct supplemental operations pass (replaces `compare(&operations(old),
+    // &operations(new), &OpenApiAdapter)`): appends only operation `services`
+    // membership changes, inline operation-schema `DeprecatedChanged` facts,
+    // and Swagger 2 schema-less parameter defaults & 8 constraints.
+    let mut existing_supplemental: Option<HashSet<(String, &'static str, PointerKey)>> = None;
+    let mut push_supplemental = |changes: &mut Vec<Change>, candidate: Change| {
+        let set = existing_supplemental.get_or_insert_with(|| {
+            changes
+                .iter()
+                .map(|c| (c.subject.clone(), c.kind.as_str(), pointer_key(&c.details)))
+                .collect()
+        });
+        let key = (
+            candidate.subject.clone(),
+            candidate.kind.as_str(),
+            pointer_key(&candidate.details),
+        );
+        if set.insert(key) {
+            changes.push(candidate);
+        }
     };
-    let type_ids: HashSet<&str> = old_surface
-        .entities
-        .iter()
-        .chain(&new_surface.entities)
-        .filter(|e| e.kind == EntityKind::Type)
-        .map(|e| e.id.as_str())
-        .collect();
-    // Index each directional edit once. A type can have many facts and a
-    // component many uses; scanning every legacy change per fact is quadratic.
-    let mut by_type_edit: HashMap<(String, &str), Vec<(Value, Severity)>> = HashMap::new();
-    let mut type_id_by_name: HashMap<&str, String> = HashMap::new();
-    for change in &legacy.changes {
-        let diff::ChangeKind::ComponentSchemaChanged {
-            component,
-            change: edit,
-            ..
-        } = &change.kind
+
+    for old_ep in old_endpoints {
+        let Some(&new_ep) =
+            new_by_op_key.get(&(old_ep.path.as_str(), method_lower(&old_ep.method)))
         else {
             continue;
         };
-        // Retargets and aliases do not establish the same named edit.
-        if component.old != component.new || is_schema_keyword_pointer(&edit.pointer, "$ref") {
-            continue;
+        let mut root: Option<String> = None;
+
+        // 1. Operation `services` membership (order-insensitive).
+        if old_ep.services != new_ep.services {
+            let to_sorted_service_ids = |services: &[String]| -> Vec<String> {
+                let mut ids: Vec<String> = services
+                    .iter()
+                    .map(|s| {
+                        entity_id(
+                            Format::Openapi,
+                            EntityKind::Service,
+                            &format!("/services/{}", escape(s)),
+                        )
+                    })
+                    .collect();
+                ids.sort();
+                ids
+            };
+            let old_svc_ids = to_sorted_service_ids(&old_ep.services);
+            let new_svc_ids = to_sorted_service_ids(&new_ep.services);
+            if old_svc_ids != new_svc_ids {
+                let op_root = root.get_or_insert_with(|| operation_coordinate(old_ep));
+                let mut fact = Change {
+                    id: String::new(),
+                    subject: entity_id(Format::Openapi, EntityKind::Operation, op_root),
+                    kind: ChangeKind::ConstraintChanged,
+                    severity: Severity::Review,
+                    impacts: vec!["source".into()],
+                    native: native(Some(old_ep), "", None, None, false),
+                    native_kind: "surface_changed".into(),
+                    details: json!({
+                        "structural": "services",
+                        "before": old_svc_ids,
+                        "after": new_svc_ids
+                    }),
+                    uses: Vec::new(),
+                    extensions: None,
+                };
+                fact.refresh_id();
+                push_supplemental(&mut changes, fact);
+            }
         }
-        let id = type_id_by_name.entry(&component.old).or_insert_with(|| {
-            entity_id(
-                Format::Openapi,
-                EntityKind::Type,
-                &format!("/types/{}", escape(&component.old)),
-            )
-        });
-        by_type_edit
-            .entry((id.clone(), edit.pointer.as_str()))
-            .or_default()
-            .push((
-                json!(diff::json::json_schema_change(edit)),
-                verdict(diff::severity(change)),
-            ));
-    }
-    let mut type_changes = compare(&types(old_surface), &types(new_surface), &OpenApiAdapter)?;
-    for fact in &mut type_changes {
-        if !type_ids.contains(fact.subject.as_str()) {
-            continue;
-        }
-        let Some(pointer) = fact.details.get("pointer").and_then(Value::as_str) else {
-            continue;
-        };
-        let schema_position = diff::is_schema_position(pointer);
-        let enum_keyword = pointer
-            .strip_suffix("/enum")
-            .is_some_and(diff::is_schema_position);
-        let matches = |left: &Value, right: &Value| {
-            left == right
-                || (schema_position && compatible_presence(left) == compatible_presence(right))
-                || (enum_keyword
-                    && compatible_enum_presence(left) == compatible_enum_presence(right))
-        };
-        let severities = by_type_edit
-            .get(&(fact.subject.clone(), pointer))
-            .into_iter()
-            .flatten()
-            .filter(|(edit, _)| {
-                matches(&edit["before"], &fact.details["before"])
-                    && matches(&edit["after"], &fact.details["after"])
-            })
-            .map(|(_, severity)| *severity);
-        fact.severity = named_type_severity(severities);
-    }
-    changes.extend(type_changes);
-    // The mature endpoint differ intentionally omits some neutral facts (for
-    // example query defaults and deprecated inline response fields). Compare
-    // operation-local schema nodes and append only facts outside its coverage.
-    let operations = |c: &Contract| Contract {
-        entities: c
-            .entities
-            .iter()
-            .filter(|e| {
-                matches!(
-                    e.kind,
-                    EntityKind::Operation
-                        | EntityKind::Argument
-                        | EntityKind::Field
-                        | EntityKind::Result
-                )
-            })
-            .cloned()
-            .collect(),
-        ..c.clone()
-    };
-    let swagger_parameter_ids: std::collections::HashSet<String> = old
-        .endpoints
-        .iter()
-        .chain(&new.endpoints)
-        .flat_map(|e| {
-            let root = operation_coordinate(e);
-            e.parameters
-                .iter()
-                .filter(|p| p.schema.is_none())
-                .map(move |p| {
-                    entity_id(
-                        Format::Openapi,
-                        EntityKind::Argument,
-                        &format!(
-                            "{root}/arguments/{}/{}",
-                            escape(&p.parameter_in),
-                            escape(&p.name)
+
+        // 2. Paired parameters: inline `DeprecatedChanged` + Swagger 2 defaults & constraints.
+        let new_param_map: Option<HashMap<(&str, &str), &crate::models::Parameter>> =
+            (new_ep.parameters.len() > 8).then(|| {
+                let mut map = HashMap::with_capacity(new_ep.parameters.len());
+                for p in &new_ep.parameters {
+                    map.entry((p.parameter_in.as_str(), p.name.as_str()))
+                        .or_insert(p);
+                }
+                map
+            });
+        let old_first_body = first_body_name(old_ep);
+        let new_first_body = first_body_name(new_ep);
+
+        for old_p in &old_ep.parameters {
+            let Some(new_p) = (match &new_param_map {
+                Some(map) => map
+                    .get(&(old_p.parameter_in.as_str(), old_p.name.as_str()))
+                    .copied(),
+                None => new_ep
+                    .parameters
+                    .iter()
+                    .find(|p| p.parameter_in == old_p.parameter_in && p.name == old_p.name),
+            }) else {
+                continue;
+            };
+            let is_allowed_body = old_p.parameter_in != "body"
+                || old_p.media_type.is_some()
+                || new_p.media_type.is_some()
+                || Some(old_p.name.as_str()) == old_first_body
+                || Some(new_p.name.as_str()) == new_first_body;
+            let is_swagger = old_p.schema.is_none() || new_p.schema.is_none();
+
+            if !is_swagger {
+                if !is_allowed_body {
+                    continue;
+                }
+                let (Some(old_s), Some(new_s)) = (&old_p.schema, &new_p.schema) else {
+                    unreachable!();
+                };
+                if schemas_identical(old_s, new_s)
+                    || (!schema_has_deprecated_key(old_s) && !schema_has_deprecated_key(new_s))
+                {
+                    continue;
+                }
+                let (old_val, new_val) = (schema_value(old_s), schema_value(new_s));
+                let mut values = Vec::new();
+                let mut path = String::from("/schema");
+                diff::diff_opaque_values(
+                    &semantic_attributes(&old_val),
+                    &semantic_attributes(&new_val),
+                    &mut path,
+                    &mut values,
+                );
+                let mut arg_id: Option<String> = None;
+                for value in values {
+                    if !is_schema_deprecation_pointer(&value.pointer) {
+                        continue;
+                    }
+                    let stripped = value
+                        .pointer
+                        .strip_prefix("/schema")
+                        .unwrap_or(&value.pointer);
+                    let (before, after) = value_change_presence(&value.kind);
+                    let subject = arg_id
+                        .get_or_insert_with(|| {
+                            let op_root = root.get_or_insert_with(|| operation_coordinate(old_ep));
+                            entity_id(
+                                Format::Openapi,
+                                EntityKind::Argument,
+                                &format!(
+                                    "{op_root}/arguments/{}/{}",
+                                    escape(&old_p.parameter_in),
+                                    escape(&old_p.name)
+                                ),
+                            )
+                        })
+                        .clone();
+                    let mut fact = Change {
+                        id: String::new(),
+                        subject,
+                        kind: ChangeKind::DeprecatedChanged,
+                        severity: Severity::Review,
+                        impacts: vec!["source".into()],
+                        native: native(
+                            Some(old_ep),
+                            stripped,
+                            Some(old_p.parameter_in.clone()),
+                            None,
+                            false,
                         ),
-                    )
-                })
-        })
-        .collect();
-    // The body arguments the endpoint differ compares: the first, and since
-    // #154 every OpenAPI 3 media type (a body with one media type has one).
-    let first_body_ids: std::collections::HashSet<String> = old
-        .endpoints
-        .iter()
-        .chain(&new.endpoints)
-        .flat_map(|endpoint| {
-            let first = first_body_name(endpoint);
-            endpoint
-                .parameters
-                .iter()
-                .filter(move |p| {
-                    p.parameter_in == "body"
-                        && (p.media_type.is_some() || Some(p.name.as_str()) == first)
-                })
-                .map(move |p| body_argument_id(endpoint, &p.name))
-        })
-        .collect();
-    let supplemental = compare(
-        &operations(old_surface),
-        &operations(new_surface),
-        &OpenApiAdapter,
-    )?
-    .into_iter()
-    .filter(|candidate| {
-        let pointer = candidate
-            .details
-            .get("pointer")
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        (candidate.kind == ChangeKind::DeprecatedChanged
-            && has_operation_schema_root(&candidate.subject, old_surface, new_surface)
-            && !later_request_body_subject(
-                &candidate.subject,
-                old_surface,
-                new_surface,
-                &first_body_ids,
-            ))
-            || (candidate.kind == ChangeKind::ConstraintChanged
-                && candidate.details.get("structural") == Some(&json!("services")))
-            || (candidate.kind == ChangeKind::DefaultChanged
-                && swagger_parameter_ids.contains(&candidate.subject))
-            || (candidate.kind == ChangeKind::ConstraintChanged
-                && swagger_parameter_ids.contains(&candidate.subject)
-                && [
-                    "/maximum",
-                    "/minimum",
-                    "/maxLength",
-                    "/minLength",
-                    "/maxItems",
-                    "/minItems",
-                    "/pattern",
-                    "/multipleOf",
-                ]
-                .iter()
-                .any(|suffix| pointer.ends_with(suffix)))
-    });
-    for candidate in supplemental {
-        let mut candidate = candidate;
-        if candidate.kind == ChangeKind::DeprecatedChanged {
-            promote_schema_fact_to_use_root(&mut candidate, old_surface, new_surface);
+                        native_kind: "surface_changed".into(),
+                        details: json!({
+                            "pointer": stripped,
+                            "before": before,
+                            "after": after
+                        }),
+                        uses: Vec::new(),
+                        extensions: None,
+                    };
+                    fact.refresh_id();
+                    push_supplemental(&mut changes, fact);
+                }
+            } else {
+                if old_p.schema.is_none()
+                    && new_p.schema.is_none()
+                    && old_p.extensions == new_p.extensions
+                {
+                    continue;
+                }
+                let old_val = old_p
+                    .schema
+                    .as_ref()
+                    .map(schema_value)
+                    .unwrap_or_else(|| extensions_value(&old_p.extensions));
+                let new_val = new_p
+                    .schema
+                    .as_ref()
+                    .map(schema_value)
+                    .unwrap_or_else(|| extensions_value(&new_p.extensions));
+                let mut values = Vec::new();
+                let mut path = String::from("/schema");
+                diff::diff_opaque_values(
+                    &semantic_attributes(&old_val),
+                    &semantic_attributes(&new_val),
+                    &mut path,
+                    &mut values,
+                );
+                let mut arg_id: Option<String> = None;
+                for value in values {
+                    let is_dep = is_schema_deprecation_pointer(&value.pointer);
+                    let kind = if is_dep {
+                        if !is_allowed_body {
+                            continue;
+                        }
+                        ChangeKind::DeprecatedChanged
+                    } else {
+                        let k = schema_kind(&value, true);
+                        let keep = k == ChangeKind::DefaultChanged
+                            || (k == ChangeKind::ConstraintChanged
+                                && SWAGGER_CONSTRAINT_SUFFIXES
+                                    .iter()
+                                    .any(|suffix| value.pointer.ends_with(suffix)));
+                        if !keep {
+                            continue;
+                        }
+                        k
+                    };
+                    let stripped = value
+                        .pointer
+                        .strip_prefix("/schema")
+                        .unwrap_or(&value.pointer);
+                    // `DeprecatedChanged` is promoted to the use root so both
+                    // `native.pointer` and `details.pointer` drop `/schema`;
+                    // Swagger 2 default/constraint facts retain `/schema/...` in
+                    // `details.pointer` while `native.pointer` drops `/schema`.
+                    let detail_pointer = if is_dep { stripped } else { &value.pointer };
+                    let (before, after) = value_change_presence(&value.kind);
+                    let subject = arg_id
+                        .get_or_insert_with(|| {
+                            let op_root = root.get_or_insert_with(|| operation_coordinate(old_ep));
+                            entity_id(
+                                Format::Openapi,
+                                EntityKind::Argument,
+                                &format!(
+                                    "{op_root}/arguments/{}/{}",
+                                    escape(&old_p.parameter_in),
+                                    escape(&old_p.name)
+                                ),
+                            )
+                        })
+                        .clone();
+                    let mut fact = Change {
+                        id: String::new(),
+                        subject,
+                        kind,
+                        severity: Severity::Review,
+                        impacts: vec!["source".into()],
+                        native: native(
+                            Some(old_ep),
+                            stripped,
+                            Some(old_p.parameter_in.clone()),
+                            None,
+                            false,
+                        ),
+                        native_kind: "surface_changed".into(),
+                        details: json!({
+                            "pointer": detail_pointer,
+                            "before": before,
+                            "after": after
+                        }),
+                        uses: Vec::new(),
+                        extensions: None,
+                    };
+                    fact.refresh_id();
+                    push_supplemental(&mut changes, fact);
+                }
+            }
         }
-        if !changes.iter().any(|existing| {
-            existing.subject == candidate.subject
-                && existing.kind == candidate.kind
-                && existing.details.get("pointer") == candidate.details.get("pointer")
-        }) {
-            changes.push(candidate);
+
+        // 3. Paired responses: inline `DeprecatedChanged`.
+        for (status, old_resp) in &old_ep.responses {
+            let Some(new_resp) = new_ep.responses.get(status) else {
+                continue;
+            };
+            let (Some(old_s), Some(new_s)) = (
+                crate::markdown::response_schema(old_resp),
+                crate::markdown::response_schema(new_resp),
+            ) else {
+                continue;
+            };
+            if schemas_identical(old_s, new_s)
+                || (!schema_has_deprecated_key(old_s) && !schema_has_deprecated_key(new_s))
+            {
+                continue;
+            }
+            let (old_val, new_val) = (schema_value(old_s), schema_value(new_s));
+            let mut values = Vec::new();
+            diff::diff_values(
+                &semantic_attributes(&old_val),
+                &semantic_attributes(&new_val),
+                &mut String::new(),
+                &mut values,
+            );
+            let mut result_id: Option<String> = None;
+            for value in values {
+                if !is_schema_deprecation_pointer(&value.pointer) {
+                    continue;
+                }
+                let (before, after) = value_change_presence(&value.kind);
+                let subject = result_id
+                    .get_or_insert_with(|| {
+                        let op_root = root.get_or_insert_with(|| operation_coordinate(old_ep));
+                        entity_id(
+                            Format::Openapi,
+                            EntityKind::Result,
+                            &format!("{op_root}/results/{}", escape(status)),
+                        )
+                    })
+                    .clone();
+                let mut fact = Change {
+                    id: String::new(),
+                    subject,
+                    kind: ChangeKind::DeprecatedChanged,
+                    severity: Severity::Review,
+                    impacts: vec!["source".into()],
+                    native: native(
+                        Some(old_ep),
+                        &value.pointer,
+                        None,
+                        Some(status.clone()),
+                        false,
+                    ),
+                    native_kind: "surface_changed".into(),
+                    details: json!({
+                        "pointer": value.pointer,
+                        "before": before,
+                        "after": after
+                    }),
+                    uses: Vec::new(),
+                    extensions: None,
+                };
+                fact.refresh_id();
+                push_supplemental(&mut changes, fact);
+            }
         }
     }
+
     // The legacy schema differ strips `deprecated`, so also compare each
     // ref-bearing operation use for deprecation changes. References stay
     // edges (#181): a deprecation inside a shared component is the type's own
@@ -1123,14 +1917,25 @@ fn compare_aligned(
     let mut use_edges: Vec<(RefEdge, String)> = Vec::new();
     let mut deprecations = DeprecationMemo::new();
     let mut seen = DeprecationsSeen::new(&changes);
-    for before in &old.endpoints {
+    for before in old_endpoints {
         let Some(&after) = new_by_key.get(&(before.method.as_str(), before.path.as_str())) else {
             continue;
         };
-        let root = operation_coordinate(before);
+        let mut root: Option<String> = None;
+        let before_first_body = first_body_name(before);
+        let after_first_body = first_body_name(after);
+        let after_param_map: Option<HashMap<(&str, &str), &crate::models::Parameter>> =
+            (after.parameters.len() > 8).then(|| {
+                let mut map = HashMap::with_capacity(after.parameters.len());
+                for p in &after.parameters {
+                    map.entry((p.name.as_str(), p.parameter_in.as_str()))
+                        .or_insert(p);
+                }
+                map
+            });
         for parameter in &before.parameters {
             if parameter.parameter_in == "body"
-                && first_body_name(before) != Some(parameter.name.as_str())
+                && before_first_body != Some(parameter.name.as_str())
             {
                 continue;
             }
@@ -1141,8 +1946,38 @@ fn compare_aligned(
             if parameter.parameter_in == "body"
                 && let Some(pairs) = diff::media_body_pairs(before, after)
             {
+                let is_moved_dest =
+                    moved_destinations.contains(&(before.method.as_str(), before.path.as_str()));
                 for (media_type, left_param, right_param) in pairs {
+                    if let (Some(left_s), Some(right_s)) = (&left_param.schema, &right_param.schema)
+                        && resolver.schemas_equal(left_s, right_s)
+                    {
+                        continue;
+                    }
                     let subject = body_argument_id(before, &left_param.name);
+                    if !is_moved_dest
+                        || after
+                            .parameters
+                            .iter()
+                            .any(|p| p.parameter_in == "body" && p.name == left_param.name)
+                    {
+                        use_ops.entry(subject.clone()).or_insert_with(|| {
+                            (
+                                before.path.clone(),
+                                method_lower(&before.method).into_owned(),
+                            )
+                        });
+                    }
+                    let left_val = left_param
+                        .schema
+                        .as_ref()
+                        .map(schema_json)
+                        .unwrap_or_else(|| extensions_value(&left_param.extensions));
+                    let right_val = right_param
+                        .schema
+                        .as_ref()
+                        .map(schema_json)
+                        .unwrap_or_else(|| extensions_value(&right_param.extensions));
                     use_deprecations(
                         &mut changes,
                         &mut seen,
@@ -1151,63 +1986,72 @@ fn compare_aligned(
                         resolver,
                         before,
                         &subject,
-                        (
-                            left_param.schema.as_ref().map(schema_json),
-                            right_param.schema.as_ref().map(schema_json),
-                        ),
-                        (
-                            extensions_value(&left_param.extensions),
-                            extensions_value(&right_param.extensions),
-                        ),
+                        &left_val,
+                        &right_val,
                         (Some("body".into()), None),
                         Some(media_type),
                     );
                 }
                 continue;
             }
-            let Some(next) = after
-                .parameters
-                .iter()
-                .find(|p| p.name == parameter.name && p.parameter_in == parameter.parameter_in)
-            else {
+            let Some(next) = (match &after_param_map {
+                Some(map) => map
+                    .get(&(parameter.name.as_str(), parameter.parameter_in.as_str()))
+                    .copied(),
+                None => after
+                    .parameters
+                    .iter()
+                    .find(|p| p.name == parameter.name && p.parameter_in == parameter.parameter_in),
+            }) else {
                 continue;
             };
-            if next.parameter_in == "body" && first_body_name(after) != Some(next.name.as_str()) {
+            if next.parameter_in == "body" && after_first_body != Some(next.name.as_str()) {
                 continue;
             }
             // Only ref-bearing schemas can hide a deprecation change the
-            // legacy differ strips; provably identical ones have none. Each
-            // schema is serialized once for the ref check, the proof and the
-            // resolution.
-            let left_json = parameter.schema.as_ref().map(schema_json);
-            let right_json = next.schema.as_ref().map(schema_json);
-            if !(left_json.as_ref().is_some_and(contains_ref)
-                || right_json.as_ref().is_some_and(contains_ref))
+            // legacy differ strips; provably identical ones have none. Check
+            // directly on `&Schema` before allocating JSON values.
+            if !(parameter.schema.as_ref().is_some_and(schema_contains_ref)
+                || next.schema.as_ref().is_some_and(schema_contains_ref))
             {
                 continue;
             }
-            if let (Some(left), Some(right)) = (&left_json, &right_json)
-                && resolver.values_equal(left, right)
+            if let (Some(left_s), Some(right_s)) = (&parameter.schema, &next.schema)
+                && resolver.schemas_equal(left_s, right_s)
             {
                 continue;
             }
-            let compared = deprecation_values(
-                &mut deprecations,
-                resolver,
-                &left_json.unwrap_or_else(|| extensions_value(&parameter.extensions)),
-                &right_json.unwrap_or_else(|| extensions_value(&next.extensions)),
-            );
+            let left_val = parameter
+                .schema
+                .as_ref()
+                .map(schema_json)
+                .unwrap_or_else(|| extensions_value(&parameter.extensions));
+            let right_val = next
+                .schema
+                .as_ref()
+                .map(schema_json)
+                .unwrap_or_else(|| extensions_value(&next.extensions));
+            let compared = deprecation_values(&mut deprecations, resolver, &left_val, &right_val);
+            let op_root = root.get_or_insert_with(|| operation_coordinate(before));
             let subject = entity_id(
                 Format::Openapi,
                 EntityKind::Argument,
                 &format!(
-                    "{root}/arguments/{}/{}",
+                    "{op_root}/arguments/{}/{}",
                     escape(&parameter.parameter_in),
                     escape(&parameter.name)
                 ),
             );
             let (values, edges) = &*compared;
-            use_edges.extend(edges.iter().map(|edge| (edge.clone(), subject.clone())));
+            if !edges.is_empty() {
+                use_ops.entry(subject.clone()).or_insert_with(|| {
+                    (
+                        before.path.clone(),
+                        method_lower(&before.method).into_owned(),
+                    )
+                });
+                use_edges.extend(edges.iter().map(|edge| (edge.clone(), subject.clone())));
+            }
             append_deprecation_facts(
                 &mut changes,
                 &mut seen,
@@ -1227,15 +2071,30 @@ fn compare_aligned(
             // surface's result holds only the first schema, so every media
             // type both sides declare is compared here, inline or not.
             if let Some(pairs) = diff::media_response_pairs(response, next) {
-                let subject = entity_id(
-                    Format::Openapi,
-                    EntityKind::Result,
-                    &format!("{root}/results/{}", escape(status)),
-                );
+                let mut subject: Option<String> = None;
                 for (media_type, left, right) in pairs {
                     let (Some(left), Some(right)) = (left, right) else {
                         continue;
                     };
+                    if resolver.schemas_equal(left, right) {
+                        continue;
+                    }
+                    let subject = subject.get_or_insert_with(|| {
+                        let op_root = root.get_or_insert_with(|| operation_coordinate(before));
+                        let id = entity_id(
+                            Format::Openapi,
+                            EntityKind::Result,
+                            &format!("{op_root}/results/{}", escape(status)),
+                        );
+                        use_ops.entry(id.clone()).or_insert_with(|| {
+                            (
+                                before.path.clone(),
+                                method_lower(&before.method).into_owned(),
+                            )
+                        });
+                        id
+                    });
+                    let (left_val, right_val) = (schema_json(left), schema_json(right));
                     use_deprecations(
                         &mut changes,
                         &mut seen,
@@ -1243,9 +2102,9 @@ fn compare_aligned(
                         &mut deprecations,
                         resolver,
                         before,
-                        &subject,
-                        (Some(schema_json(left)), Some(schema_json(right))),
-                        (Value::Null, Value::Null),
+                        subject,
+                        &left_val,
+                        &right_val,
                         (None, Some(status.clone())),
                         Some(media_type),
                     );
@@ -1258,20 +2117,29 @@ fn compare_aligned(
             ) else {
                 continue;
             };
-            let (left, right) = (schema_json(left), schema_json(right));
-            if !(contains_ref(&left) || contains_ref(&right))
-                || resolver.values_equal(&left, &right)
+            if !(schema_contains_ref(left) || schema_contains_ref(right))
+                || resolver.schemas_equal(left, right)
             {
                 continue;
             }
-            let compared = deprecation_values(&mut deprecations, resolver, &left, &right);
+            let (left_val, right_val) = (schema_json(left), schema_json(right));
+            let compared = deprecation_values(&mut deprecations, resolver, &left_val, &right_val);
+            let op_root = root.get_or_insert_with(|| operation_coordinate(before));
             let subject = entity_id(
                 Format::Openapi,
                 EntityKind::Result,
-                &format!("{root}/results/{}", escape(status)),
+                &format!("{op_root}/results/{}", escape(status)),
             );
             let (values, edges) = &*compared;
-            use_edges.extend(edges.iter().map(|edge| (edge.clone(), subject.clone())));
+            if !edges.is_empty() {
+                use_ops.entry(subject.clone()).or_insert_with(|| {
+                    (
+                        before.path.clone(),
+                        method_lower(&before.method).into_owned(),
+                    )
+                });
+                use_edges.extend(edges.iter().map(|edge| (edge.clone(), subject.clone())));
+            }
             append_deprecation_facts(
                 &mut changes,
                 &mut seen,
@@ -1285,8 +2153,21 @@ fn compare_aligned(
         }
     }
     component_deprecation_facts(&mut changes, resolver, use_edges);
-    for e in &old.endpoints {
+
+    for e in old_endpoints {
         if let Some(&next) = new_by_key.get(&(e.method.as_str(), e.path.as_str())) {
+            let old_has_ctrl = e.parameters.iter().any(|p| {
+                p.parameter_in == "query" && PAGINATION_CONTROLS.contains(&p.name.as_str())
+            });
+            let new_has_ctrl = next.parameters.iter().any(|p| {
+                p.parameter_in == "query" && PAGINATION_CONTROLS.contains(&p.name.as_str())
+            });
+            if !old_has_ctrl && !new_has_ctrl {
+                continue;
+            }
+            if old_has_ctrl && new_has_ctrl && pagination_inputs_equal(e, next, resolver) {
+                continue;
+            }
             let before = pagination(e, &resolver.old);
             let after = pagination(next, &resolver.new);
             if before != after && (before.is_some() || after.is_some()) {
@@ -1318,7 +2199,7 @@ fn compare_aligned(
             }
         }
     }
-    Ok(changes)
+    Ok((changes, use_ops))
 }
 
 /// The neutral fact for one shared-component change (#181): subject the named
@@ -1326,14 +2207,17 @@ fn compare_aligned(
 /// the new one), the legacy directional verdict, and the reaching uses as
 /// context. Its ID hashes the component, direction and schema change, never
 /// the uses, so it does not depend on which operations reach the component.
-fn component_fact(
+#[allow(clippy::too_many_arguments)]
+fn component_fact<'u>(
     component: &diff::ComponentRef,
     direction: diff::Direction,
     negated: bool,
     fail_closed: Option<diff::FailClosed>,
     change: &ValueChange,
-    uses: &[diff::SchemaUse],
+    uses: &'u [diff::SchemaUse],
     severity: diff::Severity,
+    use_id_cache: &mut HashMap<&'u diff::SchemaUse, String>,
+    use_ops: &mut HashMap<String, (String, String)>,
 ) -> Change {
     let kind = if change.pointer == "/type" {
         ChangeKind::TypeKindChanged
@@ -1358,33 +2242,45 @@ fn component_fact(
         "schema_change".into(),
         json!(diff::json::json_schema_change(change)),
     );
-    let mut ids: Vec<String> = Vec::with_capacity(uses.len());
-    let mut seen = HashSet::with_capacity(uses.len());
     for use_ in uses {
-        let root = format!(
-            "/paths/{}/{}",
-            escape(&use_.endpoint.path),
-            use_.endpoint.method.to_lowercase()
-        );
-        let id = match &use_.location {
-            diff::UseLocation::Parameter { name, location } => entity_id(
-                Format::Openapi,
-                EntityKind::Argument,
-                &format!("{root}/arguments/{}/{}", escape(location), escape(name)),
-            ),
-            diff::UseLocation::RequestBody { name, .. } => entity_id(
-                Format::Openapi,
-                EntityKind::Argument,
-                &format!("{root}/arguments/body/{}", escape(name)),
-            ),
-            diff::UseLocation::Response { status, .. } => entity_id(
-                Format::Openapi,
-                EntityKind::Result,
-                &format!("{root}/results/{}", escape(status)),
-            ),
-        };
-        if seen.insert(id.clone()) {
-            ids.push(id);
+        use_id_cache.entry(use_).or_insert_with(|| {
+            let root = format!(
+                "/paths/{}/{}",
+                escape(&use_.endpoint.path),
+                method_lower(&use_.endpoint.method)
+            );
+            let id = match &use_.location {
+                diff::UseLocation::Parameter { name, location } => entity_id(
+                    Format::Openapi,
+                    EntityKind::Argument,
+                    &format!("{root}/arguments/{}/{}", escape(location), escape(name)),
+                ),
+                diff::UseLocation::RequestBody { name, .. } => entity_id(
+                    Format::Openapi,
+                    EntityKind::Argument,
+                    &format!("{root}/arguments/body/{}", escape(name)),
+                ),
+                diff::UseLocation::Response { status, .. } => entity_id(
+                    Format::Openapi,
+                    EntityKind::Result,
+                    &format!("{root}/results/{}", escape(status)),
+                ),
+            };
+            use_ops.entry(id.clone()).or_insert_with(|| {
+                (
+                    use_.endpoint.path.clone(),
+                    method_lower(&use_.endpoint.method).into_owned(),
+                )
+            });
+            id
+        });
+    }
+    let mut ids: Vec<String> = Vec::with_capacity(uses.len());
+    let mut seen: HashSet<&str> = HashSet::with_capacity(uses.len());
+    for use_ in uses {
+        let id = use_id_cache[use_].as_str();
+        if seen.insert(id) {
+            ids.push(id.to_owned());
         }
     }
     let mut fact = Change {
@@ -1451,26 +2347,59 @@ fn component_deprecation_facts(
     if pairs.is_empty() {
         return;
     }
-    let mut retargeted: Vec<(usize, Value, Value)> = Vec::new();
+    // Store only pairs that actually yield deprecation `ValueChange`s, dropping
+    // localized schema trees immediately so peak RSS stays bounded.
+    let mut dep_changes: Vec<(usize, Vec<ValueChange>)> = Vec::new();
+    let mut direct_targets: Vec<String> = Vec::new();
     let mut next = 0;
     while next < pairs.len() {
         let (old, new) = pairs.get_index(next).expect("interned").clone();
+        if old == new && !resolver.is_component_modified(&old) {
+            let comp = resolver.old.component_value_rc(&old);
+            direct_targets.clear();
+            if resolver.direct_self_edges(&comp, &mut direct_targets) {
+                for target_name in direct_targets.drain(..) {
+                    let target = intern(
+                        (target_name.clone(), target_name),
+                        &mut pairs,
+                        &mut direct,
+                        &mut sources,
+                    );
+                    if !sources[target].contains(&next) {
+                        sources[target].push(next);
+                    }
+                }
+                next += 1;
+                continue;
+            }
+            direct_targets.clear();
+        }
         let mut edges = Vec::new();
-        let (left, right) = resolver.localize(
-            &resolver.old.component_value(&old),
-            &resolver.new.component_value(&new),
-            &mut edges,
-        );
+        let old_val = resolver.old.component_value_rc(&old);
+        let new_val = resolver.new.component_value_rc(&new);
+        let (left, right) = resolver.localize(&old_val, &new_val, &mut edges);
         for edge in edges.into_iter().filter(relevant) {
             let target = intern(edge.names, &mut pairs, &mut direct, &mut sources);
             if !sources[target].contains(&next) {
                 sources[target].push(next);
             }
         }
-        retargeted.push((next, left, right));
+        if value_has_key(&left, "deprecated") || value_has_key(&right, "deprecated") {
+            let mut values = Vec::new();
+            diff::diff_values(
+                &semantic_attributes(&left),
+                &semantic_attributes(&right),
+                &mut String::new(),
+                &mut values,
+            );
+            values.retain(|v| is_schema_deprecation_pointer(&v.pointer));
+            if !values.is_empty() {
+                dep_changes.push((next, values));
+            }
+        }
         next += 1;
     }
-    for (index, before, after) in retargeted {
+    for (index, values) in dep_changes {
         let (old, new) = pairs.get_index(index).expect("interned");
         // Every use whose reference closure contains this pair.
         let mut visited = vec![false; pairs.len()];
@@ -1492,30 +2421,13 @@ fn component_deprecation_facts(
         }
         // Deterministic, whatever order the closure was walked in.
         uses.sort();
-        let mut values = Vec::new();
-        diff::diff_values(
-            &semantic_attributes(&before),
-            &semantic_attributes(&after),
-            &mut String::new(),
-            &mut values,
-        );
         let coordinate = format!("/types/{}", escape(new));
-        for value in values
-            .into_iter()
-            .filter(|v| is_schema_deprecation_pointer(&v.pointer))
-        {
-            let presence = |side: Option<&Value>| match side {
-                Some(v) => json!({"present":true,"value":v}),
-                None => json!({"present":false}),
-            };
-            let (before, after) = match &value.kind {
-                ValueChangeKind::Added(v) => (presence(None), presence(Some(v))),
-                ValueChangeKind::Removed(v) => (presence(Some(v)), presence(None)),
-                ValueChangeKind::Changed { old, new } => (presence(Some(old)), presence(Some(new))),
-            };
+        let subject = entity_id(Format::Openapi, EntityKind::Type, &coordinate);
+        for value in values {
+            let (before, after) = value_change_presence(&value.kind);
             let mut fact = Change {
                 id: String::new(),
-                subject: entity_id(Format::Openapi, EntityKind::Type, &coordinate),
+                subject: subject.clone(),
                 kind: ChangeKind::DeprecatedChanged,
                 severity: Severity::Review,
                 impacts: vec!["source".into()],
@@ -1558,51 +2470,10 @@ fn component_deprecation_facts(
     }
 }
 
-fn promote_schema_fact_to_use_root(change: &mut Change, old: &Contract, new: &Contract) {
-    fn find<'a>(contract: &'a Contract, id: &str) -> Option<&'a Entity> {
-        contract.entities.iter().find(|e| e.id == id)
-    }
-    let mut current = find(new, &change.subject).or_else(|| find(old, &change.subject));
-    while let Some(entity) = current {
-        if matches!(entity.kind, EntityKind::Argument | EntityKind::Result) {
-            change.subject = entity.id.clone();
-            if let NativeLocation::Openapi { pointer, .. } = &change.native {
-                change.details["pointer"] = json!(pointer);
-            }
-            change.refresh_id();
-            return;
-        }
-        current = entity
-            .parent
-            .as_deref()
-            .and_then(|id| find(new, id).or_else(|| find(old, id)));
-    }
-}
-
-fn has_operation_schema_root(subject: &str, old: &Contract, new: &Contract) -> bool {
-    fn find<'a>(contract: &'a Contract, id: &str) -> Option<&'a Entity> {
-        contract.entities.iter().find(|e| e.id == id)
-    }
-    let mut current = find(new, subject).or_else(|| find(old, subject));
-    while let Some(entity) = current {
-        if matches!(entity.kind, EntityKind::Argument | EntityKind::Result) {
-            return true;
-        }
-        if entity.kind == EntityKind::Type {
-            return false;
-        }
-        current = entity
-            .parent
-            .as_deref()
-            .and_then(|id| find(new, id).or_else(|| find(old, id)));
-    }
-    false
-}
-
 /// The deprecation facts of one media type of a body or response compared
-/// media type by media type (#154): its two schemas (`None` falls back to
-/// `fallback`), localized like any use, its edges collected for
-/// `component_deprecation_facts`, and `media_type` in each fact's details.
+/// media type by media type (#154): its two schemas, localized like any use,
+/// its edges collected for `component_deprecation_facts`, and `media_type` in
+/// each fact's details.
 #[allow(clippy::too_many_arguments)]
 fn use_deprecations(
     changes: &mut Vec<Change>,
@@ -1612,22 +2483,12 @@ fn use_deprecations(
     resolver: &PairResolver,
     endpoint: &Endpoint,
     subject: &str,
-    (left, right): (Option<Value>, Option<Value>),
-    fallback: (Value, Value),
+    left: &Value,
+    right: &Value,
     (parameter_in, status): (Option<String>, Option<String>),
     media_type: Option<&str>,
 ) {
-    if let (Some(left), Some(right)) = (&left, &right)
-        && resolver.values_equal(left, right)
-    {
-        return;
-    }
-    let compared = deprecation_values(
-        deprecations,
-        resolver,
-        &left.unwrap_or(fallback.0),
-        &right.unwrap_or(fallback.1),
-    );
+    let compared = deprecation_values(deprecations, resolver, left, right);
     let (values, edges) = &*compared;
     use_edges.extend(edges.iter().map(|edge| (edge.clone(), subject.to_string())));
     append_deprecation_facts(
@@ -1664,13 +2525,15 @@ fn deprecation_values(
     let mut edges = Vec::new();
     let (left, right) = resolver.localize(left, right, &mut edges);
     let mut values = Vec::new();
-    diff::diff_values(
-        &semantic_attributes(&left),
-        &semantic_attributes(&right),
-        &mut String::new(),
-        &mut values,
-    );
-    values.retain(|value| is_schema_deprecation_pointer(&value.pointer));
+    if value_has_key(&left, "deprecated") || value_has_key(&right, "deprecated") {
+        diff::diff_values(
+            &semantic_attributes(&left),
+            &semantic_attributes(&right),
+            &mut String::new(),
+            &mut values,
+        );
+        values.retain(|value| is_schema_deprecation_pointer(&value.pointer));
+    }
     let compared = Rc::new((values, edges));
     memo.insert(key, Rc::clone(&compared));
     compared
@@ -1859,41 +2722,6 @@ fn body_argument_id(endpoint: &Endpoint, name: &str) -> String {
     )
 }
 
-fn later_request_body_subject(
-    subject: &str,
-    old: &Contract,
-    new: &Contract,
-    first_body_ids: &std::collections::HashSet<String>,
-) -> bool {
-    fn find<'a>(contract: &'a Contract, id: &str) -> Option<&'a Entity> {
-        contract.entities.iter().find(|entity| entity.id == id)
-    }
-    let mut current = find(new, subject).or_else(|| find(old, subject));
-    while let Some(entity) = current {
-        if entity.kind == EntityKind::Argument {
-            let body = matches!(
-                &entity.native,
-                NativeLocation::Openapi {
-                    parameter_in: Some(location),
-                    ..
-                } if location == "body"
-            );
-            return body && !first_body_ids.contains(&entity.id);
-        }
-        if matches!(
-            entity.kind,
-            EntityKind::Result | EntityKind::Type | EntityKind::Operation | EntityKind::Service
-        ) {
-            return false;
-        }
-        current = entity
-            .parent
-            .as_deref()
-            .and_then(|id| find(new, id).or_else(|| find(old, id)));
-    }
-    false
-}
-
 /// True when `pointer` addresses a schema `deprecated` keyword.
 ///
 /// Name maps (`properties`, `patternProperties`, `definitions`, `$defs`) and
@@ -2056,6 +2884,7 @@ fn opaque_string(schema: &Value) -> bool {
 /// (`data: array of a cross-linked object`) can be enormous. Raise this if
 /// `pagination` ever reads deeper; `pagination_reads_only_the_shallow_levels`
 /// fails if the two drift apart.
+#[cfg(test)]
 const PAGINATION_LEVELS: usize = 5;
 
 /// Inferred OpenAPI pagination evidence for one operation, or `None`.
@@ -2079,9 +2908,7 @@ const PAGINATION_LEVELS: usize = 5;
 /// `null` and the fact's ID changes (pinned by
 /// `evidence_2_0_0_on_one_side_with_broader_evidence_on_the_other_changes_the_id`).
 fn pagination(e: &Endpoint, resolver: &DocResolver) -> Option<Value> {
-    pagination_with(e, &|schema| {
-        resolver.resolve_shallow(schema, PAGINATION_LEVELS)
-    })
+    pagination_with(e, &|schema| resolver.resolve_for_pagination(schema))
 }
 
 /// [`pagination`] with the 2xx response resolution supplied by the caller,
@@ -2329,12 +3156,52 @@ mod tests {
         }
         assert!(specs.len() > 20, "fixtures were not found");
         for (name, api) in &specs {
+            let resolver = DocResolver::for_doc(api);
+            let targeted: Vec<Option<Value>> = api
+                .endpoints
+                .iter()
+                .map(|e| pagination_with(e, &|schema| resolver.resolve_for_pagination(schema)))
+                .collect();
+            let shallow = evidence(api, PAGINATION_LEVELS);
             assert_eq!(
-                evidence(api, PAGINATION_LEVELS),
+                shallow,
                 evidence(api, usize::MAX),
                 "{name}: pagination reads deeper than PAGINATION_LEVELS"
             );
+            assert_eq!(
+                targeted, shallow,
+                "{name}: resolve_for_pagination disagrees with resolve_shallow"
+            );
         }
+        // Cyclic sibling `$ref` and unparsed definitions match `resolve_shallow`.
+        let mut cyclic = deep_ref_spec();
+        cyclic.schemas.insert(
+            "SelfLoop".into(),
+            serde_json::from_value(json!({
+                "$ref": "#/components/schemas/SelfLoop",
+                "type": "object",
+                "properties": {
+                    "items": {"$ref": "#/components/schemas/List"},
+                    "next_cursor": {"$ref": "#/components/schemas/Tok"}
+                }
+            }))
+            .unwrap(),
+        );
+        let loop_resolver = DocResolver::for_doc(&cyclic);
+        let loop_schema = serde_json::from_value(json!({
+            "$ref": "#/components/schemas/SelfLoop"
+        }))
+        .unwrap();
+        let shallow_loop = loop_resolver.resolve_shallow(&loop_schema, PAGINATION_LEVELS);
+        let targeted_loop = loop_resolver.resolve_for_pagination(&loop_schema);
+        assert_eq!(
+            targeted_loop["properties"]["items"]["type"],
+            shallow_loop["properties"]["items"]["type"]
+        );
+        assert_eq!(
+            targeted_loop["properties"]["next_cursor"]["type"],
+            shallow_loop["properties"]["next_cursor"]["type"]
+        );
         // The generated spec is sensitive to the cut: one level fewer loses
         // evidence, so the equality above is not vacuous.
         let deep = deep_ref_spec();

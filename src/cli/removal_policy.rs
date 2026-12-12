@@ -343,7 +343,8 @@ impl OpenApiEvidence {
         old: &ApiDocumentation,
         new: &ApiDocumentation,
         reported_changes: &[crate::diff::Change],
-        document: &mut crate::contract::json::JsonDiff,
+        summary: &mut crate::contract::json::Summary,
+        changes: &mut [Change],
     ) {
         let old_endpoints: HashSet<_> = old
             .endpoints
@@ -396,7 +397,7 @@ impl OpenApiEvidence {
             .iter()
             .map(|e| (e.method.as_str(), e.path.as_str()))
             .collect();
-        for change in &mut document.changes {
+        for change in changes {
             let NativeLocation::Openapi {
                 method: Some(method),
                 path: Some(path),
@@ -440,8 +441,8 @@ impl OpenApiEvidence {
             };
             if should_review(change, true, old_deprecated) {
                 change.severity = Severity::Review;
-                document.summary.breaking -= 1;
-                document.summary.review += 1;
+                summary.breaking -= 1;
+                summary.review += 1;
             }
         }
     }

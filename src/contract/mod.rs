@@ -30,6 +30,17 @@ pub enum Format {
     Protobuf,
 }
 
+impl Format {
+    /// Stable snake_case name matching serde serialization.
+    pub(crate) fn as_str(&self) -> &'static str {
+        match self {
+            Format::Openapi => "openapi",
+            Format::Graphql => "graphql",
+            Format::Protobuf => "protobuf",
+        }
+    }
+}
+
 /// A native coordinate. Pointers in OpenAPI address normalized schemas when
 /// `resolved` is true; they must not be interpreted as input-file pointers.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -84,6 +95,21 @@ pub enum EntityKind {
     Result,
     /// Enum value.
     Value,
+}
+
+impl EntityKind {
+    /// Stable snake_case name matching serde serialization.
+    pub(crate) fn as_str(&self) -> &'static str {
+        match self {
+            EntityKind::Service => "service",
+            EntityKind::Operation => "operation",
+            EntityKind::Type => "type",
+            EntityKind::Field => "field",
+            EntityKind::Argument => "argument",
+            EntityKind::Result => "result",
+            EntityKind::Value => "value",
+        }
+    }
 }
 
 /// A node in the neutral contract surface. Parent links form a forest;
@@ -188,6 +214,41 @@ pub enum ChangeKind {
     ResultRemoved,
     /// Another constraint changed.
     ConstraintChanged,
+}
+
+impl ChangeKind {
+    /// Stable snake_case name matching serde serialization.
+    pub(crate) fn as_str(&self) -> &'static str {
+        match self {
+            ChangeKind::ServiceAdded => "service_added",
+            ChangeKind::ServiceRemoved => "service_removed",
+            ChangeKind::OperationAdded => "operation_added",
+            ChangeKind::OperationRemoved => "operation_removed",
+            ChangeKind::OperationRenamed => "operation_renamed",
+            ChangeKind::OperationMoved => "operation_moved",
+            ChangeKind::TypeAdded => "type_added",
+            ChangeKind::TypeRemoved => "type_removed",
+            ChangeKind::TypeKindChanged => "type_kind_changed",
+            ChangeKind::ArgumentAdded => "argument_added",
+            ChangeKind::ArgumentRemoved => "argument_removed",
+            ChangeKind::ArgumentRequiredChanged => "argument_required_changed",
+            ChangeKind::ArgumentTypeChanged => "argument_type_changed",
+            ChangeKind::FieldAdded => "field_added",
+            ChangeKind::FieldRemoved => "field_removed",
+            ChangeKind::FieldTypeChanged => "field_type_changed",
+            ChangeKind::FieldRequiredChanged => "field_required_changed",
+            ChangeKind::NullabilityChanged => "nullability_changed",
+            ChangeKind::EnumValueAdded => "enum_value_added",
+            ChangeKind::EnumValueRemoved => "enum_value_removed",
+            ChangeKind::DeprecatedChanged => "deprecated_changed",
+            ChangeKind::DefaultChanged => "default_changed",
+            ChangeKind::PaginationChanged => "pagination_changed",
+            ChangeKind::WireIdentityChanged => "wire_identity_changed",
+            ChangeKind::ResultAdded => "result_added",
+            ChangeKind::ResultRemoved => "result_removed",
+            ChangeKind::ConstraintChanged => "constraint_changed",
+        }
+    }
 }
 
 /// Adapter verdict, deliberately independent of neutral kind.
@@ -458,13 +519,12 @@ fn cite_with_lookup<'a>(
 
 /// Stable entity ID: SHA-256 of canonical {v:2, format, kind, coordinate}.
 pub fn entity_id(format: Format, kind: EntityKind, coordinate: &str) -> String {
-    let (format, kind) = (json!(format), json!(kind));
     format!(
         "ve2_{}",
         canonical_object_sha256_hex(&[
             ("coordinate", CanonicalField::Str(coordinate)),
-            ("format", CanonicalField::Value(&format)),
-            ("kind", CanonicalField::Value(&kind)),
+            ("format", CanonicalField::Str(format.as_str())),
+            ("kind", CanonicalField::Str(kind.as_str())),
             ("v", CanonicalField::U64(2)),
         ])
     )
@@ -475,12 +535,11 @@ pub fn entity_id(format: Format, kind: EntityKind, coordinate: &str) -> String {
 /// The canonical object is hashed as it is serialised, never built: a fact's
 /// details can hold a very long pointer (#196).
 pub fn change_id(change: &Change) -> String {
-    let kind = json!(change.kind);
     format!(
         "vc2_{}",
         canonical_object_sha256_hex(&[
             ("details", CanonicalField::Value(&change.details)),
-            ("kind", CanonicalField::Value(&kind)),
+            ("kind", CanonicalField::Str(change.kind.as_str())),
             ("subject", CanonicalField::Str(&change.subject)),
             ("v", CanonicalField::U64(2)),
         ])
@@ -783,4 +842,58 @@ pub(super) fn semantic_attributes(value: &Value) -> Value {
         output.insert(key.clone(), normalized);
     }
     Value::Object(output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn enum_as_str_matches_serde_serialization() {
+        for format in [Format::Openapi, Format::Graphql, Format::Protobuf] {
+            assert_eq!(json!(format).as_str().unwrap(), format.as_str());
+        }
+        for kind in [
+            EntityKind::Service,
+            EntityKind::Operation,
+            EntityKind::Type,
+            EntityKind::Field,
+            EntityKind::Argument,
+            EntityKind::Result,
+            EntityKind::Value,
+        ] {
+            assert_eq!(json!(kind).as_str().unwrap(), kind.as_str());
+        }
+        for kind in [
+            ChangeKind::ServiceAdded,
+            ChangeKind::ServiceRemoved,
+            ChangeKind::OperationAdded,
+            ChangeKind::OperationRemoved,
+            ChangeKind::OperationRenamed,
+            ChangeKind::OperationMoved,
+            ChangeKind::TypeAdded,
+            ChangeKind::TypeRemoved,
+            ChangeKind::TypeKindChanged,
+            ChangeKind::ArgumentAdded,
+            ChangeKind::ArgumentRemoved,
+            ChangeKind::ArgumentRequiredChanged,
+            ChangeKind::ArgumentTypeChanged,
+            ChangeKind::FieldAdded,
+            ChangeKind::FieldRemoved,
+            ChangeKind::FieldTypeChanged,
+            ChangeKind::FieldRequiredChanged,
+            ChangeKind::NullabilityChanged,
+            ChangeKind::EnumValueAdded,
+            ChangeKind::EnumValueRemoved,
+            ChangeKind::DeprecatedChanged,
+            ChangeKind::DefaultChanged,
+            ChangeKind::PaginationChanged,
+            ChangeKind::WireIdentityChanged,
+            ChangeKind::ResultAdded,
+            ChangeKind::ResultRemoved,
+            ChangeKind::ConstraintChanged,
+        ] {
+            assert_eq!(json!(kind).as_str().unwrap(), kind.as_str());
+        }
+    }
 }

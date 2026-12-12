@@ -26,7 +26,7 @@
 
 [[model]]
 lean = "formal/VimanamProofs/Severity.lean"
-read_digest = "v1:sha256:83aad30e7b22b21e347d32e216097bee24ec6c352389e829deadbd7ed46d4ce6"
+read_digest = "v1:sha256:0e7b7893cf09b73d65c658270bac6b5a26bff68a6a4d9e556517541e31c65e1f"
 rust = [
   "src/cli/removal_policy.rs#CalendarDate",
   "src/cli/removal_policy.rs#Notice",
@@ -90,7 +90,7 @@ rust = [
 # facts in `contract::openapi`, which the model does not describe.
 [[model]]
 lean = "formal/VimanamProofs/RefDiff.lean"
-read_digest = "v1:sha256:5a2f25779935b430de47d725b314b68a90fb2da05710148957cd5908e9bb01b3"
+read_digest = "v1:sha256:5c99d2f062d19c1deac7bec9fe5cb428f133654173210e07b9670a5b2fc22339"
 rust = [
   "src/resolve.rs#reference_name",
   "src/resolve.rs#DocResolver",
@@ -169,7 +169,7 @@ rust = [
 # `adapt` decide which attributes a fragment change touches.
 [[model]]
 lean = "formal/VimanamProofs/Protobuf.lean"
-read_digest = "v1:sha256:79f59936941dbb746dd766f6fa392127d3c300186ca459de46a926be66f78219"
+read_digest = "v1:sha256:c6490a6041940cefaac3213ddee3dbb92072dd601780fcb955a058eddb6287aa"
 rust = [
   "src/cli/removal_policy.rs#NumberedRemoval",
   "src/cli/removal_policy.rs#protobuf_removal",

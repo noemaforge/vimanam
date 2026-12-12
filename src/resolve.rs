@@ -33,7 +33,7 @@ use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
 use crate::diff::{FailClosed, ValueChange, diff_set_member, pointer_of, set_member_rewritten};
-use crate::models::{ApiDocumentation, Schema, UnparsedSchema};
+use crate::models::{AdditionalProperties, ApiDocumentation, Schema, UnparsedSchema};
 use crate::utils::decode_json_pointer_token;
 
 /// Maximum number of `$ref` expansions on one chain in
@@ -62,15 +62,328 @@ pub(crate) const EXPANSION_BUDGET: usize = 4096;
 /// `#/definitions/Name`. `None` for any other reference shape, which never
 /// resolves.
 fn reference_name(reference: &str) -> Option<String> {
+    reference_name_cow(reference).map(std::borrow::Cow::into_owned)
+}
+
+/// Borrowed variant of [`reference_name`]: avoids allocating when the pointer
+/// token contains no `~` escape (the common case).
+fn reference_name_cow(reference: &str) -> Option<std::borrow::Cow<'_, str>> {
     reference
         .strip_prefix("#/components/schemas/")
         .or_else(|| reference.strip_prefix("#/definitions/"))
-        .map(|name| decode_json_pointer_token(name).into_owned())
+        .map(decode_json_pointer_token)
 }
 
 /// `schema` as JSON, the form every resolution and comparison starts from.
 pub(crate) fn schema_json(schema: &Schema) -> Value {
     serde_json::to_value(schema).unwrap_or(Value::Null)
+}
+
+/// Whether two [`Schema`] structs have identical field values. Sound
+/// sufficient condition for `schema_json(a) == schema_json(b)` without
+/// allocating JSON trees; when `false`, callers fall back to serializing so
+/// synthetic structs with known keys in `extensions` still match.
+pub(crate) fn schemas_identical(a: &Schema, b: &Schema) -> bool {
+    let Schema {
+        title: a_title,
+        description: a_desc,
+        schema_type: a_type,
+        format: a_format,
+        reference: a_ref,
+        properties: a_props,
+        items: a_items,
+        required: a_req,
+        all_of: a_all,
+        one_of: a_one,
+        any_of: a_any,
+        enum_values: a_enum,
+        nullable: a_null,
+        additional_properties: a_add,
+        extensions: a_ext,
+    } = a;
+    let Schema {
+        title: b_title,
+        description: b_desc,
+        schema_type: b_type,
+        format: b_format,
+        reference: b_ref,
+        properties: b_props,
+        items: b_items,
+        required: b_req,
+        all_of: b_all,
+        one_of: b_one,
+        any_of: b_any,
+        enum_values: b_enum,
+        nullable: b_null,
+        additional_properties: b_add,
+        extensions: b_ext,
+    } = b;
+
+    a_ref == b_ref
+        && a_type == b_type
+        && a_format == b_format
+        && a_null == b_null
+        && a_title == b_title
+        && a_desc == b_desc
+        && a_req == b_req
+        && a_enum == b_enum
+        && a_ext == b_ext
+        && match (a_items, b_items) {
+            (None, None) => true,
+            (Some(x), Some(y)) => schemas_identical(x, y),
+            _ => false,
+        }
+        && match (a_add, b_add) {
+            (None, None) => true,
+            (Some(AdditionalProperties::Bool(x)), Some(AdditionalProperties::Bool(y))) => x == y,
+            (Some(AdditionalProperties::Schema(x)), Some(AdditionalProperties::Schema(y))) => {
+                schemas_identical(x, y)
+            }
+            _ => false,
+        }
+        && schema_slices_identical(a_all.as_deref(), b_all.as_deref())
+        && schema_slices_identical(a_one.as_deref(), b_one.as_deref())
+        && schema_slices_identical(a_any.as_deref(), b_any.as_deref())
+        && schema_maps_identical(a_props.as_ref(), b_props.as_ref())
+}
+
+fn schema_slices_identical(a: Option<&[Schema]>, b: Option<&[Schema]>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(x), Some(y)) => {
+            x.len() == y.len()
+                && x.iter()
+                    .zip(y.iter())
+                    .all(|(xs, ys)| schemas_identical(xs, ys))
+        }
+        _ => false,
+    }
+}
+
+fn schema_maps_identical(
+    a: Option<&IndexMap<String, Schema>>,
+    b: Option<&IndexMap<String, Schema>>,
+) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(x), Some(y)) => {
+            if x.len() != y.len() {
+                return false;
+            }
+            for (index, ((xk, xv), (yk, yv))) in x.iter().zip(y.iter()).enumerate() {
+                if xk == yk {
+                    if !schemas_identical(xv, yv) {
+                        return false;
+                    }
+                } else {
+                    // Keys reordered: finish with order-independent lookups,
+                    // matching `serde_json::Map::eq`.
+                    return x
+                        .iter()
+                        .skip(index)
+                        .all(|(k, v)| y.get(k).is_some_and(|yv| schemas_identical(v, yv)));
+                }
+            }
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Whether a `$ref` key appears anywhere in `schema` (equivalent to
+/// `contains_ref(&schema_json(schema))`, without allocating).
+pub(crate) fn schema_contains_ref(schema: &Schema) -> bool {
+    let Schema {
+        title: _,
+        description: _,
+        schema_type: _,
+        format: _,
+        reference,
+        properties,
+        items,
+        required: _,
+        all_of,
+        one_of,
+        any_of,
+        enum_values,
+        nullable: _,
+        additional_properties,
+        extensions,
+    } = schema;
+
+    reference.is_some()
+        || items.as_deref().is_some_and(schema_contains_ref)
+        || properties
+            .as_ref()
+            .is_some_and(|map| map.values().any(schema_contains_ref))
+        || all_of
+            .as_deref()
+            .is_some_and(|items| items.iter().any(schema_contains_ref))
+        || one_of
+            .as_deref()
+            .is_some_and(|items| items.iter().any(schema_contains_ref))
+        || any_of
+            .as_deref()
+            .is_some_and(|items| items.iter().any(schema_contains_ref))
+        || matches!(
+            additional_properties,
+            Some(AdditionalProperties::Schema(s)) if schema_contains_ref(s)
+        )
+        || enum_values
+            .as_deref()
+            .is_some_and(|items| items.iter().any(contains_ref))
+        || extensions
+            .iter()
+            .any(|(key, value)| key == "$ref" || contains_ref(value))
+}
+
+/// Every `$ref` string anywhere in `schema`.
+fn collect_schema_refs<'s>(schema: &'s Schema, out: &mut Vec<&'s str>) {
+    let Schema {
+        title: _,
+        description: _,
+        schema_type: _,
+        format: _,
+        reference,
+        properties,
+        items,
+        required: _,
+        all_of,
+        one_of,
+        any_of,
+        enum_values,
+        nullable: _,
+        additional_properties,
+        extensions,
+    } = schema;
+
+    if let Some(reference) = reference {
+        out.push(reference.as_str());
+    }
+    if let Some(properties) = properties {
+        for child in properties.values() {
+            collect_schema_refs(child, out);
+        }
+    }
+    if let Some(items) = items {
+        collect_schema_refs(items, out);
+    }
+    for list in [all_of, one_of, any_of].into_iter().flatten() {
+        for item in list {
+            collect_schema_refs(item, out);
+        }
+    }
+    if let Some(AdditionalProperties::Schema(extra)) = additional_properties {
+        collect_schema_refs(extra, out);
+    }
+    if let Some(values) = enum_values {
+        for value in values {
+            collect_refs(value, out);
+        }
+    }
+    for (key, value) in extensions {
+        if key == "$ref"
+            && let Value::String(reference) = value
+        {
+            out.push(reference.as_str());
+        }
+        collect_refs(value, out);
+    }
+}
+
+/// Whether every component `$ref` inside `schema` resolves to a component not in
+/// `unstable`, without heap allocations.
+fn schema_refs_all_stable(schema: &Schema, unstable: &HashSet<String>) -> bool {
+    let Schema {
+        title: _,
+        description: _,
+        schema_type: _,
+        format: _,
+        reference,
+        properties,
+        items,
+        required: _,
+        all_of,
+        one_of,
+        any_of,
+        enum_values,
+        nullable: _,
+        additional_properties,
+        extensions,
+    } = schema;
+
+    if let Some(reference) = reference
+        && let Some(name) = reference_name_cow(reference)
+        && unstable.contains(&*name)
+    {
+        return false;
+    }
+    if let Some(items) = items
+        && !schema_refs_all_stable(items, unstable)
+    {
+        return false;
+    }
+    if let Some(properties) = properties
+        && !properties
+            .values()
+            .all(|child| schema_refs_all_stable(child, unstable))
+    {
+        return false;
+    }
+    for list in [all_of, one_of, any_of].into_iter().flatten() {
+        if !list
+            .iter()
+            .all(|item| schema_refs_all_stable(item, unstable))
+        {
+            return false;
+        }
+    }
+    if let Some(AdditionalProperties::Schema(extra)) = additional_properties
+        && !schema_refs_all_stable(extra, unstable)
+    {
+        return false;
+    }
+    if let Some(values) = enum_values
+        && !values
+            .iter()
+            .all(|value| value_refs_all_stable(value, unstable))
+    {
+        return false;
+    }
+    for (key, value) in extensions {
+        if key == "$ref"
+            && let Value::String(reference) = value
+            && let Some(name) = reference_name_cow(reference)
+            && unstable.contains(&*name)
+        {
+            return false;
+        }
+        if !value_refs_all_stable(value, unstable) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Whether every component `$ref` inside `value` resolves to a component not in
+/// `unstable`, without heap allocations.
+fn value_refs_all_stable(value: &Value, unstable: &HashSet<String>) -> bool {
+    match value {
+        Value::Object(map) => {
+            if let Some(Value::String(reference)) = map.get("$ref")
+                && let Some(name) = reference_name_cow(reference)
+                && unstable.contains(&*name)
+            {
+                return false;
+            }
+            map.values()
+                .all(|child| value_refs_all_stable(child, unstable))
+        }
+        Value::Array(items) => items
+            .iter()
+            .all(|item| value_refs_all_stable(item, unstable)),
+        _ => true,
+    }
 }
 
 /// Whether a `$ref` object appears anywhere in `value`.
@@ -137,12 +450,100 @@ pub(crate) struct DocResolver<'a> {
 }
 
 /// The mutable state of one resolution walk.
+#[cfg(test)]
 struct Walk {
     /// The references being expanded, outermost first.
     stack: Vec<String>,
     /// Objects at this many JSON levels below the root are left as written
     /// (`usize::MAX` for a full resolution).
     max_levels: usize,
+}
+
+#[derive(Clone, Copy)]
+enum PagNode<'a> {
+    Schema(&'a Schema),
+    Value(&'a Value),
+}
+
+enum PagProps<'a> {
+    SchemaMap(&'a IndexMap<String, Schema>),
+    Value(&'a Value),
+}
+
+impl<'a> PagNode<'a> {
+    fn ref_str(self) -> Option<&'a str> {
+        match self {
+            PagNode::Schema(s) => match s.extensions.get("$ref") {
+                Some(Value::String(r)) => Some(r.as_str()),
+                Some(_) => None,
+                None => s.reference.as_deref(),
+            },
+            PagNode::Value(v) => v.as_object()?.get("$ref").and_then(Value::as_str),
+        }
+    }
+
+    fn type_value(self) -> Option<Value> {
+        match self {
+            PagNode::Schema(s) => s.extensions.get("type").cloned().or_else(|| {
+                s.schema_type
+                    .as_deref()
+                    .map(|t| Value::String(t.to_owned()))
+            }),
+            PagNode::Value(v) => v.as_object()?.get("type").cloned(),
+        }
+    }
+
+    fn format_value(self) -> Option<Value> {
+        match self {
+            PagNode::Schema(s) => s
+                .extensions
+                .get("format")
+                .cloned()
+                .or_else(|| s.format.as_deref().map(|f| Value::String(f.to_owned()))),
+            PagNode::Value(v) => v.as_object()?.get("format").cloned(),
+        }
+    }
+
+    fn properties_node(self) -> Option<PagProps<'a>> {
+        match self {
+            PagNode::Schema(s) => {
+                if let Some(v) = s.extensions.get("properties") {
+                    Some(PagProps::Value(v))
+                } else {
+                    s.properties.as_ref().map(PagProps::SchemaMap)
+                }
+            }
+            PagNode::Value(v) => v.as_object()?.get("properties").map(PagProps::Value),
+        }
+    }
+}
+
+enum PagChain<'a> {
+    Single(PagNode<'a>),
+    Followed(Vec<PagNode<'a>>),
+}
+
+impl<'a> PagChain<'a> {
+    fn as_slice(&self) -> &[PagNode<'a>] {
+        match self {
+            PagChain::Single(node) => std::slice::from_ref(node),
+            PagChain::Followed(nodes) => nodes.as_slice(),
+        }
+    }
+
+    fn first_type(&self) -> Option<Value> {
+        self.as_slice().iter().find_map(|node| node.type_value())
+    }
+
+    fn first_format(&self) -> Option<Value> {
+        self.as_slice().iter().find_map(|node| node.format_value())
+    }
+
+    fn first_properties(&self) -> Option<PagProps<'a>> {
+        self.as_slice()
+            .iter()
+            .find_map(|node| node.properties_node())
+    }
 }
 
 impl<'a> DocResolver<'a> {
@@ -175,6 +576,12 @@ impl<'a> DocResolver<'a> {
         }
     }
 
+    /// Pre-populates the component cache with an already-serialized value so
+    /// changed components discovered in `PairResolver::with` are serialized once.
+    fn cache_component(&self, name: &str, value: Option<Rc<Value>>) {
+        self.components.borrow_mut().insert(name.to_string(), value);
+    }
+
     /// Every component name, in document order: the schemas, then the
     /// entries that do not deserialise as one.
     pub(crate) fn names(&self) -> impl Iterator<Item = &'a String> {
@@ -198,7 +605,7 @@ impl<'a> DocResolver<'a> {
     }
 
     /// The serialized component `name`, converted once per document.
-    fn component(&self, name: &str) -> Option<Rc<Value>> {
+    pub(crate) fn component_rc(&self, name: &str) -> Option<Rc<Value>> {
         if let Some(cached) = self.components.borrow().get(name) {
             return cached.clone();
         }
@@ -210,7 +617,304 @@ impl<'a> DocResolver<'a> {
     }
 
     fn target(&self, reference: &str) -> Option<Rc<Value>> {
-        self.component(&reference_name(reference)?)
+        self.component_rc(&reference_name(reference)?)
+    }
+
+    fn pag_target(&'a self, reference: &str) -> Option<PagNode<'a>> {
+        let name = reference_name_cow(reference)?;
+        if let Some(schema) = self.schemas.get(&*name) {
+            return Some(PagNode::Schema(schema));
+        }
+        self.unparsed
+            .and_then(|unparsed| unparsed.get(&*name))
+            .map(|entry| PagNode::Value(&entry.value))
+    }
+
+    /// Follows `$ref` hops from `start` under `depth` and cycle `stack`,
+    /// returning `(chain, pushed, stopped_early)`. `stopped_early` is true when
+    /// the last node still carries an unexpanded `$ref` (cycle, dangling target,
+    /// or `MAX_RESOLVE_DEPTH`), matching `DocResolver::expand_ref` leaving
+    /// siblings unexpanded there.
+    fn follow_pag_refs(
+        &'a self,
+        start: PagNode<'a>,
+        depth: usize,
+        stack: &mut Vec<&'a str>,
+    ) -> (PagChain<'a>, usize, bool) {
+        let Some(first_ref) = start.ref_str() else {
+            return (PagChain::Single(start), 0, false);
+        };
+        if depth >= MAX_RESOLVE_DEPTH || stack.contains(&first_ref) {
+            return (PagChain::Single(start), 0, true);
+        }
+        let Some(first_target) = self.pag_target(first_ref) else {
+            return (PagChain::Single(start), 0, true);
+        };
+        stack.push(first_ref);
+        let mut nodes = vec![start, first_target];
+        let mut current = first_target;
+        let mut pushed = 1;
+        let stopped_early = loop {
+            let Some(reference) = current.ref_str() else {
+                break false;
+            };
+            if depth + pushed >= MAX_RESOLVE_DEPTH || stack.contains(&reference) {
+                break true;
+            }
+            let Some(target) = self.pag_target(reference) else {
+                break true;
+            };
+            stack.push(reference);
+            pushed += 1;
+            nodes.push(target);
+            current = target;
+        };
+        (PagChain::Followed(nodes), pushed, stopped_early)
+    }
+
+    /// Resolves only the paths pagination inference inspects (root `properties`,
+    /// each direct property's `type`/`format`/`properties`, and each grandchild
+    /// property's `type`/`format`), avoiding `items`/`allOf` expansion and
+    /// full-schema serialization.
+    pub(crate) fn resolve_for_pagination(&'a self, schema: &'a Schema) -> Value {
+        let mut stack: Vec<&'a str> = Vec::new();
+        let (root_chain, root_pushed, root_stopped) =
+            self.follow_pag_refs(PagNode::Schema(schema), 0, &mut stack);
+        let Some(root_props) = root_chain.first_properties() else {
+            stack.truncate(stack.len() - root_pushed);
+            return Value::Object(Map::new());
+        };
+        let depth = root_pushed;
+        let resolved_props =
+            self.resolve_pag_properties(root_props, depth, !root_stopped, true, &mut stack);
+        stack.truncate(stack.len() - root_pushed);
+        let mut root = Map::new();
+        if let Some(props_map) = resolved_props {
+            root.insert("properties".to_string(), Value::Object(props_map));
+        }
+        Value::Object(root)
+    }
+
+    /// Resolves a `properties` map at level 1 (`include_grandchildren = true`)
+    /// or level 3 (`include_grandchildren = false`).
+    fn resolve_pag_properties(
+        &'a self,
+        props: PagProps<'a>,
+        depth: usize,
+        expand_children: bool,
+        include_grandchildren: bool,
+        stack: &mut Vec<&'a str>,
+    ) -> Option<Map<String, Value>> {
+        match props {
+            PagProps::SchemaMap(map) => {
+                let mut out = Map::with_capacity(map.len());
+                for (name, child) in map {
+                    out.insert(
+                        name.clone(),
+                        self.resolve_pag_property(
+                            PagNode::Schema(child),
+                            depth,
+                            expand_children,
+                            include_grandchildren,
+                            stack,
+                        ),
+                    );
+                }
+                Some(out)
+            }
+            PagProps::Value(value) => {
+                let (chain, pushed, stopped) = if expand_children {
+                    self.follow_pag_refs(PagNode::Value(value), depth, stack)
+                } else {
+                    (PagChain::Single(PagNode::Value(value)), 0, true)
+                };
+                let next_expand = expand_children && !stopped;
+                let next_depth = depth + pushed;
+                let mut out = Map::new();
+                let mut any_object = false;
+                for &node in chain.as_slice() {
+                    match node {
+                        PagNode::Schema(s) => {
+                            any_object = true;
+                            // Rare: a `properties` value `$ref`ed a component `Schema`.
+                            let serialized = schema_json(s);
+                            if let Value::Object(map) = serialized {
+                                for (k, v) in map {
+                                    if (next_expand && k == "$ref") || out.contains_key(&k) {
+                                        continue;
+                                    }
+                                    out.insert(
+                                        k,
+                                        self.resolve_pag_owned_property(
+                                            &v,
+                                            next_depth,
+                                            next_expand,
+                                            include_grandchildren,
+                                            stack,
+                                        ),
+                                    );
+                                }
+                            }
+                        }
+                        PagNode::Value(Value::Object(map)) => {
+                            any_object = true;
+                            for (k, v) in map {
+                                if (next_expand && k == "$ref") || out.contains_key(k) {
+                                    continue;
+                                }
+                                out.insert(
+                                    k.clone(),
+                                    self.resolve_pag_property(
+                                        PagNode::Value(v),
+                                        next_depth,
+                                        next_expand,
+                                        include_grandchildren,
+                                        stack,
+                                    ),
+                                );
+                            }
+                        }
+                        PagNode::Value(_) => {}
+                    }
+                }
+                stack.truncate(stack.len() - pushed);
+                any_object.then_some(out)
+            }
+        }
+    }
+
+    fn resolve_pag_property(
+        &'a self,
+        node: PagNode<'a>,
+        depth: usize,
+        expand: bool,
+        include_grandchildren: bool,
+        stack: &mut Vec<&'a str>,
+    ) -> Value {
+        let (chain, pushed, stopped) = if expand {
+            self.follow_pag_refs(node, depth, stack)
+        } else {
+            (PagChain::Single(node), 0, true)
+        };
+        let next_expand = expand && !stopped;
+        let next_depth = depth + pushed;
+        let mut obj = Map::new();
+        if let Some(ty) = chain.first_type() {
+            let ty = if include_grandchildren && next_expand && ty.is_object() {
+                self.resolve_pag_scalar_value(&ty, next_depth, stack)
+            } else {
+                ty
+            };
+            obj.insert("type".to_string(), ty);
+        }
+        if let Some(fmt) = chain.first_format() {
+            let fmt = if include_grandchildren && next_expand && fmt.is_object() {
+                self.resolve_pag_scalar_value(&fmt, next_depth, stack)
+            } else {
+                fmt
+            };
+            obj.insert("format".to_string(), fmt);
+        }
+        if include_grandchildren
+            && let Some(inner_props) = chain.first_properties()
+            && let Some(inner_map) =
+                self.resolve_pag_properties(inner_props, next_depth, next_expand, false, stack)
+        {
+            obj.insert("properties".to_string(), Value::Object(inner_map));
+        }
+        stack.truncate(stack.len() - pushed);
+        Value::Object(obj)
+    }
+
+    fn resolve_pag_owned_property(
+        &'a self,
+        value: &Value,
+        depth: usize,
+        expand: bool,
+        include_grandchildren: bool,
+        stack: &mut Vec<&'a str>,
+    ) -> Value {
+        let Value::Object(map) = value else {
+            return Value::Object(Map::new());
+        };
+        if expand
+            && let Some(Value::String(reference)) = map.get("$ref")
+            && depth < MAX_RESOLVE_DEPTH
+            && !stack.iter().any(|on| *on == reference)
+            && let Some(target) = self.pag_target(reference)
+        {
+            // Keep reference alive for the target chain via borrowed schema/unparsed target.
+            let mut obj = Map::new();
+            let resolved_target =
+                self.resolve_pag_property(target, depth + 1, true, include_grandchildren, stack);
+            if let Value::Object(tmap) = resolved_target {
+                obj = tmap;
+            }
+            if let Some(ty) = map.get("type") {
+                obj.insert("type".to_string(), ty.clone());
+            }
+            if let Some(fmt) = map.get("format") {
+                obj.insert("format".to_string(), fmt.clone());
+            }
+            if include_grandchildren && let Some(Value::Object(inner)) = map.get("properties") {
+                let mut inner_out = Map::new();
+                for (k, v) in inner {
+                    inner_out.insert(
+                        k.clone(),
+                        self.resolve_pag_owned_property(v, depth + 1, true, false, stack),
+                    );
+                }
+                obj.insert("properties".to_string(), Value::Object(inner_out));
+            }
+            return Value::Object(obj);
+        }
+        let mut obj = Map::new();
+        if let Some(ty) = map.get("type") {
+            obj.insert("type".to_string(), ty.clone());
+        }
+        if let Some(fmt) = map.get("format") {
+            obj.insert("format".to_string(), fmt.clone());
+        }
+        if include_grandchildren && let Some(Value::Object(inner)) = map.get("properties") {
+            let mut inner_out = Map::new();
+            for (k, v) in inner {
+                inner_out.insert(
+                    k.clone(),
+                    self.resolve_pag_owned_property(v, depth, expand, false, stack),
+                );
+            }
+            obj.insert("properties".to_string(), Value::Object(inner_out));
+        }
+        Value::Object(obj)
+    }
+
+    fn resolve_pag_scalar_value(
+        &'a self,
+        value: &Value,
+        depth: usize,
+        stack: &mut Vec<&'a str>,
+    ) -> Value {
+        let Some(reference) = value
+            .as_object()
+            .and_then(|m| m.get("$ref"))
+            .and_then(Value::as_str)
+        else {
+            return value.clone();
+        };
+        if depth >= MAX_RESOLVE_DEPTH || stack.contains(&reference) {
+            return value.clone();
+        }
+        let Some(target) = self.pag_target(reference) else {
+            return value.clone();
+        };
+        let (chain, pushed, _) = self.follow_pag_refs(target, depth + 1, stack);
+        let out = match chain.as_slice().last().copied() {
+            Some(PagNode::Value(v)) => v.clone(),
+            Some(PagNode::Schema(s)) => schema_json(s),
+            None => value.clone(),
+        };
+        stack.truncate(stack.len() - pushed);
+        out
     }
 
     /// Materialises `schema` as a self-contained JSON value with every
@@ -249,6 +953,7 @@ impl<'a> DocResolver<'a> {
     /// below the root are left exactly as written (unresolved). Every object
     /// above that is identical to the full resolution, so a reader that only
     /// inspects keys of objects at depth `< levels` sees the same data.
+    #[cfg(test)]
     pub(crate) fn resolve_shallow(&self, schema: &Schema, levels: usize) -> Value {
         let value = schema_json(schema);
         let mut walk = Walk {
@@ -260,6 +965,7 @@ impl<'a> DocResolver<'a> {
 
     /// `depth` counts `$ref` expansions on the current chain; `level` counts
     /// JSON nesting (only consulted by shallow resolution).
+    #[cfg(test)]
     fn expand(&self, value: &Value, depth: usize, level: usize, walk: &mut Walk) -> Value {
         match value {
             Value::Object(map) => {
@@ -283,6 +989,7 @@ impl<'a> DocResolver<'a> {
         }
     }
 
+    #[cfg(test)]
     fn expand_ref(
         &self,
         reference: &str,
@@ -331,6 +1038,9 @@ impl<'a> DocResolver<'a> {
 pub(crate) struct PairResolver<'a> {
     pub(crate) old: DocResolver<'a>,
     pub(crate) new: DocResolver<'a>,
+    /// Component names whose own serialized value differs between the two
+    /// documents, or that exist on only one side.
+    modified: HashSet<String>,
     /// Component names whose resolved value can differ between the two
     /// documents: present on one side only, serialized differently, or
     /// referencing (transitively) such a name.
@@ -358,6 +1068,7 @@ impl<'a> PairResolver<'a> {
     }
 
     fn with(old_resolver: DocResolver<'a>, new_resolver: DocResolver<'a>) -> Self {
+        let mut modified = HashSet::new();
         let mut unstable = HashSet::new();
         // Referenced name -> names whose (identical) value references it.
         let mut referrers: HashMap<String, Vec<&str>> = HashMap::new();
@@ -365,10 +1076,43 @@ impl<'a> PairResolver<'a> {
         let names = old_resolver
             .names()
             .chain(new_resolver.names().filter(|n| !old_names.contains(n)));
-        // Serialized once here to compare, then dropped: resolution later
-        // converts (and caches) only the components it actually reaches, which
-        // keeps peak memory near a single copy of the document.
+        let mut refs_buf: Vec<&str> = Vec::new();
         for name in names {
+            if !old_resolver.declares(name) || !new_resolver.declares(name) {
+                modified.insert(name.clone());
+                unstable.insert(name.clone());
+                continue;
+            }
+            if let (Some(old_schema), Some(new_schema)) = (
+                old_resolver.schemas.get(name),
+                new_resolver.schemas.get(name),
+            ) && schemas_identical(old_schema, new_schema)
+            {
+                refs_buf.clear();
+                collect_schema_refs(old_schema, &mut refs_buf);
+                for &reference in &refs_buf {
+                    if let Some(target) = reference_name(reference) {
+                        referrers.entry(target).or_default().push(name);
+                    }
+                }
+                continue;
+            }
+            if let (Some(old_u), Some(new_u)) = (
+                old_resolver.unparsed.and_then(|u| u.get(name)),
+                new_resolver.unparsed.and_then(|u| u.get(name)),
+            ) && !old_resolver.schemas.contains_key(name)
+                && !new_resolver.schemas.contains_key(name)
+                && old_u.value == new_u.value
+            {
+                refs_buf.clear();
+                collect_refs(&old_u.value, &mut refs_buf);
+                for &reference in &refs_buf {
+                    if let Some(target) = reference_name(reference) {
+                        referrers.entry(target).or_default().push(name);
+                    }
+                }
+                continue;
+            }
             match (old_resolver.serialize(name), new_resolver.serialize(name)) {
                 (Some(before), Some(after)) if before == after => {
                     let mut refs = Vec::new();
@@ -379,7 +1123,16 @@ impl<'a> PairResolver<'a> {
                         }
                     }
                 }
-                _ => {
+                (before, after) => {
+                    // Cache the already-serialized changed component so later
+                    // lookups (localize, Type diff) avoid re-serializing it.
+                    if let Some(v) = before {
+                        old_resolver.cache_component(name, Some(Rc::new(v)));
+                    }
+                    if let Some(v) = after {
+                        new_resolver.cache_component(name, Some(Rc::new(v)));
+                    }
+                    modified.insert(name.clone());
                     unstable.insert(name.clone());
                 }
             }
@@ -396,10 +1149,17 @@ impl<'a> PairResolver<'a> {
         PairResolver {
             old: old_resolver,
             new: new_resolver,
+            modified,
             unstable,
             #[cfg(test)]
             walks: std::cell::Cell::new(0),
         }
+    }
+
+    /// Whether component `name`'s own serialized value differs between the two
+    /// documents (or exists on one side only).
+    pub(crate) fn is_component_modified(&self, name: &str) -> bool {
+        self.modified.contains(name)
     }
 
     /// Whether the serialized schemas `before` (resolved against the old
@@ -410,14 +1170,34 @@ impl<'a> PairResolver<'a> {
     /// resolved values are then equal and any comparison of them is empty.
     /// `false` means only "not proven".
     pub(crate) fn values_equal(&self, before: &Value, after: &Value) -> bool {
-        if before != after {
-            return false;
+        before == after && value_refs_all_stable(before, &self.unstable)
+    }
+
+    /// Zero-allocation fast-path variant of [`Self::values_equal`] directly over
+    /// `&Schema`, falling back to serialization only when `schemas_identical` is
+    /// false.
+    pub(crate) fn schemas_equal(&self, old: &Schema, new: &Schema) -> bool {
+        if schemas_identical(old, new) {
+            return schema_refs_all_stable(old, &self.unstable);
         }
-        let mut refs = Vec::new();
-        collect_refs(before, &mut refs);
-        refs.into_iter().all(|reference| {
-            reference_name(reference).is_none_or(|name| !self.unstable.contains(&name))
-        })
+        self.values_equal(&schema_json(old), &schema_json(new))
+    }
+
+    /// Returns `None` without serializing when `old` and `new` provably resolve
+    /// identically; otherwise serializes each schema once and returns them.
+    pub(crate) fn serialize_if_unequal(
+        &self,
+        old: &Schema,
+        new: &Schema,
+    ) -> Option<(Value, Value)> {
+        if schemas_identical(old, new) && schema_refs_all_stable(old, &self.unstable) {
+            return None;
+        }
+        let (before, after) = (schema_json(old), schema_json(new));
+        if self.values_equal(&before, &after) {
+            return None;
+        }
+        Some((before, after))
     }
 
     /// `old` resolved against the old document and `new` against the new
@@ -679,11 +1459,10 @@ struct LocalWalk<'w> {
 
 impl DocResolver<'_> {
     /// The serialized component `name` (declared: edges only ever name
-    /// declared components), or `Null`.
-    pub(crate) fn component_value(&self, name: &str) -> Value {
-        self.component(name)
-            .map(|value| value.as_ref().clone())
-            .unwrap_or(Value::Null)
+    /// declared components), or `Null`, shared without cloning.
+    pub(crate) fn component_value_rc(&self, name: &str) -> Rc<Value> {
+        self.component_rc(name)
+            .unwrap_or_else(|| Rc::new(Value::Null))
     }
 
     /// The value resolution gives `key` at the top of component `name`: its
@@ -694,7 +1473,7 @@ impl DocResolver<'_> {
     /// leaves the reference literal.
     fn resolved_key(&self, name: &str, key: &str) -> Option<Value> {
         let mut seen = vec![name.to_string()];
-        let mut current = self.component(name)?;
+        let mut current = self.component_rc(name)?;
         loop {
             if let Some(value) = current.get(key) {
                 return Some(value.clone());
@@ -704,7 +1483,7 @@ impl DocResolver<'_> {
                 return None;
             }
             seen.push(next.clone());
-            current = self.component(&next)?;
+            current = self.component_rc(&next)?;
         }
     }
 
@@ -810,6 +1589,68 @@ impl PairResolver<'_> {
     /// components). A `(name, name)` edge to it can produce no change.
     pub(crate) fn is_stable(&self, name: &str) -> bool {
         !self.unstable.contains(name)
+    }
+
+    /// For an unmodified component paired with itself (`old == new`), extracts
+    /// every relevant `(target, target)` edge `localize(value, value)` would
+    /// record in identical walk order and returns `true` when
+    /// `localize(value, value)` is guaranteed to return equal `(left, right)`.
+    /// Returns `false` if any `Role::Value` or `Role::Set` node holds an
+    /// unstable `$ref` or any `$ref` is declared on only one side, signaling
+    /// the caller to fall back to full `localize`.
+    pub(crate) fn direct_self_edges(&self, value: &Value, out: &mut Vec<String>) -> bool {
+        self.direct_self_edges_node(value, Role::Schema, out)
+    }
+
+    fn direct_self_edges_node(&self, value: &Value, role: Role, out: &mut Vec<String>) -> bool {
+        match role {
+            Role::Annotation => true,
+            Role::Value | Role::Set => value_refs_all_stable(value, &self.unstable),
+            Role::Container => match value {
+                Value::Object(map) => {
+                    let mut keys: Vec<&String> = map.keys().collect();
+                    keys.sort_unstable();
+                    keys.into_iter()
+                        .all(|key| self.direct_self_edges_node(&map[key], Role::Schema, out))
+                }
+                Value::Array(items) => items
+                    .iter()
+                    .all(|item| self.direct_self_edges_node(item, Role::Schema, out)),
+                _ => true,
+            },
+            Role::Schema => match value {
+                Value::Object(map) => {
+                    let mut skip_ref = false;
+                    if let Some(name) = component_ref(map) {
+                        let old_has = self.old.declares(&name);
+                        let new_has = self.new.declares(&name);
+                        if old_has != new_has {
+                            return false;
+                        }
+                        if old_has {
+                            if !self.is_stable(&name) {
+                                out.push(name);
+                            }
+                            skip_ref = true;
+                        }
+                    }
+                    let mut keys: Vec<&String> = map
+                        .keys()
+                        .filter(|key| !(skip_ref && *key == "$ref"))
+                        .collect();
+                    keys.sort_unstable();
+                    keys.into_iter()
+                        .all(|key| self.direct_self_edges_node(&map[key], role.child(key), out))
+                }
+                Value::Array(items) => {
+                    let child = role.child("");
+                    items
+                        .iter()
+                        .all(|item| self.direct_self_edges_node(item, child, out))
+                }
+                _ => true,
+            },
+        }
     }
 
     /// Rewrites two serialized schemas (`old` from the old document, `new`
@@ -1729,5 +2570,66 @@ mod tests {
         let resolver = DocResolver::new(&docs);
         let resolved = resolver.resolve(&schema(reference("L0")));
         assert_eq!(resolved, reference(&format!("L{MAX_RESOLVE_DEPTH}")));
+    }
+
+    #[test]
+    fn schemas_identical_and_contains_ref_cover_reordered_properties_and_extensions() {
+        use super::{schema_contains_ref, schemas_identical};
+        let a = schema(json!({
+            "type": "object",
+            "properties": {"a": {"type": "string"}, "b": {"type": "integer"}},
+            "additionalProperties": {"type": "boolean"},
+            "allOf": [{"type": "object"}]
+        }));
+        let b = schema(json!({
+            "type": "object",
+            "properties": {"b": {"type": "integer"}, "a": {"type": "string"}},
+            "additionalProperties": {"type": "boolean"},
+            "allOf": [{"type": "object"}]
+        }));
+        assert!(schemas_identical(&a, &b));
+        assert!(!schema_contains_ref(&a));
+
+        // Synthetic struct with a known key stuffed into `extensions`:
+        // `schemas_identical` returns false so callers fall back to serialized equality.
+        let mut synthetic = Schema::default();
+        synthetic.extensions.insert("type".into(), json!("string"));
+        let typed = schema(json!({"type": "string"}));
+        assert!(!schemas_identical(&synthetic, &typed));
+        let empty = IndexMap::new();
+        let pair = PairResolver::new(&empty, &empty);
+        assert!(pair.schemas_equal(&synthetic, &typed));
+        assert!(pair.serialize_if_unequal(&synthetic, &typed).is_none());
+
+        // `$ref` inside extensions or enum values is detected without allocation.
+        let ext_ref = schema(json!({"if": reference("A")}));
+        let enum_ref = schema(json!({"enum": [reference("A")]}));
+        assert!(schema_contains_ref(&ext_ref));
+        assert!(schema_contains_ref(&enum_ref));
+    }
+
+    #[test]
+    fn direct_self_edges_matches_localize_and_falls_back_on_value_refs() {
+        let (old, new) = (graph("string"), graph("integer"));
+        let pair = PairResolver::new(&old, &new);
+        let a_val = pair.old.component_value_rc("A");
+        let mut fast_edges = Vec::new();
+        assert!(pair.direct_self_edges(&a_val, &mut fast_edges));
+        let mut local_edges = Vec::new();
+        let (left, right) = pair.localize(&a_val, &a_val, &mut local_edges);
+        assert_eq!(left, right);
+        let expected: Vec<String> = local_edges
+            .into_iter()
+            .filter(|e| e.names.0 != e.names.1 || !pair.is_stable(&e.names.0))
+            .map(|e| e.names.0)
+            .collect();
+        assert_eq!(fast_edges, expected);
+
+        // An unstable `$ref` inside `Role::Value` (`default`) or `Role::Set` (`enum`) forces fallback.
+        let with_value_ref = json!({"type": "object", "default": reference("C")});
+        let mut edges = Vec::new();
+        assert!(!pair.direct_self_edges(&with_value_ref, &mut edges));
+        let with_set_ref = json!({"type": "object", "enum": [reference("C")]});
+        assert!(!pair.direct_self_edges(&with_set_ref, &mut edges));
     }
 }
