@@ -1,0 +1,51 @@
+---
+title: "v2.6 vs v2.5 upgrade benchmarks"
+description: "Same-machine diff timing, output changes, and release binary sizes for Vimanam 2.6.0 and 2.5.0."
+---
+
+## OpenAPI
+
+v2.6.0 adds an independent v2 summary and named-type and pagination findings to OpenAPI Markdown. Markdown and `--omit-surfaces` JSON compute those v2 facts directly over the parsed IR without constructing full contract surfaces ([#236](https://github.com/noemaforge/vimanam/issues/236)), while skipping serialization of unchanged schemas, resolving only shallow pagination metadata, and buffering Markdown `stdout` writes. Full-surface v2 JSON also skips unchanged named-type comparisons and redundant schema conversions.
+
+The 15 consecutive Stripe release-pair Markdown medians ranged from **174.2–280.6 ms** (series median **224.3 ms**) on v2.5.0 to **156.8–251.5 ms** (series median **192.5 ms**) on v2.6.0, finishing faster on v2.6.0 across every pair while keeping peak resident memory within a few MiB of v2.5.0. Full-surface v2 JSON finished roughly 1.8–2.1× faster with ~32–41% lower peak RSS. The timing script ran each case five times per binary and records peak resident memory and SHA-256 of the output.
+
+| Pair and output | v2.5.0 ms (min–max) | v2.6.0 ms (min–max) | v2.5.0 peak MiB | v2.6.0 peak MiB |
+|---|---:|---:|---:|---:|
+| OpenAI `a01e367..373f26a`, Markdown | 124.5 (113.5–126.3) | 108.8 (96.9–112.6) | 113.2 | 113.6 |
+| OpenAI `a01e367..373f26a`, v1 JSON | 120.3 (117.2–126.4) | 106.6 (100.9–107.3) | 113.4 | 113.4 |
+| OpenAI `a01e367..373f26a`, v2 JSON with surfaces | 451.0 (423.5–465.6) | 257.6 (255.4–262.9) | 250.2 | 170.0 |
+| Stripe `5237fa0` self-diff, Markdown | 175.4 (169.4–187.2) | 150.3 (144.6–156.8) | 166.5 | 167.2 |
+| Stripe `5237fa0` self-diff, v1 JSON | 174.4 (168.2–181.5) | 148.2 (144.0–153.4) | 166.5 | 167.1 |
+| Stripe `5237fa0` self-diff, v2 JSON with surfaces | 1001.5 (943.9–1120.6) | 505.6 (489.3–528.1) | 566.3 | 334.8 |
+| Stripe `30d3391..c8faccb`, Markdown | 280.6 (276.5–282.1) | 251.5 (245.2–251.8) | 183.7 | 191.0 |
+| Stripe `30d3391..c8faccb`, v1 JSON | 726.0 (708.4–919.6) | 663.1 (646.6–673.5) | 314.3 | 318.6 |
+| Stripe `30d3391..c8faccb`, v2 JSON with surfaces | 1285.9 (1273.9–1364.6) | 622.3 (585.9–645.0) | 593.8 | 367.5 |
+
+The OpenAI Markdown report grows from 17,531 to 37,374 bytes with the additional findings. For that pair, the v1 JSON reports match after removing `generator.version`. In v2 JSON, all change IDs match and nine independent named-type findings move from Needs review to Non-breaking. Six are field additions and three are constraint changes. Both versions report four breaking findings.
+
+The release-history accuracy check also compares v1 JSON operation verdicts against the public specs and `oasdiff`. See [external accuracy results](../v2-6-external-tools/#accuracy-on-public-release-histories).
+
+## GraphQL and Protobuf
+
+The same five comparisons produced identical JSON `changes` arrays. All four multi-sample interquartile ranges (`SpaceX Land`, `GitHub SDL`, `GitHub Introspection`, and `OpenTelemetry`) overlap across versions; the 3-sample synthetic scratch repository case showed filesystem variance between runs (`255.03 ms` in the prior pass vs `425.88 ms` here). Values are median wall-clock milliseconds with the indicated interval in parentheses.
+
+| Comparison | v2.5.0 (ms) | v2.6.0 (ms) | Interval |
+|---|---:|---:|---|
+| SpaceX Land SDL diff (0a482d1 -> 64a7fa9) | 13.20 (12.75–14.13) | 14.05 (13.90–14.80) | Q1–Q3 |
+| GitHub GraphQL SDL Git-ref diff (a6de3c1 -> 597478f) | 430.79 (421.87–436.91) | 420.85 (404.87–429.15) | Q1–Q3 |
+| GitHub GraphQL Introspection Git-ref diff (a6de3c1 -> 597478f) | 500.21 (496.01–505.78) | 493.10 (488.74–509.16) | Q1–Q3 |
+| OpenTelemetry `trace.proto` Git-ref diff | 274.02 (267.38–276.74) | 266.47 (258.55–279.86) | Q1–Q3 |
+| Synthetic 200-file Protobuf Git-ref diff (four reachable files) | 273.04 (269.30–279.73) | 425.88 (285.15–523.62) | Min–max |
+
+The Protobuf timing corpus exercises imported files and Git refs. The specific omitted-syntax correction is covered by fixtures and the Lean-checked release tests. See the [v2.6.0 release notes](../../release-notes/v2-6-0/).
+
+## Build provenance
+
+Both ARM64 binaries were built with `cargo build --release --locked` and Rust 1.96.1 on an Apple M3 Pro running macOS 26.7.3. The baseline came from the `v2.5.0` tag (`cee98e0`). The candidate used the code at `ca7a4e1` with the v2.6.0 manifest and lockfile version bump.
+
+| Build | Bytes | SHA-256 |
+|---|---:|---|
+| v2.5.0 | 10,491,696 | `ae1e63f09667038ac7f32e6bc5ef388c2f48059f804568b13545f9fb36a98658` |
+| v2.6.0 | 10,651,872 | `a078eb562ec21a7672e23e18316fe4d61031d4c48423aa3237c7c60d88772ab8` |
+
+The captures include raw samples and output SHA-256 values. [Public benchmark data](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-v26-results.json), [OpenAPI timing data](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-diff-refs-v26-results.json), [reproduction instructions](https://github.com/noemaforge/vimanam/blob/main/scripts/README.md#v260-benchmarks).

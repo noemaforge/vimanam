@@ -7,7 +7,27 @@ import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 
 Vimanam benchmarks are organized into child pages so each release retains its own standalone numbers, version-to-version upgrade comparisons, and external tool baselines as future versions ship.
 
-## v2.5.0
+## v2.6.0
+
+<CardGrid>
+  <LinkCard
+    title="v2.6 render and context"
+    href="./v2-6/"
+    description="Full-render timings, o200k_base token counts, and offline replay of the existing Claude Code and Cursor CLI evaluation routes."
+  />
+  <LinkCard
+    title="v2.6 vs v2.5 upgrade"
+    href="./v2-6-vs-v2-5/"
+    description="Same-machine diff timings and output comparisons across OpenAPI, GraphQL, and Protobuf."
+  />
+  <LinkCard
+    title="v2.6 vs external tools"
+    href="./v2-6-external-tools/"
+    description="Speed, smoke matrices, and Contract v1 + v2 release-history accuracy against oasdiff 1.43, openapi-changes 0.4.4, optic 1.0.9, buf 1.76, graphql-inspector, and protoc-gen-doc."
+  />
+</CardGrid>
+
+## v2.5.0 (previous release)
 
 <CardGrid>
   <LinkCard
@@ -27,7 +47,7 @@ Vimanam benchmarks are organized into child pages so each release retains its ow
   />
 </CardGrid>
 
-## v2.4.0 (previous release)
+## v2.4.0
 
 <CardGrid>
   <LinkCard
@@ -95,10 +115,10 @@ All measurements on these pages come from public open-source specifications (plu
 
 | Tool / corpus | Version or pinned commit | Role |
 |---|---|---|
-| Vimanam | `2.5.0` candidate (`1bfe5b5d…`) against `2.4.0` (`f313c0e5…`) on the v2.5 pages; `2.4.0` against `2.3.0` (`f02778f4…`) on the v2.4 pages; `2.3.0` against `2.2.0` (`ed253315…`) on the v2.3 pages; `2.2.0` against `2.1.0` (`923af877…`) on the v2.2 pages | Release binaries built with `cargo build --release --locked` |
+| Vimanam | `2.6.0` candidate against the `v2.5.0` tag on the v2.6 pages. Earlier pages record their respective source revisions. | Release binaries built with `cargo build --release --locked` |
 | Timing harness | `hyperfine 2.0.0` | Medians, Q1–Q3 IQRs, min–max, peak RSS, CPU instructions, raw `samples_ms` |
 | LLM & BPE | `claude-haiku-5-5` via `claude -p` (serial, zero tools) and Cursor CLI `agent --model auto` (v2.4), plus `tiktoken` (`o200k_base`) | 3 cold trials per cell (fresh prompt-cache nonce each) plus 1 warm replay; deterministic JSON assertions, no LLM judge |
-| External baselines | `oasdiff 1.41.0` (v2.4) / `1.40.0` (v2.3) / `1.39.0` (v2.2), `buf 1.75.0`, `graphql-inspector 7.0.10` (v2.4) / `7.0.8` (v2.2–v2.3), `protoc-gen-doc 1.5.1`, `libprotoc 36.2` | Format-specific diff and doc-generation baselines |
+| External baselines | `oasdiff 1.43.0` (v2.6) / `1.41.0` (v2.4–v2.5) / `1.40.0` (v2.3) / `1.39.0` (v2.2), `pb33f/openapi-changes 0.4.4` (v2.6), `@useoptic/optic 1.0.9` (v2.6), `buf 1.76.0` (v2.6) / `1.75.0` (v2.2–v2.5), `graphql-inspector 7.0.10` (v2.4–v2.6) / `7.0.8` (v2.2–v2.3), `protoc-gen-doc 1.5.1`, `libprotoc 36.2` | Format-specific diff and doc-generation baselines |
 | OpenAI OpenAPI | `498c71d` (`1.3 MB` YAML) · `a01e367..373f26a` (`4.9 MB` JSON) | Standalone render, LLM eval, and `oasdiff` revision diff |
 | Stripe OpenAPI | `2f8d147..5237fa0` (`7.9 MB` JSON, `6.3 MB` YAML) | Render latency, LLM eval overflow, and cyclic `$ref` diff probe |
 | GitHub GraphQL | `a6de3c1..597478f` (`1.2 MB` SDL, `5.0 MB` Introspection JSON) | Render latency, LLM eval, Git-ref diff, and `graphql-inspector` |
@@ -110,10 +130,11 @@ All measurements on these pages come from public open-source specifications (plu
 
 ### Statistical conventions
 
-- **Medians and IQRs over means**: every timing table reports the **median** and **interquartile range (Q1–Q3)** across runs so single scheduling outliers never hide real regressions or exaggerate speedups. Version pairs whose IQRs overlap are reported as parity.
+- **Medians and observed ranges** report the center and spread of the timings. Tables label the Q1–Q3 interquartile range or the min–max interval. An overlap describes the observed samples.
 - **Raw data checked into Git**: full `samples_ms` arrays, SHA-256 binary hashes, pinned commit SHAs, and every per-trial LLM assertion check live in:
   - [`scripts/benchmark-public.py`](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-public.py) and [`scripts/benchmark-v22-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-v22-results.json)
   - [`scripts/eval-context-accuracy.py`](https://github.com/noemaforge/vimanam/blob/main/scripts/eval-context-accuracy.py) and [`scripts/eval-context-accuracy-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/eval-context-accuracy-results.json)
+  - For 2.6.0, the [render and context](./v2-6/), [upgrade](./v2-6-vs-v2-5/), and [external tools](./v2-6-external-tools/) pages link the fresh captures and reproduction commands.
   - For 2.5.0: [`scripts/benchmark-v25-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-v25-results.json), [`scripts/benchmark-diff-refs-v25-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-diff-refs-v25-results.json), and accuracy captures for [OpenAPI](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-diff-accuracy-v25-results.json), [GraphQL](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-diff-accuracy-graphql-v25-results.json), and [Protobuf](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-diff-accuracy-protobuf-v25-results.json) (Markdown output and LLM-eval payloads are byte-identical to 2.4.0)
   - For 2.4.0: [`scripts/benchmark-v24-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-v24-results.json), [`scripts/eval-context-accuracy-v24-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/eval-context-accuracy-v24-results.json), [`scripts/eval-context-accuracy-v24-cursor-auto-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/eval-context-accuracy-v24-cursor-auto-results.json), [`scripts/benchmark-diff-refs-v24-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-diff-refs-v24-results.json), and accuracy captures for [OpenAPI](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-diff-accuracy-v24-results.json), [GraphQL](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-diff-accuracy-graphql-v24-results.json), and [Protobuf](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-diff-accuracy-protobuf-v24-results.json)
   - For 2.3.0: [`scripts/benchmark-v23-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-v23-results.json), [`scripts/eval-context-accuracy-v23-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/eval-context-accuracy-v23-results.json), and [`scripts/benchmark-diff-refs-v23-results.json`](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-diff-refs-v23-results.json)

@@ -21,7 +21,7 @@ import InstallSwitcher from '../../components/InstallSwitcher.astro';
 import Mermaid from '../../components/Mermaid.astro';
 
 <div class="vim-meta-bar not-content">
-  <span class="vim-version-pill">v2.5.0</span>
+  <span class="vim-version-pill">v2.6.0</span>
   <span>OpenAPI 2.0 / 3.x (JSON &amp; YAML) · Protocol Buffers &amp; gRPC (pure Rust) · GraphQL SDL &amp; Introspection · Rust 1.96+</span>
 </div>
 
@@ -40,7 +40,7 @@ Vimanam reads OpenAPI specs, `.proto` files, binary descriptor sets, and GraphQL
   </div>
   <div class="vim-metric-cell">
     <span class="vim-metric-value is-accent">15 / 15</span>
-    <span class="vim-metric-label">consecutive Stripe release pairs had median Markdown diff times between <code>181.2</code> and <code>290.7 ms</code> on the v2.5.0 candidate. Breaking-change verdicts agreed with <code>graphql-inspector</code> across all eight GitHub GraphQL pairs.</span>
+    <span class="vim-metric-label">consecutive Stripe release pairs had median Markdown diff times between <code>156.8</code> and <code>251.5 ms</code> on v2.6.0 (faster than v2.5.0 on every pair) while adding v2 summary and named-type and pagination findings.</span>
   </div>
   <div class="vim-metric-cell">
     <span class="vim-metric-value">Exit 3</span>
@@ -59,7 +59,7 @@ Switch between OpenAPI, Protocol Buffers, and GraphQL to compare the input, comm
 Vimanam parses each input format into a shared intermediate representation for rendering, and into a neutral contract surface for semantic comparisons. Output order stays byte-deterministic so generated docs diff cleanly in Git and preserve LLM prompt caches.
 
 <Mermaid
-  caption="Vimanam v2.5.0 architecture — pure-Rust parsers, a shared Markdown/Skill renderer, and a neutral contract v2 differ whose verdict rules are checked against Lean models in CI"
+  caption="Vimanam v2.6.0 architecture — pure-Rust parsers, a shared Markdown/Skill renderer, and a neutral contract v2 differ whose verdict rules are checked against Lean models in CI"
   code={`flowchart LR
     subgraph Inputs["Contract inputs"]
         OA["OpenAPI 2.0 / 3.x<br/>JSON &amp; serde-saphyr"]
@@ -109,7 +109,7 @@ Vimanam parses each input format into a shared intermediate representation for r
   </div>
 </div>
 
-## Capabilities in v2.5.0
+## Capabilities in v2.6.0
 
 <div class="vim-matrix not-content">
   <div class="vim-matrix-cell">
@@ -164,5 +164,5 @@ Vimanam parses each input format into a shared intermediate representation for r
   <LinkCard title="Split trees & Skill mode" href="./split-and-skills/" description="Build multi-file documentation trees and SKILL.md maps for coding agents." />
   <LinkCard title="Protocol Buffers & gRPC" href="./protobuf/" description="Compile .proto files without protoc, read descriptors, and enforce wire vs source gates." />
   <LinkCard title="GraphQL SDL & introspection" href="./graphql/" description="Merge multi-file SDL, detect Relay pagination changes, and render focused diff context." />
-  <LinkCard title="Benchmarks & v2.5 analysis" href="./benchmarks/" description="v2.5.0 performance, v2 JSON surface description coverage, Claude Code and Cursor CLI LLM evals, and breaking-change accuracy against oasdiff, buf, and graphql-inspector on real release histories." />
+  <LinkCard title="Benchmarks & v2.6 analysis" href="./benchmarks/" description="v2.6.0 render and diff timings, offline context replay, BPE token counts, and breaking-change accuracy on public release histories." />
 </CardGrid>

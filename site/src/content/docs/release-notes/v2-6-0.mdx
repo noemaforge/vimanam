@@ -1,0 +1,44 @@
+---
+title: "Vimanam 2.6.0"
+description: "Opt-in deprecation notice policy, OpenAPI diff reporting and verdict improvements, and OpenAPI and Protobuf fixes."
+sidebar:
+  label: "2.6.0"
+  order: -2
+---
+
+import { Aside, Badge } from '@astrojs/starlight/components';
+
+Vimanam 2.6.0 was released on 2026-12-12. It adds an opt-in deprecation notice policy, makes independent OpenAPI v2 findings visible in Markdown, and corrects OpenAPI and Protobuf comparisons.
+
+Existing fact IDs are preserved, although corrected comparisons can remove false positives or reveal previously missing facts. See the [2.6.0 changelog](https://github.com/noemaforge/vimanam/blob/main/CHANGELOG.md#260---2026-12-12).
+
+## Deprecation-aware removals
+
+<Badge text="New" variant="success" />
+
+Use `--deprecation-notice-days` with `--old-snapshot-date` and `--evaluation-date` to rate eligible, previously deprecated removals Needs review after the specified notice period. Evidence comes from the old OpenAPI, GraphQL or Protobuf declaration and the dates you provide. Protobuf wire hazards remain breaking. When the policy is off, it does not alter verdicts or IDs; explicit contract v1 JSON rejects the policy. With the policy enabled, OpenAPI Markdown uses v2 verdicts for its gate.
+
+See [Contract diff & Git refs](../../diff/#deprecation-aware-removals) for an example and coverage, and the [full policy](https://github.com/noemaforge/vimanam/blob/main/docs/deprecation-removal-policy.md) for its limitations.
+
+## OpenAPI Markdown and named-type verdicts
+
+<Badge text="Behavior change" variant="caution" />
+
+OpenAPI Markdown now shows a separately labeled v2 summary and independent type and pagination findings alongside its legacy report. Without the opt-in policy, Markdown and v1 JSON gates continue to use legacy verdicts; v2 JSON uses v2 verdicts. The summaries can differ because v2 reports additional facts.
+
+Markdown and `--omit-surfaces` JSON compute v2 findings directly without building full contract surfaces ([#236](https://github.com/noemaforge/vimanam/issues/236)): across the 15 consecutive Stripe release pairs, Markdown diff medians ranged from `156.8–251.5 ms` on v2.6.0 versus `174.2–280.6 ms` on v2.5.0. [Upgrade benchmarks](../../benchmarks/v2-6-vs-v2-5/#openapi).
+
+An independent named-type schema edit now inherits the strictest verdict of matching request or response uses. An unmatched edit remains Needs review. This can change individual fact severities and summary counts without changing the fact ID.
+
+## Comparison fixes
+
+<Badge text="Enhancement" variant="note" />
+
+- OpenAPI Paths Object vendor extensions (`x-*`) are ignored instead of being parsed as paths.
+- Protobuf compares an omitted syntax declaration as proto2, avoiding a false syntax change against explicit `proto2`. Original syntax values remain in the entity surface.
+
+## Before you upgrade
+
+<Aside type="caution" title="Check CI gates and Markdown consumers">
+  Review v2 JSON consumers that count or filter findings by severity: matching use verdicts can now make an independent type finding breaking. Markdown consumers should handle the additional v2 summary and findings. The notice policy is opt-in; review its coverage before enabling it in CI.
+</Aside>

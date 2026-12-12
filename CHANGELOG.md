@@ -10,7 +10,9 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
 
 ## [Unreleased]
 
-**Change ID impact:** None.
+## [2.6.0] - 2026-12-12
+
+**Change ID impact:** Existing fact IDs are preserved. Corrected comparisons can remove false-positive facts or reveal facts that were previously missing.
 
 ### Added
 
@@ -20,6 +22,17 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
   Protobuf use their native deprecation markers. Protobuf wire hazards retain
   their breaking verdicts. Default verdicts and change IDs are unchanged.
   [Removal policy](docs/deprecation-removal-policy.md)
+
+### Changed
+
+- **OpenAPI Markdown diff** (#203) now includes a separately labeled v2 summary and independent named-type and pagination findings. Default Markdown and v1 JSON gates continue to use legacy verdicts; opt-in deprecation policy uses v2 verdicts for Markdown.
+- **OpenAPI named-type verdicts** (#204) inherit the strictest matching directional use verdict. Unmatched independent type edits remain Needs review. Verdicts do not affect change IDs.
+- **OpenAPI diff performance** (#236, #237) computes Markdown and `--omit-surfaces` v2 findings without constructing full contract surfaces, restricts pagination `$ref` resolution to shallow schema metadata, skips serializing unchanged schemas, and buffers Markdown `stdout` writes.
+
+### Fixed
+
+- **OpenAPI Paths Objects** (#232) accept and ignore `x-*` vendor extensions instead of treating them as paths.
+- **Protobuf syntax** (#222) compares an omitted syntax declaration as proto2, avoiding false syntax changes while retaining original values in the surface.
 
 ## [2.5.0] - 2026-12-07
 
@@ -1160,7 +1173,9 @@ already on `main`; only the version bump was missing.
 - Initial release: OpenAPI 2.0 (Swagger) JSON to Markdown with grouping,
   filtering, sorting, and detail levels
 
-[Unreleased]: https://github.com/noemaforge/vimanam/compare/v2.4.0...HEAD
+[Unreleased]: https://github.com/noemaforge/vimanam/compare/v2.6.0...HEAD
+[2.6.0]: https://github.com/noemaforge/vimanam/compare/v2.5.0...v2.6.0
+[2.5.0]: https://github.com/noemaforge/vimanam/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/noemaforge/vimanam/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/noemaforge/vimanam/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/noemaforge/vimanam/compare/v2.1.0...v2.2.0

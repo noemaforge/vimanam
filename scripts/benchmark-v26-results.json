@@ -1,0 +1,2909 @@
+{
+  "environment": {
+    "platform": "macOS-26.7.3-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "hyperfine": "hyperfine 2.0.0",
+    "protoc": "libprotoc 36.2",
+    "git": "git version 2.54.0 (Apple Git-157)",
+    "baseline_version": "vimanam 2.5.0",
+    "candidate_version": "vimanam 2.6.0",
+    "baseline_sha256": "ae1e63f09667038ac7f32e6bc5ef388c2f48059f804568b13545f9fb36a98658",
+    "candidate_sha256": "a078eb562ec21a7672e23e18316fe4d61031d4c48423aa3237c7c60d88772ab8",
+    "baseline_binary_bytes": 10491696,
+    "candidate_binary_bytes": 10651872,
+    "openai_openapi_clone_head": "f74d8bb",
+    "stripe_openapi_clone_head": "5a9923d",
+    "octokit_graphql_clone_head": "35101cb",
+    "otel_proto_clone_head": "5d8ff08"
+  },
+  "pinned_revs": {
+    "openai_old": "a01e367",
+    "openai_new": "373f26a",
+    "stripe_old": "2f8d147",
+    "stripe_new": "5237fa0",
+    "otel_old": "40cb2e5",
+    "otel_new": "d31f7ac",
+    "octo_old": "a6de3c1",
+    "octo_new": "597478f"
+  },
+  "openapi": [
+    {
+      "name": "Petstore OAS3 (JSON)",
+      "format": "JSON",
+      "size_bytes": 2708,
+      "rc_base": 0,
+      "rc_cand": 0,
+      "err_base": "",
+      "byte_identical": true,
+      "hyperfine": {
+        "baseline": {
+          "count": 10,
+          "median_ms": 8.54,
+          "q1_ms": 6.92,
+          "q3_ms": 9.5,
+          "min_ms": 6.73,
+          "max_ms": 9.95,
+          "mean_ms": 8.28,
+          "stddev_ms": 1.23,
+          "rss_mb": 4.4,
+          "instructions_m": 20.1,
+          "samples_ms": [
+            9.45,
+            8.61,
+            9.66,
+            6.73,
+            8.46,
+            7.32,
+            6.89,
+            9.95,
+            6.93,
+            8.84
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "candidate": {
+          "count": 10,
+          "median_ms": 7.37,
+          "q1_ms": 6.34,
+          "q3_ms": 8.45,
+          "min_ms": 5.77,
+          "max_ms": 9.69,
+          "mean_ms": 7.46,
+          "stddev_ms": 1.23,
+          "rss_mb": 4.3,
+          "instructions_m": 20.2,
+          "samples_ms": [
+            5.77,
+            6.36,
+            8.71,
+            8.36,
+            7.59,
+            7.94,
+            6.75,
+            9.69,
+            6.26,
+            7.16
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "median_speedup_a_over_b": 1.16,
+        "iqrs_disjoint": false,
+        "ranges_disjoint": false
+      }
+    },
+    {
+      "name": "Petstore OAS3 (YAML)",
+      "format": "YAML",
+      "size_bytes": 1968,
+      "rc_base": 0,
+      "rc_cand": 0,
+      "err_base": "",
+      "byte_identical": true,
+      "hyperfine": {
+        "baseline": {
+          "count": 10,
+          "median_ms": 9.5,
+          "q1_ms": 9.01,
+          "q3_ms": 10.38,
+          "min_ms": 8.1,
+          "max_ms": 10.5,
+          "mean_ms": 9.53,
+          "stddev_ms": 0.78,
+          "rss_mb": 5.4,
+          "instructions_m": 21.2,
+          "samples_ms": [
+            9.54,
+            9.45,
+            9.73,
+            10.34,
+            9.27,
+            8.1,
+            10.5,
+            9.07,
+            10.5,
+            8.81
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "candidate": {
+          "count": 10,
+          "median_ms": 9.39,
+          "q1_ms": 8.61,
+          "q3_ms": 10.4,
+          "min_ms": 8.16,
+          "max_ms": 10.65,
+          "mean_ms": 9.42,
+          "stddev_ms": 0.89,
+          "rss_mb": 5.4,
+          "instructions_m": 21.3,
+          "samples_ms": [
+            9.21,
+            9.42,
+            10.34,
+            10.65,
+            8.16,
+            8.26,
+            10.58,
+            8.73,
+            9.37,
+            9.51
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "median_speedup_a_over_b": 1.01,
+        "iqrs_disjoint": false,
+        "ranges_disjoint": false
+      }
+    },
+    {
+      "name": "OpenAI OpenAPI 3.0 (YAML)",
+      "format": "YAML",
+      "size_bytes": 1376003,
+      "rc_base": 0,
+      "rc_cand": 0,
+      "err_base": "",
+      "byte_identical": true,
+      "hyperfine": {
+        "baseline": {
+          "count": 10,
+          "median_ms": 50.19,
+          "q1_ms": 48.77,
+          "q3_ms": 52.07,
+          "min_ms": 42.95,
+          "max_ms": 52.98,
+          "mean_ms": 49.91,
+          "stddev_ms": 2.9,
+          "rss_mb": 25.8,
+          "instructions_m": 478.0,
+          "samples_ms": [
+            51.91,
+            52.98,
+            48.75,
+            50.48,
+            42.95,
+            52.0,
+            52.29,
+            49.06,
+            48.78,
+            49.9
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "candidate": {
+          "count": 10,
+          "median_ms": 48.88,
+          "q1_ms": 47.88,
+          "q3_ms": 50.34,
+          "min_ms": 44.87,
+          "max_ms": 57.4,
+          "mean_ms": 49.42,
+          "stddev_ms": 3.29,
+          "rss_mb": 25.9,
+          "instructions_m": 477.4,
+          "samples_ms": [
+            48.3,
+            48.95,
+            46.62,
+            44.87,
+            50.39,
+            50.33,
+            48.42,
+            57.4,
+            50.16,
+            48.8
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "median_speedup_a_over_b": 1.03,
+        "iqrs_disjoint": false,
+        "ranges_disjoint": false
+      }
+    },
+    {
+      "name": "Stripe OpenAPI 3.0 (JSON)",
+      "format": "JSON",
+      "size_bytes": 8317513,
+      "rc_base": 0,
+      "rc_cand": 0,
+      "err_base": "",
+      "byte_identical": true,
+      "hyperfine": {
+        "baseline": {
+          "count": 10,
+          "median_ms": 123.52,
+          "q1_ms": 117.58,
+          "q3_ms": 130.53,
+          "min_ms": 109.99,
+          "max_ms": 142.05,
+          "mean_ms": 123.89,
+          "stddev_ms": 9.45,
+          "rss_mb": 124.8,
+          "instructions_m": 1468.2,
+          "samples_ms": [
+            112.82,
+            109.99,
+            127.37,
+            120.95,
+            130.64,
+            142.05,
+            126.1,
+            130.5,
+            119.3,
+            119.16
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "candidate": {
+          "count": 10,
+          "median_ms": 115.4,
+          "q1_ms": 113.57,
+          "q3_ms": 117.52,
+          "min_ms": 109.07,
+          "max_ms": 123.35,
+          "mean_ms": 115.49,
+          "stddev_ms": 3.8,
+          "rss_mb": 125.0,
+          "instructions_m": 1453.7,
+          "samples_ms": [
+            117.36,
+            114.37,
+            115.32,
+            111.73,
+            114.18,
+            109.07,
+            116.09,
+            115.48,
+            117.98,
+            123.35
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "median_speedup_a_over_b": 1.07,
+        "iqrs_disjoint": true,
+        "ranges_disjoint": false
+      }
+    },
+    {
+      "name": "Stripe OpenAPI 3.0 (YAML)",
+      "format": "YAML",
+      "size_bytes": 6630124,
+      "rc_base": 0,
+      "rc_cand": 0,
+      "err_base": "",
+      "byte_identical": true,
+      "hyperfine": {
+        "baseline": {
+          "count": 10,
+          "median_ms": 256.97,
+          "q1_ms": 219.22,
+          "q3_ms": 366.6,
+          "min_ms": 213.05,
+          "max_ms": 432.53,
+          "mean_ms": 293.47,
+          "stddev_ms": 85.49,
+          "rss_mb": 122.8,
+          "instructions_m": 2849.6,
+          "samples_ms": [
+            346.96,
+            333.53,
+            425.53,
+            432.53,
+            271.07,
+            216.92,
+            219.99,
+            213.05,
+            232.25,
+            242.86
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "candidate": {
+          "count": 10,
+          "median_ms": 211.14,
+          "q1_ms": 209.44,
+          "q3_ms": 217.15,
+          "min_ms": 208.65,
+          "max_ms": 224.01,
+          "mean_ms": 213.39,
+          "stddev_ms": 5.57,
+          "rss_mb": 123.1,
+          "instructions_m": 2835.0,
+          "samples_ms": [
+            224.01,
+            215.3,
+            211.2,
+            209.29,
+            210.25,
+            208.65,
+            211.09,
+            211.88,
+            222.69,
+            209.49
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "median_speedup_a_over_b": 1.22,
+        "iqrs_disjoint": true,
+        "ranges_disjoint": false
+      }
+    }
+  ],
+  "graphql": [
+    {
+      "name": "SpaceX Land (SDL)",
+      "kind": "SDL",
+      "size_bytes": 12439,
+      "byte_identical": true,
+      "hyperfine": {
+        "baseline": {
+          "count": 10,
+          "median_ms": 12.23,
+          "q1_ms": 9.99,
+          "q3_ms": 12.95,
+          "min_ms": 9.47,
+          "max_ms": 13.42,
+          "mean_ms": 11.7,
+          "stddev_ms": 1.53,
+          "rss_mb": 5.7,
+          "instructions_m": 54.7,
+          "samples_ms": [
+            12.85,
+            13.42,
+            9.65,
+            12.54,
+            9.47,
+            12.83,
+            10.11,
+            13.25,
+            10.91,
+            11.91
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "candidate": {
+          "count": 10,
+          "median_ms": 11.0,
+          "q1_ms": 10.22,
+          "q3_ms": 11.49,
+          "min_ms": 8.89,
+          "max_ms": 12.68,
+          "mean_ms": 10.86,
+          "stddev_ms": 1.01,
+          "rss_mb": 5.5,
+          "instructions_m": 54.7,
+          "samples_ms": [
+            8.89,
+            11.56,
+            10.16,
+            11.47,
+            12.68,
+            10.53,
+            11.11,
+            10.94,
+            10.24,
+            11.05
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "median_speedup_a_over_b": 1.11,
+        "iqrs_disjoint": false,
+        "ranges_disjoint": false
+      }
+    },
+    {
+      "name": "SpaceX Land (Introspection JSON)",
+      "kind": "Introspection",
+      "size_bytes": 120382,
+      "byte_identical": true,
+      "hyperfine": {
+        "baseline": {
+          "count": 10,
+          "median_ms": 13.16,
+          "q1_ms": 12.8,
+          "q3_ms": 14.25,
+          "min_ms": 10.87,
+          "max_ms": 17.36,
+          "mean_ms": 13.54,
+          "stddev_ms": 1.68,
+          "rss_mb": 6.6,
+          "instructions_m": 82.5,
+          "samples_ms": [
+            17.36,
+            12.82,
+            14.69,
+            13.66,
+            13.25,
+            10.87,
+            14.11,
+            13.07,
+            12.74,
+            12.85
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "candidate": {
+          "count": 10,
+          "median_ms": 13.26,
+          "q1_ms": 12.02,
+          "q3_ms": 13.63,
+          "min_ms": 9.76,
+          "max_ms": 14.03,
+          "mean_ms": 12.8,
+          "stddev_ms": 1.29,
+          "rss_mb": 6.4,
+          "instructions_m": 81.9,
+          "samples_ms": [
+            11.82,
+            13.16,
+            12.08,
+            13.46,
+            12.93,
+            13.89,
+            13.54,
+            13.36,
+            14.03,
+            9.76
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "median_speedup_a_over_b": 0.99,
+        "iqrs_disjoint": false,
+        "ranges_disjoint": false
+      }
+    },
+    {
+      "name": "GitHub GraphQL API (SDL)",
+      "kind": "SDL",
+      "size_bytes": 1223842,
+      "byte_identical": true,
+      "hyperfine": {
+        "baseline": {
+          "count": 10,
+          "median_ms": 70.44,
+          "q1_ms": 69.03,
+          "q3_ms": 72.32,
+          "min_ms": 68.87,
+          "max_ms": 77.33,
+          "mean_ms": 71.18,
+          "stddev_ms": 2.78,
+          "rss_mb": 25.8,
+          "instructions_m": 884.6,
+          "samples_ms": [
+            68.87,
+            69.51,
+            77.33,
+            70.97,
+            74.71,
+            71.52,
+            70.08,
+            70.8,
+            68.96,
+            69.06
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "candidate": {
+          "count": 10,
+          "median_ms": 69.57,
+          "q1_ms": 66.54,
+          "q3_ms": 71.71,
+          "min_ms": 62.45,
+          "max_ms": 72.13,
+          "mean_ms": 68.89,
+          "stddev_ms": 3.09,
+          "rss_mb": 24.5,
+          "instructions_m": 881.2,
+          "samples_ms": [
+            70.67,
+            66.35,
+            62.45,
+            67.94,
+            69.07,
+            66.61,
+            70.07,
+            71.93,
+            72.13,
+            71.64
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "median_speedup_a_over_b": 1.01,
+        "iqrs_disjoint": false,
+        "ranges_disjoint": false
+      }
+    },
+    {
+      "name": "GitHub GraphQL API (Introspection JSON)",
+      "kind": "Introspection",
+      "size_bytes": 4970156,
+      "byte_identical": true,
+      "hyperfine": {
+        "baseline": {
+          "count": 10,
+          "median_ms": 102.74,
+          "q1_ms": 100.11,
+          "q3_ms": 113.69,
+          "min_ms": 99.59,
+          "max_ms": 136.74,
+          "mean_ms": 108.7,
+          "stddev_ms": 13.87,
+          "rss_mb": 44.9,
+          "instructions_m": 1314.4,
+          "samples_ms": [
+            99.83,
+            104.32,
+            101.71,
+            99.59,
+            100.2,
+            100.99,
+            107.48,
+            132.33,
+            103.78,
+            136.74
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "candidate": {
+          "count": 10,
+          "median_ms": 98.74,
+          "q1_ms": 97.05,
+          "q3_ms": 101.0,
+          "min_ms": 94.42,
+          "max_ms": 102.62,
+          "mean_ms": 98.71,
+          "stddev_ms": 2.46,
+          "rss_mb": 44.5,
+          "instructions_m": 1303.6,
+          "samples_ms": [
+            102.62,
+            99.28,
+            97.19,
+            99.18,
+            96.63,
+            98.3,
+            94.42,
+            101.31,
+            100.89,
+            97.27
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "median_speedup_a_over_b": 1.04,
+        "iqrs_disjoint": false,
+        "ranges_disjoint": false
+      }
+    }
+  ],
+  "graphql_diffs": [
+    {
+      "name": "SpaceX Land SDL diff (0a482d1 -> 64a7fa9)",
+      "changes_exact_match": true,
+      "summary_candidate": {
+        "operations_added": 0,
+        "operations_removed": 4,
+        "operations_changed": 0,
+        "breaking": 8,
+        "non_breaking": 1,
+        "review": 0
+      },
+      "hyperfine": {
+        "baseline": {
+          "count": 10,
+          "median_ms": 13.2,
+          "q1_ms": 12.75,
+          "q3_ms": 14.13,
+          "min_ms": 12.03,
+          "max_ms": 15.49,
+          "mean_ms": 13.39,
+          "stddev_ms": 0.99,
+          "rss_mb": 7.7,
+          "instructions_m": 104.5,
+          "samples_ms": [
+            13.44,
+            12.03,
+            13.07,
+            12.99,
+            12.85,
+            15.49,
+            14.14,
+            13.33,
+            14.13,
+            12.45
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "candidate": {
+          "count": 10,
+          "median_ms": 14.05,
+          "q1_ms": 13.9,
+          "q3_ms": 14.8,
+          "min_ms": 11.74,
+          "max_ms": 14.96,
+          "mean_ms": 14.07,
+          "stddev_ms": 0.94,
+          "rss_mb": 7.5,
+          "instructions_m": 101.3,
+          "samples_ms": [
+            11.74,
+            14.93,
+            14.96,
+            13.98,
+            13.68,
+            14.59,
+            14.0,
+            14.04,
+            14.06,
+            14.76
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "median_speedup_a_over_b": 0.94,
+        "iqrs_disjoint": false,
+        "ranges_disjoint": false
+      }
+    },
+    {
+      "name": "GitHub GraphQL SDL Git-ref diff (a6de3c1 -> 597478f)",
+      "changes_exact_match": true,
+      "summary_candidate": {
+        "operations_added": 8,
+        "operations_removed": 2,
+        "operations_changed": 17,
+        "breaking": 11,
+        "non_breaking": 204,
+        "review": 17
+      },
+      "hyperfine": {
+        "baseline": {
+          "count": 5,
+          "median_ms": 430.79,
+          "q1_ms": 421.87,
+          "q3_ms": 436.91,
+          "min_ms": 413.84,
+          "max_ms": 440.9,
+          "mean_ms": 429.67,
+          "stddev_ms": 9.86,
+          "rss_mb": 64.7,
+          "instructions_m": 2333.5,
+          "samples_ms": [
+            413.84,
+            429.9,
+            440.9,
+            430.79,
+            432.93
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "candidate": {
+          "count": 5,
+          "median_ms": 420.85,
+          "q1_ms": 404.87,
+          "q3_ms": 429.15,
+          "min_ms": 401.71,
+          "max_ms": 430.08,
+          "mean_ms": 417.78,
+          "stddev_ms": 12.48,
+          "rss_mb": 64.8,
+          "instructions_m": 2218.3,
+          "samples_ms": [
+            408.03,
+            428.23,
+            401.71,
+            430.08,
+            420.85
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "median_speedup_a_over_b": 1.02,
+        "iqrs_disjoint": false,
+        "ranges_disjoint": false
+      }
+    },
+    {
+      "name": "GitHub GraphQL Introspection Git-ref diff (a6de3c1 -> 597478f)",
+      "changes_exact_match": true,
+      "summary_candidate": {
+        "operations_added": 0,
+        "operations_removed": 0,
+        "operations_changed": 0,
+        "breaking": 0,
+        "non_breaking": 1,
+        "review": 0
+      },
+      "hyperfine": {
+        "baseline": {
+          "count": 5,
+          "median_ms": 500.21,
+          "q1_ms": 496.01,
+          "q3_ms": 505.78,
+          "min_ms": 491.98,
+          "max_ms": 506.99,
+          "mean_ms": 500.76,
+          "stddev_ms": 5.73,
+          "rss_mb": 84.4,
+          "instructions_m": 3447.4,
+          "samples_ms": [
+            500.21,
+            506.99,
+            491.98,
+            504.58,
+            500.05
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "candidate": {
+          "count": 5,
+          "median_ms": 493.1,
+          "q1_ms": 488.74,
+          "q3_ms": 509.16,
+          "min_ms": 488.47,
+          "max_ms": 510.49,
+          "mean_ms": 497.78,
+          "stddev_ms": 10.59,
+          "rss_mb": 83.7,
+          "instructions_m": 3315.2,
+          "samples_ms": [
+            510.49,
+            493.1,
+            489.0,
+            507.83,
+            488.47
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "median_speedup_a_over_b": 1.01,
+        "iqrs_disjoint": false,
+        "ranges_disjoint": false
+      }
+    }
+  ],
+  "protobuf_targets": [
+    {
+      "name": "gRPC Health v1.20.0 (.proto)",
+      "baseline_bytes": 4745,
+      "candidate_bytes": 4745,
+      "field_notes_baseline": 2,
+      "field_notes_candidate": 2,
+      "hyperfine": {
+        "baseline": {
+          "count": 10,
+          "median_ms": 10.06,
+          "q1_ms": 8.96,
+          "q3_ms": 10.44,
+          "min_ms": 7.42,
+          "max_ms": 11.73,
+          "mean_ms": 9.75,
+          "stddev_ms": 1.33,
+          "rss_mb": 6.3,
+          "instructions_m": 25.8,
+          "samples_ms": [
+            10.27,
+            10.23,
+            9.4,
+            9.78,
+            7.62,
+            11.73,
+            9.9,
+            7.42,
+            10.31,
+            10.84
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "candidate": {
+          "count": 10,
+          "median_ms": 8.0,
+          "q1_ms": 7.52,
+          "q3_ms": 9.46,
+          "min_ms": 7.24,
+          "max_ms": 10.88,
+          "mean_ms": 8.51,
+          "stddev_ms": 1.21,
+          "rss_mb": 6.2,
+          "instructions_m": 25.9,
+          "samples_ms": [
+            7.56,
+            7.39,
+            7.97,
+            9.9,
+            7.24,
+            9.32,
+            8.97,
+            7.84,
+            10.88,
+            8.03
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "median_speedup_a_over_b": 1.26,
+        "iqrs_disjoint": false,
+        "ranges_disjoint": false
+      }
+    },
+    {
+      "name": "gRPC Health v1.20.0 (.pb descriptor)",
+      "baseline_bytes": 3796,
+      "candidate_bytes": 3796,
+      "field_notes_baseline": 2,
+      "field_notes_candidate": 2,
+      "hyperfine": {
+        "baseline": {
+          "count": 10,
+          "median_ms": 9.11,
+          "q1_ms": 8.52,
+          "q3_ms": 9.55,
+          "min_ms": 8.05,
+          "max_ms": 11.11,
+          "mean_ms": 9.21,
+          "stddev_ms": 0.89,
+          "rss_mb": 5.7,
+          "instructions_m": 24.1,
+          "samples_ms": [
+            9.31,
+            9.11,
+            9.1,
+            11.11,
+            8.29,
+            9.36,
+            8.05,
+            8.59,
+            10.12,
+            9.1
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "candidate": {
+          "count": 10,
+          "median_ms": 8.49,
+          "q1_ms": 8.19,
+          "q3_ms": 8.86,
+          "min_ms": 7.15,
+          "max_ms": 9.89,
+          "mean_ms": 8.52,
+          "stddev_ms": 0.73,
+          "rss_mb": 5.6,
+          "instructions_m": 24.2,
+          "samples_ms": [
+            8.69,
+            8.35,
+            8.36,
+            7.96,
+            8.27,
+            8.61,
+            7.15,
+            9.22,
+            8.74,
+            9.89
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "median_speedup_a_over_b": 1.07,
+        "iqrs_disjoint": false,
+        "ranges_disjoint": false
+      }
+    },
+    {
+      "name": "OTel Collector TraceService (.proto)",
+      "baseline_bytes": 37452,
+      "candidate_bytes": 37452,
+      "field_notes_baseline": 63,
+      "field_notes_candidate": 63,
+      "hyperfine": {
+        "baseline": {
+          "count": 10,
+          "median_ms": 11.01,
+          "q1_ms": 9.85,
+          "q3_ms": 12.18,
+          "min_ms": 9.0,
+          "max_ms": 12.46,
+          "mean_ms": 10.88,
+          "stddev_ms": 1.19,
+          "rss_mb": 7.7,
+          "instructions_m": 40.1,
+          "samples_ms": [
+            12.46,
+            10.86,
+            12.26,
+            9.62,
+            9.93,
+            11.25,
+            12.15,
+            10.13,
+            11.17,
+            9.0
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "candidate": {
+          "count": 10,
+          "median_ms": 11.01,
+          "q1_ms": 9.46,
+          "q3_ms": 11.61,
+          "min_ms": 8.56,
+          "max_ms": 12.6,
+          "mean_ms": 10.63,
+          "stddev_ms": 1.32,
+          "rss_mb": 7.7,
+          "instructions_m": 40.3,
+          "samples_ms": [
+            11.07,
+            9.61,
+            8.56,
+            11.47,
+            12.02,
+            9.86,
+            11.13,
+            8.99,
+            10.94,
+            12.6
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "median_speedup_a_over_b": 1.0,
+        "iqrs_disjoint": false,
+        "ranges_disjoint": false
+      }
+    },
+    {
+      "name": "OTel Collector MetricsService (.proto)",
+      "baseline_bytes": 68431,
+      "candidate_bytes": 68431,
+      "field_notes_baseline": 101,
+      "field_notes_candidate": 101,
+      "hyperfine": {
+        "baseline": {
+          "count": 10,
+          "median_ms": 12.3,
+          "q1_ms": 10.53,
+          "q3_ms": 13.53,
+          "min_ms": 9.16,
+          "max_ms": 13.76,
+          "mean_ms": 11.99,
+          "stddev_ms": 1.66,
+          "rss_mb": 8.3,
+          "instructions_m": 47.4,
+          "samples_ms": [
+            11.55,
+            13.51,
+            13.57,
+            10.25,
+            10.62,
+            13.29,
+            9.16,
+            13.05,
+            11.13,
+            13.76
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "candidate": {
+          "count": 10,
+          "median_ms": 10.62,
+          "q1_ms": 9.08,
+          "q3_ms": 11.62,
+          "min_ms": 8.33,
+          "max_ms": 12.33,
+          "mean_ms": 10.45,
+          "stddev_ms": 1.44,
+          "rss_mb": 8.4,
+          "instructions_m": 47.6,
+          "samples_ms": [
+            9.12,
+            12.33,
+            8.33,
+            12.23,
+            11.41,
+            11.25,
+            8.96,
+            9.46,
+            11.39,
+            10.0
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "median_speedup_a_over_b": 1.16,
+        "iqrs_disjoint": false,
+        "ranges_disjoint": false
+      }
+    },
+    {
+      "name": "OTel Collector LogsService (.proto)",
+      "baseline_bytes": 28070,
+      "candidate_bytes": 28070,
+      "field_notes_baseline": 45,
+      "field_notes_candidate": 45,
+      "hyperfine": {
+        "baseline": {
+          "count": 10,
+          "median_ms": 10.15,
+          "q1_ms": 9.4,
+          "q3_ms": 11.38,
+          "min_ms": 8.04,
+          "max_ms": 12.22,
+          "mean_ms": 10.23,
+          "stddev_ms": 1.24,
+          "rss_mb": 7.5,
+          "instructions_m": 37.3,
+          "samples_ms": [
+            12.22,
+            9.46,
+            9.22,
+            10.39,
+            9.61,
+            11.48,
+            8.04,
+            9.91,
+            10.61,
+            11.34
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "candidate": {
+          "count": 10,
+          "median_ms": 9.54,
+          "q1_ms": 8.35,
+          "q3_ms": 10.65,
+          "min_ms": 7.82,
+          "max_ms": 11.23,
+          "mean_ms": 9.44,
+          "stddev_ms": 1.18,
+          "rss_mb": 7.6,
+          "instructions_m": 37.6,
+          "samples_ms": [
+            9.58,
+            9.82,
+            8.44,
+            8.08,
+            7.82,
+            8.63,
+            10.7,
+            10.63,
+            11.23,
+            9.49
+          ],
+          "exit_codes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "median_speedup_a_over_b": 1.06,
+        "iqrs_disjoint": false,
+        "ranges_disjoint": false
+      }
+    }
+  ],
+  "protobuf_git_diff_otel": {
+    "repo": "open-telemetry/opentelemetry-proto",
+    "commit": "d31f7ac",
+    "spec": "opentelemetry/proto/trace/v1/trace.proto",
+    "changes_exact_match": true,
+    "changes_count": 1,
+    "hyperfine": {
+      "baseline": {
+        "count": 6,
+        "median_ms": 274.02,
+        "q1_ms": 267.38,
+        "q3_ms": 276.74,
+        "min_ms": 267.38,
+        "max_ms": 279.08,
+        "mean_ms": 272.97,
+        "stddev_ms": 4.82,
+        "rss_mb": 9.0,
+        "instructions_m": 140.9,
+        "samples_ms": [
+          267.38,
+          275.96,
+          272.4,
+          279.08,
+          275.64,
+          267.38
+        ],
+        "exit_codes": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "candidate": {
+        "count": 6,
+        "median_ms": 266.47,
+        "q1_ms": 258.55,
+        "q3_ms": 279.86,
+        "min_ms": 250.1,
+        "max_ms": 281.98,
+        "mean_ms": 267.59,
+        "stddev_ms": 12.1,
+        "rss_mb": 8.8,
+        "instructions_m": 140.4,
+        "samples_ms": [
+          271.18,
+          281.98,
+          279.15,
+          261.37,
+          261.77,
+          250.1
+        ],
+        "exit_codes": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "median_speedup_a_over_b": 1.03,
+      "iqrs_disjoint": false,
+      "ranges_disjoint": false
+    }
+  },
+  "protobuf_git_diff_200_synthetic": {
+    "total_committed_protos": 200,
+    "imported_protos_used": 4,
+    "changes_count": 1,
+    "changes_exact_match": true,
+    "hyperfine": {
+      "baseline": {
+        "count": 3,
+        "median_ms": 273.04,
+        "q1_ms": 269.3,
+        "q3_ms": 279.73,
+        "min_ms": 269.3,
+        "max_ms": 279.73,
+        "mean_ms": 274.03,
+        "stddev_ms": 5.29,
+        "rss_mb": 7.3,
+        "instructions_m": 103.1,
+        "samples_ms": [
+          273.04,
+          269.3,
+          279.73
+        ],
+        "exit_codes": [
+          0,
+          0,
+          0
+        ]
+      },
+      "candidate": {
+        "count": 3,
+        "median_ms": 425.88,
+        "q1_ms": 285.15,
+        "q3_ms": 523.62,
+        "min_ms": 285.15,
+        "max_ms": 523.62,
+        "mean_ms": 411.55,
+        "stddev_ms": 119.88,
+        "rss_mb": 7.3,
+        "instructions_m": 106.7,
+        "samples_ms": [
+          523.62,
+          425.88,
+          285.15
+        ],
+        "exit_codes": [
+          0,
+          0,
+          0
+        ]
+      },
+      "median_speedup_a_over_b": 0.64,
+      "iqrs_disjoint": true,
+      "ranges_disjoint": true
+    }
+  },
+  "token_calibration": [
+    {
+      "name": "OpenAI OpenAPI 3.0 (1.3 MB YAML)",
+      "format": "YAML",
+      "raw_chars": 1375985,
+      "raw_bpe_o200k": 281146,
+      "raw_chars_div_4": 343997,
+      "raw_chars_per_o200k": 4.89,
+      "full_md_bpe_o200k": 152167,
+      "full_md_chars_div_4": 154574,
+      "full_md_chars_per_o200k": 4.06,
+      "summary_bpe_o200k": 1041,
+      "focused_bpe_o200k": 1313,
+      "focused_vs_raw_o200k_reduction_pct": 99.5
+    },
+    {
+      "name": "Stripe OpenAPI 3.0 (7.9 MB JSON)",
+      "format": "JSON",
+      "raw_chars": 8316842,
+      "raw_bpe_o200k": 1418244,
+      "raw_chars_div_4": 2079211,
+      "raw_chars_per_o200k": 5.86,
+      "full_md_bpe_o200k": 1081302,
+      "full_md_chars_div_4": 1119870,
+      "full_md_chars_per_o200k": 4.14,
+      "summary_bpe_o200k": 4991,
+      "focused_bpe_o200k": 3890,
+      "focused_vs_raw_o200k_reduction_pct": 99.7
+    },
+    {
+      "name": "GitHub GraphQL API (1.2 MB SDL)",
+      "format": "GraphQL SDL",
+      "raw_chars": 1223834,
+      "raw_bpe_o200k": 286673,
+      "raw_chars_div_4": 305959,
+      "raw_chars_per_o200k": 4.27,
+      "full_md_bpe_o200k": 496216,
+      "full_md_chars_div_4": 513030,
+      "full_md_chars_per_o200k": 4.14,
+      "summary_bpe_o200k": 2236,
+      "focused_bpe_o200k": 10348,
+      "focused_vs_raw_o200k_reduction_pct": 96.4
+    },
+    {
+      "name": "SpaceX Land GraphQL (12 KB SDL)",
+      "format": "GraphQL SDL",
+      "raw_chars": 12439,
+      "raw_bpe_o200k": 3672,
+      "raw_chars_div_4": 3110,
+      "raw_chars_per_o200k": 3.39,
+      "full_md_bpe_o200k": 18215,
+      "full_md_chars_div_4": 16036,
+      "full_md_chars_per_o200k": 3.52,
+      "summary_bpe_o200k": 251,
+      "focused_bpe_o200k": 1972,
+      "focused_vs_raw_o200k_reduction_pct": 46.3
+    },
+    {
+      "name": "OTel TraceService (.proto + 3 transitive)",
+      "format": "Protobuf",
+      "raw_chars": 28142,
+      "raw_bpe_o200k": 6696,
+      "raw_chars_div_4": 7036,
+      "raw_chars_per_o200k": 4.2,
+      "full_md_bpe_o200k": 9371,
+      "full_md_chars_div_4": 9363,
+      "full_md_chars_per_o200k": 4.0,
+      "summary_bpe_o200k": 66,
+      "focused_bpe_o200k": 1405,
+      "focused_vs_raw_o200k_reduction_pct": 79.0
+    }
+  ],
+  "external_baselines": {
+    "oasdiff": {
+      "oasdiff_version": "oasdiff version 1.43.0",
+      "openai_4_9mb_diff": {
+        "old_commit": "a01e367",
+        "new_commit": "373f26a",
+        "old_bytes": 5138860,
+        "new_bytes": 5138366,
+        "vimanam_md_bytes": 37374,
+        "vimanam_v1_json_bytes": 103583,
+        "vimanam_v2_omit_surfaces_bytes": 165977,
+        "vimanam_v2_json_bytes": 37471771,
+        "vimanam_v1_summary": {
+          "endpoints_added": 0,
+          "endpoints_removed": 0,
+          "endpoints_changed": 37,
+          "breaking": 4,
+          "non_breaking": 21,
+          "review": 113
+        },
+        "vimanam_v2_summary": {
+          "operations_added": 0,
+          "operations_removed": 0,
+          "operations_changed": 37,
+          "breaking": 4,
+          "non_breaking": 26,
+          "review": 124
+        },
+        "oasdiff_breaking_count": 20,
+        "oasdiff_changelog_count": 128,
+        "breaking_reconciliation": {
+          "vimanam_breaking_by_category": {
+            "type:field_required_changed": 2,
+            "type:field_type_changed": 2
+          },
+          "oasdiff_breaking_by_id": {
+            "request-property-const-added": 9,
+            "request-property-enum-value-removed": 9,
+            "request-property-any-of-removed": 2
+          },
+          "oasdiff_changelog_by_level_and_id": {
+            "level_1:response-property-const-added": 50,
+            "level_1:response-property-enum-value-removed": 50,
+            "level_3:request-property-const-added": 9,
+            "level_3:request-property-enum-value-removed": 9,
+            "level_1:response-optional-property-added": 4,
+            "level_3:request-property-any-of-removed": 2,
+            "level_1:request-property-any-of-added": 2,
+            "level_1:new-optional-request-property": 2
+          }
+        },
+        "hyperfine": {
+          "oasdiff_breaking": {
+            "count": 5,
+            "median_ms": 1042.95,
+            "q1_ms": 1024.5,
+            "q3_ms": 1078.99,
+            "min_ms": 1021.3,
+            "max_ms": 1086.49,
+            "mean_ms": 1049.99,
+            "stddev_ms": 28.13,
+            "rss_mb": 482.0,
+            "instructions_m": 19317.9,
+            "samples_ms": [
+              1071.49,
+              1042.95,
+              1086.49,
+              1021.3,
+              1027.7
+            ],
+            "exit_codes": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "oasdiff_changelog": {
+            "count": 5,
+            "median_ms": 1022.81,
+            "q1_ms": 1016.21,
+            "q3_ms": 1026.71,
+            "min_ms": 1014.68,
+            "max_ms": 1027.95,
+            "mean_ms": 1021.73,
+            "stddev_ms": 5.46,
+            "rss_mb": 483.1,
+            "instructions_m": 19677.5,
+            "samples_ms": [
+              1027.95,
+              1022.81,
+              1017.75,
+              1025.47,
+              1014.68
+            ],
+            "exit_codes": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "vimanam_diff_md": {
+            "count": 5,
+            "median_ms": 99.31,
+            "q1_ms": 98.66,
+            "q3_ms": 101.21,
+            "min_ms": 98.62,
+            "max_ms": 101.93,
+            "mean_ms": 99.81,
+            "stddev_ms": 1.4,
+            "rss_mb": 113.6,
+            "instructions_m": 1120.4,
+            "samples_ms": [
+              98.7,
+              101.93,
+              99.31,
+              100.49,
+              98.62
+            ],
+            "exit_codes": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "vimanam_diff_v1_json": {
+            "count": 5,
+            "median_ms": 99.27,
+            "q1_ms": 97.2,
+            "q3_ms": 101.27,
+            "min_ms": 96.33,
+            "max_ms": 102.96,
+            "mean_ms": 99.24,
+            "stddev_ms": 2.44,
+            "rss_mb": 113.3,
+            "instructions_m": 1095.1,
+            "samples_ms": [
+              102.96,
+              99.58,
+              98.07,
+              96.33,
+              99.27
+            ],
+            "exit_codes": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "vimanam_diff_v2_omit_surfaces": {
+            "count": 5,
+            "median_ms": 100.46,
+            "q1_ms": 99.61,
+            "q3_ms": 104.55,
+            "min_ms": 99.56,
+            "max_ms": 105.25,
+            "mean_ms": 101.75,
+            "stddev_ms": 2.62,
+            "rss_mb": 113.7,
+            "instructions_m": 1119.5,
+            "samples_ms": [
+              99.66,
+              100.46,
+              103.84,
+              99.56,
+              105.25
+            ],
+            "exit_codes": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "vimanam_diff_v2_json": {
+            "count": 5,
+            "median_ms": 234.81,
+            "q1_ms": 232.34,
+            "q3_ms": 235.27,
+            "min_ms": 231.3,
+            "max_ms": 235.6,
+            "mean_ms": 234.01,
+            "stddev_ms": 1.72,
+            "rss_mb": 169.1,
+            "instructions_m": 3218.8,
+            "samples_ms": [
+              235.6,
+              233.39,
+              234.95,
+              231.3,
+              234.81
+            ],
+            "exit_codes": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      },
+      "stripe_7_9mb_probe": {
+        "old_commit": "2f8d147",
+        "new_commit": "5237fa0",
+        "old_bytes": 8317513,
+        "new_bytes": 8317513,
+        "timeout_s": 15,
+        "oasdiff_breaking": {
+          "status": "ok",
+          "wall_ms": 1160.2,
+          "stdout_bytes": 3
+        },
+        "vimanam_diff_md": {
+          "status": "ok",
+          "wall_ms": 148.4,
+          "stdout_bytes": 89
+        },
+        "vimanam_diff_v2_omit_surfaces": {
+          "status": "ok",
+          "wall_ms": 145.3,
+          "stdout_bytes": 506
+        },
+        "vimanam_diff_v2_json": {
+          "status": "ok",
+          "wall_ms": 492.9,
+          "stdout_bytes": 99941624
+        }
+      },
+      "stripe_7_9mb_changed_probe": {
+        "old_commit": "30d3391",
+        "new_commit": "c8faccb",
+        "old_bytes": 8028700,
+        "new_bytes": 8316029,
+        "timeout_s": 15,
+        "oasdiff_breaking": {
+          "status": "timeout_15s"
+        },
+        "vimanam_diff_md": {
+          "status": "ok",
+          "wall_ms": 255.6,
+          "stdout_bytes": 2197439
+        },
+        "vimanam_diff_v2_omit_surfaces": {
+          "status": "ok",
+          "wall_ms": 238.1,
+          "stdout_bytes": 5582384
+        },
+        "vimanam_diff_v2_json": {
+          "status": "ok",
+          "wall_ms": 603.8,
+          "stdout_bytes": 103739638
+        }
+      },
+      "smoke_matrix": [
+        {
+          "case": "Endpoint removed (POST /v1/items)",
+          "vimanam_breaking": true,
+          "vimanam_kinds": [
+            "operation_removed"
+          ],
+          "oasdiff_breaking": true,
+          "oasdiff_ids": [
+            "api-removed-without-deprecation"
+          ],
+          "openapi_changes_breaking": true,
+          "openapi_changes_texts": [
+            "property_removed"
+          ],
+          "optic_breaking": true,
+          "optic_rules": [
+            "prevent operation removal",
+            "prevent response status code removal"
+          ],
+          "verdict_match": true,
+          "verdict_match_openapi_changes": true,
+          "verdict_match_optic": true
+        },
+        {
+          "case": "Required query parameter added",
+          "vimanam_breaking": true,
+          "vimanam_kinds": [
+            "argument_added"
+          ],
+          "oasdiff_breaking": true,
+          "oasdiff_ids": [
+            "new-required-request-parameter"
+          ],
+          "openapi_changes_breaking": true,
+          "openapi_changes_texts": [
+            "object_added"
+          ],
+          "optic_breaking": true,
+          "optic_rules": [
+            "prevent new required query parameters"
+          ],
+          "verdict_match": true,
+          "verdict_match_openapi_changes": true,
+          "verdict_match_optic": true
+        },
+        {
+          "case": "Request body property made required",
+          "vimanam_breaking": true,
+          "vimanam_kinds": [
+            "field_required_changed"
+          ],
+          "oasdiff_breaking": true,
+          "oasdiff_ids": [
+            "request-property-became-required"
+          ],
+          "openapi_changes_breaking": true,
+          "openapi_changes_texts": [
+            "property_added"
+          ],
+          "optic_breaking": true,
+          "optic_rules": [
+            "prevent changing request property to required"
+          ],
+          "verdict_match": true,
+          "verdict_match_openapi_changes": true,
+          "verdict_match_optic": true
+        },
+        {
+          "case": "Response property removed (optional)",
+          "vimanam_breaking": true,
+          "vimanam_kinds": [
+            "field_removed"
+          ],
+          "oasdiff_breaking": false,
+          "oasdiff_ids": [],
+          "openapi_changes_breaking": true,
+          "openapi_changes_texts": [
+            "object_removed"
+          ],
+          "optic_breaking": true,
+          "optic_rules": [
+            "prevent removing response property"
+          ],
+          "verdict_match": false,
+          "verdict_match_openapi_changes": true,
+          "verdict_match_optic": true
+        },
+        {
+          "case": "Optional response property added",
+          "vimanam_breaking": false,
+          "vimanam_kinds": [
+            "field_added"
+          ],
+          "oasdiff_breaking": false,
+          "oasdiff_ids": [],
+          "openapi_changes_breaking": false,
+          "openapi_changes_texts": [],
+          "optic_breaking": false,
+          "optic_rules": [],
+          "verdict_match": true,
+          "verdict_match_openapi_changes": true,
+          "verdict_match_optic": true
+        },
+        {
+          "case": "Versioned path moved (/v1/items -> /v2/items)",
+          "vimanam_breaking": true,
+          "vimanam_kinds": [
+            "operation_moved"
+          ],
+          "oasdiff_breaking": true,
+          "oasdiff_ids": [
+            "api-path-removed-without-deprecation"
+          ],
+          "openapi_changes_breaking": true,
+          "openapi_changes_texts": [
+            "object_removed"
+          ],
+          "optic_breaking": true,
+          "optic_rules": [
+            "prevent operation removal",
+            "prevent removing response property",
+            "prevent response status code removal"
+          ],
+          "verdict_match": true,
+          "verdict_match_openapi_changes": true,
+          "verdict_match_optic": true
+        }
+      ]
+    },
+    "openapi_changes": {
+      "openapi_changes_version": "0.4.4",
+      "openai_4_9mb_diff": {
+        "total_changes": 113,
+        "breaking_changes": 66,
+        "report_summary": {
+          "components": {
+            "totalChanges": 113,
+            "breakingChanges": 35
+          }
+        },
+        "changes_by_kind_and_property": [
+          {
+            "breaking": false,
+            "change_text": "property_added",
+            "property": "const",
+            "count": 31
+          },
+          {
+            "breaking": true,
+            "change_text": "property_removed",
+            "property": "enum",
+            "count": 31
+          },
+          {
+            "breaking": true,
+            "change_text": "object_removed",
+            "property": "x-stainless-const",
+            "count": 31
+          },
+          {
+            "breaking": false,
+            "change_text": "object_added",
+            "property": "properties",
+            "count": 6
+          },
+          {
+            "breaking": false,
+            "change_text": "object_added",
+            "property": "allOf",
+            "count": 4
+          },
+          {
+            "breaking": false,
+            "change_text": "property_removed",
+            "property": "description",
+            "count": 2
+          },
+          {
+            "breaking": true,
+            "change_text": "object_removed",
+            "property": "discriminator",
+            "count": 2
+          },
+          {
+            "breaking": true,
+            "change_text": "object_removed",
+            "property": "oneOf",
+            "count": 2
+          },
+          {
+            "breaking": false,
+            "change_text": "modified",
+            "property": "example",
+            "count": 2
+          },
+          {
+            "breaking": false,
+            "change_text": "property_added",
+            "property": "description",
+            "count": 1
+          },
+          {
+            "breaking": false,
+            "change_text": "modified",
+            "property": "description",
+            "count": 1
+          }
+        ],
+        "hyperfine": {
+          "openapi_changes_report_json": {
+            "count": 5,
+            "median_ms": 1170.73,
+            "q1_ms": 1159.01,
+            "q3_ms": 1408.84,
+            "min_ms": 1155.3,
+            "max_ms": 1614.48,
+            "mean_ms": 1261.28,
+            "stddev_ms": 198.29,
+            "rss_mb": 825.4,
+            "instructions_m": 19898.8,
+            "samples_ms": [
+              1162.71,
+              1203.19,
+              1155.3,
+              1170.73,
+              1614.48
+            ],
+            "exit_codes": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "openapi_changes_summary_md": {
+            "count": 5,
+            "median_ms": 1350.95,
+            "q1_ms": 1249.91,
+            "q3_ms": 1401.77,
+            "min_ms": 1167.2,
+            "max_ms": 1409.54,
+            "mean_ms": 1330.86,
+            "stddev_ms": 96.66,
+            "rss_mb": 856.1,
+            "instructions_m": 20029.4,
+            "samples_ms": [
+              1350.95,
+              1409.54,
+              1394.0,
+              1332.63,
+              1167.2
+            ],
+            "exit_codes": [
+              1,
+              1,
+              1,
+              1,
+              1
+            ]
+          },
+          "vimanam_diff_md": {
+            "count": 5,
+            "median_ms": 103.1,
+            "q1_ms": 98.63,
+            "q3_ms": 107.36,
+            "min_ms": 95.06,
+            "max_ms": 107.57,
+            "mean_ms": 103.02,
+            "stddev_ms": 5.04,
+            "rss_mb": 113.6,
+            "instructions_m": 1109.7,
+            "samples_ms": [
+              95.06,
+              102.2,
+              103.1,
+              107.57,
+              107.15
+            ],
+            "exit_codes": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "vimanam_diff_v2_omit_surfaces": {
+            "count": 5,
+            "median_ms": 104.12,
+            "q1_ms": 98.78,
+            "q3_ms": 110.5,
+            "min_ms": 96.6,
+            "max_ms": 115.72,
+            "mean_ms": 104.54,
+            "stddev_ms": 7.1,
+            "rss_mb": 113.5,
+            "instructions_m": 1123.0,
+            "samples_ms": [
+              105.28,
+              96.6,
+              115.72,
+              104.12,
+              100.97
+            ],
+            "exit_codes": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      },
+      "stripe_7_9mb_probes": {
+        "self_2f8d147_5237fa0": {
+          "status": "ok",
+          "wall_ms": 661.4,
+          "stdout_bytes": 55,
+          "total_changes": 0,
+          "breaking_changes": 0
+        },
+        "release_30d3391_c8faccb": {
+          "status": "ok",
+          "wall_ms": 1588.8,
+          "stdout_bytes": 482015,
+          "total_changes": 852,
+          "breaking_changes": 108
+        }
+      }
+    },
+    "optic": {
+      "optic_version": "1.0.9",
+      "install_note": "@useoptic/optic@1.0.9 requires pinning transitive ajv to 8.17.1 (unpinned ajv 8.18+ throws SyntaxError inside @stoplight/spectral-core on startup).",
+      "openai_4_9mb_probes": {
+        "strict": {
+          "status": "rejected_exit_1",
+          "wall_ms": 4307.1,
+          "stdout_bytes": 0,
+          "error_excerpt": "invalid openapi: paths > /threads/{thread_id}/runs > post > requestBody > content > application/json > schema > properties > additional_messages > items > properties > attachments > anyOf > 0 schema with type \"array\" cannot also include keywords: required 45042 | }, 45043 | \"atta"
+        },
+        "loose": {
+          "status": "timeout_15s"
+        }
+      },
+      "stripe_7_9mb_probes": {
+        "self_2f8d147_5237fa0": {
+          "status": "timeout_15s"
+        },
+        "release_30d3391_c8faccb": {
+          "status": "timeout_15s"
+        }
+      }
+    },
+    "buf": {
+      "buf_version": "1.76.0",
+      "otel_git_ref_comparison": {
+        "old_commit": "40cb2e5",
+        "new_commit": "d31f7ac",
+        "scope_note": "Buf clones the complete local Git repository and checks all 11 .proto files. Vimanam resolves trace_service.proto and its three transitive imports via Git subprocesses.",
+        "hyperfine": {
+          "buf_breaking_git": {
+            "count": 6,
+            "median_ms": 592.14,
+            "q1_ms": 578.83,
+            "q3_ms": 606.25,
+            "min_ms": 565.43,
+            "max_ms": 631.07,
+            "mean_ms": 593.68,
+            "stddev_ms": 21.86,
+            "rss_mb": 57.8,
+            "instructions_m": 1176.4,
+            "samples_ms": [
+              597.97,
+              586.58,
+              583.3,
+              597.71,
+              565.43,
+              631.07
+            ],
+            "exit_codes": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "vimanam_git_diff_trace": {
+            "count": 6,
+            "median_ms": 252.33,
+            "q1_ms": 249.0,
+            "q3_ms": 261.28,
+            "min_ms": 248.27,
+            "max_ms": 281.04,
+            "mean_ms": 256.32,
+            "stddev_ms": 12.36,
+            "rss_mb": 9.1,
+            "instructions_m": 142.3,
+            "samples_ms": [
+              281.04,
+              253.61,
+              248.27,
+              254.7,
+              251.05,
+              249.25
+            ],
+            "exit_codes": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "median_speedup_a_over_b": 2.35,
+          "iqrs_disjoint": true,
+          "ranges_disjoint": true
+        }
+      },
+      "smoke_matrix": [
+        {
+          "case": "Field type changed (int32 -> string)",
+          "vimanam_wire_breaking": true,
+          "buf_wire_breaking": true,
+          "vimanam_source_breaking": true,
+          "buf_wire_json_breaking": true,
+          "buf_file_breaking": true,
+          "vimanam_native_kinds": [
+            "FIELD_SAME_TYPE",
+            "PROTOBUF_SURFACE_CHANGED"
+          ],
+          "buf_file_rules": [
+            "FIELD_SAME_TYPE"
+          ]
+        },
+        {
+          "case": "Field removed without reserving number",
+          "vimanam_wire_breaking": true,
+          "buf_wire_breaking": true,
+          "vimanam_source_breaking": true,
+          "buf_wire_json_breaking": true,
+          "buf_file_breaking": true,
+          "vimanam_native_kinds": [
+            "FIELD_NO_DELETE",
+            "FIELD_NO_DELETE_UNLESS_NUMBER_RESERVED"
+          ],
+          "buf_file_rules": [
+            "FIELD_NO_DELETE"
+          ]
+        },
+        {
+          "case": "Field removed with number reserved",
+          "vimanam_wire_breaking": false,
+          "buf_wire_breaking": false,
+          "vimanam_source_breaking": true,
+          "buf_wire_json_breaking": true,
+          "buf_file_breaking": true,
+          "vimanam_native_kinds": [
+            "FIELD_NO_DELETE"
+          ],
+          "buf_file_rules": [
+            "FIELD_NO_DELETE"
+          ]
+        },
+        {
+          "case": "Same-number field rename (quantity -> qty)",
+          "vimanam_wire_breaking": false,
+          "buf_wire_breaking": false,
+          "vimanam_source_breaking": true,
+          "buf_wire_json_breaking": true,
+          "buf_file_breaking": true,
+          "vimanam_native_kinds": [
+            "FIELD_SAME_JSON_NAME",
+            "FIELD_SAME_NAME"
+          ],
+          "buf_file_rules": [
+            "FIELD_SAME_JSON_NAME",
+            "FIELD_SAME_NAME"
+          ]
+        },
+        {
+          "case": "JSON name override changed",
+          "vimanam_wire_breaking": false,
+          "buf_wire_breaking": false,
+          "vimanam_source_breaking": true,
+          "buf_wire_json_breaking": true,
+          "buf_file_breaking": true,
+          "vimanam_native_kinds": [
+            "FIELD_SAME_JSON_NAME"
+          ],
+          "buf_file_rules": [
+            "FIELD_SAME_JSON_NAME"
+          ]
+        },
+        {
+          "case": "Enum value removed without reserving number",
+          "vimanam_wire_breaking": true,
+          "buf_wire_breaking": true,
+          "vimanam_source_breaking": true,
+          "buf_wire_json_breaking": true,
+          "buf_file_breaking": true,
+          "vimanam_native_kinds": [
+            "ENUM_VALUE_NO_DELETE",
+            "ENUM_VALUE_NO_DELETE_UNLESS_NUMBER_RESERVED"
+          ],
+          "buf_file_rules": [
+            "ENUM_VALUE_NO_DELETE"
+          ]
+        },
+        {
+          "case": "RPC changed from unary to server streaming",
+          "vimanam_wire_breaking": true,
+          "buf_wire_breaking": true,
+          "vimanam_source_breaking": true,
+          "buf_wire_json_breaking": true,
+          "buf_file_breaking": true,
+          "vimanam_native_kinds": [
+            "RPC_SAME_SERVER_STREAMING"
+          ],
+          "buf_file_rules": [
+            "RPC_SAME_SERVER_STREAMING"
+          ]
+        },
+        {
+          "case": "Optional field added (non-breaking)",
+          "vimanam_wire_breaking": false,
+          "buf_wire_breaking": false,
+          "vimanam_source_breaking": false,
+          "buf_wire_json_breaking": false,
+          "buf_file_breaking": false,
+          "vimanam_native_kinds": [
+            "PROTOBUF_SURFACE_CHANGED"
+          ],
+          "buf_file_rules": []
+        }
+      ]
+    },
+    "graphql_inspector": {
+      "graphql_inspector_version": "graphql-inspector 7.0.10",
+      "spacex_land": {
+        "vimanam_summary": {
+          "operations_added": 0,
+          "operations_removed": 4,
+          "operations_changed": 0,
+          "breaking": 8,
+          "non_breaking": 1,
+          "review": 0
+        },
+        "vimanam_changes": 9,
+        "graphql_inspector_exit": 1,
+        "graphql_inspector_total_changes": 9,
+        "graphql_inspector_breaking": 8,
+        "hyperfine": {
+          "graphql_inspector": {
+            "count": 8,
+            "median_ms": 290.4,
+            "q1_ms": 272.55,
+            "q3_ms": 307.77,
+            "min_ms": 262.6,
+            "max_ms": 320.92,
+            "mean_ms": 290.29,
+            "stddev_ms": 19.82,
+            "rss_mb": 122.8,
+            "instructions_m": 3523.4,
+            "samples_ms": [
+              310.88,
+              293.58,
+              298.45,
+              320.92,
+              277.93,
+              287.22,
+              262.6,
+              270.75
+            ],
+            "exit_codes": [
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1
+            ]
+          },
+          "vimanam": {
+            "count": 8,
+            "median_ms": 14.84,
+            "q1_ms": 14.25,
+            "q3_ms": 15.25,
+            "min_ms": 12.49,
+            "max_ms": 16.86,
+            "mean_ms": 14.74,
+            "stddev_ms": 1.22,
+            "rss_mb": 7.5,
+            "instructions_m": 101.4,
+            "samples_ms": [
+              15.02,
+              14.85,
+              14.33,
+              12.49,
+              15.33,
+              14.82,
+              16.86,
+              14.22
+            ],
+            "exit_codes": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "median_speedup_a_over_b": 19.57,
+          "iqrs_disjoint": true,
+          "ranges_disjoint": true
+        }
+      },
+      "github_5_0mb_introspection_json": {
+        "old_commit": "a6de3c1",
+        "new_commit": "597478f",
+        "old_bytes": 4967369,
+        "new_bytes": 4970156,
+        "vimanam_md_bytes": 212,
+        "vimanam_json_bytes": 19129553,
+        "vimanam_summary": {
+          "operations_added": 0,
+          "operations_removed": 0,
+          "operations_changed": 0,
+          "breaking": 0,
+          "non_breaking": 1,
+          "review": 0
+        },
+        "vimanam_changes": 1,
+        "graphql_inspector_exit": 0,
+        "graphql_inspector_total_changes": 1,
+        "graphql_inspector_breaking": 0,
+        "hyperfine": {
+          "graphql_inspector": {
+            "count": 5,
+            "median_ms": 401.56,
+            "q1_ms": 397.26,
+            "q3_ms": 466.82,
+            "min_ms": 395.59,
+            "max_ms": 529.67,
+            "mean_ms": 425.95,
+            "stddev_ms": 58.07,
+            "rss_mb": 194.1,
+            "instructions_m": 6643.4,
+            "samples_ms": [
+              401.56,
+              529.67,
+              403.97,
+              398.94,
+              395.59
+            ],
+            "exit_codes": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "vimanam_md": {
+            "count": 5,
+            "median_ms": 208.0,
+            "q1_ms": 206.56,
+            "q3_ms": 209.66,
+            "min_ms": 205.88,
+            "max_ms": 209.94,
+            "mean_ms": 208.09,
+            "stddev_ms": 1.64,
+            "rss_mb": 83.4,
+            "instructions_m": 2981.6,
+            "samples_ms": [
+              207.24,
+              208.0,
+              205.88,
+              209.38,
+              209.94
+            ],
+            "exit_codes": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "vimanam_json": {
+            "count": 5,
+            "median_ms": 224.11,
+            "q1_ms": 222.44,
+            "q3_ms": 227.48,
+            "min_ms": 221.5,
+            "max_ms": 228.52,
+            "mean_ms": 224.79,
+            "stddev_ms": 2.74,
+            "rss_mb": 83.3,
+            "instructions_m": 3249.6,
+            "samples_ms": [
+              223.37,
+              221.5,
+              228.52,
+              224.11,
+              226.44
+            ],
+            "exit_codes": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      },
+      "github_1_2mb_sdl_probe": {
+        "old_commit": "a6de3c1",
+        "new_commit": "597478f",
+        "old_bytes": 1177658,
+        "new_bytes": 1223842,
+        "graphql_inspector_exit": 1,
+        "graphql_inspector_error": "Error: Field \"EnterpriseOwnerInfo.repositoryDeployKeySetting\" can only be defined once.",
+        "vimanam_md_ms": 177.8,
+        "vimanam_md_bytes": 53145,
+        "vimanam_json_ms": 217.2,
+        "vimanam_json_bytes": 19481556,
+        "vimanam_summary": {
+          "operations_added": 8,
+          "operations_removed": 2,
+          "operations_changed": 17,
+          "breaking": 11,
+          "non_breaking": 204,
+          "review": 17
+        },
+        "vimanam_changes": 232
+      },
+      "smoke_matrix": [
+        {
+          "case": "Output field removed (User.name)",
+          "vimanam_severities": [
+            "breaking"
+          ],
+          "vimanam_breaking": true,
+          "graphql_inspector_breaking": true,
+          "graphql_inspector_dangerous": false,
+          "breaking_verdict_match": true
+        },
+        {
+          "case": "Output field made nullable (User.name)",
+          "vimanam_severities": [
+            "breaking"
+          ],
+          "vimanam_breaking": true,
+          "graphql_inspector_breaking": true,
+          "graphql_inspector_dangerous": false,
+          "breaking_verdict_match": true
+        },
+        {
+          "case": "Required argument added (Query.user)",
+          "vimanam_severities": [
+            "breaking"
+          ],
+          "vimanam_breaking": true,
+          "graphql_inspector_breaking": true,
+          "graphql_inspector_dangerous": false,
+          "breaking_verdict_match": true
+        },
+        {
+          "case": "Optional argument added (Query.user)",
+          "vimanam_severities": [
+            "non_breaking"
+          ],
+          "vimanam_breaking": false,
+          "graphql_inspector_breaking": false,
+          "graphql_inspector_dangerous": false,
+          "breaking_verdict_match": true
+        },
+        {
+          "case": "Input field made non-null without default",
+          "vimanam_severities": [
+            "breaking"
+          ],
+          "vimanam_breaking": true,
+          "graphql_inspector_breaking": true,
+          "graphql_inspector_dangerous": false,
+          "breaking_verdict_match": true
+        },
+        {
+          "case": "Output enum value added (Role.AUDITOR)",
+          "vimanam_severities": [
+            "review"
+          ],
+          "vimanam_breaking": false,
+          "graphql_inspector_breaking": false,
+          "graphql_inspector_dangerous": true,
+          "breaking_verdict_match": true
+        },
+        {
+          "case": "Input default value changed (limit: 10 -> 20)",
+          "vimanam_severities": [
+            "review"
+          ],
+          "vimanam_breaking": false,
+          "graphql_inspector_breaking": false,
+          "graphql_inspector_dangerous": true,
+          "breaking_verdict_match": true
+        },
+        {
+          "case": "List field converted to Relay connection",
+          "vimanam_severities": [
+            "breaking",
+            "non_breaking"
+          ],
+          "vimanam_breaking": true,
+          "graphql_inspector_breaking": true,
+          "graphql_inspector_dangerous": false,
+          "breaking_verdict_match": true
+        }
+      ]
+    },
+    "protoc_gen_doc": {
+      "protoc_gen_doc_version": "protoc-gen-doc version 1.5.1",
+      "targets": [
+        {
+          "name": "gRPC Health v1.20.0 (.proto)",
+          "protoc_gen_doc_bytes": 5351,
+          "protoc_gen_doc_bpe_o200k": 1409,
+          "vimanam_bytes": 4745,
+          "vimanam_bpe_o200k": 1130,
+          "hyperfine": {
+            "protoc_gen_doc": {
+              "count": 10,
+              "median_ms": 47.78,
+              "q1_ms": 46.63,
+              "q3_ms": 48.86,
+              "min_ms": 44.55,
+              "max_ms": 50.19,
+              "mean_ms": 47.71,
+              "stddev_ms": 1.67,
+              "rss_mb": 13.7,
+              "instructions_m": 352.6,
+              "samples_ms": [
+                50.19,
+                48.51,
+                48.2,
+                47.49,
+                49.9,
+                47.09,
+                46.68,
+                48.06,
+                44.55,
+                46.48
+              ],
+              "exit_codes": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "vimanam": {
+              "count": 10,
+              "median_ms": 6.79,
+              "q1_ms": 6.7,
+              "q3_ms": 8.24,
+              "min_ms": 6.52,
+              "max_ms": 10.65,
+              "mean_ms": 7.6,
+              "stddev_ms": 1.61,
+              "rss_mb": 6.2,
+              "instructions_m": 26.8,
+              "samples_ms": [
+                7.11,
+                6.64,
+                6.79,
+                6.79,
+                6.72,
+                10.65,
+                6.52,
+                6.78,
+                10.58,
+                7.46
+              ],
+              "exit_codes": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "median_speedup_a_over_b": 7.04,
+            "iqrs_disjoint": true,
+            "ranges_disjoint": true
+          }
+        },
+        {
+          "name": "OTel Collector TraceService (+ 3 transitive protos)",
+          "protoc_gen_doc_bytes": 32362,
+          "protoc_gen_doc_bpe_o200k": 8215,
+          "vimanam_bytes": 37452,
+          "vimanam_bpe_o200k": 9371,
+          "hyperfine": {
+            "protoc_gen_doc": {
+              "count": 10,
+              "median_ms": 53.33,
+              "q1_ms": 50.42,
+              "q3_ms": 54.32,
+              "min_ms": 47.37,
+              "max_ms": 57.53,
+              "mean_ms": 52.57,
+              "stddev_ms": 2.91,
+              "rss_mb": 14.8,
+              "instructions_m": 362.8,
+              "samples_ms": [
+                52.86,
+                51.17,
+                54.23,
+                53.9,
+                57.53,
+                54.59,
+                49.61,
+                47.37,
+                50.69,
+                53.8
+              ],
+              "exit_codes": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "vimanam": {
+              "count": 10,
+              "median_ms": 10.03,
+              "q1_ms": 9.19,
+              "q3_ms": 10.61,
+              "min_ms": 8.49,
+              "max_ms": 17.14,
+              "mean_ms": 10.53,
+              "stddev_ms": 2.46,
+              "rss_mb": 7.7,
+              "instructions_m": 39.4,
+              "samples_ms": [
+                11.01,
+                17.14,
+                9.41,
+                10.31,
+                8.51,
+                10.48,
+                10.09,
+                9.97,
+                8.49,
+                9.9
+              ],
+              "exit_codes": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "median_speedup_a_over_b": 5.32,
+            "iqrs_disjoint": true,
+            "ranges_disjoint": true
+          }
+        }
+      ]
+    }
+  }
+}

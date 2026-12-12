@@ -3,7 +3,7 @@ title: "CLI reference"
 description: "Complete reference for vimanam conversion flags, diff options, completions, manpage generation, flag conflicts, and exit codes."
 ---
 
-This reference covers every top-level command, subcommand, flag, and exit code in Vimanam `2.5.0`.
+This reference covers every top-level command, subcommand, flag, and exit code in Vimanam `2.6.0`.
 
 ## Usage overview
 
@@ -96,6 +96,9 @@ Conversion flags cannot be combined with subcommands (`diff`, `completions`, `ma
 | `--token-estimator <default\|claude>` | `default` | Token estimation preset for GraphQL `--context` budgets (requires `--context`; conflicts with `--chars-per-token`) |
 | `--chars-per-token <FLOAT>` | — | Custom finite characters-per-token divisor (`>= 0.01`) for GraphQL `--context` budgets (requires `--context`; conflicts with `--token-estimator`) |
 | `--report` | `false` | Append hygiene/count and token deltas |
+| `--deprecation-notice-days <DAYS>` | — | Opt in to review verdicts for eligible deprecated removals after a positive notice period; rejects JSON contract 1 |
+| `--old-snapshot-date <YYYY-MM-DD>` | — | Date by which the old snapshot and deprecation were available to clients; requires `--deprecation-notice-days` |
+| `--evaluation-date <YYYY-MM-DD>` | — | Date on which the removal is evaluated; requires `--deprecation-notice-days` |
 | `--fail-on-breaking` | `false` | Exit with status `3` after writing the full report if breaking changes exist |
 | `-o, --output <FILE>` | stdout | Write diff report to `<FILE>` |
 

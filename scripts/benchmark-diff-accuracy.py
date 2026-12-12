@@ -39,6 +39,7 @@ Standard library only. Needs Git and `oasdiff` on PATH. Runs serially:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import subprocess
 import sys
@@ -112,7 +113,7 @@ def component_of(ptr: str) -> str | None:
     return None
 
 
-def closure(doc, start: set[str]) -> set[str]:
+def closure(doc, start: set[str], component_edges: dict[str, set[str]]) -> set[str]:
     seen: set[str] = set()
     todo = list(start)
     while todo:
@@ -120,9 +121,11 @@ def closure(doc, start: set[str]) -> set[str]:
         if comp in seen:
             continue
         seen.add(comp)
-        refs: set[str] = set()
-        refs_in(get_pointer(doc, comp), refs)
-        todo.extend(component_of(r) or r for r in refs)
+        if comp not in component_edges:
+            refs: set[str] = set()
+            refs_in(get_pointer(doc, comp), refs)
+            component_edges[comp] = {component_of(r) or r for r in refs}
+        todo.extend(component_edges[comp])
     return seen
 
 
@@ -141,6 +144,8 @@ def ground_truth(old, new) -> dict:
     changed = changed_pointers(old, new)
     changed_components = {c for c in map(component_of, changed) if c}
     old_ops, new_ops = operations(old), operations(new)
+    old_edges: dict[str, set[str]] = {}
+    new_edges: dict[str, set[str]] = {}
     changed_ops: dict[tuple[str, str], str] = {}
     for key in old_ops.keys() | new_ops.keys():
         method, path = key
@@ -160,7 +165,7 @@ def ground_truth(old, new) -> dict:
             refs: set[str] = set()
             refs_in(side, refs)
             reach |= {component_of(r) or r for r in refs}
-        reach = closure(old, reach) | closure(new, reach)
+        reach = closure(old, reach, old_edges) | closure(new, reach, new_edges)
         if reach & changed_components:
             changed_ops[key] = "component"
     return {"changed_pointers": changed, "changed_components": changed_components, "changed_ops": changed_ops}
@@ -171,11 +176,103 @@ def run(cmd: list[str]) -> tuple[int, str, str]:
     return p.returncode, p.stdout, p.stderr
 
 
+def ve2_id(kind: str, coordinate: str) -> str:
+    payload = json.dumps(
+        {"coordinate": coordinate, "format": "openapi", "kind": kind, "v": 2},
+        separators=(",", ":"),
+        sort_keys=True,
+    ).encode("utf-8")
+    return "ve2_" + hashlib.sha256(payload).hexdigest()
+
+
+def vc2_id(change: dict) -> str:
+    payload = json.dumps(
+        {"details": change["details"], "kind": change["kind"], "subject": change["subject"], "v": 2},
+        separators=(",", ":"),
+        sort_keys=True,
+    ).encode("utf-8")
+    return "vc2_" + hashlib.sha256(payload).hexdigest()
+
+
+def index_ve2_entities(doc: dict) -> tuple[dict[str, tuple[str, str]], set[str]]:
+    """Independently compute all OpenAPI root/use ve2_ IDs from raw spec JSON."""
+    op_of: dict[str, tuple[str, str]] = {}
+    known: set[str] = {ve2_id("service", "/services/API")}
+    for tag in doc.get("tags") or []:
+        if isinstance(tag, dict) and "name" in tag:
+            known.add(ve2_id("service", f"/services/{esc(tag['name'])}"))
+    comp_params = (doc.get("components") or {}).get("parameters") or {}
+    comp_bodies = (doc.get("components") or {}).get("requestBodies") or {}
+    for path, item in (doc.get("paths") or {}).items():
+        if not isinstance(item, dict):
+            continue
+        path_params = item.get("parameters") or []
+        for method in METHODS:
+            op = item.get(method)
+            if not isinstance(op, dict):
+                continue
+            for tag in op.get("tags") or []:
+                known.add(ve2_id("service", f"/services/{esc(tag)}"))
+            key = (method.upper(), path)
+            root = f"/paths/{esc(path)}/{method}"
+            oid = ve2_id("operation", root)
+            op_of[oid] = key
+            known.add(oid)
+            for p in [*path_params, *(op.get("parameters") or [])]:
+                if isinstance(p, dict) and isinstance(p.get("$ref"), str) and p["$ref"].startswith("#/components/parameters/"):
+                    pname = p["$ref"].split("/")[-1].replace("~1", "/").replace("~0", "~")
+                    p = comp_params.get(pname, p)
+                if isinstance(p, dict) and "in" in p and "name" in p:
+                    aid = ve2_id("argument", f"{root}/arguments/{esc(p['in'])}/{esc(p['name'])}")
+                    op_of[aid] = key
+                    known.add(aid)
+            rb = op.get("requestBody")
+            if isinstance(rb, dict) and isinstance(rb.get("$ref"), str) and rb["$ref"].startswith("#/components/requestBodies/"):
+                rname = rb["$ref"].split("/")[-1].replace("~1", "/").replace("~0", "~")
+                rb = comp_bodies.get(rname, rb)
+            if isinstance(rb, dict):
+                media_types = list((rb.get("content") or {}).keys())
+                if len(media_types) == 1:
+                    aid = ve2_id("argument", f"{root}/arguments/body/requestBody")
+                    op_of[aid] = key
+                    known.add(aid)
+                elif len(media_types) > 1:
+                    for mt in media_types:
+                        aid = ve2_id("argument", f"{root}/arguments/body/{esc(f'requestBody ({mt})')}")
+                        op_of[aid] = key
+                        known.add(aid)
+            for status in (op.get("responses") or {}):
+                rid = ve2_id("result", f"{root}/results/{esc(str(status))}")
+                op_of[rid] = key
+                known.add(rid)
+    for name in ((doc.get("components") or {}).get("schemas") or {}):
+        known.add(ve2_id("type", f"/types/{esc(name)}"))
+    return op_of, known
+
+
 def vimanam_findings(binary: str, old_p: Path, new_p: Path) -> list[dict]:
     rc, out, err = run([binary, "diff", str(old_p), str(new_p), "--format", "json", "--contract", "1"])
     if rc not in (0, 3):
         raise RuntimeError(f"vimanam diff failed ({rc}): {err[:500]}")
     return json.loads(out).get("changes", [])
+
+
+def vimanam_v2_diff(binary: str, old_p: Path, new_p: Path) -> tuple[int, dict]:
+    rc, out, err = run([binary, "diff", str(old_p), str(new_p), "--format", "json", "--omit-surfaces", "--fail-on-breaking"])
+    if rc not in (0, 3):
+        raise RuntimeError(f"vimanam v2 diff failed ({rc}): {err[:500]}")
+    doc = json.loads(out)
+    has_breaking = doc["summary"]["breaking"] > 0
+    if (rc == 3) != has_breaking:
+        raise RuntimeError(f"vimanam v2 exit {rc} disagreed with summary.breaking={doc['summary']['breaking']}")
+    return rc, doc
+
+
+def openapi_changes_report(old_p: Path, new_p: Path) -> dict:
+    rc, out, err = run(["openapi-changes", "report", "--no-logo", "--reproducible", str(old_p), str(new_p)])
+    if rc != 0:
+        raise RuntimeError(f"openapi-changes report failed ({rc}): {err[:500]}")
+    return json.loads(out) if out.strip().startswith("{") else {}
 
 
 def oasdiff_findings(kind: str, old_p: Path, new_p: Path) -> list[dict]:
@@ -192,6 +289,20 @@ def op_key(method: str | None, path: str | None) -> tuple[str, str] | None:
     return (method.upper(), path)
 
 
+def pointer_matches_changed(base: str, rel_ptr: str, changed_ptrs: list[str]) -> bool:
+    # Set members (/enum/<val>, /required/<name>) correspond to array indices in raw JSON diffs.
+    candidates = [base + rel_ptr]
+    for kw in ("/enum/", "/required/"):
+        idx = rel_ptr.find(kw)
+        if idx != -1:
+            candidates.append(base + rel_ptr[: idx + len(kw) - 1])
+    return any(
+        p == t or p.startswith(t + "/") or t.startswith(p + "/")
+        for t in candidates
+        for p in changed_ptrs
+    )
+
+
 def grounded_component_pointer(change: dict, gt: dict) -> bool | None:
     """True or False for a component finding, None when not a component finding."""
     details = change.get("details") or {}
@@ -199,9 +310,148 @@ def grounded_component_pointer(change: dict, gt: dict) -> bool | None:
     if not comp:
         return None
     base = f"/components/schemas/{esc(comp)}"
-    ptr = details.get("pointer") or ""
-    target = base + ptr
-    return any(p == target or p.startswith(target + "/") or target.startswith(p + "/") for p in gt["changed_pointers"])
+    sc_ptr = (details.get("schema_change") or {}).get("pointer") or details.get("pointer") or ""
+    if sc_ptr == "/$ref" and details.get("old_component"):
+        return base in gt["changed_components"] or f"/components/schemas/{esc(details['old_component'])}" in gt["changed_components"]
+    return pointer_matches_changed(base, sc_ptr, gt["changed_pointers"])
+
+
+def check_v2(
+    v2_rc: int,
+    v2_doc: dict,
+    old: dict,
+    new: dict,
+    gt: dict,
+    v1_breaking_ops: set[tuple[str, str]],
+    oas_breaking_ops: set[tuple[str, str]],
+) -> tuple[dict, dict]:
+    changed_ops = gt["changed_ops"]
+    op1, k1 = index_ve2_entities(old)
+    op2, k2 = index_ve2_entities(new)
+    op_map = {**op1, **op2}
+    known_ids = k1 | k2
+
+    changes = v2_doc.get("changes") or []
+    summary = v2_doc["summary"]
+    assert summary["breaking"] + summary["non_breaking"] + summary["review"] == len(changes)
+
+    unresolved_subjects = [c["id"] for c in changes if c["subject"] not in known_ids]
+    unresolved_uses = [u for c in changes for u in c.get("uses") or [] if u not in op_map]
+    invalid_vc2 = [c["id"] for c in changes if vc2_id(c) != c["id"]]
+
+    v2_ops: set[tuple[str, str]] = set()
+    v2_breaking_ops: set[tuple[str, str]] = set()
+    ungrounded_ops = 0
+    ungrounded_comp_ptrs = 0
+    ungrounded_types = 0
+    type_facts = 0
+    type_severities: Counter[str] = Counter()
+    pagination_facts = 0
+    moved_ops = 0
+
+    # Index directional component severities by (component, pointer) for #204 consistency check.
+    SEV_RANK = {"non_breaking": 0, "review": 1, "breaking": 2}
+    comp_dir_sevs: dict[tuple[str, str], list[str]] = {}
+    for c in changes:
+        if c.get("native_kind") == "component_schema_changed":
+            det = c.get("details") or {}
+            comp = det.get("component")
+            old_comp = det.get("old_component")
+            ptr = (det.get("schema_change") or {}).get("pointer")
+            if comp and not old_comp and ptr and ptr != "/$ref":
+                comp_dir_sevs.setdefault((comp, ptr), []).append(c["severity"])
+
+    type_verdict_mismatches = 0
+    for c in changes:
+        sev = c["severity"]
+        kind = c["kind"]
+        nk = c.get("native_kind", "")
+        nat = c.get("native") or {}
+        det = c.get("details") or {}
+        if kind == "pagination_changed":
+            pagination_facts += 1
+        if kind == "operation_moved":
+            moved_ops += 1
+
+        # 1. Operation-scoped facts
+        k = op_key(nat.get("method"), nat.get("path"))
+        if k is not None:
+            v2_ops.add(k)
+            if k not in changed_ops:
+                ungrounded_ops += 1
+            if sev == "breaking":
+                v2_breaking_ops.add(k)
+            if kind == "operation_moved":
+                ok_old = op_key(det.get("old_method"), det.get("old_path"))
+                if ok_old is not None:
+                    v2_ops.add(ok_old)
+                    if sev == "breaking":
+                        v2_breaking_ops.add(ok_old)
+
+        # 2. Shared-component use facts
+        uses = c.get("uses") or []
+        if uses:
+            for u in uses:
+                uk = op_map.get(u)
+                if uk is not None:
+                    v2_ops.add(uk)
+                    if uk not in changed_ops:
+                        ungrounded_ops += 1
+                    if sev == "breaking":
+                        v2_breaking_ops.add(uk)
+            if grounded_component_pointer(c, gt) is False:
+                ungrounded_comp_ptrs += 1
+
+        # 3. Independent named-type facts (#204)
+        ptr = nat.get("pointer") or ""
+        if nk == "surface_changed" and k is None and ptr.startswith("/types/"):
+            type_facts += 1
+            type_severities[sev] += 1
+            rest = ptr[len("/types/"):]
+            esc_name = rest.split("/", 1)[0]
+            comp_path = f"/components/schemas/{esc_name}"
+            rel_ptr = det.get("pointer") if isinstance(det.get("pointer"), str) else ""
+            if comp_path not in gt["changed_components"] or (rel_ptr and not pointer_matches_changed(comp_path, rel_ptr, gt["changed_pointers"])):
+                ungrounded_types += 1
+            # If classified as breaking or non_breaking (#204), matching directional edits must exist
+            # and their strictest verdict cannot be less severe unless an unmatched/negated review use intervened.
+            type_name = esc_name.replace("~1", "/").replace("~0", "~")
+            if sev != "review" and rel_ptr:
+                dir_sevs = comp_dir_sevs.get((type_name, rel_ptr), [])
+                if not dir_sevs or max(dir_sevs, key=lambda s: SEV_RANK[s]) != sev:
+                    type_verdict_mismatches += 1
+
+    both = v2_breaking_ops & oas_breaking_ops
+    v2_only = v2_breaking_ops - oas_breaking_ops
+    oas_only = oas_breaking_ops - v2_breaking_ops
+    fmt = lambda keys: sorted(f"{m} {p}" for m, p in keys)
+
+    v2_stats = {
+        "exit_code": v2_rc,
+        "findings": len(changes),
+        "summary": summary,
+        "by_severity": dict(Counter(c["severity"] for c in changes)),
+        "unresolved_subject_ids": len(unresolved_subjects),
+        "unresolved_use_ids": len(unresolved_uses),
+        "invalid_vc2_ids": len(invalid_vc2),
+        "findings_on_unchanged_operations": ungrounded_ops,
+        "component_findings_at_unchanged_pointers": ungrounded_comp_ptrs,
+        "ungrounded_type_facts": ungrounded_types,
+        "independent_type_facts": type_facts,
+        "independent_type_facts_by_severity": dict(type_severities),
+        "type_verdict_mismatches": type_verdict_mismatches,
+        "pagination_changed_facts": pagination_facts,
+        "moved_operations": moved_ops,
+        "breaking_operations": len(v2_breaking_ops),
+        "breaking_operations_match_v1": (v2_breaking_ops == v1_breaking_ops),
+        "changed_operations_not_reported": len(set(changed_ops) - v2_ops),
+    }
+    v2_agreement = {
+        "breaking_in_both": len(both),
+        "breaking_vimanam_v2_only": fmt(v2_only),
+        "breaking_oasdiff_only": fmt(oas_only),
+    }
+    return v2_stats, v2_agreement
 
 
 def check_pair(binary: str, repo: Path, old_rev: str, new_rev: str, tmp: Path, evidence: Path | None) -> dict:
@@ -213,13 +463,19 @@ def check_pair(binary: str, repo: Path, old_rev: str, new_rev: str, tmp: Path, e
     changed_ops = gt["changed_ops"]
 
     vim = vimanam_findings(binary, old_p, new_p)
+    v2_rc, v2_doc = vimanam_v2_diff(binary, old_p, new_p)
     oas_breaking = oasdiff_findings("breaking", old_p, new_p)
     oas_log = oasdiff_findings("changelog", old_p, new_p)
+    oc_rep = openapi_changes_report(old_p, new_p)
+    oc_changes = oc_rep.get("changes") or []
+    oc_breaking = [c for c in oc_changes if c.get("breaking")]
 
     vim_ops = {op_key(c["endpoint"]["method"], c["endpoint"]["path"]) for c in vim}
-    vim_breaking_ops = {op_key(c["endpoint"]["method"], c["endpoint"]["path"]) for c in vim if c.get("severity") == "breaking"}
+    vim_breaking_ops = {op_key(c["endpoint"]["method"], c["endpoint"]["path"]) for c in vim if c.get("severity") == "breaking"} - {None}
     oas_ops = {op_key(x.get("operation"), x.get("path")) for x in oas_log} - {None}
     oas_breaking_ops = {op_key(x.get("operation"), x.get("path")) for x in oas_breaking if x.get("level", 0) >= OASDIFF_ERR} - {None}
+
+    v2_stats, v2_agreement = check_v2(v2_rc, v2_doc, old, new, gt, vim_breaking_ops, oas_breaking_ops)
 
     component_checks = [grounded_component_pointer(c, gt) for c in vim]
     ungrounded_vim_ptrs = [c for c, ok in zip(vim, component_checks) if ok is False]
@@ -259,6 +515,7 @@ def check_pair(binary: str, repo: Path, old_rev: str, new_rev: str, tmp: Path, e
             "component_findings_at_unchanged_pointers": len(ungrounded_vim_ptrs),
             "changed_operations_not_reported": len(set(changed_ops) - vim_ops),
         },
+        "vimanam_v2": v2_stats,
         "oasdiff": {
             "breaking_findings": len(oas_breaking),
             "changelog_findings": len(oas_log),
@@ -267,11 +524,18 @@ def check_pair(binary: str, repo: Path, old_rev: str, new_rev: str, tmp: Path, e
             "findings_on_unchanged_operations": len([x for x in oas_log if op_key(x.get("operation"), x.get("path")) not in changed_ops]),
             "changed_operations_not_reported": len(set(changed_ops) - oas_ops),
         },
+        "openapi_changes": {
+            "total_changes": len(oc_changes),
+            "breaking_changes": len(oc_breaking),
+            "release_has_breaking": len(oc_breaking) > 0,
+            "report_summary": oc_rep.get("reportSummary") or {},
+        },
         "agreement": {
             "breaking_in_both": len(both),
             "breaking_vimanam_only": fmt(vim_only),
             "breaking_oasdiff_only": fmt(oas_only),
         },
+        "agreement_v2": v2_agreement,
     }
 
 
@@ -293,6 +557,7 @@ def main() -> int:
             "vimanam": subprocess.check_output([binary, "--version"], text=True).strip(),
             "oasdiff": subprocess.check_output(["oasdiff", "--version"], text=True).strip(),
             "oasdiff_breaking_level": "ERR (level 3)",
+            "openapi_changes": subprocess.check_output(["openapi-changes", "version"], text=True).strip(),
         },
         "pairs": [],
     }
@@ -300,14 +565,16 @@ def main() -> int:
         for old_rev, new_rev in pairs:
             row = check_pair(binary, repo, old_rev, new_rev, Path(td), evidence)
             results["pairs"].append(row)
-            a, v, o = row["agreement"], row["vimanam"], row["oasdiff"]
+            a, v, v2, o, oc = row["agreement"], row["vimanam"], row["vimanam_v2"], row["oasdiff"], row["openapi_changes"]
             print(
-                f"{row['pair']}: changed_ops={row['ground_truth']['changed_operations']} "
-                f"breaking vimanam={v['breaking_operations']} oasdiff={o['breaking_operations']} both={a['breaking_in_both']} "
-                f"vimanam_only={len(a['breaking_vimanam_only'])} oasdiff_only={len(a['breaking_oasdiff_only'])} "
-                f"ungrounded vimanam={v['findings_on_unchanged_operations']}+{v['component_findings_at_unchanged_pointers']} "
-                f"oasdiff={o['findings_on_unchanged_operations']} "
-                f"unreported vimanam={v['changed_operations_not_reported']} oasdiff={o['changed_operations_not_reported']}",
+                f"{row['pair']}: ops={row['ground_truth']['changed_operations']} "
+                f"brk_ops(v1={v['breaking_operations']},v2={v2['breaking_operations']},oas={o['breaking_operations']}) "
+                f"v2_facts={v2['findings']}(brk={v2['summary']['breaking']},type_mis={v2['type_verdict_mismatches']},id_err={v2['unresolved_subject_ids']+v2['unresolved_use_ids']+v2['invalid_vc2_ids']}) "
+                f"oc_brk={oc['breaking_changes']} "
+                f"ungrounded(v1={v['findings_on_unchanged_operations']}+{v['component_findings_at_unchanged_pointers']},"
+                f"v2={v2['findings_on_unchanged_operations']}+{v2['component_findings_at_unchanged_pointers']}+{v2['ungrounded_type_facts']},"
+                f"oas={o['findings_on_unchanged_operations']}) "
+                f"unreported(v1={v['changed_operations_not_reported']},v2={v2['changed_operations_not_reported']},oas={o['changed_operations_not_reported']})",
                 flush=True,
             )
     Path(args.output).write_text(json.dumps(results, indent=1) + "\n")
