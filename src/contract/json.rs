@@ -200,6 +200,20 @@ pub fn openapi_with_extensions(
     )
 }
 
+#[cfg(feature = "openapi")]
+fn unparsed_warnings(legacy: &crate::diff::SpecDiff) -> Vec<JsonWarning> {
+    legacy
+        .unparsed_definitions
+        .iter()
+        .map(|entry| JsonWarning {
+            code: "unparsed_definition".into(),
+            spec: if entry.old { "old" } else { "new" }.into(),
+            pointer: entry.pointer(),
+            message: entry.to_string(),
+        })
+        .collect()
+}
+
 /// [`openapi_with`] over an endpoint diff the caller already computed for the
 /// same specs (and also renders), so operation moves are paired once.
 #[cfg(feature = "openapi")]
@@ -214,16 +228,6 @@ pub(crate) fn openapi_from(
     resolver: &crate::resolve::PairResolver,
     include_extensions: &[String],
 ) -> anyhow::Result<JsonDiff> {
-    // Deltas do not depend on the changes; convert them without re-diffing.
-    let empty = crate::diff::SpecDiff {
-        old_title: legacy.old_title.clone(),
-        old_version: legacy.old_version.clone(),
-        new_title: legacy.new_title.clone(),
-        new_version: legacy.new_version.clone(),
-        changes: Vec::new(),
-        unparsed_definitions: Vec::new(),
-    };
-    let legacy_json = crate::diff::json::to_json(&empty, deltas, old_sha, new_sha);
     let (changes, old_surface, new_surface) = super::openapi::diff_from_surfaces_with_extensions(
         old,
         new,
@@ -237,19 +241,52 @@ pub(crate) fn openapi_from(
         changes,
         old_sha,
         new_sha,
-        legacy_json.deltas,
+        crate::diff::json::json_deltas(deltas),
     );
-    document.warnings = legacy
-        .unparsed_definitions
-        .iter()
-        .map(|entry| JsonWarning {
-            code: "unparsed_definition".into(),
-            spec: if entry.old { "old" } else { "new" }.into(),
-            pointer: entry.pointer(),
-            message: entry.to_string(),
-        })
-        .collect();
+    document.warnings = unparsed_warnings(legacy);
     Ok(document)
+}
+
+/// Surface-free variant of [`openapi_from`] (`diff --format markdown` and
+/// `diff --format json --omit-surfaces`), never constructing full contract
+/// surfaces while producing identical summary, changes, warnings, and errors.
+#[cfg(all(feature = "openapi", any(feature = "cli", test)))]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn openapi_from_without_surfaces(
+    old: &crate::ApiDocumentation,
+    new: &crate::ApiDocumentation,
+    deltas: Option<&Deltas>,
+    old_sha: &str,
+    new_sha: &str,
+    legacy: &crate::diff::SpecDiff,
+    resolver: &crate::resolve::PairResolver,
+    include_extensions: &[String],
+) -> anyhow::Result<JsonDiffWithoutSurfaces> {
+    let (changes, summary) = super::openapi::diff_from_without_surfaces_with_extensions(
+        old,
+        new,
+        legacy,
+        resolver,
+        include_extensions,
+    )?;
+    Ok(JsonDiffWithoutSurfaces {
+        schema_version: 2,
+        generator: JsonGenerator {
+            name: "vimanam".into(),
+            version: env!("CARGO_PKG_VERSION").into(),
+        },
+        surfaces_omitted: true,
+        old: SideDigest {
+            file_sha256: old_sha.into(),
+        },
+        new: SideDigest {
+            file_sha256: new_sha.into(),
+        },
+        summary,
+        changes,
+        deltas: crate::diff::json::json_deltas(deltas),
+        warnings: unparsed_warnings(legacy),
+    })
 }
 
 /// Build a v2 envelope for any adapter-created surfaces and classified facts.
@@ -355,5 +392,556 @@ pub fn to_json(
         changes,
         deltas,
         warnings: Vec::new(),
+    }
+}
+
+#[cfg(all(test, feature = "openapi"))]
+mod tests {
+    use super::*;
+    use crate::diff::EndpointMatching;
+    use serde_json::{Value, json};
+
+    fn parse(value: &Value) -> crate::ApiDocumentation {
+        crate::parse_openapi_bytes(&serde_json::to_vec(value).unwrap(), "json", None).unwrap()
+    }
+
+    fn openapi_without_surfaces_with_extensions(
+        old: &crate::ApiDocumentation,
+        new: &crate::ApiDocumentation,
+        deltas: Option<&Deltas>,
+        old_sha: &str,
+        new_sha: &str,
+        matching: EndpointMatching,
+        include_extensions: &[String],
+    ) -> anyhow::Result<JsonDiffWithoutSurfaces> {
+        let resolver = crate::resolve::PairResolver::for_docs(old, new);
+        openapi_from_without_surfaces(
+            old,
+            new,
+            deltas,
+            old_sha,
+            new_sha,
+            &crate::diff::diff_with_resolver(old, new, matching, &resolver),
+            &resolver,
+            include_extensions,
+        )
+    }
+
+    fn assert_without_surfaces_parity(
+        label: &str,
+        old: &crate::ApiDocumentation,
+        new: &crate::ApiDocumentation,
+        matching: EndpointMatching,
+        include_extensions: &[String],
+    ) {
+        let full = openapi_with_extensions(
+            old,
+            new,
+            None,
+            "oldsha",
+            "newsha",
+            matching,
+            include_extensions,
+        )
+        .expect(label);
+        let fast = openapi_without_surfaces_with_extensions(
+            old,
+            new,
+            None,
+            "oldsha",
+            "newsha",
+            matching,
+            include_extensions,
+        )
+        .expect(label);
+        assert_eq!(
+            serde_json::to_vec_pretty(&fast).unwrap(),
+            serde_json::to_vec_pretty(&full.without_surfaces()).unwrap(),
+            "{label}: surface-free v2 JSON drifted from full.without_surfaces()"
+        );
+    }
+
+    #[test]
+    fn openapi_without_surfaces_matches_full_json_across_edge_cases() {
+        // 1. Recursive schemas, shared & retargeted refs, Role::Value unstable refs,
+        //    moved operations with removals/additions/extensions, service changes,
+        //    multi-media bodies/responses, named-type direction, and pagination with `$ref` items.
+        let old_rich = parse(&json!({
+            "openapi": "3.0.3",
+            "info": {"title": "Rich", "version": "1"},
+            "tags": [{"name": "Alpha"}, {"name": "Retired"}],
+            "paths": {
+                "/v1/items": {
+                    "post": {
+                        "operationId": "createItem",
+                        "tags": ["Alpha"],
+                        "x-owner": "team-a",
+                        "x-tier": 1,
+                        "parameters": [
+                            {"name": "removed_q", "in": "query", "schema": {"type": "string"}},
+                            {"name": "cursor", "in": "query", "schema": {"type": "string"}}
+                        ],
+                        "requestBody": {
+                            "content": {
+                                "Application/JSON": {"schema": {"$ref": "#/components/schemas/Node"}},
+                                "application/xml": {"schema": {"type": "object", "properties": {"x": {"type": "string", "deprecated": false}}}}
+                            }
+                        },
+                        "responses": {
+                            "200": {
+                                "description": "ok",
+                                "content": {
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/Page"}},
+                                    "application/xml": {"schema": {"type": "object", "properties": {"y": {"type": "string", "deprecated": false}}}}
+                                }
+                            },
+                            "418": {"description": "gone"}
+                        }
+                    }
+                },
+                "/retarget": {
+                    "get": {
+                        "tags": ["Retired"],
+                        "responses": {
+                            "200": {
+                                "description": "ok",
+                                "content": {
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/Wrap"}}
+                                }
+                            }
+                        }
+                    }
+                },
+                "/negated": {
+                    "get": {
+                        "tags": ["Alpha"],
+                        "responses": {
+                            "200": {
+                                "description": "ok",
+                                "content": {
+                                    "application/json": {"schema": {"not": {"$ref": "#/components/schemas/Node"}}}
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "components": {
+                "schemas": {
+                    "Node": {
+                        "type": "object",
+                        "properties": {
+                            "id": {"type": "string"},
+                            "status": {"type": "string", "enum": ["active", "archived"]},
+                            "next": {"$ref": "#/components/schemas/Node"}
+                        },
+                        "default": {"$ref": "#/components/schemas/Meta"}
+                    },
+                    "Meta": {"type": "object", "properties": {"flag": {"type": "string"}}},
+                    "Page": {
+                        "type": "object",
+                        "properties": {
+                            "data": {"type": "array", "items": {"$ref": "#/components/schemas/Node"}},
+                            "next_cursor": {"type": "string"}
+                        }
+                    },
+                    "Wrap": {
+                        "type": "object",
+                        "properties": {"inner": {"$ref": "#/components/schemas/TargetA"}}
+                    },
+                    "TargetA": {"type": "object", "properties": {"f": {"type": "string"}}},
+                    "TargetB": {"type": "object", "properties": {"f": {"type": "string", "deprecated": true}}},
+                    "Unused": {"type": "object", "properties": {"u": {"type": "string"}}}
+                }
+            }
+        }));
+        let new_rich = parse(&json!({
+            "openapi": "3.0.3",
+            "info": {"title": "Rich", "version": "2"},
+            "tags": [{"name": "Alpha"}, {"name": "Beta"}],
+            "paths": {
+                "/v2/items": {
+                    "post": {
+                        "operationId": "createItem",
+                        "tags": ["Beta"],
+                        "x-owner": "team-b",
+                        "x-tier": 2,
+                        "parameters": [
+                            {"name": "added_q", "in": "query", "schema": {"type": "integer"}},
+                            {"name": "cursor", "in": "query", "schema": {"type": "string"}}
+                        ],
+                        "requestBody": {
+                            "content": {
+                                "application/json": {"schema": {"$ref": "#/components/schemas/Node"}},
+                                "application/xml": {"schema": {"type": "object", "properties": {"x": {"type": "string", "deprecated": true}}}},
+                                "text/plain": {"schema": {"type": "string"}}
+                            }
+                        },
+                        "responses": {
+                            "200": {
+                                "description": "ok",
+                                "content": {
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/Page"}},
+                                    "application/xml": {"schema": {"type": "object", "properties": {"y": {"type": "string", "deprecated": true}}}}
+                                }
+                            },
+                            "201": {"description": "created"}
+                        }
+                    }
+                },
+                "/retarget": {
+                    "get": {
+                        "tags": ["Alpha", "Beta"],
+                        "responses": {
+                            "200": {
+                                "description": "ok",
+                                "content": {
+                                    "application/json": {"schema": {"$ref": "#/components/schemas/Wrap"}}
+                                }
+                            }
+                        }
+                    }
+                },
+                "/negated": {
+                    "get": {
+                        "tags": ["Alpha"],
+                        "responses": {
+                            "200": {
+                                "description": "ok",
+                                "content": {
+                                    "application/json": {"schema": {"not": {"$ref": "#/components/schemas/Node"}}}
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "components": {
+                "schemas": {
+                    "Node": {
+                        "type": "object",
+                        "properties": {
+                            "id": {"type": "string"},
+                            "status": {"type": "string", "enum": ["active"]},
+                            "added": {"type": "boolean"},
+                            "next": {"$ref": "#/components/schemas/Node"}
+                        },
+                        "default": {"$ref": "#/components/schemas/Meta"}
+                    },
+                    "Meta": {"type": "object", "properties": {"flag": {"type": "integer", "deprecated": true}}},
+                    "Page": {
+                        "type": "object",
+                        "properties": {
+                            "data": {"type": "array", "items": {"$ref": "#/components/schemas/Node"}},
+                            "next_cursor": {"type": "string"},
+                            "has_more": {"type": "boolean"}
+                        }
+                    },
+                    "Wrap": {
+                        "type": "object",
+                        "properties": {"inner": {"$ref": "#/components/schemas/TargetB"}}
+                    },
+                    "TargetA": {"type": "object", "properties": {"f": {"type": "string"}}},
+                    "TargetB": {"type": "object", "properties": {"f": {"type": "string", "deprecated": true}}},
+                    "Unused": {"type": "object", "properties": {"u": {"type": "integer"}}},
+                    "BrandNew": {"type": "string"}
+                }
+            }
+        }));
+
+        let ext = vec!["x-owner".to_string(), "x-tier".to_string()];
+        assert_without_surfaces_parity(
+            "rich exact",
+            &old_rich,
+            &new_rich,
+            EndpointMatching::Exact,
+            &[],
+        );
+        assert_without_surfaces_parity(
+            "rich moves",
+            &old_rich,
+            &new_rich,
+            EndpointMatching::Moves,
+            &[],
+        );
+        assert_without_surfaces_parity(
+            "rich moves + ext",
+            &old_rich,
+            &new_rich,
+            EndpointMatching::Moves,
+            &ext,
+        );
+
+        // 2. OAS2 schema-less parameter defaults, all 8 constraints, inline deprecation,
+        //    and unparsed `definitions` warnings.
+        let old_oas2 = parse(&json!({
+            "swagger": "2.0",
+            "info": {"title": "OAS2", "version": "1"},
+            "paths": {
+                "/items": {
+                    "get": {
+                        "parameters": [
+                            {
+                                "name": "q",
+                                "in": "query",
+                                "type": "string",
+                                "default": "a",
+                                "minLength": 1,
+                                "maxLength": 10,
+                                "pattern": "^[a-z]+$",
+                                "deprecated": false
+                            },
+                            {
+                                "name": "n",
+                                "in": "query",
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100,
+                                "multipleOf": 5
+                            },
+                            {
+                                "name": "tags",
+                                "in": "query",
+                                "type": "array",
+                                "items": {"type": "string"},
+                                "minItems": 1,
+                                "maxItems": 5
+                            }
+                        ],
+                        "responses": {"200": {"description": "ok", "schema": {"$ref": "#/definitions/Bad"}}}
+                    }
+                }
+            },
+            "definitions": {"Bad": 42}
+        }));
+        let new_oas2 = parse(&json!({
+            "swagger": "2.0",
+            "info": {"title": "OAS2", "version": "2"},
+            "paths": {
+                "/items": {
+                    "get": {
+                        "parameters": [
+                            {
+                                "name": "q",
+                                "in": "query",
+                                "type": "string",
+                                "default": "b",
+                                "minLength": 2,
+                                "maxLength": 20,
+                                "pattern": "^[a-z0-9]+$",
+                                "deprecated": true
+                            },
+                            {
+                                "name": "n",
+                                "in": "query",
+                                "type": "integer",
+                                "minimum": 2,
+                                "maximum": 50,
+                                "multipleOf": 10
+                            },
+                            {
+                                "name": "tags",
+                                "in": "query",
+                                "type": "array",
+                                "items": {"type": "string"},
+                                "minItems": 2,
+                                "maxItems": 10
+                            }
+                        ],
+                        "responses": {"200": {"description": "ok", "schema": {"$ref": "#/definitions/Bad"}}}
+                    }
+                }
+            },
+            "definitions": {"Bad": 99}
+        }));
+        assert_without_surfaces_parity(
+            "oas2 + unparsed",
+            &old_oas2,
+            &new_oas2,
+            EndpointMatching::Moves,
+            &[],
+        );
+
+        // 3. Empty legacy diff with non-empty v2 diff (unused type edit, inline
+        //    deprecation, service membership change, pagination change).
+        let old_v2_only = parse(&json!({
+            "openapi": "3.0.3",
+            "info": {"title": "V2Only", "version": "1"},
+            "tags": [{"name": "A"}, {"name": "B"}],
+            "paths": {
+                "/list": {
+                    "get": {
+                        "tags": ["A"],
+                        "parameters": [{"name": "cursor", "in": "query", "schema": {"type": "string"}}],
+                        "responses": {
+                            "200": {
+                                "description": "ok",
+                                "content": {
+                                    "application/json": {
+                                        "schema": {
+                                            "type": "object",
+                                            "properties": {
+                                                "items": {"type": "array", "items": {"type": "string"}},
+                                                "next_cursor": {"type": "string", "deprecated": false}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "components": {
+                "schemas": {
+                    "Unused": {"type": "object", "properties": {"k": {"type": "string"}}}
+                }
+            }
+        }));
+        let new_v2_only = parse(&json!({
+            "openapi": "3.0.3",
+            "info": {"title": "V2Only", "version": "1"},
+            "tags": [{"name": "A"}, {"name": "B"}],
+            "paths": {
+                "/list": {
+                    "get": {
+                        "tags": ["B"],
+                        "parameters": [{"name": "cursor", "in": "query", "schema": {"type": "string"}}],
+                        "responses": {
+                            "200": {
+                                "description": "ok",
+                                "content": {
+                                    "application/json": {
+                                        "schema": {
+                                            "type": "object",
+                                            "properties": {
+                                                "items": {"type": "array", "items": {"type": "string"}},
+                                                "next_cursor": {"type": "string", "deprecated": true}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "components": {
+                "schemas": {
+                    "Unused": {"type": "object", "properties": {"k": {"type": "integer"}}}
+                }
+            }
+        }));
+        assert!(
+            crate::diff::diff(&old_v2_only, &new_v2_only)
+                .changes
+                .is_empty()
+        );
+        let fast_v2_only = openapi_without_surfaces_with_extensions(
+            &old_v2_only,
+            &new_v2_only,
+            None,
+            "a",
+            "b",
+            EndpointMatching::Exact,
+            &[],
+        )
+        .unwrap();
+        assert!(!fast_v2_only.changes.is_empty());
+        assert_without_surfaces_parity(
+            "empty legacy / non-empty v2",
+            &old_v2_only,
+            &new_v2_only,
+            EndpointMatching::Moves,
+            &[],
+        );
+    }
+
+    #[test]
+    fn openapi_without_surfaces_rejects_duplicate_entity_ids_identically() {
+        let base = parse(&json!({
+            "openapi": "3.0.3",
+            "info": {"title": "Test", "version": "1"},
+            "paths": {"/widgets": {"get": {"operationId": "list", "parameters": [], "responses": {"200": {"description": "ok"}}}}}
+        }));
+
+        // Duplicate Service
+        let mut dup_service = base.clone();
+        dup_service.services.push(dup_service.services[0].clone());
+        let full_err = openapi(&base, &dup_service, None, "a", "b")
+            .unwrap_err()
+            .to_string();
+        let fast_err = openapi_without_surfaces_with_extensions(
+            &base,
+            &dup_service,
+            None,
+            "a",
+            "b",
+            EndpointMatching::Exact,
+            &[],
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(
+            full_err.starts_with("Duplicate contract entity ID: ve2_"),
+            "{full_err}"
+        );
+        assert_eq!(fast_err, full_err);
+
+        // Duplicate Operation (case-folded method)
+        let mut dup_op = base.clone();
+        let mut second_op = dup_op.endpoints[0].clone();
+        second_op.method = second_op.method.to_lowercase();
+        dup_op.endpoints.push(second_op);
+        let full_err = openapi(&dup_op, &base, None, "a", "b")
+            .unwrap_err()
+            .to_string();
+        let fast_err = openapi_without_surfaces_with_extensions(
+            &dup_op,
+            &base,
+            None,
+            "a",
+            "b",
+            EndpointMatching::Exact,
+            &[],
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(
+            full_err.starts_with("Duplicate contract entity ID: ve2_"),
+            "{full_err}"
+        );
+        assert_eq!(fast_err, full_err);
+
+        // Duplicate Argument within an endpoint
+        let mut with_param = parse(&json!({
+            "openapi": "3.0.3",
+            "info": {"title": "P", "version": "1"},
+            "paths": {"/x": {"get": {
+                "parameters": [{"name": "id", "in": "query", "schema": {"type": "string"}}],
+                "responses": {"200": {"description": "ok"}}
+            }}}
+        }));
+        let dup_p = with_param.endpoints[0].parameters[0].clone();
+        with_param.endpoints[0].parameters.push(dup_p);
+        let full_err = openapi(&base, &with_param, None, "a", "b")
+            .unwrap_err()
+            .to_string();
+        let fast_err = openapi_without_surfaces_with_extensions(
+            &base,
+            &with_param,
+            None,
+            "a",
+            "b",
+            EndpointMatching::Exact,
+            &[],
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(
+            full_err.starts_with("Duplicate contract entity ID: ve2_"),
+            "{full_err}"
+        );
+        assert_eq!(fast_err, full_err);
     }
 }

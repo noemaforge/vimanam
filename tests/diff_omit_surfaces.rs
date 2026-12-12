@@ -359,3 +359,209 @@ fn rejected_outside_v2_json_before_any_output() {
         }
     }
 }
+
+#[test]
+fn openapi_surface_free_modes_match_full_json_and_markdown_across_policy_extensions_and_v2_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |name: &str, value: serde_json::Value| -> PathBuf {
+        let p = dir.path().join(name);
+        fs::write(&p, serde_json::to_vec_pretty(&value).unwrap()).unwrap();
+        p
+    };
+
+    // 1. `--deprecation-notice-days` mature vs immature parity for `--omit-surfaces` and Markdown.
+    let old_dep = write(
+        "dep_old.json",
+        serde_json::json!({
+            "openapi": "3.0.3",
+            "info": {"title": "Policy", "version": "1"},
+            "paths": {
+                "/legacy": {
+                    "get": {
+                        "deprecated": true,
+                        "responses": {"200": {"description": "ok"}}
+                    }
+                },
+                "/keep": {
+                    "get": {
+                        "responses": {"200": {"description": "ok"}}
+                    }
+                }
+            }
+        }),
+    );
+    let new_dep = write(
+        "dep_new.json",
+        serde_json::json!({
+            "openapi": "3.0.3",
+            "info": {"title": "Policy", "version": "2"},
+            "paths": {
+                "/keep": {
+                    "get": {
+                        "responses": {"200": {"description": "ok"}}
+                    }
+                }
+            }
+        }),
+    );
+    for (eval_date, expected_code) in [("2026-03-01", 0), ("2026-01-15", 3)] {
+        let policy_args = [
+            path(&old_dep),
+            path(&new_dep),
+            "--deprecation-notice-days",
+            "30",
+            "--old-snapshot-date",
+            "2026-01-01",
+            "--evaluation-date",
+            eval_date,
+            "--fail-on-breaking",
+        ];
+        assert_same_but_surfaces(None, &policy_args);
+
+        let md = binary().arg("diff").args(policy_args).output().unwrap();
+        assert_eq!(md.status.code(), Some(expected_code), "eval={eval_date}");
+        let md_text = String::from_utf8(md.stdout).unwrap();
+        assert!(md_text.contains("Deprecation removal policy enabled."));
+        if expected_code == 0 {
+            assert!(
+                md_text.contains("0 breaking, 0 non-breaking, 1 to review"),
+                "{md_text}"
+            );
+        } else {
+            assert!(
+                md_text.contains("1 breaking, 0 non-breaking, 0 to review"),
+                "{md_text}"
+            );
+        }
+    }
+
+    // 2. `--include-extensions` with moved operations under `--omit-surfaces`.
+    let old_ext = write(
+        "ext_old.json",
+        serde_json::json!({
+            "openapi": "3.0.3",
+            "info": {"title": "Ext", "version": "1"},
+            "paths": {
+                "/v1/items": {
+                    "get": {
+                        "operationId": "listItems",
+                        "x-owner": "core",
+                        "parameters": [{"name": "old_q", "in": "query", "schema": {"type": "string"}}],
+                        "responses": {"200": {"description": "ok"}}
+                    }
+                }
+            }
+        }),
+    );
+    let new_ext = write(
+        "ext_new.json",
+        serde_json::json!({
+            "openapi": "3.0.3",
+            "info": {"title": "Ext", "version": "2"},
+            "paths": {
+                "/v2/items": {
+                    "get": {
+                        "operationId": "listItems",
+                        "x-owner": "platform",
+                        "parameters": [{"name": "new_q", "in": "query", "schema": {"type": "string"}}],
+                        "responses": {"200": {"description": "ok"}}
+                    }
+                }
+            }
+        }),
+    );
+    assert_same_but_surfaces(
+        None,
+        &[
+            path(&old_ext),
+            path(&new_ext),
+            "--include-extensions",
+            "x-owner",
+            "--fail-on-breaking",
+        ],
+    );
+
+    // 3. Empty legacy diff with non-empty v2 diff (unused type edit + inline deprecation)
+    //    and unparsed `definitions` warnings in both Markdown and `--omit-surfaces` JSON.
+    let old_v2 = write(
+        "v2_old.json",
+        serde_json::json!({
+            "swagger": "2.0",
+            "info": {"title": "V2Only", "version": "1"},
+            "paths": {
+                "/ping": {
+                    "get": {
+                        "responses": {
+                            "200": {
+                                "description": "ok",
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {"legacy": {"type": "string", "deprecated": false}}
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "definitions": {
+                "Unused": {"type": "object", "properties": {"a": {"type": "string"}}},
+                "Broken": 123
+            }
+        }),
+    );
+    let new_v2 = write(
+        "v2_new.json",
+        serde_json::json!({
+            "swagger": "2.0",
+            "info": {"title": "V2Only", "version": "1"},
+            "paths": {
+                "/ping": {
+                    "get": {
+                        "responses": {
+                            "200": {
+                                "description": "ok",
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {"legacy": {"type": "string", "deprecated": true}}
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "definitions": {
+                "Unused": {"type": "object", "properties": {"a": {"type": "integer"}}},
+                "Broken": 123
+            }
+        }),
+    );
+    let ((full_code, full_bytes), (omit_code, omit_bytes)) =
+        run_both(None, &[path(&old_v2), path(&new_v2), "--fail-on-breaking"]);
+    assert_eq!(full_code, omit_code);
+    let mut full: Value = serde_json::from_slice(&full_bytes).unwrap();
+    let omitted: Value = serde_json::from_slice(&omit_bytes).unwrap();
+    assert_eq!(full["warnings"], omitted["warnings"]);
+    assert!(!omitted["warnings"].as_array().unwrap().is_empty());
+    for side in ["old", "new"] {
+        full[side].as_object_mut().unwrap().remove("contract");
+    }
+    full["surfaces_omitted"] = Value::Bool(true);
+    assert_eq!(full, omitted);
+
+    let md = binary()
+        .arg("diff")
+        .args([path(&old_v2), path(&new_v2), "--fail-on-breaking"])
+        .output()
+        .unwrap();
+    assert_eq!(md.status.code(), Some(0));
+    let md_text = String::from_utf8(md.stdout).unwrap();
+    assert!(
+        md_text.contains("> **Warning:** `/definitions/Broken`"),
+        "{md_text}"
+    );
+    assert!(
+        md_text.contains("No legacy changes; see contract v2 facts below."),
+        "{md_text}"
+    );
+    assert!(md_text.contains("/types/Unused"), "{md_text}");
+}

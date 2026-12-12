@@ -145,10 +145,9 @@ impl<'r, 'a> Components<'r, 'a> {
         let mut next = 0;
         while next < pairs.len() {
             let (old, new) = pairs.get_index(next).expect("interned");
-            let (changes, edges) = self.local_changes(
-                &self.resolver.old.component_value(old),
-                &self.resolver.new.component_value(new),
-            );
+            let old_val = self.resolver.old.component_value_rc(old);
+            let new_val = self.resolver.new.component_value_rc(new);
+            let (changes, edges) = self.local_changes(&old_val, &new_val);
             // A reference retargeted to a differently named component is a
             // change even when the two shapes match: generated clients and
             // typed consumers depend on the name. Review either way.

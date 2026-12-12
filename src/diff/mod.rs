@@ -100,12 +100,12 @@ mod value;
 pub use render::write_diff;
 #[cfg(feature = "cli")]
 pub(crate) use render::{write_diff_v2, write_removal_policy_diff};
-#[cfg(feature = "openapi")]
-pub(crate) use value::is_schema_position;
 pub(crate) use value::{
     Location, diff_set_member, diff_values, locate, pointer_of, set_member_rewritten, under_not,
 };
 pub use value::{ValueChange, ValueChangeKind};
+#[cfg(feature = "openapi")]
+pub(crate) use value::{diff_opaque_values, is_schema_position};
 
 use std::collections::{HashMap, HashSet};
 
@@ -1200,9 +1200,32 @@ fn diff_parameters(
         .filter(|parameter| !is_body(parameter))
         .collect();
 
+    let new_map: Option<HashMap<(&str, &str), &Parameter>> = (new_params.len() > 16).then(|| {
+        let mut map = HashMap::with_capacity(new_params.len());
+        for &parameter in &new_params {
+            map.entry((parameter.name.as_str(), parameter.parameter_in.as_str()))
+                .or_insert(parameter);
+        }
+        map
+    });
+    let old_map: Option<HashMap<(&str, &str), &Parameter>> = (old_params.len() > 16).then(|| {
+        let mut map = HashMap::with_capacity(old_params.len());
+        for &parameter in &old_params {
+            map.entry((parameter.name.as_str(), parameter.parameter_in.as_str()))
+                .or_insert(parameter);
+        }
+        map
+    });
+
     let mut removed: Vec<&Parameter> = Vec::new();
-    for old_param in &old_params {
-        match find_parameter(&new_params, old_param) {
+    for &old_param in &old_params {
+        let found = match &new_map {
+            Some(map) => map
+                .get(&(old_param.name.as_str(), old_param.parameter_in.as_str()))
+                .copied(),
+            None => find_parameter(&new_params, old_param),
+        };
+        match found {
             Some(new_param) => {
                 diff_parameter_pair(endpoint, old_param, new_param, components, changes)
             }
@@ -1212,7 +1235,12 @@ fn diff_parameters(
     let added: Vec<&Parameter> = new_params
         .iter()
         .copied()
-        .filter(|new_param| find_parameter(&old_params, new_param).is_none())
+        .filter(|new_param| match &old_map {
+            Some(map) => {
+                !map.contains_key(&(new_param.name.as_str(), new_param.parameter_in.as_str()))
+            }
+            None => find_parameter(&old_params, new_param).is_none(),
+        })
         .collect();
 
     let mut paired: Vec<usize> = Vec::new();
@@ -1300,11 +1328,13 @@ fn diff_parameter_pair(
 
     let (old_schema, new_schema) = match (&old_param.schema, &new_param.schema) {
         (Some(old_schema), Some(new_schema)) => {
-            let (old_schema, new_schema) = (schema_json(old_schema), schema_json(new_schema));
-            if components.resolver().values_equal(&old_schema, &new_schema) {
+            let Some(pair) = components
+                .resolver()
+                .serialize_if_unequal(old_schema, new_schema)
+            else {
                 return;
-            }
-            (old_schema, new_schema)
+            };
+            pair
         }
         _ => (
             parameter_schema_json(old_param),
@@ -1363,13 +1393,20 @@ fn schema_changes(
     new: Option<&crate::models::Schema>,
     components: &mut Components,
 ) -> Vec<(ValueChange, Option<FailClosed>)> {
-    let (old, new) = (
-        old.map_or(Value::Null, schema_json),
-        new.map_or(Value::Null, schema_json),
-    );
-    if !old.is_null() && !new.is_null() && components.resolver().values_equal(&old, &new) {
-        return Vec::new();
-    }
+    let (old, new) = match (old, new) {
+        (Some(old_schema), Some(new_schema)) => {
+            let Some(pair) = components
+                .resolver()
+                .serialize_if_unequal(old_schema, new_schema)
+            else {
+                return Vec::new();
+            };
+            pair
+        }
+        (Some(old_schema), None) => (schema_json(old_schema), Value::Null),
+        (None, Some(new_schema)) => (Value::Null, schema_json(new_schema)),
+        (None, None) => return Vec::new(),
+    };
     components.compare(use_, &old, &new)
 }
 
