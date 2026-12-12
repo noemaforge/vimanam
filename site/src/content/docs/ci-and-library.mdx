@@ -38,7 +38,7 @@ jobs:
         id: vimanam
         uses: noemaforge/vimanam-action@2f1bd08566347dff7484e4606884a349736d07fe # v2
         with:
-          version: v2.5.0
+          version: v2.6.0
           mode: breaking-check
           spec: api/openapi.yaml
           report: true
@@ -62,7 +62,7 @@ The action writes JSON and Markdown reports, adds the Markdown to the job summar
 ```yaml
 - uses: noemaforge/vimanam-action@2f1bd08566347dff7484e4606884a349736d07fe # v2
   with:
-    version: v2.5.0
+    version: v2.6.0
     mode: docs
     spec: api/openapi.yaml
     output: docs/api-map.md
@@ -79,7 +79,7 @@ Use this after checkout when `docs/api-map.md` is tracked in Git. For CLI flags 
 ```yaml
 - uses: noemaforge/vimanam-action@2f1bd08566347dff7484e4606884a349736d07fe # v2
   with:
-    version: v2.5.0
+    version: v2.6.0
     mode: breaking-check
     spec: proto/service.proto
     proto-path: proto

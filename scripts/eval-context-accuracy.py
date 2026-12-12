@@ -778,7 +778,7 @@ def matches_expected_target(plan: dict, task: dict) -> bool:
     return (bool(exp_id) and got_id == exp_id) or (bool(exp_op) and got_op == exp_op)
 
 
-def run_routed_e2e_trial(vbin: str, model: str, task: dict, nonce: str) -> dict:
+def run_routed_e2e_trial(vbin: str, model: str, task: dict, nonce: str, *, model_call=call_claude) -> dict:
     """Real end-to-end workflow with uniform --schema-depth 2 on EVERY vimanam call:
     Turn 1: summary -> model selects --operation / --operation-id / optional --schema names.
     Harness executes vimanam with uniform --schema-depth 2 on both operation and schema calls.
@@ -825,7 +825,7 @@ def run_routed_e2e_trial(vbin: str, model: str, task: dict, nonce: str) -> dict:
         "- For Protobuf/gRPC, set `operation_id` to the full RPC name shown in the summary (e.g. `ledger.v1.SettlementStream.WatchSettlements`).\n"
         "- For GraphQL, set `operation_id` to the root coordinate (e.g. `Mutation.createIssue`) and optionally list any named input schema mentioned in the question under `schemas`.\n"
     )
-    r1 = call_claude(model, route_prompt, ROUTE_SYSTEM_PROMPT, nonce=nonce)
+    r1 = model_call(model, route_prompt, ROUTE_SYSTEM_PROMPT, nonce=nonce)
     replay.append((route_prompt, ROUTE_SYSTEM_PROMPT))
     turns += 1
     if "error" in r1:
@@ -870,7 +870,7 @@ def run_routed_e2e_trial(vbin: str, model: str, task: dict, nonce: str) -> dict:
         f"(at most {MAX_SCHEMAS} names; extras are dropped). "
         "Otherwise return ONLY the final JSON object."
     )
-    r2 = call_claude(model, t2_prompt, FOLLOWUP_OR_ANSWER_SYSTEM_PROMPT, nonce=nonce)
+    r2 = model_call(model, t2_prompt, FOLLOWUP_OR_ANSWER_SYSTEM_PROMPT, nonce=nonce)
     replay.append((t2_prompt, FOLLOWUP_OR_ANSWER_SYSTEM_PROMPT))
     turns += 1
     if "error" in r2:
@@ -893,7 +893,7 @@ def run_routed_e2e_trial(vbin: str, model: str, task: dict, nonce: str) -> dict:
         combined = retrieved + ("\n\n" + followup_text if followup_text else "")
         total_ctx_bpe += count_bpe(followup_text)
         t3_prompt = f"<api_context>\n{combined}\n</api_context>\n\n{task['question']}\n"
-        r3 = call_claude(model, t3_prompt, ANSWER_SYSTEM_PROMPT, nonce=nonce)
+        r3 = model_call(model, t3_prompt, ANSWER_SYSTEM_PROMPT, nonce=nonce)
         replay.append((t3_prompt, ANSWER_SYSTEM_PROMPT))
         turns += 1
         final_ctx = combined

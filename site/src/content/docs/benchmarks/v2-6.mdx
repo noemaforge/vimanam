@@ -1,0 +1,51 @@
+---
+title: "v2.6 render and context benchmarks"
+description: "Full-render latency, o200k_base token counts, and offline context parity for Vimanam 2.6.0."
+---
+
+All 14 full-render min–max ranges overlapped between v2.5.0 and v2.6.0 (12 of 14 interquartile ranges overlapped, with the two Stripe OpenAPI renders slightly faster on v2.6.0). The evaluation harness also reproduced the same summaries, depth-2 slices, and routed prompts across the two versions. See the [upgrade comparison](../v2-6-vs-v2-5/) for diff timings and output changes.
+
+## Full Markdown renders
+
+Each binary rendered the same input with `--detail full --include-schemas --no-report`. Hyperfine 2.0.0 ran ten timed samples after two warmups per binary on an Apple M3 Pro running macOS 26.7.3. Values are median milliseconds with the Q1–Q3 interval in parentheses.
+
+| Spec | v2.5.0 (ms) | v2.6.0 (ms) |
+|---|---:|---:|
+| Petstore OAS3 (JSON) | 8.54 (6.92–9.50) | 7.37 (6.34–8.45) |
+| Petstore OAS3 (YAML) | 9.50 (9.01–10.38) | 9.39 (8.61–10.40) |
+| OpenAI OpenAPI 3.0 (YAML) | 50.19 (48.77–52.07) | 48.88 (47.88–50.34) |
+| Stripe OpenAPI 3.0 (JSON) | 123.52 (117.58–130.53) | 115.40 (113.57–117.52) |
+| Stripe OpenAPI 3.0 (YAML) | 256.97 (219.22–366.60) | 211.14 (209.44–217.15) |
+| SpaceX Land (SDL) | 12.23 (9.99–12.95) | 11.00 (10.22–11.49) |
+| SpaceX Land (Introspection JSON) | 13.16 (12.80–14.25) | 13.26 (12.02–13.63) |
+| GitHub GraphQL API (SDL) | 70.44 (69.03–72.32) | 69.57 (66.54–71.71) |
+| GitHub GraphQL API (Introspection JSON) | 102.74 (100.11–113.69) | 98.74 (97.05–101.00) |
+| gRPC Health v1.20.0 (.proto) | 10.06 (8.96–10.44) | 8.00 (7.52–9.46) |
+| gRPC Health v1.20.0 (.pb descriptor) | 9.11 (8.52–9.55) | 8.49 (8.19–8.86) |
+| OTel Collector TraceService (.proto) | 11.01 (9.85–12.18) | 11.01 (9.46–11.61) |
+| OTel Collector MetricsService (.proto) | 12.30 (10.53–13.53) | 10.62 (9.08–11.62) |
+| OTel Collector LogsService (.proto) | 10.15 (9.40–11.38) | 9.54 (8.35–10.65) |
+
+The nine OpenAPI and GraphQL renders were byte-identical. All five Protobuf renders produced identical byte counts, and the candidate rendered each with an empty `PATH`.
+
+## Context size
+
+These counts use `tiktoken` with `o200k_base`. A focused row contains one operation at depth 2, except the OpenTelemetry sample, which uses depth 3. Counts depend on which operation you choose. For GitHub and SpaceX Land, the full Markdown render is larger than the source SDL.
+
+| Input | Source | Full Markdown | Summary | Focused slice |
+|---|---:|---:|---:|---:|
+| OpenAI YAML | 281,146 | 152,167 | 1,041 | 1,313 |
+| Stripe JSON | 1,418,244 | 1,081,302 | 4,991 | 3,890 |
+| GitHub GraphQL SDL | 286,673 | 496,216 | 2,236 | 10,348 |
+| SpaceX Land SDL | 3,672 | 18,215 | 251 | 1,972 |
+| OpenTelemetry TraceService with imports | 6,696 | 9,371 | 66 | 1,405 |
+
+## Offline context replay
+
+The 11 existing context tasks produced identical summaries, fixed slices, and oracle slices on v2.5.0 and v2.6.0. Replaying the stored Claude Code and Cursor CLI route choices generated identical prompts for all 66 historical routed trials, including 18 with follow-up requests, and reproduced historical answer-marker coverage and assertions. The two rerun binaries saw the same source paths. Generated retrieval commands include those paths, which can change token counts between machines or checkouts.
+
+The model responses came from the v2.4.0 evaluation. For observed model accuracy, API token use, and cache costs, see the [original evaluation](../v2-4/). v2.6.0 used offline replay without new model calls.
+
+The historical capture hashes the entry spec for each task. Use the pinned OpenTelemetry revision and the repository's synthetic fixtures to reproduce the transitive Protobuf imports. During replay, both binaries read those same files.
+
+The raw files contain per-run timings, BPE counts, and SHA-256 hashes of the matching contexts and replayed prompts. [Public benchmark capture](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-v26-results.json), [context replay capture](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-context-parity-v26-results.json), [reproduction instructions](https://github.com/noemaforge/vimanam/blob/main/scripts/README.md#v260-benchmarks).

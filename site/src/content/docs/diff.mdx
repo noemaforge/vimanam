@@ -140,6 +140,24 @@ vimanam diff old.json new.json --format json --omit-surfaces \
 - `--exclude-extension <KEY=VALUE>` (repeatable; Markdown, v1 JSON, and v2 JSON): parses `VALUE` as a JSON scalar (`true`, `false`, `null`, number, or quoted string) and falls back to a plain string. Matching operations are excluded from both specs before diffing.
 - `--include-extensions <KEY[,...]>` (repeatable or comma-delimited; OpenAPI `--format json` contract v2 only): attaches present `x-*` values to operation `entities[].extensions` and before/after maps to `changes[].extensions` while keeping `ve2_`/`vc2_` IDs and severities unchanged.
 
+## Deprecation-aware removals
+
+A documented deprecation does not by itself prove clients have migrated. You can opt in to a notice policy that rates eligible removals **Needs review** after a caller-supplied period:
+
+```bash
+vimanam diff old.yaml new.yaml --fail-on-breaking \
+  --deprecation-notice-days 30 \
+  --old-snapshot-date 2024-02-01 --evaluation-date 2024-03-02
+```
+
+The old snapshot must carry the native deprecation marker. OpenAPI supports operations and non-body parameters with exact old declarations; GraphQL supports fields, arguments, input fields and enum values; Protobuf supports RPCs and certain non-required fields and enum values. Protobuf numbered removals also require a surviving parent, a vacant and reserved old number, and an absent old name. Wire hazards remain breaking. Missing, reversed or insufficient dates leave the original verdict in place. The threshold includes the day the full notice period elapses.
+
+The policy applies to Markdown and v2 JSON, and is rejected for v1 JSON. With it enabled, OpenAPI Markdown uses v2 verdicts for its breaking gate; otherwise Markdown and v1 JSON use legacy verdicts. IDs and impact dimensions remain unchanged. Move ambiguity and unsupported or unproven removals retain their original verdicts. See the [full policy and coverage](https://github.com/noemaforge/vimanam/blob/main/docs/deprecation-removal-policy.md).
+
+## OpenAPI Markdown and v2 findings
+
+OpenAPI Markdown includes the legacy report plus a separately labeled v2 summary and independent named-type and pagination findings. The summaries can differ because v2 includes additional facts and verdicts. Named-type edits inherit the strictest matching request or response use verdict; unmatched edits remain review. Pagination inference remains review-only, although underlying schema or argument changes can independently break.
+
 ## Include hygiene and token deltas with `--report`
 
 Pass `--report` to append a `Deltas` section comparing both versions:

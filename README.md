@@ -86,7 +86,7 @@ vimanam diff old.graphql new.graphql --context --max-tokens 2000 --fail-on-break
 - **[Neutral JSON contract v2](https://docs.vimanam.dev/json-contracts/)** — Stable `ve2_`/`vc2_` SHA-256 IDs and `--contract 1` legacy mode
 - **[CI pipelines & Rust library](https://docs.vimanam.dev/ci-and-library/)** — [Vimanam Action v2](https://github.com/noemaforge/vimanam-action/releases/tag/v2) for Markdown generation and compatibility checks, plus Rust embedding with `default-features = false`
 - **[CLI reference](https://docs.vimanam.dev/cli-reference/)** — Complete options, subcommands (`diff`, `completions`, `man`), and exit codes
-- **[Benchmarks & v2.5 analysis](https://docs.vimanam.dev/benchmarks/)** — Task-accuracy evals (Claude Code & Cursor CLI), exact BPE tokenization, breaking-change accuracy against `oasdiff`, `buf`, and `graphql-inspector` on real release histories, and `v2.5.0` vs `v2.4.0` data
+- **[Benchmarks & v2.6 analysis](https://docs.vimanam.dev/benchmarks/)** — Render and diff timings against v2.5.0, offline context replay, BPE token counts, and breaking-change accuracy against `oasdiff`, `buf`, and `graphql-inspector` on public release histories
 
 ## Release history & license
 

@@ -118,11 +118,11 @@ Reproducible evaluation scripts backing the [Benchmarks](https://docs.vimanam.de
   - **`answer_coverage`** is the fraction of answer markers present in each condition's context (per trial for `routed_e2e`). It separates "the answer was not retrieved" from "the answer was retrieved but misread".
   - **Tasks.** Three synthetic multi-file `.proto` fixtures (`scripts/eval-fixtures/protos/`) rule out memorization. `pb_otel_trace_export` is a real public spec whose answers sit beyond depth 2, so it exercises the follow-up path on non-synthetic input. It is memorization-prone: `no_spec` sometimes answers it fully from training data, so it shows the follow-up path runs, not that the context was needed. `--only-tasks a,b` runs a subset for smoke checks.
   - **Grading.** Each trial stores its parsed `answer`, so results can be re-graded without new API calls. `required_fields` accepts the `request.` / `body.` prefix that Vimanam renders on inline request bodies (#156). `routed_e2e` takes at most `MAX_SCHEMAS` (3) `--schema` names per turn, and both prompts state that limit.
-  - Other recorded data: exact target routing (`route_target_matched`), follow-up use (`followup_rate`), Stripe `7.9 MB` raw overflow (`Prompt is too long`), SHA-256 of every spec file (`meta.corpus_sha256`), and Claude API tokens alongside `o200k_base` BPE and `chars / 4`.
+  - Other recorded data include exact target routing (`route_target_matched`), follow-up use (`followup_rate`), Stripe `7.9 MB` raw overflow (`Prompt is too long`), SHA-256 of the entry spec for each task (`meta.corpus_sha256`), and Claude API tokens alongside `o200k_base` BPE and `chars / 4`.
 
 ### Corpus
 
-Both scripts read public specs from `--corpus`. The LLM eval needs these exact revisions; check them against `meta.corpus_sha256` in the results file:
+Both scripts read public specs from `--corpus`. Use these exact revisions for the LLM eval. Its results record entry spec hashes in `meta.corpus_sha256`. The pinned OpenTelemetry checkout and the checked-in fixtures supply the Protobuf imports.
 
 ```bash
 C=/tmp/vimanam-eval-corpus; mkdir -p "$C" && cd "$C"
@@ -132,7 +132,7 @@ git clone -q --filter=blob:none --no-checkout https://github.com/stripe/openapi.
 git -C stripe-openapi checkout -q 5237fa0 -- openapi/spec3.json openapi/spec3.yaml
 git clone -q --filter=blob:none --no-checkout https://github.com/octokit/graphql-schema.git octokit-graphql
 git -C octokit-graphql checkout -q 82ff2d4 -- schema.graphql schema.json
-git clone -q --filter=blob:none --no-checkout https://github.com/open-telemetry/opentelemetry-proto.git otel-proto
+git clone -q --no-checkout https://github.com/open-telemetry/opentelemetry-proto.git otel-proto
 git -C otel-proto checkout -q d31f7ac -- opentelemetry
 ```
 
@@ -154,6 +154,49 @@ uv run --with tiktoken python3 scripts/eval-context-accuracy.py \
   --workers 1 \
   --output scripts/eval-context-accuracy-v23-results.json
 ```
+
+### v2.6.0 benchmarks
+
+Use release binaries built with `cargo build --release --locked` from the
+`v2.5.0` and `v2.6.0` source trees. Keep a copy of each binary, set
+`BASELINE`, `CANDIDATE`, and `CORPUS` to absolute paths, and prepare the
+[pinned corpus](#corpus). The timing capture used Apple M3 Pro, macOS 26.7.3,
+Rust 1.96.1, Hyperfine 2.0.0, libprotoc 36.2, oasdiff 1.43.0,
+openapi-changes 0.4.4, @useoptic/optic 1.0.9 (with transitive `ajv` pinned to
+`8.17.1`), buf 1.76.0, GraphQL Inspector 7.0.10, and protoc-gen-doc 1.5.1. Run
+timing commands in sequence on an otherwise idle machine.
+
+Buf's Git-ref comparison needs a complete OpenTelemetry clone. The benchmark
+clears `GIT_CONFIG_COUNT` for Buf's local Git command so inherited indexed
+config values do not interfere with its subprocess.
+
+```bash
+uv run --with 'tiktoken==0.14.0' python3 scripts/benchmark-public.py \
+  --baseline "$BASELINE" --candidate "$CANDIDATE" --corpus "$CORPUS" --runs 10 \
+  --output scripts/benchmark-v26-results.json
+python3 scripts/benchmark-diff-refs.py --baseline "$BASELINE" --binary "$CANDIDATE" \
+  --allow-different --corpus "$CORPUS" --runs 5 \
+  --output scripts/benchmark-diff-refs-v26-results.json
+python3 scripts/benchmark-diff-accuracy.py --binary "$CANDIDATE" --corpus "$CORPUS" \
+  --output scripts/benchmark-diff-accuracy-v26-results.json
+for format in graphql protobuf; do
+  python3 scripts/benchmark-diff-accuracy-formats.py "$format" \
+    --binary "$CANDIDATE" --corpus "$CORPUS" \
+    --output "scripts/benchmark-diff-accuracy-$format-v26-results.json"
+done
+uv run --with 'tiktoken==0.14.0' python3 scripts/benchmark-context-parity.py \
+  --baseline "$BASELINE" --candidate "$CANDIDATE" --corpus "$CORPUS" \
+  --replay scripts/eval-context-accuracy-v24-results.json \
+  --replay scripts/eval-context-accuracy-v24-cursor-auto-results.json \
+  --output scripts/benchmark-context-parity-v26-results.json
+```
+
+The offline replay checks entry spec hashes against the historical manifest.
+That manifest has no hashes for transitive Protobuf imports, so prepare imports
+from the pinned OpenTelemetry revision and checked-in synthetic fixtures above.
+Both binaries read the same files in the rerun. The script checks equality of
+their contexts and prompts with stored routing selections and follow-up
+requests, then reproduces answer coverage and assertions with the stored answers.
 
 ## `compare-baseline.sh`
 

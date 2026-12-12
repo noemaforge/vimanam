@@ -118,12 +118,15 @@ def parse_hf_result(result: dict) -> dict:
     }
 
 
-def hyperfine_multi(commands: list[tuple[str, str]], runs: int, warmup: int = 2, cwd=None, ignore_failure: bool = False) -> dict:
+def hyperfine_multi(
+    commands: list[tuple[str, str]], runs: int, warmup: int = 2, cwd=None,
+    expected_exit_codes: dict[str, int] | None = None,
+) -> dict:
     with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as tf:
         out_json = Path(tf.name)
     try:
         args = ["hyperfine", "--warmup", str(warmup), "--runs", str(runs), "--export-json", str(out_json)]
-        if ignore_failure:
+        if expected_exit_codes:
             args.insert(1, "--ignore-failure")
         for name, cmd in commands:
             args.extend(["-n", name, cmd])
@@ -133,7 +136,12 @@ def hyperfine_multi(commands: list[tuple[str, str]], runs: int, warmup: int = 2,
         data = json.loads(out_json.read_text())
         out = {}
         for idx, (name, _) in enumerate(commands):
-            out[name] = parse_hf_result(data["results"][idx])
+            result = data["results"][idx]
+            exits = [sample["exit_code"] for sample in result["measurements"]]
+            expected = (expected_exit_codes or {}).get(name, 0)
+            if set(exits) != {expected}:
+                raise RuntimeError(f"{name}: expected exit {expected}; measured {exits}")
+            out[name] = {**parse_hf_result(result), "exit_codes": exits}
         if len(commands) == 2:
             a = out[commands[0][0]]
             b = out[commands[1][0]]
@@ -206,7 +214,7 @@ def build_synthetic_200_proto_repo(tmpdir: Path) -> Path:
 
 
 def run_oasdiff_comparison(cand: str, openai_repo: Path, stripe_repo: Path, tmpdir: Path) -> dict:
-    """Compare vimanam diff vs oasdiff 1.39.0 at 4.9 MB OpenAI scale, 7.9 MB Stripe probe, and 6-case smoke matrix."""
+    """Compare vimanam diff vs oasdiff at 4.9 MB OpenAI scale, 7.9 MB Stripe probes, and 6-case smoke matrix."""
     out: dict = {"oasdiff_version": subprocess.check_output(["oasdiff", "--version"], text=True).strip()}
 
     # 1. Real 4.9 MB OpenAI OpenAPI 3.0 diff (pinned a01e367..373f26a)
@@ -219,6 +227,7 @@ def run_oasdiff_comparison(cand: str, openai_repo: Path, stripe_repo: Path, tmpd
 
     vmd_rc, vmd_out, _, _ = run_cmd([cand, "diff", str(oa_old), str(oa_new)])
     vv1_rc, vv1_out, _, _ = run_cmd([cand, "diff", str(oa_old), str(oa_new), "--format", "json", "--contract", "1"])
+    vv2_omit_rc, vv2_omit_out, _, _ = run_cmd([cand, "diff", str(oa_old), str(oa_new), "--format", "json", "--omit-surfaces"])
     vv2_rc, vv2_out, _, _ = run_cmd([cand, "diff", str(oa_old), str(oa_new), "--format", "json", "--contract", "2"])
     ob_rc, ob_out, _, _ = run_cmd(["oasdiff", "breaking", str(oa_old), str(oa_new), "--format", "json"])
     oc_rc, oc_out, _, _ = run_cmd(["oasdiff", "changelog", str(oa_old), str(oa_new), "--format", "json"])
@@ -252,6 +261,7 @@ def run_oasdiff_comparison(cand: str, openai_repo: Path, stripe_repo: Path, tmpd
         "new_bytes": oa_new.stat().st_size,
         "vimanam_md_bytes": len(vmd_out),
         "vimanam_v1_json_bytes": len(vv1_out),
+        "vimanam_v2_omit_surfaces_bytes": len(vv2_omit_out) if vv2_omit_rc == 0 else None,
         "vimanam_v2_json_bytes": len(vv2_out),
         "vimanam_v1_summary": vj1.get("summary") if isinstance(vj1, dict) else None,
         "vimanam_v2_summary": vj2.get("summary") if isinstance(vj2, dict) else None,
@@ -264,15 +274,15 @@ def run_oasdiff_comparison(cand: str, openai_repo: Path, stripe_repo: Path, tmpd
                 ("oasdiff_changelog", sh_quote(["oasdiff", "changelog", str(oa_old), str(oa_new), "--format", "json"])),
                 ("vimanam_diff_md", sh_quote([cand, "diff", str(oa_old), str(oa_new)])),
                 ("vimanam_diff_v1_json", sh_quote([cand, "diff", str(oa_old), str(oa_new), "--format", "json", "--contract", "1"])),
+                ("vimanam_diff_v2_omit_surfaces", sh_quote([cand, "diff", str(oa_old), str(oa_new), "--format", "json", "--omit-surfaces"])),
                 ("vimanam_diff_v2_json", sh_quote([cand, "diff", str(oa_old), str(oa_new), "--format", "json", "--contract", "2"])),
             ],
             runs=5,
             warmup=1,
-            ignore_failure=True,
         ),
     }
 
-    # 2. Bounded 15-second probe on 7.9 MB Stripe OpenAPI diff (pinned 2f8d147..5237fa0)
+    # 2. Bounded 15-second probes on 7.9 MB Stripe OpenAPI diff (zero-change 2f8d147..5237fa0 + heavy release 30d3391..c8faccb)
     s_old = tmpdir / "stripe_old.json"
     s_new = tmpdir / "stripe_new.json"
     s_old_sha = resolve_rev(stripe_repo, PINNED_REVS["stripe_old"], "HEAD~5")
@@ -290,6 +300,7 @@ def run_oasdiff_comparison(cand: str, openai_repo: Path, stripe_repo: Path, tmpd
     for key, cmd in [
         ("oasdiff_breaking", ["oasdiff", "breaking", str(s_old), str(s_new), "--format", "json"]),
         ("vimanam_diff_md", [cand, "diff", str(s_old), str(s_new)]),
+        ("vimanam_diff_v2_omit_surfaces", [cand, "diff", str(s_old), str(s_new), "--format", "json", "--omit-surfaces"]),
         ("vimanam_diff_v2_json", [cand, "diff", str(s_old), str(s_new), "--format", "json", "--contract", "2"]),
     ]:
         t0 = time.perf_counter()
@@ -304,7 +315,36 @@ def run_oasdiff_comparison(cand: str, openai_repo: Path, stripe_repo: Path, tmpd
             stripe_probe[key] = {"status": "timeout_15s", "issue": "#152"}
     out["stripe_7_9mb_probe"] = stripe_probe
 
-    # 2. 6-case OpenAPI smoke matrix
+    s_chg_old = tmpdir / "stripe_30d3391.json"
+    s_chg_new = tmpdir / "stripe_c8faccb.json"
+    s_chg_old.write_bytes(subprocess.check_output(["git", "-C", str(stripe_repo), "show", "30d3391:openapi/spec3.json"]))
+    s_chg_new.write_bytes(subprocess.check_output(["git", "-C", str(stripe_repo), "show", "c8faccb:openapi/spec3.json"]))
+    stripe_chg_probe: dict = {
+        "old_commit": "30d3391",
+        "new_commit": "c8faccb",
+        "old_bytes": s_chg_old.stat().st_size,
+        "new_bytes": s_chg_new.stat().st_size,
+        "timeout_s": 15,
+    }
+    for key, cmd in [
+        ("oasdiff_breaking", ["oasdiff", "breaking", str(s_chg_old), str(s_chg_new), "--format", "json"]),
+        ("vimanam_diff_md", [cand, "diff", str(s_chg_old), str(s_chg_new)]),
+        ("vimanam_diff_v2_omit_surfaces", [cand, "diff", str(s_chg_old), str(s_chg_new), "--format", "json", "--omit-surfaces"]),
+        ("vimanam_diff_v2_json", [cand, "diff", str(s_chg_old), str(s_chg_new), "--format", "json", "--contract", "2"]),
+    ]:
+        t0 = time.perf_counter()
+        try:
+            p = subprocess.run(cmd, capture_output=True, timeout=15)
+            stripe_chg_probe[key] = {
+                "status": "ok" if p.returncode == 0 else f"exit_{p.returncode}",
+                "wall_ms": round((time.perf_counter() - t0) * 1000, 1),
+                "stdout_bytes": len(p.stdout),
+            }
+        except subprocess.TimeoutExpired:
+            stripe_chg_probe[key] = {"status": "timeout_15s"}
+    out["stripe_7_9mb_changed_probe"] = stripe_chg_probe
+
+    # 3. 6-case OpenAPI smoke matrix across vimanam, oasdiff, openapi-changes, and optic
     def base_spec():
         return {
             "openapi": "3.0.3",
@@ -360,6 +400,8 @@ def run_oasdiff_comparison(cand: str, openai_repo: Path, stripe_repo: Path, tmpd
     mat_dir.mkdir()
     old_p = mat_dir / "old.json"
     old_p.write_text(json.dumps(base_spec(), indent=2))
+    optic_cfg = mat_dir / "optic.dev.yml"
+    optic_cfg.write_text("ruleset:\n  - breaking-changes\n")
     out["smoke_matrix"] = []
     for idx, (label, fn) in enumerate([
         ("Endpoint removed (POST /v1/items)", m1),
@@ -374,17 +416,148 @@ def run_oasdiff_comparison(cand: str, openai_repo: Path, stripe_repo: Path, tmpd
         new_p.write_text(json.dumps(s, indent=2))
         v_rc, v_out, _, _ = run_cmd([cand, "diff", str(old_p), str(new_p), "--format", "json", "--fail-on-breaking"])
         o_rc, o_out, _, _ = run_cmd(["oasdiff", "breaking", str(old_p), str(new_p), "--format", "json", "--fail-on", "ERR"])
+        oc_sum_rc, _, _, _ = run_cmd(["openapi-changes", "summary", "--no-logo", str(old_p), str(new_p)])
+        _, oc_rep_out, _, _ = run_cmd(["openapi-changes", "report", "--no-logo", "--reproducible", str(old_p), str(new_p)])
+        op_rc, op_txt_out, _, _ = run_cmd(["optic", "diff", str(old_p), str(new_p), "--check", "--standard", str(optic_cfg)])
         vj = json.loads(v_out)
         oj = json.loads(o_out) if o_out.strip() else []
+        oc_rep = json.loads(oc_rep_out) if oc_rep_out.strip() else {}
+        op_rules = sorted(set(re.findall(r"\[([^\]]+)\]", op_txt_out.decode("utf-8", errors="replace"))))
+        vim_brk = (v_rc == 3)
+        oc_brk = (oc_sum_rc != 0)
+        op_brk = (op_rc != 0)
         out["smoke_matrix"].append({
             "case": label,
-            "vimanam_breaking": (v_rc == 3),
+            "vimanam_breaking": vim_brk,
             "vimanam_kinds": sorted({c["kind"] for c in vj["changes"]}),
             "oasdiff_breaking": (o_rc != 0),
             "oasdiff_ids": sorted({x.get("id", "") for x in oj if isinstance(x, dict)}),
-            "verdict_match": ((v_rc == 3) == (o_rc != 0)),
+            "openapi_changes_breaking": oc_brk,
+            "openapi_changes_texts": sorted({c.get("changeText", "") for c in oc_rep.get("changes", []) if c.get("breaking")}),
+            "optic_breaking": op_brk,
+            "optic_rules": op_rules,
+            "verdict_match": (vim_brk == (o_rc != 0)),
+            "verdict_match_openapi_changes": (vim_brk == oc_brk),
+            "verdict_match_optic": (vim_brk == op_brk),
         })
     return out
+
+
+def run_openapi_changes_comparison(cand: str, tmpdir: Path) -> dict:
+    """Compare vimanam diff vs pb33f/openapi-changes on OpenAI 4.9 MB and Stripe 7.9 MB pairs."""
+    ver = subprocess.check_output(["openapi-changes", "version"], text=True).strip()
+    oa_old, oa_new = tmpdir / "openai_old.json", tmpdir / "openai_new.json"
+    s_old, s_new = tmpdir / "stripe_old.json", tmpdir / "stripe_new.json"
+    s_chg_old, s_chg_new = tmpdir / "stripe_30d3391.json", tmpdir / "stripe_c8faccb.json"
+
+    _, rep_out, _, _ = run_cmd(["openapi-changes", "report", "--no-logo", "--reproducible", str(oa_old), str(oa_new)])
+    rep = json.loads(rep_out)
+    changes = rep.get("changes") or []
+    by_kind = Counter((bool(c.get("breaking")), c.get("changeText", ""), c.get("property", "")) for c in changes)
+
+    hf = hyperfine_multi(
+        [
+            ("openapi_changes_report_json", sh_quote(["openapi-changes", "report", "--no-logo", "--reproducible", str(oa_old), str(oa_new)])),
+            ("openapi_changes_summary_md", sh_quote(["openapi-changes", "summary", "--no-logo", "-m", str(oa_old), str(oa_new)])),
+            ("vimanam_diff_md", sh_quote([cand, "diff", str(oa_old), str(oa_new)])),
+            ("vimanam_diff_v2_omit_surfaces", sh_quote([cand, "diff", str(oa_old), str(oa_new), "--format", "json", "--omit-surfaces"])),
+        ],
+        runs=5,
+        warmup=1,
+        expected_exit_codes={"openapi_changes_summary_md": 1},
+    )
+
+    stripe_probes = {}
+    for label, a, b in [("self_2f8d147_5237fa0", s_old, s_new), ("release_30d3391_c8faccb", s_chg_old, s_chg_new)]:
+        t0 = time.perf_counter()
+        try:
+            p = subprocess.run(["openapi-changes", "report", "--no-logo", "--reproducible", str(a), str(b)], capture_output=True, timeout=15)
+            wall_ms = round((time.perf_counter() - t0) * 1000, 1)
+            parsed = json.loads(p.stdout) if (p.returncode == 0 and p.stdout.strip().startswith(b"{")) else {}
+            ch = parsed.get("changes") or []
+            stripe_probes[label] = {
+                "status": "ok" if p.returncode == 0 else f"exit_{p.returncode}",
+                "wall_ms": wall_ms,
+                "stdout_bytes": len(p.stdout),
+                "total_changes": len(ch),
+                "breaking_changes": sum(1 for c in ch if c.get("breaking")),
+            }
+        except subprocess.TimeoutExpired:
+            stripe_probes[label] = {"status": "timeout_15s"}
+
+    return {
+        "openapi_changes_version": ver,
+        "openai_4_9mb_diff": {
+            "total_changes": len(changes),
+            "breaking_changes": sum(1 for c in changes if c.get("breaking")),
+            "report_summary": rep.get("reportSummary"),
+            "changes_by_kind_and_property": [
+                {"breaking": brk, "change_text": txt, "property": prop, "count": n}
+                for ((brk, txt, prop), n) in by_kind.most_common()
+            ],
+            "hyperfine": hf,
+        },
+        "stripe_7_9mb_probes": stripe_probes,
+    }
+
+
+def run_optic_comparison(tmpdir: Path) -> dict:
+    """Probe @useoptic/optic on OpenAI 4.9 MB (strict & loose validation) and Stripe 7.9 MB pairs."""
+    p_ver = subprocess.run(["optic", "--version"], capture_output=True, text=True)
+    ver = p_ver.stdout.strip().splitlines()[-1] if p_ver.stdout.strip() else "unknown"
+    oa_old, oa_new = tmpdir / "openai_old.json", tmpdir / "openai_new.json"
+    s_old, s_new = tmpdir / "stripe_old.json", tmpdir / "stripe_new.json"
+    s_chg_old, s_chg_new = tmpdir / "stripe_30d3391.json", tmpdir / "stripe_c8faccb.json"
+    optic_cfg = tmpdir / "oas_matrix" / "optic.dev.yml"
+
+    openai_probes = {}
+    for validation in ("strict", "loose"):
+        t0 = time.perf_counter()
+        try:
+            p = subprocess.run(
+                ["optic", "diff", str(oa_old), str(oa_new), "--check", "--standard", str(optic_cfg), "--validation", validation],
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            wall_ms = round((time.perf_counter() - t0) * 1000, 1)
+            err_lines = [
+                ln.strip()
+                for ln in p.stderr.splitlines()
+                if ln.strip() and "ExperimentalWarning" not in ln and "--trace-warnings" not in ln
+            ]
+            openai_probes[validation] = {
+                "status": "ok" if p.returncode == 0 else f"rejected_exit_{p.returncode}",
+                "wall_ms": wall_ms,
+                "stdout_bytes": len(p.stdout.encode("utf-8")),
+                "error_excerpt": " ".join(err_lines[:3])[:280],
+            }
+        except subprocess.TimeoutExpired:
+            openai_probes[validation] = {"status": "timeout_15s"}
+
+    stripe_probes = {}
+    for label, a, b in [("self_2f8d147_5237fa0", s_old, s_new), ("release_30d3391_c8faccb", s_chg_old, s_chg_new)]:
+        t0 = time.perf_counter()
+        try:
+            p = subprocess.run(
+                ["optic", "diff", str(a), str(b), "--check", "--standard", str(optic_cfg), "--validation", "loose"],
+                capture_output=True,
+                timeout=15,
+            )
+            stripe_probes[label] = {
+                "status": "ok" if p.returncode == 0 else f"exit_{p.returncode}",
+                "wall_ms": round((time.perf_counter() - t0) * 1000, 1),
+                "stdout_bytes": len(p.stdout),
+            }
+        except subprocess.TimeoutExpired:
+            stripe_probes[label] = {"status": "timeout_15s"}
+
+    return {
+        "optic_version": ver,
+        "install_note": "@useoptic/optic@1.0.9 requires pinning transitive ajv to 8.17.1 (unpinned ajv 8.18+ throws SyntaxError inside @stoplight/spectral-core on startup).",
+        "openai_4_9mb_probes": openai_probes,
+        "stripe_7_9mb_probes": stripe_probes,
+    }
 
 
 def run_buf_comparison(cand: str, otel_repo: Path, tmpdir: Path) -> dict:
@@ -392,22 +565,22 @@ def run_buf_comparison(cand: str, otel_repo: Path, tmpdir: Path) -> dict:
     out: dict = {"buf_version": subprocess.check_output(["buf", "--version"], text=True).strip()}
 
     # 1. Real multi-file OpenTelemetry Proto Git-ref comparison (pinned 40cb2e5..d31f7ac)
-    # Using Git-ref mode isolates -I roots per commit accurately for both tools.
+    # Buf clones the repository from its local .git directory. Its Git subprocess
+    # cannot use inherited indexed config overrides when their values are dropped.
     old_sha = resolve_rev(otel_repo, PINNED_REVS["otel_old"], "HEAD~5")
     new_sha = resolve_rev(otel_repo, PINNED_REVS["otel_new"], "HEAD")
     out["otel_git_ref_comparison"] = {
         "old_commit": old_sha,
         "new_commit": new_sha,
-        "scope_note": "buf breaking checks all 11 .proto files in the OTel module using go-git in-process; vimanam diff checks trace_service.proto plus its 3 transitive imports (4 files) via git subprocess blob resolution.",
+        "scope_note": "Buf clones the complete local Git repository and checks all 11 .proto files. Vimanam resolves trace_service.proto and its three transitive imports via Git subprocesses.",
         "hyperfine": hyperfine_multi(
             [
-                ("buf_breaking_git", sh_quote(["buf", "breaking", f".git#ref={new_sha}", "--against", f".git#ref={old_sha}"])),
+                ("buf_breaking_git", sh_quote(["env", "-u", "GIT_CONFIG_COUNT", "buf", "breaking", f".git#ref={new_sha}", "--against", f".git#ref={old_sha}"])),
                 ("vimanam_git_diff_trace", sh_quote([cand, "diff", "--from-ref", old_sha, "--to-ref", new_sha, "--spec", "opentelemetry/proto/collector/trace/v1/trace_service.proto", "-I", ".", "--format", "json"])),
             ],
             runs=6,
             warmup=1,
             cwd=str(otel_repo),
-            ignore_failure=True,
         ),
     }
 
@@ -488,6 +661,8 @@ def run_graphql_inspector_comparison(cand: str, octo_repo: Path, tmpdir: Path) -
     g_text = (g_out + g_err).decode("utf-8", errors="replace")
     m_tot = re.search(r"Detected the following changes \((\d+)\)", g_text)
     m_brk = re.search(r"Detected (\d+) breaking changes?", g_text)
+    if g_rc != 1 or not m_tot or not m_brk:
+        raise RuntimeError(f"SpaceX GraphQL Inspector probe did not report its breaking findings: {g_text}")
     out["spacex_land"] = {
         "vimanam_summary": vj["summary"],
         "vimanam_changes": len(vj["changes"]),
@@ -501,7 +676,7 @@ def run_graphql_inspector_comparison(cand: str, octo_repo: Path, tmpdir: Path) -
             ],
             runs=8,
             warmup=1,
-            ignore_failure=True,
+            expected_exit_codes={"graphql_inspector": 1},
         ),
     }
 
@@ -541,7 +716,6 @@ def run_graphql_inspector_comparison(cand: str, octo_repo: Path, tmpdir: Path) -
             ],
             runs=5,
             warmup=1,
-            ignore_failure=True,
         ),
     }
 
@@ -876,7 +1050,14 @@ def main():
 
         results["external_baselines"]["oasdiff"] = run_oasdiff_comparison(cand, openai_repo, stripe_repo, tmp)
         print(f"  OpenAI 4.9 MB oasdiff vs vimanam: { {k: v['median_ms'] for k, v in results['external_baselines']['oasdiff']['openai_4_9mb_diff']['hyperfine'].items() if isinstance(v, dict)} }", flush=True)
-        print(f"  Stripe 7.9 MB probe: { {k: results['external_baselines']['oasdiff']['stripe_7_9mb_probe'][k] for k in ('oasdiff_breaking', 'vimanam_diff_md', 'vimanam_diff_v2_json')} }", flush=True)
+        print(f"  Stripe 7.9 MB probe: { {k: results['external_baselines']['oasdiff']['stripe_7_9mb_probe'][k] for k in ('oasdiff_breaking', 'vimanam_diff_md', 'vimanam_diff_v2_omit_surfaces', 'vimanam_diff_v2_json')} }", flush=True)
+
+        results["external_baselines"]["openapi_changes"] = run_openapi_changes_comparison(cand, tmp)
+        print(f"  OpenAI 4.9 MB openapi-changes vs vimanam: { {k: v['median_ms'] for k, v in results['external_baselines']['openapi_changes']['openai_4_9mb_diff']['hyperfine'].items() if isinstance(v, dict)} }", flush=True)
+        print(f"  Stripe 7.9 MB openapi-changes probes: {results['external_baselines']['openapi_changes']['stripe_7_9mb_probes']}", flush=True)
+
+        results["external_baselines"]["optic"] = run_optic_comparison(tmp)
+        print(f"  OpenAI/Stripe optic probes: openai={results['external_baselines']['optic']['openai_4_9mb_probes']} stripe={results['external_baselines']['optic']['stripe_7_9mb_probes']}", flush=True)
 
         results["external_baselines"]["buf"] = run_buf_comparison(cand, otel, tmp)
         print(f"  OTel multi-file buf vs vimanam: { {k: v['median_ms'] for k, v in results['external_baselines']['buf']['otel_git_ref_comparison']['hyperfine'].items() if isinstance(v, dict)} }", flush=True)
