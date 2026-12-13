@@ -84,6 +84,7 @@ vimanam diff old.graphql new.graphql --context --max-tokens 2000 --fail-on-break
 - **[Contract diff & Git refs](https://docs.vimanam.dev/diff/)** — Breaking-change CI gates (`exit 3`), rename-following Git diffs, and hygiene deltas
 - **[Deprecation-aware removals](docs/deprecation-removal-policy.md)** — Opt-in notice periods and compatibility gates for supported OpenAPI, GraphQL and Protobuf removals
 - **[Neutral JSON contract v2](https://docs.vimanam.dev/json-contracts/)** — Stable `ve2_`/`vc2_` SHA-256 IDs and `--contract 1` legacy mode
+- **[Vimanam ❤️ Lean](https://docs.vimanam.dev/vimanam-hearts-lean/)** — How Lean 4 proofs, differential oracles, and negative mutation harnesses shaped Vimanam's accuracy and speed
 - **[CI pipelines & Rust library](https://docs.vimanam.dev/ci-and-library/)** — [Vimanam Action v2](https://github.com/noemaforge/vimanam-action/releases/tag/v2) for Markdown generation and compatibility checks, plus Rust embedding with `default-features = false`
 - **[CLI reference](https://docs.vimanam.dev/cli-reference/)** — Complete options, subcommands (`diff`, `completions`, `man`), and exit codes
 - **[Benchmarks & v2.6 analysis](https://docs.vimanam.dev/benchmarks/)** — Render and diff timings against v2.5.0, offline context replay, BPE token counts, and breaking-change accuracy against `oasdiff`, `buf`, and `graphql-inspector` on public release histories
