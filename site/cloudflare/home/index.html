@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Generate readable API documentation, focused context for coding agents, and deterministic breaking-change reports with the Vimanam CLI.">
+  <meta name="description" content="Generate readable API documentation, focused context for coding agents, and Lean-verified breaking-change reports with the Vimanam CLI.">
   <meta name="theme-color" content="#101916">
-  <meta property="og:title" content="Vimanam — API documentation, agent context, and contract diffs">
-  <meta property="og:description" content="One Rust CLI for OpenAPI, Protocol Buffers, and GraphQL.">
+  <meta property="og:title" content="Vimanam: API documentation, agent context, and contract diffs">
+  <meta property="og:description" content="One pure-Rust CLI for OpenAPI, Protocol Buffers, and GraphQL, with compatibility rules verified in Lean 4.">
   <meta property="og:url" content="https://vimanam.dev/">
   <meta property="og:type" content="website">
-  <title>Vimanam — API documentation, agent context, and contract diffs</title>
+  <title>Vimanam: API documentation, agent context, and contract diffs</title>
   <link rel="canonical" href="https://vimanam.dev/">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/home-assets/style.css">
@@ -20,6 +20,7 @@
     <a class="wordmark" href="/" aria-label="Vimanam home"><img src="/favicon.svg" width="36" height="36" alt="">Vimanam</a>
     <nav aria-label="Main navigation">
       <a href="https://docs.vimanam.dev/">Docs</a>
+      <a class="nav-lean" href="https://docs.vimanam.dev/vimanam-hearts-lean/">Lean 4</a>
       <a class="nav-benchmarks" href="https://docs.vimanam.dev/benchmarks/">Benchmarks</a>
       <a href="https://github.com/noemaforge/vimanam">GitHub</a>
     </nav>
@@ -29,7 +30,7 @@
       <div class="hero-copy">
         <p class="formats">OpenAPI <span>·</span> Protocol Buffers <span>·</span> GraphQL</p>
         <h1 id="hero-title">Make API contracts <em>usable.</em></h1>
-        <p class="intro">Generate readable Markdown, give coding agents focused API context, and catch breaking changes in CI. One open-source Rust CLI for all three formats.</p>
+        <p class="intro">Generate readable Markdown, give coding agents focused API context, and catch breaking changes in CI. One open-source Rust CLI for all three formats, with zero external compilers.</p>
         <div class="actions">
           <a class="button primary" href="https://docs.vimanam.dev/">Read the docs</a>
           <a class="button secondary" href="https://docs.vimanam.dev/quickstart/">Quickstart</a>
@@ -60,6 +61,149 @@
         </div>
       </figure>
     </section>
+
+    <section class="architecture" aria-labelledby="architecture-title">
+      <div class="section-head">
+        <h2 id="architecture-title">One Rust pipeline across three contract formats</h2>
+        <p class="section-lead">Vimanam parses every specification in pure Rust without calling <code>protoc</code> or C libraries. A shared renderer emits byte-deterministic Markdown and agent Skill trees, while a surface-free Contract v2 differ compares <code>$ref</code> graphs as edges.</p>
+      </div>
+
+      <div class="blueprint" role="region" aria-label="Vimanam pipeline architecture">
+        <div class="blueprint-grid">
+          <div class="bp-stage">
+            <h3 class="bp-stage-title">Contract inputs</h3>
+            <ul class="bp-list">
+              <li>
+                <strong>OpenAPI 2.0 &amp; 3.x</strong>
+                <span>JSON &amp; <code>serde-saphyr</code> YAML 1.2</span>
+              </li>
+              <li>
+                <strong>Protocol Buffers &amp; gRPC</strong>
+                <span><code>protox</code> pure-Rust <code>.proto</code> &amp; <code>.pb</code> sets</span>
+              </li>
+              <li>
+                <strong>GraphQL</strong>
+                <span><code>apollo-parser</code> SDL &amp; introspection JSON</span>
+              </li>
+              <li>
+                <strong>Git history</strong>
+                <span>In-memory blobs via <code>git cat-file --batch</code></span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="bp-connector" aria-hidden="true">
+            <svg viewBox="0 0 36 24" width="36" height="24" fill="none">
+              <path d="M2 12h28m-6-6 6 6-6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+
+          <div class="bp-stage bp-stage-core">
+            <h3 class="bp-stage-title">Vimanam Rust core</h3>
+            <ul class="bp-list">
+              <li>
+                <strong>Renderer IR</strong>
+                <span>Memoized <code>$ref</code> links, <code>--schema-depth</code>, and token budgets</span>
+              </li>
+              <li>
+                <strong>Neutral contract v2 differ</strong>
+                <span><code>$ref</code> graph edges, directional rules, and SHA-256 <code>ve2_</code> / <code>vc2_</code> IDs</span>
+              </li>
+              <li class="bp-lean-node">
+                <strong>Lean 4 formal suite</strong>
+                <span><code>155</code> theorems, <code>8,974</code> oracle vectors, and <code>31</code> negative mutation checks</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="bp-connector" aria-hidden="true">
+            <svg viewBox="0 0 36 24" width="36" height="24" fill="none">
+              <path d="M2 12h28m-6-6 6 6-6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+
+          <div class="bp-stage">
+            <h3 class="bp-stage-title">Deliverables &amp; gates</h3>
+            <ul class="bp-list">
+              <li>
+                <strong>Bounded Markdown</strong>
+                <span><code>--operation</code>, <code>--schema-field</code>, and Spec Hygiene Reports</span>
+              </li>
+              <li>
+                <strong>Split &amp; Skill trees</strong>
+                <span><code>SKILL.md</code> routers protected by hash manifests</span>
+              </li>
+              <li>
+                <strong>CI compatibility gates</strong>
+                <span>Markdown &amp; JSON v2 reports, notice policies, and <code>exit 3</code></span>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="lean-band">
+          <div class="lean-copy">
+            <h3>Compatibility rules verified in Lean 4</h3>
+            <p>Hand-written diff tables break on request-versus-response inversions, keyword defaults, and cyclic <code>$ref</code> graphs. Vimanam proves its OpenAPI and Protocol Buffers rules in Lean 4, replays <code>8,974</code> generated vectors during <code>cargo test</code>, and checks <code>302</code> cyclic <code>$ref</code> pairs in CI so graph fast paths stay sound.</p>
+          </div>
+          <a class="button secondary lean-cta" href="https://docs.vimanam.dev/vimanam-hearts-lean/">Read Vimanam ❤️ Lean</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="ledger" aria-labelledby="ledger-title">
+      <div class="section-head">
+        <h2 id="ledger-title">Measured on real public specifications</h2>
+        <p class="section-lead">Every release runs reproducible benchmarks and accuracy audits on pinned OpenAI, Stripe, GitHub GraphQL, and OpenTelemetry commits. <a class="inline-link" href="https://docs.vimanam.dev/benchmarks/">Explore the v2.6.0 benchmark suite</a>.</p>
+      </div>
+
+      <div class="ledger-wrap">
+        <table class="ledger-table">
+          <thead>
+            <tr>
+              <th scope="col">Workload</th>
+              <th scope="col">Vimanam 2.6.0</th>
+              <th scope="col">External baseline comparison</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>
+                <strong>OpenAI 4.9 MB OpenAPI diff</strong>
+                <span><code>a01e367..373f26a</code> · Markdown &amp; v2 JSON</span>
+              </td>
+              <td class="num"><code>99.3 ms</code> · <code>0</code> false positives</td>
+              <td><code>10.5x</code> faster than <code>oasdiff 1.43.0</code> (<code>1,043 ms</code>, <code>18</code> false positives) and <code>11.8x</code> faster than <code>openapi-changes 0.4.4</code> (<code>1,171 ms</code>, <code>62</code> false positives)</td>
+            </tr>
+            <tr>
+              <td>
+                <strong>Stripe 7.9 MB cyclic <code>$ref</code> history</strong>
+                <span>15 consecutive releases · 97-node cycle</span>
+              </td>
+              <td class="num"><code>192.5 ms</code> median · <code>2,609</code> v2 facts</td>
+              <td>Compacts <code>355,343</code> per-use v1 records by <code>136x</code> while matching all <code>4,710</code> breaking operation-pairs with <code>0</code> ungrounded findings</td>
+            </tr>
+            <tr>
+              <td>
+                <strong>Agent context on specs over 1 MB</strong>
+                <span>Claude Code &amp; Cursor CLI · 11 tasks</span>
+              </td>
+              <td class="num"><code>54.4x</code> fewer input tokens · <code>55/55</code></td>
+              <td>Cuts cold API cost by <code>215.8x</code> via routed depth-2 slices while raw <code>7.9 MB</code> Stripe specs overflow model context limits</td>
+            </tr>
+            <tr>
+              <td>
+                <strong>OpenTelemetry <code>.proto</code> Git-ref diff</strong>
+                <span><code>40cb2e5..d31f7ac</code> · pure Rust, no <code>protoc</code></span>
+              </td>
+              <td class="num"><code>252.3 ms</code> · <code>9.1 MB</code> RSS</td>
+              <td><code>2.35x</code> faster than <code>buf breaking 1.76.0</code> (<code>592.1 ms</code>, <code>57.8 MB</code> RSS) with <code>11/11</code> wire-breaking agreement across 8 releases</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
     <section class="workflows" aria-labelledby="workflow-title">
       <h2 id="workflow-title">From contract to workflow</h2>
       <div class="workflow-grid">
@@ -82,8 +226,9 @@
     </section>
   </main>
   <footer class="shell footer">
-    <span>Vimanam · Apache 2.0</span>
+    <span>Vimanam v2.6.0 · Apache 2.0</span>
     <nav aria-label="Footer navigation">
+      <a href="https://docs.vimanam.dev/vimanam-hearts-lean/">Vimanam ❤️ Lean</a>
       <a href="https://docs.vimanam.dev/release-notes/">Release notes</a>
       <a href="https://crates.io/crates/vimanam">crates.io</a>
     </nav>

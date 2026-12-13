@@ -1,0 +1,142 @@
+---
+title: "Vimanam ❤️ Lean"
+description: "Learn how Vimanam uses Lean 4 proofs and differential harnesses to verify breaking-change rules and ship fast cyclic schema diffs."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import Mermaid from '../../components/Mermaid.astro';
+
+Vimanam is a Rust CLI, and [`formal/`](https://github.com/noemaforge/vimanam/tree/main/formal) in the repository is a Lean 4 model (`leanprover/lean4:v4.36.0`) of its compatibility rules. The Lean project uses no Mathlib or external Lake packages, builds in about 10 seconds, and checks every pull request that touches `src/`. You get two practical benefits from that setup: fewer false positives in CI gates, and fast graph algorithms on cyclic multi-megabyte specs.
+
+## Why Vimanam added Lean
+
+On November 24, 2026, a manual audit of Vimanam `2.2.0` on a `4.9 MB` OpenAI diff (`a01e367..373f26a`, [`5e3270c`](https://github.com/noemaforge/vimanam/commit/5e3270c)) found 62 breaking changes. Only four of those changes were real (`6.5%` precision). Forty-nine false positives came from rating a removed response `enum` value as breaking ([#169](https://github.com/noemaforge/vimanam/issues/169)), even though returning fewer values can't break existing clients.
+
+Fixing `#169` by hand ([`bd051f8`](https://github.com/noemaforge/vimanam/commit/bd051f8), [#175](https://github.com/noemaforge/vimanam/pull/175)) exposed two hidden traps right away:
+
+- **Silent response widening**: Deleting an entire response `enum` reported one `Non-breaking` removal per member, even though the response now accepted any value.
+- **Silent request narrowing**: Adding a new `enum` to an unconstrained request field reported `Non-breaking` member additions, even though clients could now send fewer values.
+
+On November 25, 2026, [`9979a92`](https://github.com/noemaforge/vimanam/commit/9979a92) ([#182](https://github.com/noemaforge/vimanam/pull/182)) changed OpenAPI `$ref` diffing from full inlining to graph edges ([#181](https://github.com/noemaforge/vimanam/issues/181)). Stripe's 97-node reference cycle stopped timing out and finished in `200 ms`, and every unit test passed. That commit still shipped three subtle soundness bugs (`#186`, `#187`, and `#188`) because unit tests didn't cover every interaction between cycles, overlays, and non-schema keywords.
+
+Compatibility tables and `$ref` walks are small (`200` to `500` lines of Rust), discrete, and full of request-versus-response inversions. Modeling those rules in Lean 4 catches edge cases before they reach a release.
+
+## How Lean and Rust stay in sync
+
+A proof assistant only helps if the Rust implementation can't drift away from the model. Vimanam links [`formal/`](https://github.com/noemaforge/vimanam/tree/main/formal) to `src/` through four automated CI gates:
+
+<Mermaid
+  caption="Automated checks linking Lean 4 specifications, theorems, test vectors, and production Rust"
+  code={`flowchart LR
+    subgraph Lean["Lean 4 (v4.36.0, no Mathlib)"]
+        SPEC["Semantic specs<br/>Direction.lean &amp; ProtobufCompat.lean"]
+        MOD["Rule &amp; graph models<br/>Severity, EnumReport, Protobuf, RefDiff"]
+        AX["155 theorems<br/>check-axiom-audit.sh"]
+    end
+    subgraph Bridge["Differential &amp; drift gates"]
+        ORA["lake exe oracle<br/>8,974 JSON test vectors"]
+        HAR["refdiff &amp; removal harnesses<br/>302 + 63 CLI pairs"]
+        NEG["Negative mutator<br/>31 corrupted-output checks"]
+        DRIFT["check-model-drift.py<br/>SHA-256 over models.toml refs"]
+    end
+    subgraph Rust["Production Rust"]
+        SRC["src/diff, src/resolve,<br/>src/contract, src/cli"]
+        TEST["cargo test<br/>exhaustive variants! replay"]
+    end
+    SPEC -->|proves| MOD
+    MOD --> AX
+    MOD --> ORA
+    MOD --> HAR
+    ORA --> TEST
+    SRC --> TEST
+    SRC --> HAR
+    HAR --> NEG
+    SRC -. normalized digest .-> DRIFT`}
+/>
+
+- **Independent specifications**: `Direction.lean` defines narrowing, widening, and no-op edits from JSON Schema rules, then proves request narrowing and response widening rules over `Severity.lean`. `ProtobufCompat.lean` defines binary wire hazards and source hazards, then proves exact gate equivalence on message and enum fragments. The `check-axiom-audit.sh` script verifies that all 155 theorems use only standard Lean axioms (`propext`, `Quot.sound`, and `Classical.choice`), with zero `sorry` or `admit` tokens.
+- **Oracle vector replay**: `lake exe oracle` exports `8,974` test cases (`3,830` OpenAPI severity cases, `5,074` Protocol Buffers cases, and `70` removal-policy cases) into `formal/oracle/*.json`. During `cargo test`, `formal_oracle.rs` runs those inputs through the real Rust functions, and an exhaustive `variants!` macro fails compilation if a new `ChangeKind` lacks coverage.
+- **Differential and negative harnesses**: `RefDiff.lean` is an executable reference model for `$ref` graph diffing. In CI, `refdiff-harness.py` compares the compiled release binary against `RefDiff.lean` on 302 spec pairs (`182` pinned cases plus seeds from 1 through 60 in both directions). Next, `check-refdiff-negative.sh` runs 31 mutation checks that corrupt records and verify CI rejects each mutation, and `check-removal-policy.py` checks 63 deprecation pairs.
+- **Source digest tracking**: `formal/models.toml` records SHA-256 digests of the normalized Rust functions that each Lean file models. Renaming a tracked Rust item fails `check-model-drift.py` in CI. Editing its logic prints a warning that names the exact items to re-verify.
+
+## Bugs Lean caught and rules it shaped
+
+`History.lean` keeps earlier Rust rule tables as counterexamples alongside the theorems that replaced them. The models found six bugs in existing Rust code and specified three major features before implementation:
+
+| Issue or PR | How Lean found or shaped it | Bug or design trap | Current guarantee |
+|---|---|---|---|
+| [#175](https://github.com/noemaforge/vimanam/pull/175) ([`bd051f8`](https://github.com/noemaforge/vimanam/commit/bd051f8)) | Review round 1 and `EnumReport.lean` | Deleting a whole response `enum` or adding a whole request `enum` reported `Non-breaking` member edits. | `EnumReport.response_widening_flagged` and `request_narrowing_breaking` |
+| [#184](https://github.com/noemaforge/vimanam/issues/184) ([`1309cf3`](https://github.com/noemaforge/vimanam/commit/1309cf3)) | Proving `noop_never_breaking` (`#183`) | `became` ignored JSON Schema defaults (`nullable: false` and `additionalProperties: true`), marking three no-op edits `Breaking`. | `noop_never_breaking` and `fix184_*_only_noops` (proving no other verdicts changed) |
+| [#186](https://github.com/noemaforge/vimanam/issues/186) ([`1309cf3`](https://github.com/noemaforge/vimanam/commit/1309cf3)) | Differential run of `RefDiff.lean` (`#185`) | `#182` treated `$ref`s under `default`, `const`, `if`, `prefixItems`, and `enum` as schema edges, turning `Review` edits into `Breaking`. | `Role::Value` and `Role::Set` inlining plus value-ordered set pairing |
+| [#187](https://github.com/noemaforge/vimanam/issues/187) ([`e202751`](https://github.com/noemaforge/vimanam/commit/e202751)) | `RefDiff` seeds `1–1800` (`#185`, `#195`) | Cutting one-sided `$ref` expansion by component name hid `Breaking` edits behind the cut and invented fake `/type` breaks on inline unrolling. | Value-pair recurrence cuts, a `4,096` expansion limit, and `FailClosed::ExpansionCut` |
+| [#188](https://github.com/noemaforge/vimanam/issues/188) ([`e202751`](https://github.com/noemaforge/vimanam/commit/e202751)) | `RefDiff` `parsesAsSchema` (`#195`) | Parsing dropped malformed `definitions` entries (such as `"Bad": 42`), printing `"No changes"` and exiting `0`. | Raw JSON kept in `unparsed_schemas`, `FailClosed::UnparsedDefinition`, and warnings |
+| [#190](https://github.com/noemaforge/vimanam/issues/190), [#192](https://github.com/noemaforge/vimanam/issues/192) ([`1bc2c9b`](https://github.com/noemaforge/vimanam/commit/1bc2c9b)) | Proving wire equivalence in `Protobuf.lean` | Moving a surviving enum label onto an occupied number missed `--breaking wire`, and `proto3` `optional` presence lacked a source-only rule. | `enum_wire_gate_iff_hazard`, `fragment_wire_gate_iff_hazard`, and `attribute_wire_evidence` |
+| [#154](https://github.com/noemaforge/vimanam/issues/154), [#204](https://github.com/noemaforge/vimanam/issues/204), [#211](https://github.com/noemaforge/vimanam/issues/211) | Specified in Lean before writing Rust | Case-insensitive RFC 9110 media types, named-type verdict inheritance, and `--deprecation-notice-days` removal rules. | `media_type_swap`, `named_type_issue204`, and wire-safe deprecation checks |
+
+You can see the result in the external benchmarks. On OpenAI `a01e367..373f26a`, Vimanam `2.6.0` reports four breaking changes with zero false positives, compared with 18 false positives in `oasdiff 1.43.0` and 62 in `openapi-changes 0.4.4`. Across all 31 Stripe, GitHub GraphQL, and OpenTelemetry release pairs, Vimanam records zero ungrounded findings. See [v2.6 vs external tools](/benchmarks/v2-6-external-tools/) to compare all six baseline tools.
+
+## How Lean unlocked faster diffs
+
+Vimanam also owes much of its speed to Lean. Three optimizations that look risky on cyclic schemas became safe to ship once the models pinned down their exact boundaries.
+
+### Graph-edge `$ref` diffing on cyclic specs
+
+Before `2.3.0`, Vimanam expanded every `$ref` inline before diffing. On Stripe's `7.9 MB` OpenAPI spec, 97 schemas form one strongly connected cycle, so a single edit was reachable across millions of paths and timed out past 60 seconds.
+
+Comparing `$ref` targets as graph edges evaluates each reached `(old, new)` component pair once. That change cut Stripe's 15-release Markdown median to `192.5 ms` in `2.6.0`, while `RefDiff.lean` verified sibling overlays, masks, `not` negation, and out-of-grammar inlining against unfolded trees.
+
+### Bounded work on facing reference cycles
+
+During review of `#195`, two facing reference cycles of lengths `a` and `b` branched `a · b` levels deep before a value pair repeated. Adversarial inputs took `105 s` and `1.6 GB` of memory.
+
+Modeling `expansionBudget = 4,096` in sorted-key order alongside `Severity.failClosed` solved both performance and safety. Worst-case runs dropped to `0.8–5.2 s` ([`41356e9`](https://github.com/noemaforge/vimanam/commit/41356e9)), and any `Review` change beneath a cut promotes to `Breaking` (`exit 3`) so cuts never hide breaking edits.
+
+### Zero-allocation fast paths in `v2.6.0`
+
+Adding Contract v2 summaries, named-type verdicts, and pagination findings to OpenAPI Markdown initially built full `100 MB` entity surfaces (`799–1,124 ms` and `569–594 MiB` of memory on Stripe). Bringing `v2.6.0` below `v2.5.0` latency across all 18 OpenAI and Stripe cases ([`ca7a4e1`](https://github.com/noemaforge/vimanam/commit/ca7a4e1), `150 ms` self-diff and `251.5 ms` worst case) rewrote over `4,000` lines of Rust.
+
+The Lean models protected three subtle parts of that rewrite:
+
+- **Safe cycle skipping**: Changing two Stripe schemas marks nearly 100 cyclic schemas unstable, even when 98 of them have identical JSON on both sides. `RefDiff.lean`'s `Role` rules show that an unchanged schema still produces changes if `default`, `const`, `if`, or `enum` holds an unstable `$ref`, so `PairResolver::direct_self_edges` falls back to full localization there.
+- **Deterministic parameter maps**: Replacing linear parameter scans with `HashMap` lookups on large operations preserved `RefDiff.lean`'s first-match `pairParams` rule with `.or_insert`.
+- **Immediate drift checks**: When an early pass renamed `compare_aligned`, `check-model-drift.py` exited with code `3` and listed the 11 changed Rust items for review.
+
+## Known limitations
+
+Keeping the Lean build around 10 seconds means scoping out parts of the codebase that other tests handle better:
+
+- **Parsers and serializers**: Rust integration tests and `protoc` parity checks test `serde_json`, `serde-saphyr`, `protox`, `prost-reflect`, and `apollo-parser` outside Lean.
+- **GraphQL rules and heuristics**: The GraphQL rule table (`src/contract/graphql.rs`), pagination inference, and operation move pairing (`EndpointMatching::Moves`) have no Lean models today.
+- **Surface and Markdown plumbing**: Entity surface assembly, `ve2_` and `vc2_` SHA-256 formatting, and Markdown rendering rely on golden-ID tests, `1,242` `compare-baseline.sh` cases, and 72 SHA-256 corpus checks.
+- **Open proof candidates**: Differential fuzzing checks `PairResolver::schemas_equal` and total (non-`partial`) completeness properties for `RefDiff.lean` today rather than formal proofs.
+
+<Aside type="tip" title="How responsibilities split">
+  Lean proves and checks the decision rules (variance, defaults, `$ref` localization, wire versus source hazards, budget cuts, and deprecation gates). Corpus SHA-256 checks and integration tests verify parsing, formatting, and adapter plumbing.
+</Aside>
+
+## Run the proofs and checks
+
+Install `elan` so it picks up the pinned toolchain in [`formal/lean-toolchain`](https://github.com/noemaforge/vimanam/blob/main/formal/lean-toolchain), then run the following commands from the repository root:
+
+```bash
+# Build all Lean models and theorems with warnings treated as errors
+(cd formal && lake build --wfail)
+
+# Audit all 155 theorems to confirm standard axioms only and zero sorry tokens
+scripts/formal/check-axiom-audit.sh
+
+# Confirm committed oracle vectors and pinned RefDiff outputs match the Lean models
+scripts/formal/check-oracle.sh
+scripts/formal/check-refdiff.sh
+
+# Replay all 8,974 oracle vectors through the Rust implementation
+cargo test --locked formal_oracle
+
+# Run the 302-pair RefDiff harness, 31 negative mutation checks, 63 removal pairs, and drift check
+cargo build --release --locked
+python3 -I scripts/formal/refdiff-harness.py --ci --jobs 4 \
+  --rust target/release/vimanam --seeds 60 --out /tmp/vimanam-refdiff
+scripts/formal/check-refdiff-negative.sh target/release/vimanam
+python3 -I scripts/formal/check-removal-policy.py target/release/vimanam
+python3 -I scripts/formal/check-model-drift.py --strict
+```

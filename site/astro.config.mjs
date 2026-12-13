@@ -96,6 +96,10 @@ export default defineConfig({
           ],
         },
         {
+          label: 'Formal verification with Lean',
+          items: [{ label: 'Vimanam ❤️ Lean', slug: 'vimanam-hearts-lean' }],
+        },
+        {
           label: 'Reference',
           items: [{ label: 'CLI reference', slug: 'cli-reference' }],
         },
