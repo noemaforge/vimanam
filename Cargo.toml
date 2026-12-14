@@ -111,7 +111,7 @@ serde = { version = "1.0", features = ["derive"] }
 # resolution preserve declaration order rather than sorting alphabetically.
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 # Pure-Rust, unsafe-free YAML 1.2 deserializer with parsing budgets (#4)
-serde-saphyr = { version = "2.2", default-features = false, features = ["deserialize"], optional = true }
+serde-saphyr = { version = "3.0", default-features = false, features = ["deserialize"], optional = true }
 
 # Insertion-order-preserving maps for deterministic output
 indexmap = { version = "2.14", features = ["serde"] }
@@ -137,7 +137,7 @@ apollo-parser = { version = "0.8", optional = true }
 # Testing
 assert_cmd = "2.2"
 predicates = "3.1"
-serde-saphyr = { version = "2.2", default-features = false, features = ["serialize"] }
+serde-saphyr = { version = "3.0", default-features = false, features = ["serialize"] }
 tempfile = "3.27"
 
 # The profile that 'dist' will build with
