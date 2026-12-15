@@ -243,16 +243,21 @@ pub(crate) fn assertion(value: &Value) -> Assertion {
         Value::Bool(true) => Assertion::Any,
         Value::Bool(false) => Assertion::Never,
         Value::Object(map) => {
-            if map.keys().all(|key| is_assertion_free(key)) {
+            let mut only_not = false;
+            for key in map.keys() {
+                if is_assertion_free(key) {
+                    continue;
+                }
+                if key != "not" || only_not {
+                    return Assertion::Constraint;
+                }
+                only_not = true;
+            }
+            if !only_not {
                 return Assertion::Any;
             }
-            let asserting: Vec<&String> =
-                map.keys().filter(|key| !is_assertion_free(key)).collect();
-            match asserting.as_slice() {
-                [only] if only.as_str() == "not" => match map.get("not") {
-                    Some(inner) if assertion_any(inner) => Assertion::Never,
-                    _ => Assertion::Constraint,
-                },
+            match map.get("not") {
+                Some(inner) if assertion_any(inner) => Assertion::Never,
                 _ => Assertion::Constraint,
             }
         }
@@ -550,7 +555,17 @@ fn set_element_segment(value: &Value) -> String {
 fn push_segment(path: &mut String, segment: &str) -> usize {
     let mark = path.len();
     path.push('/');
-    path.push_str(&encode_json_pointer_token(segment));
+    if segment.bytes().any(|byte| byte == b'~' || byte == b'/') {
+        for ch in segment.chars() {
+            match ch {
+                '~' => path.push_str("~0"),
+                '/' => path.push_str("~1"),
+                other => path.push(other),
+            }
+        }
+    } else {
+        path.push_str(segment);
+    }
     mark
 }
 
