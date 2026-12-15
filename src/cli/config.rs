@@ -70,8 +70,8 @@ pub struct Cli {
     #[arg(long, value_delimiter = ',')]
     pub method_filter: Option<Vec<String>>,
 
-    /// Render exactly this operation, as "METHOD /path/template", "RPC package.Service.Method" or "QUERY Query.field" (repeatable).
-    /// The path must equal the spec's path template byte for byte (no
+    /// Render exactly this operation, as "METHOD /path/template", "METHOD webhooks/NAME", "RPC package.Service.Method" or "QUERY Query.field" (repeatable).
+    /// The path (or webhook identity) must equal the spec's byte for byte (no
     /// substring, prefix or trailing-slash matching; Swagger 2 `basePath` is
     /// not part of it)
     #[arg(long = "operation", value_name = "METHOD PATH", value_parser = parse_operation)]
@@ -694,13 +694,24 @@ fn parse_chars_per_token(raw: &str) -> Result<f64, String> {
 /// path is kept verbatim and must start with `/`. A usage error (exit 2) names
 /// the expected form.
 fn parse_operation(value: &str) -> Result<OperationRef, String> {
-    let usage =
-        || format!("expected \"METHOD /path\" (for example \"GET /users/{{id}}\"), got {value:?}");
+    let usage = || {
+        format!(
+            "expected \"METHOD /path\" (for example \"GET /users/{{id}}\") or \
+             \"METHOD webhooks/NAME\" (for example \"POST webhooks/newPet\"), got {value:?}"
+        )
+    };
     let (method, rest) = value.split_once(char::is_whitespace).ok_or_else(usage)?;
     let path = rest.trim_start();
+    // A webhook operation's identity is `webhooks/NAME` (#167): it has no
+    // HTTP path, and OAS 3.1.1 §4.8.8 requires a path field name to start
+    // with `/`, so the two forms cannot collide.
+    let webhook = path
+        .strip_prefix("webhooks/")
+        .is_some_and(|name| !name.is_empty());
     if method.is_empty()
         || !method.chars().all(|c| c.is_ascii_alphabetic())
         || !(path.starts_with('/')
+            || webhook
             || ((method.eq_ignore_ascii_case("RPC")
                 || ["QUERY", "MUTATION", "SUBSCRIPTION"]
                     .iter()
