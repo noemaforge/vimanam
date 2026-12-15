@@ -198,7 +198,7 @@ rust = [
   "src/diff/json.rs#with_media_type",
   "src/parser.rs#extract_endpoints",
   "src/parser.rs#dedup_parameters",
-  "src/markdown/schema.rs#response_schema",
+  "src/markdown/schema/mod.rs#response_schema",
 ]
 
 [[model]]
