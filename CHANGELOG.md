@@ -42,9 +42,9 @@ the new ones:
   - `true` ↔ `{}` removes the former Review fact at `/additionalProperties` (no
     fact is emitted);
   - the matching independent type `surface_changed` facts move with these
-    changes; independent type facts for boolean-valued pairs also record
-    canonical values (`{}` / `{"not":{}}`), so their `details` and `vc2_` IDs
-    differ from earlier builds when a boolean side is present.
+    changes; their `details` record the boolean the document wrote
+    (`true`/`false`), while the comparison uses the canonical assertion form so
+    a `true` ↔ `{}` respelling produces no fact.
   `{}` written or dropped at `additionalProperties` is now Non-breaking (was
   Review; its fact ID is unchanged); writing or dropping `true` was already
   Non-breaking.

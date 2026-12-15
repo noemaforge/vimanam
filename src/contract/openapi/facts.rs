@@ -24,6 +24,42 @@ use serde_json::json;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
+/// The boolean the document wrote at `pointer`, if it is one: canonicalisation
+/// turns a schema-position `true`/`false` into `{}`/`{"not": {}}` for
+/// comparison, but a fact reports the value the document wrote (#167).
+fn written_bool_at(root: &Value, pointer: &str) -> Option<bool> {
+    let mut current = root;
+    for segment in pointer.split('/').skip(1) {
+        let token = crate::utils::decode_json_pointer_token(segment);
+        current = match current {
+            Value::Object(map) => map.get(&*token)?,
+            Value::Array(items) => items.get(token.parse::<usize>().ok()?)?,
+            _ => return None,
+        };
+    }
+    match current {
+        Value::Bool(value) => Some(*value),
+        _ => None,
+    }
+}
+
+/// Restores the written boolean spelling in a presence envelope when the
+/// canonical comparison value is its assertion-equivalent object form.
+fn restore_written_bool(mut presence: Value, root: &Value, pointer: &str) -> Value {
+    let Some(written) = written_bool_at(root, pointer) else {
+        return presence;
+    };
+    let canonical = if written {
+        json!({})
+    } else {
+        json!({"not": {}})
+    };
+    if presence["present"] == true && presence.get("value") == Some(&canonical) {
+        presence["value"] = json!(written);
+    }
+    presence
+}
+
 pub(super) fn schema_kind(change: &ValueChange, argument: bool) -> ChangeKind {
     let added = matches!(change.kind, ValueChangeKind::Added(_));
     match diff::locate(&change.pointer) {
@@ -403,6 +439,8 @@ pub(super) fn compare_aligned(
             });
             for value in values {
                 let (before, after) = value_change_presence(&value.kind);
+                let before = restore_written_bool(before, &old_val, &value.pointer);
+                let after = restore_written_bool(after, &new_val, &value.pointer);
                 let kind = if value.pointer == "/type" {
                     ChangeKind::TypeKindChanged
                 } else if is_schema_deprecation_pointer(&value.pointer) {
