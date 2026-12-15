@@ -29,8 +29,8 @@
 
 [[model]]
 lean = "formal/VimanamProofs/Severity.lean"
-read_against = "968618cdc3ee"
-read_digest = "v1:sha256:1e51c5b488299f166d9ed3dd7260c4a8e508568e33464ff4efe7996a6f910a1d"
+read_against = "e1a8e021c80a"
+read_digest = "v1:sha256:f1f5c2057cdcca413797294abf28030981f29264238c32ee7839568a575a452c"
 rust = [
   "src/cli/removal_policy.rs#CalendarDate",
   "src/cli/removal_policy.rs#Notice",
@@ -57,6 +57,8 @@ rust = [
   "src/diff/value.rs#class_verdicts",
   "src/contract/openapi/facts.rs#compare_aligned",
   "src/contract/openapi/pointers.rs#is_schema_keyword_pointer",
+  "src/contract/openapi/pointers.rs#advance_node",
+  "src/contract/openapi/pointers.rs#Node",
   "src/diff/mod.rs#Severity",
   "src/diff/mod.rs#ChangeKind",
   "src/diff/mod.rs#Direction",
