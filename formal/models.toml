@@ -114,8 +114,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffSchema.lean"
-read_against = "14b53dfa4a1f"
-read_digest = "v1:sha256:b4b050dce02c0859c8f1071a949149d4187a972e78c195a72043d0cd872f0dd8"
+read_against = "18b4aae3d684"
+read_digest = "v1:sha256:73021426bdbbf540f90f8ee7c6e4d5804cc66ed72fc3b353771df140ee71da84"
 rust = [
   "src/utils.rs#ANNOTATION_KEYS",
   "src/utils.rs#SCHEMA_MAP_KEYS",
@@ -133,8 +133,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffRefs.lean"
-read_against = "dcb6d9268868"
-read_digest = "v1:sha256:ae09932bfcdd727b5579097e7b0258cb77d8087096fd74f1feb497a1643be269"
+read_against = "18b4aae3d684"
+read_digest = "v1:sha256:dcbb56fa1fb9695ab8da776711b192d828acfa7757b8feeb576af95b1e6c319f"
 rust = [
   "src/resolve/refname.rs#reference_name",
   "src/resolve/doc.rs#DocResolver",
@@ -151,8 +151,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffWalk.lean"
-read_against = "dcb6d9268868"
-read_digest = "v1:sha256:d3379b60b9ed705e504d24080596915e90c33f401d02a3373e966e00f336d821"
+read_against = "18b4aae3d684"
+read_digest = "v1:sha256:de494c3022f1d45900ea624fede5455ee4a845484533c00c22f631c44d4965d8"
 rust = [
   "src/diff/mod.rs#value_changes",
   "src/diff/render.rs#required_member_pointer",
