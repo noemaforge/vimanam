@@ -231,6 +231,30 @@ fn assertion_any(value: &Value) -> bool {
     }
 }
 
+/// Whether a value is in the `never` assertion class: `false`, or an object
+/// whose only asserting key is `not` with an `any` value. Used by the
+/// comparison walk, which only needs to know whether a side accepts nothing;
+/// unlike [`assertion`] it does not classify ordinary objects.
+fn is_never(value: &Value) -> bool {
+    match value {
+        Value::Bool(false) => true,
+        Value::Object(map) => {
+            let mut has_not = false;
+            for key in map.keys() {
+                if is_assertion_free(key) {
+                    continue;
+                }
+                if key != "not" {
+                    return false;
+                }
+                has_not = true;
+            }
+            has_not && map.get("not").is_some_and(assertion_any)
+        }
+        _ => false,
+    }
+}
+
 /// The assertion class of a schema-position value (JSON Schema 2020-12 §4.3.2):
 /// *any* is `true` or an object none of whose keys asserts; *never* is `false`
 /// or an object whose only asserting key is `not` with an *any* value —
@@ -440,10 +464,25 @@ pub(crate) fn values_equal(a: &Value, b: &Value) -> bool {
             xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| values_equal(x, y))
         }
         (Value::Object(xs), Value::Object(ys)) => {
-            xs.len() == ys.len()
-                && xs
-                    .iter()
-                    .all(|(key, x)| ys.get(key).is_some_and(|y| values_equal(x, y)))
+            if xs.len() != ys.len() {
+                return false;
+            }
+            // Common case: both maps have the same keys in the same order.
+            let mut same_keys = true;
+            for ((xk, xv), (yk, yv)) in xs.iter().zip(ys.iter()) {
+                if xk != yk {
+                    same_keys = false;
+                    break;
+                }
+                if !values_equal(xv, yv) {
+                    return false;
+                }
+            }
+            if same_keys {
+                return true;
+            }
+            xs.iter()
+                .all(|(key, x)| ys.get(key).is_some_and(|y| values_equal(x, y)))
         }
         _ => a == b,
     }
@@ -602,6 +641,9 @@ pub(crate) fn diff_opaque_values(
 }
 
 fn diff_nodes(old: &Value, new: &Value, node: Node, path: &mut String, out: &mut Vec<ValueChange>) {
+    if old == new {
+        return;
+    }
     // Every record is built from `old`/`new`, so a payload is always the value
     // the document wrote: the canonical and object forms below are inputs to
     // the walk, never payloads.
@@ -621,18 +663,15 @@ fn diff_nodes(old: &Value, new: &Value, node: Node, path: &mut String, out: &mut
         // Two values that both accept nothing are the same assertion too,
         // even when canonicalisation does not spell them alike
         // (`{"not": {}}` versus `{"not": {"default": 5}}`).
-        let old_assertion = assertion(old);
-        let new_assertion = assertion(new);
-        if old_assertion == Assertion::Never && new_assertion == Assertion::Never {
+        let old_never = is_never(old);
+        let new_never = is_never(new);
+        if old_never && new_never {
             return;
         }
         // One class record, as written, rated by the same function the severity
-        // tables read. Only build the payload clone when a class verdict
-        // actually applies.
-        if (old_assertion == Assertion::Never || new_assertion == Assertion::Never)
-            && schema_position(path)
-            && class_verdicts_for_pair(locate(path), old_assertion, new_assertion).is_some()
-        {
+        // tables read. Exactly one side `never` always has a class verdict at a
+        // schema position; only build the payload clone when it applies.
+        if (old_never || new_never) && schema_position(path) {
             out.push(ValueChange {
                 pointer: path.clone(),
                 kind: ValueChangeKind::Changed {
