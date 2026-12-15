@@ -29,8 +29,8 @@
 
 [[model]]
 lean = "formal/VimanamProofs/Severity.lean"
-read_against = "467ae7cb89c2"
-read_digest = "v1:sha256:e2a4ebc52467b297f748b0a7daaf86a12021cbfe9d12db081d23386d276bdd9e"
+read_against = "9c60f452221f"
+read_digest = "v1:sha256:769d0f29ee87185341955f8502df9732433246fead932f4e6d25dd323640bc33"
 rust = [
   "src/cli/removal_policy.rs#CalendarDate",
   "src/cli/removal_policy.rs#Notice",
@@ -115,8 +115,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffSchema.lean"
-read_against = "18b4aae3d684"
-read_digest = "v1:sha256:73021426bdbbf540f90f8ee7c6e4d5804cc66ed72fc3b353771df140ee71da84"
+read_against = "9c60f452221f"
+read_digest = "v1:sha256:2eb38328fb49f4f8ffe4a0835f7d35f98d98e235a57bee4322b63f3bdfa7d6f0"
 rust = [
   "src/utils.rs#ANNOTATION_KEYS",
   "src/utils.rs#SCHEMA_MAP_KEYS",
@@ -134,8 +134,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffRefs.lean"
-read_against = "18b4aae3d684"
-read_digest = "v1:sha256:dcbb56fa1fb9695ab8da776711b192d828acfa7757b8feeb576af95b1e6c319f"
+read_against = "9c60f452221f"
+read_digest = "v1:sha256:80fb77ca6e885844709bdea168de6778ee4a9b13fa9854e0a04b27f3d5fb95ec"
 rust = [
   "src/resolve/refname.rs#reference_name",
   "src/resolve/doc.rs#DocResolver",
@@ -176,8 +176,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffUses.lean"
-read_against = "49fa957d362d"
-read_digest = "v1:sha256:27fa47ddf550b25985c63f480a3d01fea3562002da64497b339be17f27cba175"
+read_against = "9c60f452221f"
+read_digest = "v1:sha256:60bede926f821fcd770d175218bba80fba1cedf893d5d97d86e115cc822b6468"
 rust = [
   "src/diff/operations.rs#diff_parameters",
   "src/diff/operations.rs#find_parameter",
@@ -204,8 +204,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffViews.lean"
-read_against = "49fa957d362d"
-read_digest = "v1:sha256:0590f80410d01318d79444d9d0dec0e18b5bac38428b2eddb247fcf21926d190"
+read_against = "9c60f452221f"
+read_digest = "v1:sha256:0833401cb5c1646d8ca4ca048903a1c04fdd0742e80137bfe0419080eaa80da9"
 rust = [
   "src/diff/json.rs#json_kind_and_details",
   "src/diff/severity.rs#fail_closed",
