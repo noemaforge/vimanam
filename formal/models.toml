@@ -133,8 +133,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffSchema.lean"
-read_against = "4ea4a99eebf1"
-read_digest = "v1:sha256:3f7792b5d9319313ec205cfab03986b1e9657f8d060f28026266b90d7260f492"
+read_against = "8dad58c02c64"
+read_digest = "v1:sha256:0f99bbce58902499d7d71fc101077fa04a49464159764043f26db2dfda65bd82"
 rust = [
   "src/utils.rs#ANNOTATION_KEYS",
   "src/utils.rs#SCHEMA_MAP_KEYS",
