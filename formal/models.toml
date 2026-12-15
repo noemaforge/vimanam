@@ -29,8 +29,8 @@
 
 [[model]]
 lean = "formal/VimanamProofs/Severity.lean"
-read_against = "e2595dd2f77d"
-read_digest = "v1:sha256:2e2e4b2096346f34f702e9d97f47330c640005772aa3294dce26c76d62afca29"
+read_against = "4ea4a99eebf1"
+read_digest = "v1:sha256:e39a46cf5ba4c709e406e63ca0645d2b6753c1495fad388c1643a61892c1796b"
 rust = [
   "src/cli/removal_policy.rs#CalendarDate",
   "src/cli/removal_policy.rs#Notice",
@@ -55,7 +55,10 @@ rust = [
   "src/diff/value.rs#canonical_assertion",
   "src/diff/value.rs#class_pair",
   "src/diff/value.rs#class_verdicts",
+  "src/diff/value.rs#class_verdicts_for_pair",
   "src/contract/openapi/facts.rs#compare_aligned",
+  "src/contract/openapi/facts.rs#written_bool_at",
+  "src/contract/openapi/facts.rs#restore_written_bool",
   "src/contract/openapi/pointers.rs#is_schema_keyword_pointer",
   "src/contract/openapi/pointers.rs#advance_node",
   "src/contract/openapi/pointers.rs#Node",
@@ -80,11 +83,12 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/EnumReport.lean"
-read_against = "e2595dd2f77d"
-read_digest = "v1:sha256:3182c11adf25ec4232a34364440dc603bd15bebf351450edac258de12a5069a0"
+read_against = "4ea4a99eebf1"
+read_digest = "v1:sha256:b0583d76d8d19b0f790fd6be248a4ac17c0fd6ba09ad817dc886448cd40b81e1"
 rust = [
   "src/diff/value.rs#diff_values",
   "src/diff/value.rs#diff_nodes",
+  "src/diff/value.rs#is_never",
   "src/diff/value.rs#diff_sets",
   "src/diff/value.rs#empty_counterpart",
   "src/diff/value.rs#set_element_segment",
@@ -129,8 +133,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffSchema.lean"
-read_against = "e2595dd2f77d"
-read_digest = "v1:sha256:2b2e57fab06cb6cc10687a720dca6c9f3d892ec5a814fb6524b93fa83535b2e1"
+read_against = "4ea4a99eebf1"
+read_digest = "v1:sha256:3f7792b5d9319313ec205cfab03986b1e9657f8d060f28026266b90d7260f492"
 rust = [
   "src/utils.rs#ANNOTATION_KEYS",
   "src/utils.rs#SCHEMA_MAP_KEYS",
@@ -145,6 +149,10 @@ rust = [
   "src/diff/value.rs#assertion_any",
   "src/diff/value.rs#canonical_assertion",
   "src/models/schema.rs#Schema",
+  "src/models/schema.rs#Schema31",
+  "src/models/schema.rs#Schema31Field",
+  "src/models/schema.rs#SchemaKey",
+  "src/models/schema.rs#OptionalTypeSeed",
   "src/models/schema.rs#deserialize_optional_type",
   "src/models/schema.rs#deserialize_present_value",
   "src/models/schema.rs#AdditionalProperties",
@@ -185,8 +193,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffWalk.lean"
-read_against = "e2595dd2f77d"
-read_digest = "v1:sha256:abd791d840274690aaa8ed8dfe31df5ecda6fc8b9b9825381ae887346a803cdc"
+read_against = "4ea4a99eebf1"
+read_digest = "v1:sha256:b0c17170a5300ef1eef88d99250357449211f66cd64cc56efbad6d2b242dda08"
 rust = [
   "src/diff/operations.rs#value_changes",
   "src/diff/render.rs#required_member_pointer",
@@ -206,6 +214,8 @@ rust = [
   "src/diff/value.rs#canonical_assertion",
   "src/diff/value.rs#class_pair",
   "src/diff/value.rs#class_verdicts",
+  "src/diff/value.rs#class_verdicts_for_pair",
+  "src/diff/value.rs#is_never",
   "src/diff/value.rs#object_form",
   "src/diff/value.rs#values_equal",
   "src/utils.rs#canonicalize_schema",

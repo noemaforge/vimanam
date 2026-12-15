@@ -751,6 +751,52 @@ mod tests {
     }
 
     #[test]
+    fn raw_ref_scanner_falls_back_on_unusual_refs() {
+        // Declared component references only: the pointer-target walk can be
+        // skipped.
+        assert!(json_refs_are_all_declared_components(
+            r##"{"components":{"schemas":{"A":{}}},"x":{"$ref":"#/components/schemas/A"}}"##
+        ));
+        assert!(json_refs_are_all_declared_components(
+            r##"{"definitions":{"A":{}},"x":{"$ref":"#/definitions/A"}}"##
+        ));
+        assert!(json_refs_are_all_declared_components(
+            r##"{"x":{"$ref":"#/components/schemas/a~1b"}}"##
+        ));
+        // A local pointer target needs the tree walk.
+        assert!(!json_refs_are_all_declared_components(
+            r##"{"$defs":{"A":{}},"x":{"$ref":"#/$defs/A"}}"##
+        ));
+        // Nested path under a component name is a pointer target, not a name.
+        assert!(!json_refs_are_all_declared_components(
+            r##"{"x":{"$ref":"#/components/schemas/A/properties/b"}}"##
+        ));
+        // Escapes in a reference value, and any `\u` escape, force the walk.
+        assert!(!json_refs_are_all_declared_components(
+            r##"{"x":{"$ref":"#\/$defs\/A"}}"##
+        ));
+        assert!(!json_refs_are_all_declared_components(
+            r##"{"x":{"$ref":"#/\u0024defs/A"}}"##
+        ));
+        // An escaped key is not recognised by the raw scanner.
+        assert!(!json_refs_are_all_declared_components(
+            r##"{"x":{"\u0024ref":"#/components/schemas/A"}}"##
+        ));
+        // `$ref` text inside a string value does not hide a real pointer ref.
+        assert!(!json_refs_are_all_declared_components(
+            r##"{"description":"\"$ref\":\"#/components/schemas/A\"","$ref":"#/$defs/B"}"##
+        ));
+        // A non-string `$ref` is ignored, like the tree walk ignores it.
+        assert!(json_refs_are_all_declared_components(
+            r##"{"x":{"$ref":5},"y":{"$ref":"#/components/schemas/A"}}"##
+        ));
+        // Whitespace around the colon is allowed by JSON.
+        assert!(json_refs_are_all_declared_components(
+            "{ \"$ref\" :\n \"#/components/schemas/A\" }"
+        ));
+    }
+
+    #[test]
     fn test_yaml_feature_behavior() {
         let yaml = b"openapi: 3.0.3\ninfo:\n  title: Demo\n  version: '1.0'\npaths: {}\n";
         #[cfg(feature = "yaml")]

@@ -157,23 +157,24 @@ impl Schema31 {
     }
 }
 
-/// Boxed [`Schema31`] storage on [`Schema`]: `None` costs no allocation and
-/// serialises as an empty object under `#[serde(flatten)]`; any present
-/// keyword allocates one box. The custom `Deserialize` hands the flattened map
-/// to [`Schema31`]'s struct deserializer so serde consumes the recognised
-/// typed keys and leaves every other key for [`Schema::extensions`].
+/// Boxed [`Schema31`] storage on [`Schema`]: `None` costs no allocation; any
+/// present keyword allocates one box. [`Schema`]'s hand-written serde reads
+/// and writes the 3.1 keywords directly, so this wrapper is storage and
+/// accessor only; it serialises as an empty object when empty.
 #[derive(Debug, Default, Clone)]
 pub struct Schema31Field(Option<Box<Schema31>>);
 
 impl Schema31Field {
-    /// The boxed typed keywords, or `None` when none is set.
+    /// The boxed typed keywords, or `None` when none is set (allocated but
+    /// empty storage reads as `None`).
     pub fn as_ref(&self) -> Option<&Schema31> {
-        self.0.as_deref()
+        self.0.as_deref().filter(|k31| !k31.is_empty())
     }
 
-    /// Mutable access to the boxed typed keywords, when present.
+    /// Mutable access to the boxed typed keywords, when present (allocated but
+    /// empty storage reads as `None`).
     pub fn as_mut(&mut self) -> Option<&mut Schema31> {
-        self.0.as_deref_mut()
+        self.0.as_deref_mut().filter(|k31| !k31.is_empty())
     }
 
     /// Mutable access to the typed keywords, allocating the box on first use.
@@ -760,12 +761,14 @@ impl Schema {
             && self.extensions.is_empty()
     }
 
-    /// The boxed 3.1 typed keywords, or `None` when none is set.
+    /// The boxed 3.1 typed keywords, or `None` when none is set (allocated but
+    /// empty storage reads as `None`).
     pub fn k31(&self) -> Option<&Schema31> {
         self.k31.as_ref()
     }
 
-    /// Mutable access to the 3.1 typed keywords, when present.
+    /// Mutable access to the 3.1 typed keywords, when present (allocated but
+    /// empty storage reads as `None`).
     pub fn k31_mut(&mut self) -> Option<&mut Schema31> {
         self.k31.as_mut()
     }

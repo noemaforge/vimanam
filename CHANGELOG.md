@@ -83,6 +83,9 @@ only reads fields or matches with `..` is unaffected.
 
 ### Changed
 
+- **YAML booleans**: a quoted `"true"`/`"false"` is a string under YAML 1.2
+  and is now rejected in typed boolean fields (`deprecated`, `nullable`, …)
+  instead of being coerced (serde-saphyr 3.0).
 - **OpenAPI 3.1 and JSON Schema 2020-12** (#167): parses, renders and compares
   `webhooks`, boolean schemas, local JSON Pointer targets (`$defs`), `const`,
   `prefixItems`, `patternProperties`, `dependentRequired`, `not`,
