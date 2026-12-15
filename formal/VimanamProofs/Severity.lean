@@ -1,12 +1,14 @@
 /-
 # The `diff` severity rule table
 
-Models `vimanam::diff::severity` (`src/diff/mod.rs`) and the two schema tables
-it dispatches to, `request_schema_severity` (parameter and request-body
+Models `vimanam::diff::severity` (`src/diff/severity.rs`) and the two schema
+tables it dispatches to, `request_schema_severity` (parameter and request-body
 schemas: what the client sends) and `response_schema_severity` (what the
 client receives), together with the schema-pointer grammar they classify
-pointers with (`Node`, `locate`, `under_not` in `src/diff/value.rs`) and the
-boolean-keyword helpers `became` and `at_default`.
+pointers with (`Node`, `locate`, `under_not`, `is_schema_position` in
+`src/diff/value.rs`), the boolean-keyword helpers `became` and `at_default`,
+the assertion-class rows (#167: `Assertion`, `classPair`, `boolClass`) and the
+surface dispatch `severityOn` (#167: a webhook's direction is inverted).
 
 The definitions are the Rust, rule for rule, in the Rust's match order, and
 nothing else: the specification and the direction theorems live in
