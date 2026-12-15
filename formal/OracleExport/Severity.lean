@@ -90,7 +90,8 @@ def genKind : Gen Kind := do
 def ptrJson (p : Pointer) : Json := toJson p.toArray
 
 def locateCases (ps : List Pointer) : List Json :=
-  ps.map fun p => case (ptrJson p) (toJson #[toJson (locName (locate p)), toJson (underNot p)])
+  ps.map fun p => case (ptrJson p)
+    (toJson #[toJson (locName (locate p)), toJson (underNot p), toJson (schemaPosition p)])
 
 def tableCases (f : Pointer → Kind → Severity) (pairs : List (Pointer × Kind)) : List Json :=
   pairs.map fun (p, k) => case (toJson #[ptrJson p, kindJson k]) (toJson (sevName (f p k)))
@@ -181,7 +182,8 @@ def vectors : Vectors :=
             [.nonBreaking, .review], [.review, .breaking], [.breaking, .nonBreaking],
             [.nonBreaking, .nonBreaking]] : List (List Severity)).map fun xs =>
               case (toJson ((xs.map sevName).toArray)) (toJson (sevName (namedTypeSeverity xs))) },
-        { lean := "Severity.locate, Severity.underNot", rust := "diff::value::locate, diff::value::under_not",
+        { lean := "Severity.locate, Severity.underNot, Severity.schemaPosition",
+          rust := "diff::value::locate, diff::value::under_not, diff::value::schema_position",
           cases := locateCases (fixedPointers ++ randomPtrs) },
         { lean := "Severity.requestSeverity", rust := "diff::severity(RequestSchemaChanged)",
           cases := tableCases requestSeverity pairs },

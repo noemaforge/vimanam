@@ -9,7 +9,7 @@ import VimanamProofs.RefDiffViews
 
 namespace Vimanam.RefDiff
 
-open Vimanam.Severity (Pointer Severity)
+open Vimanam.Severity (Pointer Severity isIndex schemaPosition)
 
 /-! ## Guard helpers -/
 
@@ -110,6 +110,20 @@ private def oas3 (comps : List (String × J)) (resp : J) : J :=
   let changed := walk s s r (unrolled (.obj [("type", .str "string")]))
   noop.facts.size == 0 && noop.hops.size == 1
     && changed.facts.toList.any fun (p, _) => p == ["properties", "data", "properties", "data", "type"]
+
+/-! ## Schema positions (#167) -/
+
+-- The index rule: only a non-empty run of ASCII digits names an element of a
+-- composition list.
+#guard isIndex "0" && isIndex "10" && isIndex "000"
+#guard !isIndex "" && !isIndex "not" && !isIndex "+5" && !isIndex " 5"
+  && !isIndex "1.0"
+
+#guard schemaPosition [] && schemaPosition ["properties", "a"]
+  && schemaPosition ["allOf", "0"] && schemaPosition ["anyOf", "0", "not"]
+#guard !schemaPosition ["allOf", "not"] && !schemaPosition ["allOf", "items"]
+  && !schemaPosition ["allOf"] && !schemaPosition ["enum", "0"]
+#guard schemaPosition ["prefixItems", "0"] && !schemaPosition ["prefixItems"]
 
 /-! ## Endpoints -/
 
@@ -228,8 +242,17 @@ private def oas3 (comps : List (String × J)) (resp : J) : J :=
     g.length == 1 && g[0]!.owner == .use && g[0]!.ptr == ptr && g[0]!.severity == .review
   check (.obj [("type", .str "object"), ("default", ref "P")]) ["default", "type"]
     && check (obj1 "if" (ref "P")) ["if", "type"]
-    && check (obj1 "prefixItems" (.arr [ref "P"])) ["prefixItems", "0", "type"]
     && check (obj1 "$defs" (obj1 "d" (obj1 "not" (ref "P")))) ["$defs", "d", "not", "type"]
+
+-- #167: `prefixItems` is a composition list in the walk's grammar, so a
+-- reference at `prefixItems/0` is a hop with the element's own keyword rows,
+-- not an inlined use-site change (#186's list used to include it).
+#guard
+  let r := obj1 "prefixItems" (.arr [ref "P"])
+  let g := grouped (oas3 [("P", obj1 "type" (.str "string"))] r)
+    (oas3 [("P", obj1 "type" (.str "integer"))] r)
+  g.length == 1 && g[0]!.owner == .pair "P" "P" && g[0]!.ptr == ["type"]
+    && g[0]!.severity == .breaking
 
 -- #167: a `#/$defs/X` use is a hop to a declared pointer target, so a change
 -- inside `X` is reported once at the pair, at relative pointers — not inlined

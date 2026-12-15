@@ -168,7 +168,7 @@ def Node.child : Node → String → Node
   | .schema, s =>
     match s with
     | "properties" | "patternProperties" => .propertyMap
-    | "allOf" | "oneOf" | "anyOf" => .schemaList
+    | "allOf" | "oneOf" | "anyOf" | "prefixItems" => .schemaList
     | "items" | "additionalProperties" | "not" => .schema
     | "required" => .set .requiredElement
     | "enum" => .set .enumElement
@@ -212,6 +212,45 @@ def underNotGo (n : Node) : Pointer → Bool
 
 /-- `diff::value::under_not`. -/
 def underNot (p : Pointer) : Bool := underNotGo .schema p
+
+/-! ## Schema positions (#167)
+
+The class rows of the two tables apply at a *schema position* only, and the
+predicate is one rule for both halves of the model: `diff::value::is_schema_position`
+in the Rust, `schemaPosition` here. A pointer is a schema position when the node
+it reaches through `Node.child` is a schema **and** every segment under a
+composition list is an array index. -/
+
+/-- A JSON Pointer array index: a non-empty run of decimal digits. This is the
+only token that names an element of a composition list (`allOf`/`oneOf`/
+`anyOf`/`prefixItems`), so `allOf/0` is an element and `allOf/not` is not. The
+test is ASCII digits, as `serde_json` writes array indices. -/
+def isIndex (s : String) : Bool :=
+  !s.isEmpty && s.toList.all (fun c => c.isDigit)
+
+/-- The loop of `schemaPosition`: `true` while every segment under a
+`schemaList` is an array index, then whether the node reached is a schema. -/
+def schemaPosGo : Node → Pointer → Bool
+  | .schemaList, [] => false
+  | .schemaList, s :: ss => isIndex s && schemaPosGo .schema ss
+  | n, [] => n == .schema
+  | n, s :: ss => schemaPosGo (n.child s) ss
+
+/-- `diff::value::is_schema_position`. A pointer is a schema position when the
+node it reaches is a schema **and** every segment under a composition list is
+an array index: `allOf/not` and `allOf/items` are not schema positions (`allOf`
+holds a list, and `not` is not one of its elements), while `allOf/0` and
+`anyOf/0/not` are. A pointer is already decoded tokens here, so the Rust's
+leading-`/` rule is vacuous.
+
+The grammar stops where the comparison walk stops. `$defs`, `dependentSchemas`,
+`contains`, `propertyNames`, `if`/`then`/`else`, `unevaluatedProperties`,
+`unevaluatedItems` and `contentSchema` hold schemas in JSON Schema, but
+`Node.child` maps them to `opaq`, so a change inside one is compared as written
+and is not a class change. Widening it is a change to the comparison model, not
+to this predicate (`docs/openapi-31.md`, "Which pointers are schema
+positions"). -/
+def schemaPosition (p : Pointer) : Bool := schemaPosGo .schema p
 
 /-! ## The tables (`src/diff/mod.rs`) -/
 
