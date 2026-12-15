@@ -11,10 +11,10 @@ mod spec;
 
 pub use ir::{
     ApiDocumentation, DetailLevel, DocConfig, Endpoint, GroupBy, OperationRef, OperationSelector,
-    Service, SortMethod, TokenEstimator, UnparsedSchema,
+    OperationSurface, Service, SortMethod, TokenEstimator, UnparsedSchema,
 };
 pub(crate) use ir::{GRAPHQL_OPERATION_METHODS, SplitMode};
 pub(crate) use schema::TYPE_UNION_SEPARATOR;
 pub use schema::{AdditionalProperties, Schema};
-pub use spec::{Encoding, Example, Header, MediaType, Parameter, Response};
+pub use spec::{Encoding, Example, Header, License, MediaType, Parameter, Response};
 pub(crate) use spec::{OpenApiSpec, PathItem, RequestBody};

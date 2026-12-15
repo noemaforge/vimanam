@@ -24,6 +24,10 @@ pub(crate) struct DocResolver<'a> {
     /// `definitions` entries that do not deserialise as a `Schema` (#188):
     /// components all the same, as written.
     pub(super) unparsed: Option<&'a IndexMap<String, UnparsedSchema>>,
+    /// The local pointer targets the document references (#167), keyed by
+    /// decoded pointer text (`/$defs/X`). A pointer target is a component for
+    /// the walk's edge decision, but not an entity of the neutral surface.
+    pub(super) pointer_targets: Option<&'a IndexMap<String, Schema>>,
     /// Component name -> serialized `Schema` (`None`: not a component).
     pub(super) components: RefCell<HashMap<String, Option<Rc<Value>>>>,
 }
@@ -33,6 +37,7 @@ impl<'a> DocResolver<'a> {
         DocResolver {
             schemas,
             unparsed: None,
+            pointer_targets: None,
             components: RefCell::new(HashMap::new()),
         }
     }
@@ -42,6 +47,7 @@ impl<'a> DocResolver<'a> {
     pub(crate) fn for_doc(doc: &'a ApiDocumentation) -> Self {
         DocResolver {
             unparsed: Some(&doc.unparsed_schemas),
+            pointer_targets: Some(&doc.pointer_targets),
             ..DocResolver::new(&doc.schemas)
         }
     }
@@ -51,10 +57,20 @@ impl<'a> DocResolver<'a> {
     pub(super) fn serialize(&self, name: &str) -> Option<Value> {
         match self.schemas.get(name) {
             Some(schema) => Some(serde_json::to_value(schema).unwrap_or(Value::Null)),
-            None => self
+            None => match self
                 .unparsed
                 .and_then(|unparsed| unparsed.get(name))
-                .map(|entry| entry.value.clone()),
+                .map(|entry| entry.value.clone())
+            {
+                Some(value) => Some(value),
+                // A pointer target (#167) is a component for resolution. It is
+                // looked up after the declared components, so only a component
+                // name that itself contains a `/` shadows a pointer key.
+                None => self
+                    .pointer_targets
+                    .and_then(|targets| targets.get(name))
+                    .map(|schema| serde_json::to_value(schema).unwrap_or(Value::Null)),
+            },
         }
     }
 
@@ -71,19 +87,29 @@ impl<'a> DocResolver<'a> {
             .unparsed
             .into_iter()
             .flat_map(|unparsed| unparsed.keys());
-        self.schemas.keys().chain(unparsed)
+        let pointers = self
+            .pointer_targets
+            .into_iter()
+            .flat_map(|targets| targets.keys());
+        self.schemas.keys().chain(unparsed).chain(pointers)
     }
 
     /// The position of component `name` in [`Self::names`] (`usize::MAX`
     /// when it is not one).
     pub(crate) fn position(&self, name: &str) -> usize {
-        match self.schemas.get_index_of(name) {
-            Some(index) => index,
-            None => self
-                .unparsed
-                .and_then(|unparsed| unparsed.get_index_of(name))
-                .map_or(usize::MAX, |index| self.schemas.len() + index),
+        if let Some(index) = self.schemas.get_index_of(name) {
+            return index;
         }
+        let unparsed = self.unparsed.map_or(0, IndexMap::len);
+        if let Some(index) = self
+            .unparsed
+            .and_then(|unparsed| unparsed.get_index_of(name))
+        {
+            return self.schemas.len() + index;
+        }
+        self.pointer_targets
+            .and_then(|targets| targets.get_index_of(name))
+            .map_or(usize::MAX, |index| self.schemas.len() + unparsed + index)
     }
 
     /// The serialized component `name`, converted once per document.
@@ -263,6 +289,24 @@ impl DocResolver<'_> {
             || self
                 .unparsed
                 .is_some_and(|unparsed| unparsed.contains_key(name))
+            || self
+                .pointer_targets
+                .is_some_and(|targets| targets.contains_key(name))
+    }
+
+    /// Whether `name` is a local pointer target rather than a declared
+    /// component (#167). A pointer target is a component for the comparison
+    /// walk, but it is not an entity of the neutral surface, so its changes are
+    /// reported per reaching use.
+    #[cfg_attr(not(feature = "openapi"), allow(dead_code))]
+    pub(crate) fn is_pointer(&self, name: &str) -> bool {
+        !self.schemas.contains_key(name)
+            && !self
+                .unparsed
+                .is_some_and(|unparsed| unparsed.contains_key(name))
+            && self
+                .pointer_targets
+                .is_some_and(|targets| targets.contains_key(name))
     }
 
     /// The `$ref` object `map` with its target laid under it, exactly as

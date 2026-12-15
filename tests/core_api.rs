@@ -16,6 +16,7 @@ fn ok_response() -> IndexMap<String, Response> {
         Response {
             reference: None,
             description: Some("Success".to_string()),
+            summary: None,
             schema: None,
             content: None,
             extensions: HashMap::new(),
@@ -34,6 +35,8 @@ fn endpoint(
     Endpoint {
         path: path.to_string(),
         method: method.to_string(),
+        surface: vimanam::OperationSurface::Path,
+        servers: Vec::new(),
         services: services.into_iter().map(str::to_string).collect(),
         summary: Some(format!("{method} {path}")),
         description: None,
@@ -52,6 +55,9 @@ fn external_caller_can_construct_api_documentation_render_and_diff() {
         title: "Core API".to_string(),
         version: "1.0.0".to_string(),
         description: Some("Constructed directly without feature-gated parsers".to_string()),
+        summary: None,
+        license: None,
+        json_schema_dialect: None,
         services: vec![Service {
             name: "Users".to_string(),
             description: Some("User management".to_string()),
@@ -67,6 +73,7 @@ fn external_caller_can_construct_api_documentation_render_and_diff() {
         security_schemes: IndexMap::new(),
         schemas: IndexMap::new(),
         unparsed_schemas: IndexMap::new(),
+        pointer_targets: IndexMap::new(),
         examples: IndexMap::new(),
         declared_services: IndexSet::from(["Users".to_string()]),
     };
@@ -104,6 +111,9 @@ fn exclude_extensions_preserves_descriptions_for_manual_docs_with_empty_declared
         title: "Manual API".to_string(),
         version: "1.0.0".to_string(),
         description: None,
+        summary: None,
+        license: None,
+        json_schema_dialect: None,
         services: vec![
             Service {
                 name: "Billing".to_string(),
@@ -130,6 +140,7 @@ fn exclude_extensions_preserves_descriptions_for_manual_docs_with_empty_declared
         security_schemes: IndexMap::new(),
         schemas: IndexMap::new(),
         unparsed_schemas: IndexMap::new(),
+        pointer_targets: IndexMap::new(),
         examples: IndexMap::new(),
         declared_services: IndexSet::new(),
     };

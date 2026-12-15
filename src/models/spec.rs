@@ -75,6 +75,42 @@ impl<'de> Deserialize<'de> for PathsObject {
     }
 }
 
+/// The Webhooks Object: every key is a webhook name (OAS 3.1.1 §4.8.1).
+/// Unlike the Paths Object there is no `x-*` extension rule here, so a
+/// webhook may be called `x-newPet` and must still be a webhook.
+#[derive(Debug, Default, Serialize)]
+#[serde(transparent)]
+pub(crate) struct WebhooksObject {
+    entries: IndexMap<String, PathItem>,
+}
+
+impl WebhooksObject {
+    /// Whether the object declares no webhook at all.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// Every webhook in declaration order, `x-*` names included.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&str, &PathItem)> {
+        self.entries
+            .iter()
+            .map(|(name, item)| (name.as_str(), item))
+    }
+}
+
+impl<'de> Deserialize<'de> for WebhooksObject {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        // No `x-*` branch: §4.8.1 defines `webhooks` as a map of Path Item
+        // Objects, with none of the Paths Object's Specification Extensions
+        // clause (§4.8.8), so every key is a webhook.
+        let entries = IndexMap::<String, PathItem>::deserialize(deserializer)?;
+        Ok(WebhooksObject { entries })
+    }
+}
+
 /// Serializes a flattened `extensions` map with sorted keys. `HashMap`
 /// iteration order is random per process and serde_json's `preserve_order`
 /// would keep it, so JSON built from these models (neutral contract v2
@@ -100,8 +136,15 @@ pub(crate) struct OpenApiSpec {
     // Tags are optional
     pub tags: Option<Vec<Tag>>,
 
-    // Paths are mandatory; IndexMap preserves spec order for deterministic output
+    // Optional since OAS 3.1 (#167): a document may carry only `components`
+    // or `webhooks`. IndexMap preserves spec order for deterministic output.
+    #[serde(default)]
     pub paths: PathsObject,
+
+    // The Webhooks Object (OAS 3.1.1 §4.8.1), a map of Path Item Objects
+    // keyed by webhook name (#167).
+    #[serde(default, skip_serializing_if = "WebhooksObject::is_empty")]
+    pub webhooks: WebhooksObject,
 
     // Optional servers field (OpenAPI 3.0+)
     pub servers: Option<Vec<Server>>,
@@ -122,6 +165,25 @@ pub(crate) struct Info {
     pub title: String,
     pub version: String,
     pub description: Option<String>,
+    /// A short summary of the API (OAS 3.1.1 §4.8.2).
+    pub summary: Option<String>,
+    /// Licence metadata (OAS 3.1.1 §4.8.4).
+    pub license: Option<License>,
+    #[serde(flatten, serialize_with = "sorted_extensions")]
+    pub extensions: HashMap<String, serde_json::Value>,
+}
+
+/// The License Object (OAS 3.1.1 §4.8.4): `name` is required, `identifier`
+/// and `url` are mutually exclusive (both are read when a document writes
+/// both, since nothing requires a reader to reject it).
+#[derive(Debug, Deserialize, Serialize, Clone)]
+pub struct License {
+    /// The licence name.
+    pub name: Option<String>,
+    /// An SPDX licence expression.
+    pub identifier: Option<String>,
+    /// The licence URL.
+    pub url: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -150,10 +212,20 @@ pub(crate) struct PathItem {
     pub trace: Option<Operation>,
     #[serde(rename = "parameters", skip_serializing_if = "Option::is_none")]
     pub parameters: Option<Vec<Parameter>>,
+    /// A short summary of the path item (OAS 3.1.1 §4.8.9).
+    pub summary: Option<String>,
+    /// A description of the path item (OAS 3.1.1 §4.8.9).
+    pub description: Option<String>,
+    /// An alternative `servers` array for every operation in this path item
+    /// (OAS 3.1.1 §4.8.9), overriding the root `servers` when present.
+    pub servers: Option<Vec<Server>>,
     // A path item may itself be a `$ref` into `components/pathItems`; capture it
     // so the parser can resolve it instead of silently dropping the operations.
     #[serde(rename = "$ref", skip_serializing_if = "Option::is_none")]
     pub reference: Option<String>,
+    /// Unrecognized source fields preserved as JSON values.
+    #[serde(flatten, serialize_with = "sorted_extensions")]
+    pub extensions: HashMap<String, serde_json::Value>,
 }
 
 impl PathItem {
@@ -207,6 +279,10 @@ pub struct Parameter {
     pub name: String,
     /// Optional source description.
     pub description: Option<String>,
+    /// A short summary which, on a Reference Object, overrides the target's
+    /// (OAS 3.1.1 §4.8.23).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
     /// Parameter location (`in`) from the specification.
     #[serde(rename = "in", default)]
     pub parameter_in: String,
@@ -243,6 +319,10 @@ pub struct Response {
     pub reference: Option<String>,
     /// Optional source description.
     pub description: Option<String>,
+    /// A short summary which, on a Reference Object, overrides the target's
+    /// (OAS 3.1.1 §4.8.23).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
     /// Declared schema for this value.
     pub schema: Option<Schema>,
     /// Media types in declaration order.
@@ -321,9 +401,16 @@ pub(crate) struct RequestBody {
     #[serde(rename = "$ref", skip_serializing_if = "Option::is_none")]
     pub reference: Option<String>,
     pub description: Option<String>,
+    /// A short summary which, on a Reference Object, overrides the target's
+    /// (OAS 3.1.1 §4.8.23).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
     #[serde(default)]
     pub content: IndexMap<String, MediaType>,
     pub required: Option<bool>,
+    /// Unrecognized source fields preserved as JSON values.
+    #[serde(flatten, serialize_with = "sorted_extensions")]
+    pub extensions: HashMap<String, serde_json::Value>,
 }
 
 // MediaType struct

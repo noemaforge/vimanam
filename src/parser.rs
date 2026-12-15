@@ -5,8 +5,8 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use crate::models::{
-    ApiDocumentation, Endpoint, Example, OpenApiSpec, Parameter, Response, Schema, Service,
-    UnparsedSchema,
+    ApiDocumentation, Endpoint, Example, OpenApiSpec, OperationSurface, Parameter, PathItem,
+    Response, Schema, Service, UnparsedSchema,
 };
 use crate::utils::{
     extract_security_schemes, extract_servers, resolve_parameter_ref, resolve_path_item_ref,
@@ -92,17 +92,27 @@ pub(crate) fn parse_openapi_bytes_observed(
     debug!("Extracted {} reusable schemas", schemas.len());
     let examples = extract_examples(&spec);
     debug!("Extracted {} reusable examples", examples.len());
+    let pointer_targets = collect_pointer_targets(&spec_json);
+    debug!("Extracted {} local pointer targets", pointer_targets.len());
 
     Ok(ApiDocumentation {
         title: spec.info.title,
         version: spec.info.version,
         description: spec.info.description,
+        summary: spec.info.summary,
+        license: spec.info.license,
+        json_schema_dialect: spec
+            .extensions
+            .get("jsonSchemaDialect")
+            .and_then(|value| value.as_str())
+            .map(str::to_owned),
         services,
         endpoints,
         servers,
         security_schemes,
         schemas,
         unparsed_schemas,
+        pointer_targets,
         examples,
         declared_services,
     })
@@ -136,12 +146,6 @@ where
                 if !obj.contains_key("swagger") && !obj.contains_key("openapi") {
                     return anyhow::anyhow!(
                         "Missing 'swagger' or 'openapi' field - not a valid OpenAPI specification"
-                    );
-                }
-
-                if !obj.contains_key("paths") {
-                    return anyhow::anyhow!(
-                        "Missing 'paths' field - not a valid OpenAPI specification"
                     );
                 }
 
@@ -217,8 +221,8 @@ fn validate_openapi(spec: &OpenApiSpec, path: Option<&Path>) -> Result<()> {
         warn!("OpenAPI specification is missing a version");
     }
 
-    if spec.paths.is_empty() {
-        warn!("OpenAPI specification has no paths defined");
+    if spec.paths.is_empty() && spec.webhooks.is_empty() {
+        warn!("OpenAPI specification has no paths or webhooks defined");
     }
 
     Ok(())
@@ -251,9 +255,11 @@ fn extract_services(
     }
 
     // Union with every tag actually used by an operation — including operations
-    // inside `$ref` path items — so an operation tagged with an undeclared tag
-    // gets its own service instead of being silently reassigned to the first one.
-    for (_, path_item) in spec.paths.routes() {
+    // inside `$ref` path items, and a webhook's (#167) — so an operation
+    // tagged with an undeclared tag gets its own service instead of being
+    // silently reassigned to the first one.
+    let path_items = spec.paths.routes().chain(spec.webhooks.iter());
+    for (_, path_item) in path_items {
         let resolved_path_item;
         let path_item = if path_item.reference.is_some() {
             match resolve_path_item_ref(spec_json, path_item) {
@@ -317,9 +323,10 @@ fn dedup_parameters(parameters: Vec<Parameter>) -> Vec<Parameter> {
     by_key.into_values().collect()
 }
 
-/// Flattens every operation under `paths` into an [`Endpoint`], merging
-/// path-level and operation-level parameters, resolving `$ref`s, and
+/// Flattens every operation under `paths` and `webhooks` into an [`Endpoint`],
+/// merging path-level and operation-level parameters, resolving `$ref`s, and
 /// representing an OpenAPI 3.0 `requestBody` as a synthetic `body` parameter.
+/// A webhook's identity is `webhooks/NAME` (#167).
 fn extract_endpoints(
     spec: &OpenApiSpec,
     spec_json: &serde_json::Value,
@@ -331,139 +338,190 @@ fn extract_endpoints(
     let service_map: HashSet<String> = services.iter().map(|s| s.name.clone()).collect();
 
     for (path, path_item) in spec.paths.routes() {
-        // A path item may itself be a `$ref`; resolve it (warn + skip when it
-        // can't be resolved) so its operations aren't silently dropped.
-        let resolved_path_item;
-        let path_item = if path_item.reference.is_some() {
-            match resolve_path_item_ref(spec_json, path_item) {
-                Some(item) => {
-                    resolved_path_item = item;
-                    &resolved_path_item
-                }
-                None => {
-                    warn!("Unresolved $ref for path '{}'; skipping", path);
-                    continue;
-                }
-            }
-        } else {
-            path_item
-        };
-
-        // Get parameters defined at the path level and resolve any references
-        let path_parameters = path_item
-            .parameters
-            .as_ref()
-            .map(|params| {
-                params
-                    .iter()
-                    .filter_map(|p| resolve_parameter_ref(spec_json, p))
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-
-        for (method, operation_opt) in path_item.operations() {
-            if let Some(operation) = operation_opt {
-                // Service tags filtered to known services, falling back to the
-                // default service when an operation has none (or only unknown ones).
-                // `untagged` records that the fallback fired, since the default
-                // service name is indistinguishable from an explicit tag.
-                let known_tags = operation
-                    .tags
-                    .as_ref()
-                    .map(|tags| {
-                        tags.iter()
-                            .filter(|tag| service_map.contains(*tag))
-                            .cloned()
-                            .collect::<Vec<_>>()
-                    })
-                    .filter(|filtered| !filtered.is_empty());
-                let untagged = known_tags.is_none();
-                let service_tags = known_tags.unwrap_or_else(|| vec![default_service(services)]);
-
-                // Combine path-level and operation-level parameters with reference resolution
-                let mut parameters = path_parameters.clone();
-
-                if let Some(op_params) = &operation.parameters {
-                    for param in op_params {
-                        if let Some(resolved_param) = resolve_parameter_ref(spec_json, param) {
-                            parameters.push(resolved_param);
-                        }
-                    }
-                }
-
-                // De-duplicate on (name, in): an operation-level parameter
-                // overrides a path-level one with the same name and location.
-                let mut parameters = dedup_parameters(parameters);
-
-                // Handle request body as a parameter (for OpenAPI 3.0).
-                // Bodies are optional unless the spec says required: true.
-                if let Some(req_body) = &operation.request_body {
-                    // A `requestBody` may be a `$ref`; resolve it before reading
-                    // its content, otherwise the synthetic body is dropped.
-                    let req_body = resolve_request_body_ref(spec_json, req_body)
-                        .unwrap_or_else(|| req_body.clone());
-
-                    // Iterate over all media types instead of just the first one
-                    for (content_type, media_type) in &req_body.content {
-                        let param_name = if req_body.content.len() > 1 {
-                            format!("requestBody ({})", content_type)
-                        } else {
-                            "requestBody".to_string()
-                        };
-                        parameters.push(Parameter {
-                            reference: None,
-                            name: param_name,
-                            description: req_body.description.clone(),
-                            parameter_in: "body".to_string(),
-                            required: Some(req_body.required.unwrap_or(false)),
-                            schema: media_type.schema.clone(),
-                            // Ferry the request body's examples through so the
-                            // generator can render them at `--detail full`.
-                            example: media_type.example.clone(),
-                            examples: media_type.examples.clone(),
-                            extensions: HashMap::new(),
-                            media_type: Some(content_type.clone()),
-                        });
-                    }
-                }
-
-                // Resolve references in responses
-                let resolved_responses: IndexMap<String, Response> = operation
-                    .responses
-                    .iter()
-                    .map(|(status_code, response)| {
-                        let resolved = resolve_response_ref(spec_json, response)
-                            .unwrap_or_else(|| response.clone());
-                        (status_code.clone(), resolved)
-                    })
-                    .collect();
-
-                let mut sorted_ext: Vec<(&String, &serde_json::Value)> =
-                    operation.extensions.iter().collect();
-                sorted_ext.sort_by_key(|(key, _)| *key);
-                let extensions: IndexMap<String, serde_json::Value> = sorted_ext
-                    .into_iter()
-                    .map(|(key, value)| (key.clone(), value.clone()))
-                    .collect();
-
-                endpoints.push(Endpoint {
-                    path: path.to_owned(),
-                    method: method.to_uppercase(),
-                    services: service_tags,
-                    summary: operation.summary.clone(),
-                    description: operation.description.clone(),
-                    operation_id: operation.operation_id.clone(),
-                    parameters,
-                    responses: resolved_responses,
-                    deprecated: operation.deprecated.unwrap_or(false),
-                    untagged,
-                    extensions,
-                });
-            }
-        }
+        extract_item_endpoints(
+            path,
+            OperationSurface::Path,
+            path_item,
+            spec_json,
+            services,
+            &service_map,
+            &mut endpoints,
+        );
+    }
+    // The Webhooks Object: every key is a webhook (OAS 3.1.1 §4.8.1), in spec
+    // order after the paths.
+    for (name, path_item) in spec.webhooks.iter() {
+        extract_item_endpoints(
+            &format!("webhooks/{name}"),
+            OperationSurface::Webhook,
+            path_item,
+            spec_json,
+            services,
+            &service_map,
+            &mut endpoints,
+        );
     }
 
     endpoints
+}
+
+/// Flattens the operations of one Path Item Object (a path's or a webhook's)
+/// into `endpoints`.
+#[allow(clippy::too_many_arguments)]
+fn extract_item_endpoints(
+    path: &str,
+    surface: OperationSurface,
+    path_item: &PathItem,
+    spec_json: &serde_json::Value,
+    services: &[Service],
+    service_map: &HashSet<String>,
+    endpoints: &mut Vec<Endpoint>,
+) {
+    // A path item may itself be a `$ref`; resolve it (warn + skip when it
+    // can't be resolved) so its operations aren't silently dropped.
+    let resolved_path_item;
+    let path_item = if path_item.reference.is_some() {
+        match resolve_path_item_ref(spec_json, path_item) {
+            Some(item) => {
+                resolved_path_item = item;
+                &resolved_path_item
+            }
+            None => {
+                match surface {
+                    OperationSurface::Path => {
+                        warn!("Unresolved $ref for path '{}'; skipping", path)
+                    }
+                    OperationSurface::Webhook => {
+                        warn!("Unresolved $ref for webhook '{}'; skipping", path)
+                    }
+                }
+                return;
+            }
+        }
+    } else {
+        path_item
+    };
+
+    // Get parameters defined at the path level and resolve any references
+    let path_parameters = path_item
+        .parameters
+        .as_ref()
+        .map(|params| {
+            params
+                .iter()
+                .filter_map(|p| resolve_parameter_ref(spec_json, p))
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+
+    for (method, operation_opt) in path_item.operations() {
+        if let Some(operation) = operation_opt {
+            // Service tags filtered to known services, falling back to the
+            // default service when an operation has none (or only unknown ones).
+            // `untagged` records that the fallback fired, since the default
+            // service name is indistinguishable from an explicit tag.
+            let known_tags = operation
+                .tags
+                .as_ref()
+                .map(|tags| {
+                    tags.iter()
+                        .filter(|tag| service_map.contains(*tag))
+                        .cloned()
+                        .collect::<Vec<_>>()
+                })
+                .filter(|filtered| !filtered.is_empty());
+            let untagged = known_tags.is_none();
+            let service_tags = known_tags.unwrap_or_else(|| vec![default_service(services)]);
+
+            // Combine path-level and operation-level parameters with reference resolution
+            let mut parameters = path_parameters.clone();
+
+            if let Some(op_params) = &operation.parameters {
+                for param in op_params {
+                    if let Some(resolved_param) = resolve_parameter_ref(spec_json, param) {
+                        parameters.push(resolved_param);
+                    }
+                }
+            }
+
+            // De-duplicate on (name, in): an operation-level parameter
+            // overrides a path-level one with the same name and location.
+            let mut parameters = dedup_parameters(parameters);
+
+            // Handle request body as a parameter (for OpenAPI 3.0).
+            // Bodies are optional unless the spec says required: true.
+            if let Some(req_body) = &operation.request_body {
+                // A `requestBody` may be a `$ref`; resolve it before reading
+                // its content, otherwise the synthetic body is dropped.
+                let req_body = resolve_request_body_ref(spec_json, req_body)
+                    .unwrap_or_else(|| req_body.clone());
+
+                // Iterate over all media types instead of just the first one
+                for (content_type, media_type) in &req_body.content {
+                    let param_name = if req_body.content.len() > 1 {
+                        format!("requestBody ({})", content_type)
+                    } else {
+                        "requestBody".to_string()
+                    };
+                    parameters.push(Parameter {
+                        reference: None,
+                        name: param_name,
+                        description: req_body.description.clone(),
+                        summary: req_body.summary.clone(),
+                        parameter_in: "body".to_string(),
+                        required: Some(req_body.required.unwrap_or(false)),
+                        schema: media_type.schema.clone(),
+                        // Ferry the request body's examples through so the
+                        // generator can render them at `--detail full`.
+                        example: media_type.example.clone(),
+                        examples: media_type.examples.clone(),
+                        extensions: HashMap::new(),
+                        media_type: Some(content_type.clone()),
+                    });
+                }
+            }
+
+            // Resolve references in responses
+            let resolved_responses: IndexMap<String, Response> = operation
+                .responses
+                .iter()
+                .map(|(status_code, response)| {
+                    let resolved = resolve_response_ref(spec_json, response)
+                        .unwrap_or_else(|| response.clone());
+                    (status_code.clone(), resolved)
+                })
+                .collect();
+
+            let mut sorted_ext: Vec<(&String, &serde_json::Value)> =
+                operation.extensions.iter().collect();
+            sorted_ext.sort_by_key(|(key, _)| *key);
+            let extensions: IndexMap<String, serde_json::Value> = sorted_ext
+                .into_iter()
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect();
+
+            let servers: Vec<String> = path_item
+                .servers
+                .as_ref()
+                .map(|servers| servers.iter().map(|s| s.url.clone()).collect())
+                .unwrap_or_default();
+            endpoints.push(Endpoint {
+                path: path.to_owned(),
+                method: method.to_uppercase(),
+                surface,
+                servers,
+                services: service_tags,
+                summary: operation.summary.clone(),
+                description: operation.description.clone(),
+                operation_id: operation.operation_id.clone(),
+                parameters,
+                responses: resolved_responses,
+                deprecated: operation.deprecated.unwrap_or(false),
+                untagged,
+                extensions,
+            });
+        }
+    }
 }
 
 /// Collects reusable schemas from OpenAPI 3 `components.schemas` and OpenAPI 2 `definitions`
@@ -520,8 +578,56 @@ fn extract_schemas(
     (schemas, unparsed)
 }
 
-/// Collects reusable examples from OpenAPI 3 `components.examples` into a
-/// deterministic registry, so media-type `examples` entries that are `$ref`s
+/// Every `$ref` string anywhere in `value`, in document order.
+fn collect_ref_strings(value: &serde_json::Value, out: &mut Vec<String>) {
+    match value {
+        serde_json::Value::Object(map) => {
+            if let Some(serde_json::Value::String(reference)) = map.get("$ref") {
+                out.push(reference.clone());
+            }
+            for child in map.values() {
+                collect_ref_strings(child, out);
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                collect_ref_strings(item, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Every local `#/…` reference target the document uses that is not a
+/// declared component, decoded, as a schema (#167). Keyed by the decoded
+/// pointer text including its leading `/` (`/$defs/X`), in first-reference
+/// order. A pointer whose target does not resolve, or does not deserialise as
+/// a [`Schema`], is not retained: its reference stays literal and is compared
+/// as written. Memory is bounded by the number of distinct local references,
+/// not by the document size.
+fn collect_pointer_targets(spec_json: &serde_json::Value) -> IndexMap<String, Schema> {
+    let mut targets = IndexMap::new();
+    let mut references = Vec::new();
+    collect_ref_strings(spec_json, &mut references);
+    for reference in references {
+        let Some(segments) = crate::resolve::pointer_segments(&reference) else {
+            continue;
+        };
+        let key = crate::resolve::pointer_text(&segments);
+        if targets.contains_key(&key) {
+            continue;
+        }
+        let Some(value) = crate::utils::resolve_ref(spec_json, &reference) else {
+            continue;
+        };
+        if let Ok(schema) = serde_json::from_value::<Schema>(value) {
+            targets.insert(key, schema);
+        }
+    }
+    targets
+}
+
+/// Collects reusable examples from OpenAPI 3 `components.examples` into a/// deterministic registry, so media-type `examples` entries that are `$ref`s
 /// (`#/components/examples/...`) can be resolved during rendering.
 fn extract_examples(spec: &OpenApiSpec) -> IndexMap<String, Example> {
     let mut examples = IndexMap::new();

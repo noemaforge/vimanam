@@ -104,6 +104,10 @@ impl<'a> DocResolver<'a> {
         if let Some(schema) = self.schemas.get(&*name) {
             return Some(PagNode::Schema(schema));
         }
+        // A local pointer target is a component for resolution too (#167).
+        if let Some(schema) = self.pointer_targets.and_then(|targets| targets.get(&*name)) {
+            return Some(PagNode::Schema(schema));
+        }
         self.unparsed
             .and_then(|unparsed| unparsed.get(&*name))
             .map(|entry| PagNode::Value(&entry.value))

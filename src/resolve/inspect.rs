@@ -37,6 +37,7 @@ pub(crate) fn schemas_identical(a: &Schema, b: &Schema) -> bool {
         nullable: a_null,
         additional_properties: a_add,
         extensions: a_ext,
+        bool_schema: a_bool,
     } = a;
     let Schema {
         title: b_title,
@@ -54,9 +55,11 @@ pub(crate) fn schemas_identical(a: &Schema, b: &Schema) -> bool {
         nullable: b_null,
         additional_properties: b_add,
         extensions: b_ext,
+        bool_schema: b_bool,
     } = b;
 
-    a_ref == b_ref
+    a_bool == b_bool
+        && a_ref == b_ref
         && a_type == b_type
         && a_format == b_format
         && a_null == b_null
@@ -146,6 +149,7 @@ pub(crate) fn schema_contains_ref(schema: &Schema) -> bool {
         nullable: _,
         additional_properties,
         extensions,
+        bool_schema: _,
     } = schema;
 
     reference.is_some()
@@ -192,6 +196,7 @@ pub(super) fn collect_schema_refs<'s>(schema: &'s Schema, out: &mut Vec<&'s str>
         nullable: _,
         additional_properties,
         extensions,
+        bool_schema: _,
     } = schema;
 
     if let Some(reference) = reference {
@@ -247,6 +252,7 @@ pub(super) fn schema_refs_all_stable(schema: &Schema, unstable: &HashSet<String>
         nullable: _,
         additional_properties,
         extensions,
+        bool_schema: _,
     } = schema;
 
     if let Some(reference) = reference

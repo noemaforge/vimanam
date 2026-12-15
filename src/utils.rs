@@ -59,45 +59,71 @@ pub(crate) fn resolve_ref(
 /// Resolves a parameter that may be a `$ref` into `components/parameters`,
 /// returning the parameter unchanged when it carries no reference. Returns
 /// `None` when a `$ref` is present but cannot be resolved.
+///
+/// A Reference Object's `summary`/`description` override the target's (OAS
+/// 3.1.1 §4.8.23), so they are merged over the resolved parameter; every other
+/// sibling is ignored ("SHALL be ignored").
 pub(crate) fn resolve_parameter_ref(
     spec_json: &serde_json::Value,
     parameter: &Parameter,
 ) -> Option<Parameter> {
-    if let Some(reference) = &parameter.reference {
-        resolve_ref(spec_json, reference).and_then(|resolved| serde_json::from_value(resolved).ok())
-    } else {
-        Some(parameter.clone())
+    let Some(reference) = &parameter.reference else {
+        return Some(parameter.clone());
+    };
+    let mut resolved =
+        serde_json::from_value::<Parameter>(resolve_ref(spec_json, reference)?).ok()?;
+    if parameter.description.is_some() {
+        resolved.description.clone_from(&parameter.description);
     }
+    if parameter.summary.is_some() {
+        resolved.summary.clone_from(&parameter.summary);
+    }
+    Some(resolved)
 }
 
 /// Resolves a response that may be a `$ref` into `components/responses`,
 /// returning the response unchanged when it carries no reference. Returns
-/// `None` when a `$ref` is present but cannot be resolved.
+/// `None` when a `$ref` is present but cannot be resolved. `summary` and
+/// `description` siblings override the target's (OAS 3.1.1 §4.8.23).
 pub(crate) fn resolve_response_ref(
     spec_json: &serde_json::Value,
     response: &Response,
 ) -> Option<Response> {
-    match &response.reference {
-        None => Some(response.clone()),
-        Some(reference) => resolve_ref(spec_json, reference)
-            .and_then(|resolved| serde_json::from_value(resolved).ok()),
+    let Some(reference) = &response.reference else {
+        return Some(response.clone());
+    };
+    let mut resolved =
+        serde_json::from_value::<Response>(resolve_ref(spec_json, reference)?).ok()?;
+    if response.description.is_some() {
+        resolved.description.clone_from(&response.description);
     }
+    if response.summary.is_some() {
+        resolved.summary.clone_from(&response.summary);
+    }
+    Some(resolved)
 }
 
 /// Resolves a request body that may itself be a `$ref` into
 /// `components/requestBodies`, returning the concrete request body. A bare
 /// `requestBody: { "$ref": ... }` carries no `content`, so without this the
 /// synthetic body parameter would be dropped (or the spec would fail to parse).
+/// `summary` and `description` siblings override the target's.
 pub(crate) fn resolve_request_body_ref(
     spec_json: &serde_json::Value,
     request_body: &RequestBody,
 ) -> Option<RequestBody> {
-    if let Some(reference) = &request_body.reference
-        && let Some(resolved) = resolve_ref(spec_json, reference)
-    {
-        return serde_json::from_value(resolved).ok();
+    let Some(reference) = &request_body.reference else {
+        return Some(request_body.clone());
+    };
+    let mut resolved =
+        serde_json::from_value::<RequestBody>(resolve_ref(spec_json, reference)?).ok()?;
+    if request_body.description.is_some() {
+        resolved.description.clone_from(&request_body.description);
     }
-    Some(request_body.clone())
+    if request_body.summary.is_some() {
+        resolved.summary.clone_from(&request_body.summary);
+    }
+    Some(resolved)
 }
 
 /// Resolves a path item that may be a `$ref` into `components/pathItems`.
@@ -105,34 +131,69 @@ pub(crate) fn resolve_request_body_ref(
 /// Returns `Some(item)` for an inline item (no `$ref`) or a successfully resolved
 /// reference, and `None` only when a `$ref` is present but cannot be resolved — so
 /// the caller can warn and skip rather than silently emitting an empty path item.
+/// `summary` and `description` siblings override the target's.
 pub(crate) fn resolve_path_item_ref(
     spec_json: &serde_json::Value,
     path_item: &PathItem,
 ) -> Option<PathItem> {
-    match &path_item.reference {
-        None => Some(path_item.clone()),
-        Some(reference) => resolve_ref(spec_json, reference)
-            .and_then(|resolved| serde_json::from_value(resolved).ok()),
+    let Some(reference) = &path_item.reference else {
+        return Some(path_item.clone());
+    };
+    let mut resolved =
+        serde_json::from_value::<PathItem>(resolve_ref(spec_json, reference)?).ok()?;
+    if path_item.description.is_some() {
+        resolved.description.clone_from(&path_item.description);
     }
+    if path_item.summary.is_some() {
+        resolved.summary.clone_from(&path_item.summary);
+    }
+    Some(resolved)
 }
 
-/// Looks up a component schema by `$ref`. Supports the OpenAPI 3 form
-/// (`#/components/schemas/Name`) and the Swagger 2 form (`#/definitions/Name`),
-/// both of which the parser collects into [`ApiDocumentation::schemas`].
-/// Returns `None` for any other reference shape.
+/// Looks up a schema by `$ref`: a declared component (the OpenAPI 3 form
+/// `#/components/schemas/Name` and the Swagger 2 form `#/definitions/Name`,
+/// both of which the parser collects into [`ApiDocumentation::schemas`]), or a
+/// local JSON Pointer the document references (`#/$defs/Name`, #167), keyed by
+/// its decoded text. Returns `None` for any other reference shape, and for a
+/// pointer whose target is not a schema (it is not retained).
 pub(crate) fn resolve_schema_reference<'a>(
     reference: &str,
     doc: &'a ApiDocumentation,
 ) -> Option<&'a Schema> {
-    if let Some(name) = reference.strip_prefix("#/components/schemas/") {
-        return doc.schemas.get(&*decode_json_pointer_token(name));
-    }
+    let name = crate::resolve::reference_name(reference)?;
+    doc.schemas
+        .get(&name)
+        .or_else(|| doc.pointer_targets.get(&name))
+}
 
-    if let Some(name) = reference.strip_prefix("#/definitions/") {
-        return doc.schemas.get(&*decode_json_pointer_token(name));
+/// The effective schema a `$ref` names, with the referencing schema's sibling
+/// keywords laid over the target (siblings win), exactly as resolution merges
+/// them (D-R6). A Schema Object holding `$ref` applies its other keywords *in
+/// addition to* the target (JSON Schema 2020-12 §8.2.3.1), so a linked row and
+/// `--inline-schemas` must both read this and agree. `None` when the reference
+/// does not resolve; a bare `$ref` returns the target itself.
+pub(crate) fn resolve_schema_reference_merged(
+    reference: &str,
+    sibling: &Schema,
+    doc: &ApiDocumentation,
+) -> Option<Schema> {
+    let target = resolve_schema_reference(reference, doc)?;
+    if sibling.is_bare_reference() {
+        return Some(target.clone());
     }
-
-    None
+    let mut merged = match serde_json::to_value(target).ok()? {
+        Value::Object(map) => map,
+        // A boolean target has no keywords to overlay: the conjunction of a
+        // boolean and a sibling is the sibling.
+        _ => return Some(sibling.clone()),
+    };
+    let sibling_value = serde_json::to_value(sibling).ok()?;
+    for (key, value) in sibling_value.as_object()? {
+        if key != "$ref" {
+            merged.insert(key.clone(), value.clone());
+        }
+    }
+    serde_json::from_value(Value::Object(merged)).ok()
 }
 
 /// Keys that document a schema without changing the shape it accepts. They are
@@ -399,6 +460,9 @@ mod tests {
             title: "Test".into(),
             version: "1".into(),
             description: None,
+            summary: None,
+            license: None,
+            json_schema_dialect: None,
             services: Vec::new(),
             endpoints: Vec::new(),
             servers: Vec::new(),
@@ -413,6 +477,7 @@ mod tests {
                 })
                 .collect(),
             unparsed_schemas: IndexMap::new(),
+            pointer_targets: IndexMap::new(),
             examples: IndexMap::new(),
             declared_services: indexmap::IndexSet::new(),
         }

@@ -1909,6 +1909,7 @@ pub fn documentation(doc: &Document) -> crate::ApiDocumentation {
                 Response {
                     reference: None,
                     description: Some(rpc.output().full_name().into()),
+                    summary: None,
                     schema: Some(reference(rpc.output().full_name())),
                     content: None,
                     extensions: HashMap::new(),
@@ -1922,6 +1923,8 @@ pub fn documentation(doc: &Document) -> crate::ApiDocumentation {
             endpoints.push(Endpoint {
                 path: rpc.full_name().into(),
                 method: "RPC".into(),
+                surface: crate::OperationSurface::Path,
+                servers: Vec::new(),
                 services: vec![s.full_name().into()],
                 summary: Some(rpc.name().into()),
                 description: annotate_block(comments.get(&service_file, rpc.path()), rpc_note),
@@ -1930,6 +1933,7 @@ pub fn documentation(doc: &Document) -> crate::ApiDocumentation {
                     reference: None,
                     name: rpc.input().full_name().into(),
                     description: Some("RPC input message".into()),
+                    summary: None,
                     parameter_in: "body".into(),
                     required: Some(true),
                     schema: Some(reference(rpc.input().full_name())),
@@ -1952,7 +1956,7 @@ pub fn documentation(doc: &Document) -> crate::ApiDocumentation {
     services.sort_by(|a, b| a.name.cmp(&b.name));
     endpoints.sort_by(|a, b| a.path.cmp(&b.path));
     let declared_services = services.iter().map(|s| s.name.clone()).collect();
-    crate::ApiDocumentation{title:"Protocol Buffers / gRPC".into(),version:String::new(),description:Some("Native Protocol Buffers contract. RPC selectors use fully qualified method names; schemas use fully qualified type names.".into()),services,endpoints,servers:vec![],security_schemes:IndexMap::new(),schemas,unparsed_schemas:IndexMap::new(),examples:IndexMap::new(),declared_services}
+    crate::ApiDocumentation{title:"Protocol Buffers / gRPC".into(),version:String::new(),summary:None,license:None,json_schema_dialect:None,pointer_targets:IndexMap::new(),description:Some("Native Protocol Buffers contract. RPC selectors use fully qualified method names; schemas use fully qualified type names.".into()),services,endpoints,servers:vec![],security_schemes:IndexMap::new(),schemas,unparsed_schemas:IndexMap::new(),examples:IndexMap::new(),declared_services}
 }
 /// Human-readable diff containing native rules and compatibility dimensions.
 pub fn write_diff(

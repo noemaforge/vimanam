@@ -4,21 +4,81 @@ use serde_json::{Map, Value};
 
 use crate::utils::decode_json_pointer_token;
 
-/// The component name a schema `$ref` points at, for the two forms the parser
-/// collects into `ApiDocumentation::schemas`: `#/components/schemas/Name` and
-/// `#/definitions/Name`. `None` for any other reference shape, which never
-/// resolves.
-pub(super) fn reference_name(reference: &str) -> Option<String> {
+/// The decoded tokens of a same-document `$ref` (`#/a~1b/c` is
+/// `["a/b", "c"]`, `#/$defs//$defs/` keeps its empty tokens), `None` for a
+/// reference that is not same-document (`other.json#/X`).
+fn local_segments(reference: &str) -> Option<Vec<std::borrow::Cow<'_, str>>> {
+    let rest = reference.strip_prefix("#/")?;
+    Some(
+        rest.split('/')
+            .map(decode_json_pointer_token)
+            .collect::<Vec<_>>(),
+    )
+}
+
+/// Whether decoded pointer tokens are one of the two component-name forms:
+/// `#/components/schemas/NAME` or `#/definitions/NAME` with a single token.
+fn is_component_name(segments: &[std::borrow::Cow<'_, str>]) -> bool {
+    matches!(segments, [a, b, _] if a == "components" && b == "schemas")
+        || matches!(segments, [a, _] if a == "definitions")
+}
+
+/// The bare decoded name a `$ref` gives a **declared component**, `None` for a
+/// local pointer and for a non-local reference. This is what the neutral
+/// surface records as a `references` edge: a pointer target is not an entity,
+/// so it has none (#167). `#/components/schemas/a~1b` is the component `a/b`
+/// and records one; `#/components/schemas/a/b` is the pointer
+/// `/components/schemas/a/b` and records none.
+pub(crate) fn component_name(reference: &str) -> Option<std::borrow::Cow<'_, str>> {
+    let segments = local_segments(reference)?;
+    match segments.as_slice() {
+        [a, b, token] if a == "components" && b == "schemas" => Some(token.clone()),
+        [a, token] if a == "definitions" => Some(token.clone()),
+        _ => None,
+    }
+}
+
+/// The decoded tokens of a `$ref` that is a local pointer rather than a
+/// component name, `None` for a component name and for a non-local reference
+/// (#167). `parser::collect_pointer_targets` resolves these against the
+/// document and keeps the ones that deserialise as a schema.
+pub(crate) fn pointer_segments(reference: &str) -> Option<Vec<std::borrow::Cow<'_, str>>> {
+    let segments = local_segments(reference)?;
+    (!is_component_name(&segments)).then_some(segments)
+}
+
+/// The decoded pointer text of a local pointer: its tokens rejoined with `/`
+/// under a leading `/` (`#/$defs/X` is `/$defs/X`).
+pub(crate) fn pointer_text(segments: &[std::borrow::Cow<'_, str>]) -> String {
+    format!("/{}", segments.join("/"))
+}
+
+/// The key a local `$ref` names: a declared component's bare decoded name
+/// (`#/components/schemas/NAME`, `#/definitions/NAME`) when the remainder is
+/// **one** token, or a local pointer's decoded text *including its leading
+/// `/`* (`#/$defs/X` is `/$defs/X`) for any other `#/…` reference. `None` for
+/// a non-local reference. The leading `/` keeps a pointer key disjoint from
+/// every component name that contains no `/`; `schemas` is still consulted
+/// first, so only a name that itself contains a `/` can shadow a pointer.
+///
+/// One leniency is removed deliberately: `#/components/schemas/a/b` is now the
+/// pointer `/components/schemas/a/b`, not the component `a/b`. RFC 6901 makes
+/// an unescaped `/` a token separator, so `a~1b` is the only spelling of that
+/// component name — and reading the unescaped form as the name collided with
+/// the escaped one, which means the same component.
+pub(crate) fn reference_name(reference: &str) -> Option<String> {
     reference_name_cow(reference).map(std::borrow::Cow::into_owned)
 }
 
-/// Borrowed variant of [`reference_name`]: avoids allocating when the pointer
-/// token contains no `~` escape (the common case).
+/// Borrowed variant of [`reference_name`]: avoids allocating when the key is
+/// a component name or a pointer with no `~` escape (the common cases).
 pub(super) fn reference_name_cow(reference: &str) -> Option<std::borrow::Cow<'_, str>> {
-    reference
-        .strip_prefix("#/components/schemas/")
-        .or_else(|| reference.strip_prefix("#/definitions/"))
-        .map(decode_json_pointer_token)
+    if let Some(name) = component_name(reference) {
+        return Some(name);
+    }
+    let segments = local_segments(reference)?;
+    debug_assert!(!is_component_name(&segments));
+    Some(std::borrow::Cow::Owned(pointer_text(&segments)))
 }
 
 /// Keys whose values canonicalisation drops from a schema object; refs under

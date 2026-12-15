@@ -60,9 +60,40 @@ impl<'de> Deserialize<'de> for Schema {
     where
         D: serde::Deserializer<'de>,
     {
-        let mut schema = Schema::deserialize(deserializer)?;
-        schema.normalize_null_type();
-        Ok(schema)
+        struct SchemaVisitor;
+
+        impl<'de> serde::de::Visitor<'de> for SchemaVisitor {
+            type Value = Schema;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+                formatter.write_str("a JSON Schema (an object, or the boolean `true`/`false`)")
+            }
+
+            // JSON Schema 2020-12 §4.3.2: `true` is the empty schema and
+            // `false` accepts nothing, and both are legal wherever a schema
+            // is (#167), a component root included.
+            fn visit_bool<E>(self, value: bool) -> Result<Self::Value, E>
+            where
+                E: serde::de::Error,
+            {
+                Ok(Schema {
+                    bool_schema: Some(value),
+                    ..Schema::default()
+                })
+            }
+
+            fn visit_map<A>(self, map: A) -> Result<Self::Value, A::Error>
+            where
+                A: serde::de::MapAccess<'de>,
+            {
+                let mut schema =
+                    Schema::deserialize(serde::de::value::MapAccessDeserializer::new(map))?;
+                schema.normalize_null_type();
+                Ok(schema)
+            }
+        }
+
+        deserializer.deserialize_any(SchemaVisitor)
     }
 }
 
@@ -71,7 +102,48 @@ impl Serialize for Schema {
     where
         S: serde::Serializer,
     {
+        if let Some(value) = self.bool_schema {
+            // A boolean schema carries no other keyword: it is written as the
+            // boolean the document used, never as `{}`.
+            debug_assert!(
+                self.is_bare_bool(),
+                "a boolean schema must not carry other keywords"
+            );
+            return serializer.serialize_bool(value);
+        }
         Schema::serialize(self, serializer)
+    }
+}
+
+impl Schema {
+    /// Whether this schema is nothing but its boolean form.
+    fn is_bare_bool(&self) -> bool {
+        self.bool_schema.is_some() && self.has_no_keywords()
+    }
+
+    /// Whether this schema is nothing but a `$ref` (no sibling keyword).
+    pub(crate) fn is_bare_reference(&self) -> bool {
+        self.reference.is_some() && self.has_no_keywords()
+    }
+
+    /// Whether every keyword of the object form is unset (the boolean form and
+    /// the bare-reference form are checked by the callers).
+    fn has_no_keywords(&self) -> bool {
+        self.title.is_none()
+            && self.description.is_none()
+            && self.schema_type.is_none()
+            && self.format.is_none()
+            && self.reference.is_none()
+            && self.properties.is_none()
+            && self.items.is_none()
+            && self.required.is_none()
+            && self.all_of.is_none()
+            && self.one_of.is_none()
+            && self.any_of.is_none()
+            && self.enum_values.is_none()
+            && self.nullable.is_none()
+            && self.additional_properties.is_none()
+            && self.extensions.is_empty()
     }
 }
 
@@ -160,4 +232,10 @@ pub struct Schema {
     /// Unrecognized source fields preserved as JSON values.
     #[serde(flatten, serialize_with = "sorted_extensions")]
     pub extensions: HashMap<String, serde_json::Value>,
+    /// `true` or `false` when this schema *is* a boolean schema (JSON Schema
+    /// 2020-12 §4.3.2). Every other field is unset in that case; `Serialize`
+    /// writes the boolean, not an object. Never deserialised from an object,
+    /// so a `true`/`false` spelling survives parse, render and diff (#167).
+    #[serde(skip)]
+    pub bool_schema: Option<bool>,
 }

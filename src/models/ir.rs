@@ -3,7 +3,7 @@
 use indexmap::{IndexMap, IndexSet};
 
 use super::schema::Schema;
-use super::spec::{Example, Parameter, Response};
+use super::spec::{Example, License, Parameter, Response};
 
 /// A tag-derived service used to group operations.
 #[derive(Debug, Clone)]
@@ -14,13 +14,35 @@ pub struct Service {
     pub description: Option<String>,
 }
 
+/// The operation surface an endpoint came from (#167): the Paths Object, or
+/// the Webhooks Object.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum OperationSurface {
+    /// An operation of the Paths Object: the client sends the request.
+    #[default]
+    Path,
+    /// A webhook (OAS 3.1.1 §4.8.1): a request the API provider initiates and
+    /// the consumer implements, so its body and parameters behave as a
+    /// response and its responses as a request.
+    Webhook,
+}
+
 /// An operation normalized across OpenAPI versions.
 #[derive(Debug, Clone)]
 pub struct Endpoint {
-    /// Exact path template from the spec, without Swagger 2 basePath.
+    /// Exact path template from the spec, without Swagger 2 basePath. A
+    /// webhook's is its identity string `webhooks/NAME` (#167): OAS 3.1.1
+    /// §4.8.8 requires a path field name to start with `/`, so the two cannot
+    /// collide.
     pub path: String,
     /// Uppercase HTTP method.
     pub method: String,
+    /// Which object the operation came from.
+    pub surface: OperationSurface,
+    /// The Path Item's own `servers` (OAS 3.1.1 §4.8.9), the effective base
+    /// URLs for this operation when present; empty when it inherits the root
+    /// `servers`.
+    pub servers: Vec<String>,
     /// Service/tag names assigned to the operation.
     pub services: Vec<String>, // References to service names
     /// Optional operation summary.
@@ -47,6 +69,18 @@ pub struct Endpoint {
 
 /// Method names used by GraphQL root operations in [`Endpoint::method`].
 pub(crate) const GRAPHQL_OPERATION_METHODS: [&str; 3] = ["QUERY", "MUTATION", "SUBSCRIPTION"];
+
+impl Endpoint {
+    /// The webhook's key when this endpoint is a webhook, `None` for a path
+    /// operation. The key is exactly as written in `webhooks` (an `x-` name
+    /// included: §4.8.1 gives that object no extension clause).
+    pub fn webhook_name(&self) -> Option<&str> {
+        match self.surface {
+            OperationSurface::Webhook => self.path.strip_prefix("webhooks/"),
+            OperationSurface::Path => None,
+        }
+    }
+}
 
 /// Configuration for documentation generation
 #[derive(Debug, Clone)]
@@ -325,6 +359,13 @@ pub struct ApiDocumentation {
     pub version: String,
     /// Optional source description.
     pub description: Option<String>,
+    /// `info.summary` (OAS 3.1.1 §4.8.2), rendered beside the title.
+    pub summary: Option<String>,
+    /// `info.license` (OAS 3.1.1 §4.8.4), rendered as the licence line.
+    pub license: Option<License>,
+    /// `jsonSchemaDialect` as declared (OAS 3.1.1 §4.8.1), the default
+    /// dialect of every Schema Object in the document.
+    pub json_schema_dialect: Option<String>,
     /// Declared and inferred services in source order.
     pub services: Vec<Service>,
     /// Operations in source order.
@@ -339,6 +380,15 @@ pub struct ApiDocumentation {
     /// keyed by name in declaration order. Rendering leaves them out;
     /// `diff` compares them as written and names them in its report.
     pub unparsed_schemas: IndexMap<String, UnparsedSchema>,
+    /// Every local `#/…` reference target the document uses that is not a
+    /// declared component, decoded, as a schema (#167). Keyed by the decoded
+    /// pointer text including its leading `/` (`/$defs/X`), in first-reference
+    /// order. It is what makes `#/$defs/X` a pair rather than an inline
+    /// without retaining the whole raw document; memory is bounded by the
+    /// number of distinct local references. A pointer whose target does not
+    /// deserialise as a schema is not retained, so its reference stays literal
+    /// and is compared as written.
+    pub pointer_targets: IndexMap<String, Schema>,
     // Reusable examples (`components/examples`), keyed by name for `$ref` lookups.
     /// Named source examples in declaration order.
     pub examples: IndexMap<String, Example>,

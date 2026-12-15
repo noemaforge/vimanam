@@ -41,6 +41,8 @@ pub(crate) use inspect::{schema_contains_ref, schema_json, schemas_identical};
 #[cfg_attr(not(feature = "openapi"), allow(unused_imports))]
 pub(crate) use pair::{PairResolver, RefEdge};
 #[cfg_attr(not(feature = "openapi"), allow(unused_imports))]
+pub(crate) use refname::{component_name, pointer_segments, pointer_text, reference_name};
+#[cfg_attr(not(feature = "openapi"), allow(unused_imports))]
 pub(crate) use walk::ClosedRegions;
 #[cfg(test)]
 use walk::ONE_BUCKET;
