@@ -99,7 +99,7 @@ def noop : Loc → Kind → Bool
 
 /-! ## Finite enumerations for the proofs -/
 
-def allVals : List Val := [.tru, .fls, .null, .other]
+def allVals : List Val := [.tru, .fls, .null, .anySchema, .neverSchema, .other]
 
 def allKinds : List Kind :=
   allVals.map .added ++ allVals.map .removed ++

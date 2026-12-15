@@ -47,6 +47,8 @@ def valName : Val → String
   | .tru => "true"
   | .fls => "false"
   | .null => "null"
+  | .anySchema => "any_schema"
+  | .neverSchema => "never_schema"
   | .other => "other"
 
 def kindJson : Kind → Json

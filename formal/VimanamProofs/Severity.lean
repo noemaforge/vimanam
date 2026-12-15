@@ -18,8 +18,17 @@ file only.
 * A JSON pointer is the list of its decoded reference tokens; the Rust's
   `split('/').skip(1)` and `decode_json_pointer_token` are not modelled (the
   oracle only generates tokens without `~` or `/`, and checks that).
-* A JSON value is abstracted to what the table can observe: `true`, `false`,
-  `null`, or anything else (`Val.other`). The table never looks deeper.
+* A JSON value is abstracted to what the table can observe, and what it can
+  observe depends on the position (#167). At a *data* position (`default`, a
+  `const`, an `enum` member, a `required` name) that is `true`, `false`,
+  `null`, or anything else (`Val.other`). At a *schema* position it is also
+  the value's **assertion class** (`Assertion`): an object can accept
+  everything (`{}`, `{"default": 5}`) or nothing (`{"not": {}}`) without being
+  a boolean, and the class is what decides whether a change has a keyword to
+  name it. `Val.anySchema`/`Val.neverSchema` are that dimension;
+  `Val.tru`/`Val.fls` keep their class too (`Val.assertion`), because a
+  boolean's class does not depend on how it is spelled. The table never looks
+  deeper than that.
 * A change kind is `Added v`, `Removed v` or `Changed old new`. The differ
   (`diff_values`) never reports `Changed a a`; theorems that need this take
   `Kind.Wf`.
@@ -64,13 +73,42 @@ def namedTypeSeverity : List Severity → Severity
       | .review, _ | _, .review => .review
       | _, _ => .nonBreaking) s
 
-/-- A `serde_json::Value`, as far as the table can tell values apart. -/
+/-- The assertion class of a schema-position value (JSON Schema 2020-12 §4.3.2):
+*any* accepts every instance, *never* accepts none, and everything else is a
+constraint. It decides one thing: whether a change is a change of assertion
+class at all, which is the one thing no keyword names (#167). -/
+inductive Assertion
+  | any
+  | never
+  | constraint
+  deriving DecidableEq, Repr
+
+/-- A `serde_json::Value`, as far as the table can tell values apart, at either
+kind of position. At a *data* position the constructors are the value itself
+(`tru`, `fls`, `null`, `other`); at a *schema* position they are also its
+assertion class (`anySchema`, `neverSchema`, `other`), because an object can
+accept everything or nothing without being a boolean (#167). One type carries
+both so a `Kind` can hold either, and the oracle spells a value the way its
+pointer's domain writes it (`valNames`). -/
 inductive Val
   | tru
   | fls
   | null
+  | anySchema
+  | neverSchema
   | other
   deriving DecidableEq, Repr
+
+/-- The assertion class of a value. A boolean's class does not depend on how it
+is spelled — `true` is `{}` and `false` is `{"not": {}}` (JSON Schema 2020-12
+§4.3.2) — so `tru` is *any* and `fls` is *never*, exactly as their object forms
+are. `null` is an absent schema (a media type without one) and `other` is a
+value the class map does not recognise; both are constraints, so a change to or
+from one is left to the keyword rows. -/
+def Val.assertion : Val → Assertion
+  | .tru | .anySchema => .any
+  | .fls | .neverSchema => .never
+  | .null | .other => .constraint
 
 /-- The boolean a value is, if it is one (`Value::Bool`). -/
 def Val.bool? : Val → Option Bool
