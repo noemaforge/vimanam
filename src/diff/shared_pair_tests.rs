@@ -1,4 +1,3 @@
-
 use super::*;
 
 /// Every use comparing the same schema pair shares one walk (#196): a

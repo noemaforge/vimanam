@@ -1,7 +1,8 @@
 use super::count::*;
 use super::labels::*;
 use super::rows::*;
-use super::*;
+#[cfg(feature = "openapi")]
+use super::{INLINE_ROW_BUDGET, SchemaContext};
 use crate::models::{ApiDocumentation, Schema};
 use indexmap::IndexMap;
 

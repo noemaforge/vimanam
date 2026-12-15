@@ -102,7 +102,7 @@ mod operations;
 mod render;
 mod responses;
 mod severity;
-#[cfg(test)]
+#[cfg(all(test, feature = "openapi"))]
 pub(crate) mod shared_pair;
 #[cfg(all(test, feature = "openapi"))]
 mod shared_pair_tests;
@@ -120,8 +120,9 @@ pub(crate) use media::media_key;
 #[cfg(feature = "openapi")]
 pub(crate) use media::{media_body_pairs, media_response_pairs};
 pub(crate) use operations::value_changes;
-// `--removal-policy` reads the version rule without the `openapi` feature.
-#[cfg(feature = "cli")]
+// `--removal-policy` (and its tests) read the version rule without the
+// `openapi` feature.
+#[cfg(any(feature = "cli", test))]
 pub(crate) use operations::version_normalized_path;
 pub use render::write_diff;
 #[cfg(feature = "cli")]
