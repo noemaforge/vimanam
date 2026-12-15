@@ -3,7 +3,7 @@
 A small Lean 4 development. It models the OpenAPI rule table behind
 `vimanam diff` (below) and the protobuf rules (see "The protobuf rules").
 The OpenAPI model covers the rule table behind `vimanam diff`
-(`diff::severity` in `src/diff/mod.rs`) and proves its direction guarantees:
+(`diff::severity` in `src/diff/severity.rs`) and proves its direction guarantees:
 what a change to a request or response schema does to existing clients. The
 rule table is where Vimanam's costliest `diff` bugs were (#169: 62 Breaking
 findings on a real OpenAI diff, 4 of them real), and it is small and
@@ -229,7 +229,7 @@ still rated Breaking (#167).
 ## Keeping the models in step with the Rust
 
 `models.toml` lists, for each model file except `Audit.lean`,
-`Direction.lean`, `ProtobufCompat.lean` and `History.lean`, the Rust items it reads (`src/diff/mod.rs#severity`, ...) and
+`Direction.lean`, `ProtobufCompat.lean` and `History.lean`, the Rust items it reads (`src/diff/severity.rs#severity`, ...) and
 `read_digest`, a SHA-256 over those items with comments, `#[cfg(test)]` code
 and whitespace normalised away.
 One entry per `.lean` file, recursively: a model in a subdirectory needs an
@@ -239,9 +239,11 @@ entry too, because the manifest check and the axiom audit both scan
 not exempt: it has an entry with `rust = []`, whose digest is the digest of
 no refs.
 `scripts/formal/check-model-drift.py` recomputes it; the `model-drift`
-workflow runs it on every change to `src/diff/`, `src/resolve.rs`,
-`src/utils.rs`, the protobuf adapter (`src/contract/protobuf.rs`,
-`src/contract/mod.rs`, `src/cli/config.rs`, `src/cli/mod.rs`), `formal/` or
+workflow runs it on every change to `src/diff/`, `src/resolve/`,
+`src/utils.rs`, `src/models/`, `src/markdown/schema/`, `src/parser.rs`, the
+OpenAPI adapter (`src/contract/openapi/`) and the protobuf adapter
+(`src/contract/protobuf.rs`, `src/contract/mod.rs`, `src/cli/config.rs`,
+`src/cli/mod.rs`, `src/cli/removal_policy.rs`), `formal/` or
 `scripts/formal/`
 and annotates the changed Rust with a warning when a model
 has drifted, one annotation per changed file. The warning names only the refs
