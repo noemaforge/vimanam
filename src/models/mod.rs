@@ -1,0 +1,20 @@
+//! The parsed source model (`spec`, `schema`) and the version-agnostic
+//! intermediate representation (`ir`) the generator and the differ consume.
+//!
+//! The parts are private modules; everything another module names is
+//! re-exported here, so `crate::models::X` (and `lib.rs`'s public re-exports)
+//! keep resolving regardless of which part holds the item.
+
+mod ir;
+mod schema;
+mod spec;
+
+pub use ir::{
+    ApiDocumentation, DetailLevel, DocConfig, Endpoint, GroupBy, OperationRef, OperationSelector,
+    Service, SortMethod, TokenEstimator, UnparsedSchema,
+};
+pub(crate) use ir::{GRAPHQL_OPERATION_METHODS, SplitMode};
+pub(crate) use schema::TYPE_UNION_SEPARATOR;
+pub use schema::{AdditionalProperties, Schema};
+pub use spec::{Encoding, Example, Header, MediaType, Parameter, Response};
+pub(crate) use spec::{OpenApiSpec, PathItem, RequestBody};

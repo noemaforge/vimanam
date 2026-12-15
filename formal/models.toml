@@ -109,7 +109,7 @@ read_against = "dcb6d9268868"
 read_digest = "v1:sha256:555332e05a4f381b41c6426a2d561d8898abc4a3fd20a0c77fe53155f65aca50"
 rust = [
   "src/diff/value.rs#encode_json_pointer_token",
-  "src/models.rs#TYPE_UNION_SEPARATOR",
+  "src/models/schema.rs#TYPE_UNION_SEPARATOR",
 ]
 
 [[model]]
@@ -124,11 +124,11 @@ rust = [
   "src/utils.rs#SET_KEYS",
   "src/utils.rs#canonicalize_schema",
   "src/utils.rs#canonicalize_type_union",
-  "src/models.rs#Schema",
-  "src/models.rs#deserialize_optional_type",
+  "src/models/schema.rs#Schema",
+  "src/models/schema.rs#deserialize_optional_type",
   "src/resolve.rs#ANNOTATIONS",
-  "src/models.rs#AdditionalProperties",
-  "src/models.rs#UnparsedSchema",
+  "src/models/schema.rs#AdditionalProperties",
+  "src/models/ir.rs#UnparsedSchema",
 ]
 
 [[model]]
