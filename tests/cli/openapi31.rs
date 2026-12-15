@@ -9,6 +9,7 @@ const BOOLEANS: &str = "tests/fixtures/openapi31_booleans.json";
 const DEFS: &str = "tests/fixtures/openapi31_defs.json";
 const REF_SIBLINGS: &str = "tests/fixtures/openapi31_ref_siblings.json";
 const METADATA: &str = "tests/fixtures/openapi31_metadata.json";
+const KEYWORDS: &str = "tests/fixtures/openapi31_keywords.json";
 
 fn run(args: &[&str]) -> (String, i32) {
     let output = vimanam().args(args).output().unwrap();
@@ -372,6 +373,11 @@ fn booleans_parse_and_render_as_any_and_never() {
         stdout.contains("| `Everything.anyOf[0]` | any |"),
         "{stdout}"
     );
+    // A boolean `additionalProperties` renders where the table renders (Q-3).
+    assert!(
+        stdout.contains("| `Everything.*` | never | - | No additional properties |"),
+        "{stdout}"
+    );
 }
 
 #[test]
@@ -662,4 +668,560 @@ fn the_hygiene_report_counts_duplicate_operation_ids_across_surfaces() {
     );
     assert!(stdout.contains("- `event`"), "{stdout}");
     assert!(stdout.contains("`POST webhooks/ev`"), "{stdout}");
+}
+
+// ── 2020-12 keywords ────────────────────────────────────────────────────────
+
+#[test]
+fn const_prefix_items_and_examples_render() {
+    let (stdout, code) = run(&[
+        KEYWORDS,
+        "--detail",
+        "full",
+        "--include-schemas",
+        "--no-report",
+    ]);
+    assert_eq!(code, 0, "{stdout}");
+    assert!(stdout.contains("Always `\"widget\"`"), "{stdout}");
+    assert!(
+        stdout.contains("| `Thing.point[0]` | string | - | - |"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("| `Thing.point[1]` | integer | - | - |"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("| `Thing.point[2+]` | never | - | - |"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("| `Thing.named.*` | string | - | matches /^x-/ |"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("Examples: [\"a\",\"b\"]"), "{stdout}");
+    // An object-shaped `examples` parses, renders and round-trips (B-1).
+    assert!(
+        stdout.contains("Examples: {\"Example1\":{\"value\":{\"a\":1}}}"),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn const_prefix_items_and_examples_diff_in_both_contracts() {
+    let old = load_json(KEYWORDS);
+    let mut new = old.clone();
+    new["components"]["schemas"]["Thing"]["properties"]["kind"]["const"] = json!("gadget");
+    new["components"]["schemas"]["Thing"]["properties"]["point"]["prefixItems"][0]["type"] =
+        json!("integer");
+    new["components"]["schemas"]["Thing"]["properties"]["samples"]["examples"][0] = json!("c");
+    new["components"]["schemas"]["Thing"]["properties"]["objectExamples"]["examples"]["Example1"]
+        ["value"]["a"] = json!(2);
+    let dir = tempfile::tempdir().unwrap();
+    let old = write_spec(&dir, "old.json", &old);
+    let new = write_spec(&dir, "new.json", &new);
+
+    // v1 records: pointers and verdicts.
+    let (stdout, code) = run(&[
+        "diff",
+        &old,
+        &new,
+        "--format",
+        "json",
+        "--contract",
+        "1",
+        "--fail-on-breaking",
+    ]);
+    assert_eq!(code, 3, "{stdout}");
+    let document: Value = serde_json::from_str(&stdout).unwrap();
+    let records: Vec<(String, String)> = document["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|record| {
+            (
+                record["details"]["schema_change"]["pointer"]
+                    .as_str()
+                    .unwrap()
+                    .to_string(),
+                record["severity"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect();
+    for pointer in [
+        "/properties/kind/const",
+        "/properties/point/prefixItems/0/type",
+        "/properties/samples/examples/0",
+        "/properties/objectExamples/examples/Example1/value/a",
+    ] {
+        assert!(
+            records.iter().any(|(p, _)| p == pointer),
+            "missing {pointer}: {records:#?}"
+        );
+    }
+    assert!(
+        records
+            .iter()
+            .any(|(p, s)| { p == "/properties/kind/const" && s == "breaking" }),
+        "{records:#?}"
+    );
+    assert!(
+        records
+            .iter()
+            .any(|(p, s)| { p == "/properties/samples/examples/0" && s == "review" }),
+        "{records:#?}"
+    );
+
+    // v2 facts: const, prefixItems element and schema examples are present.
+    let document = diff_json(&old, &new, "2");
+    let kinds: Vec<&str> = document["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|change| change["kind"].as_str().unwrap())
+        .collect();
+    assert!(kinds.contains(&"constraint_changed"), "{document:#?}");
+    assert!(kinds.contains(&"field_type_changed"), "{document:#?}");
+    let example_facts: Vec<&Value> = document["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|change| {
+            change["details"]["schema_change"]["pointer"]
+                .as_str()
+                .is_some_and(|pointer| pointer.contains("/examples/"))
+        })
+        .collect();
+    assert!(!example_facts.is_empty(), "{document:#?}");
+}
+
+#[test]
+fn object_schema_examples_parse_render_and_diff() {
+    let old = load_json(KEYWORDS);
+    let mut new = old.clone();
+    new["components"]["schemas"]["Thing"]["properties"]["objectExamples"]["examples"]["Example1"]
+        ["value"]["a"] = json!(2);
+    let dir = tempfile::tempdir().unwrap();
+    let old_path = write_spec(&dir, "old.json", &old);
+    let new_path = write_spec(&dir, "new.json", &new);
+    let (stdout, code) = run(&[
+        &old_path,
+        "--detail",
+        "full",
+        "--include-schemas",
+        "--no-report",
+    ]);
+    assert_eq!(code, 0, "{stdout}");
+    assert!(
+        stdout.contains("Examples: {\"Example1\":{\"value\":{\"a\":1}}}"),
+        "{stdout}"
+    );
+    let document = diff_json(&old_path, &new_path, "1");
+    let records: Vec<&str> = document["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|record| {
+            record["details"]["schema_change"]["pointer"]
+                .as_str()
+                .unwrap()
+        })
+        .collect();
+    assert_eq!(
+        records,
+        [
+            "/properties/objectExamples/examples/Example1/value/a",
+            "/properties/objectExamples/examples/Example1/value/a",
+        ],
+        "{document:#?}"
+    );
+    assert!(
+        document["changes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|change| change["severity"] == json!("review")),
+        "{document:#?}"
+    );
+}
+
+// ── `$ref` siblings, booleans and pointer collisions ───────────────────────
+
+#[test]
+fn ref_sibling_overlay_renders_identically_in_linked_and_inline_modes() {
+    let spec = json!({
+        "openapi": "3.1.0",
+        "info": {"title": "t", "version": "1"},
+        "paths": {},
+        "components": {"schemas": {
+            "Pet": {"type": "object", "properties": {
+                "id": {"type": "integer"},
+                "name": {"type": "string"}
+            }},
+            "Holder": {"type": "object", "properties": {"p": {
+                "$ref": "#/components/schemas/Pet",
+                "type": "object",
+                "required": ["name"],
+                "enum": ["a", "b"],
+                "properties": {"name": {"type": "string"}}
+            }}}
+        }}
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let path = write_spec(&dir, "siblings.json", &spec);
+    let table = |args: &[&str]| {
+        let mut all = vec![path.as_str(), "--schema-field", "Holder#/properties/p"];
+        all.extend_from_slice(args);
+        let (stdout, code) = run(&all);
+        assert_eq!(code, 0, "{stdout}");
+        stdout
+            .lines()
+            .filter(|line| line.starts_with("| `Holder"))
+            .map(str::to_string)
+            .collect::<Vec<_>>()
+    };
+    let linked = table(&[]);
+    let inline = table(&["--inline-schemas"]);
+    assert_eq!(linked, inline, "linked and inline rows must agree");
+    assert!(
+        linked
+            .iter()
+            .any(|row| row.contains("`Holder.p`") && row.contains("Enum: \"a\", \"b\"")),
+        "{linked:#?}"
+    );
+    assert!(
+        linked
+            .iter()
+            .any(|row| row.contains("`Holder.p.name`") && row.contains("| string | Yes |")),
+        "{linked:#?}"
+    );
+    assert!(
+        linked.iter().any(|row| row.contains("| object |")),
+        "{linked:#?}"
+    );
+    // The overlay replaces the target's `properties` map (Q-1).
+    assert!(!linked.iter().any(|row| row.contains("Holder.p.id")));
+}
+
+#[test]
+fn boolean_ref_targets_with_siblings_render_and_diff_without_cycles() {
+    let old = json!({
+        "openapi": "3.1.0",
+        "info": {"title": "t", "version": "1"},
+        "paths": {"/a": {"post": {"operationId": "a", "responses": {"200": {
+            "description": "ok",
+            "content": {"application/json": {"schema": {
+                "type": "object", "properties": {"x": {"type": "string"}}
+            }}}
+        }}}}},
+        "components": {"schemas": {"Anything": true, "Never": false}},
+        "$defs": {"Bool": true, "Never": false}
+    });
+    let mut new = old.clone();
+    new["paths"]["/a"]["post"]["responses"]["200"]["content"]["application/json"]["schema"] = json!({
+        "$ref": "#/components/schemas/Anything",
+        "type": "object",
+        "properties": {"x": {"type": "integer"}}
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let old_path = write_spec(&dir, "old.json", &old);
+    let new_path = write_spec(&dir, "new.json", &new);
+    let document = diff_json(&old_path, &new_path, "1");
+    let records: Vec<&str> = document["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|record| {
+            record["details"]["schema_change"]["pointer"]
+                .as_str()
+                .unwrap()
+        })
+        .collect();
+    assert_eq!(records, ["/properties/x/type"], "{document:#?}");
+
+    // A false target absorbs its siblings: the inline object became never.
+    let mut never_new = old.clone();
+    never_new["paths"]["/a"]["post"]["responses"]["200"]["content"]["application/json"]["schema"] = json!({
+        "$ref": "#/components/schemas/Never",
+        "properties": {"x": {"type": "integer"}}
+    });
+    let never_path = write_spec(&dir, "never.json", &never_new);
+    let document = diff_json(&old_path, &never_path, "1");
+    assert_eq!(
+        document["changes"].as_array().unwrap().len(),
+        1,
+        "{document:#?}"
+    );
+    assert_eq!(
+        document["changes"][0]["details"]["schema_change"]["pointer"],
+        ""
+    );
+    assert_eq!(
+        document["changes"][0]["details"]["schema_change"]["after"]["value"],
+        json!(false)
+    );
+
+    // Pointer targets in the diff path: a true pointer target overlaid with
+    // siblings behaves like the sibling, and a false pointer target absorbs
+    // its siblings into never.
+    let pointer_diff = |reference: &str, siblings: Value| {
+        let mut spec = old.clone();
+        let mut schema = json!({"$ref": reference});
+        for (key, value) in siblings.as_object().unwrap() {
+            schema[key] = value.clone();
+        }
+        spec["paths"]["/a"]["post"]["responses"]["200"]["content"]["application/json"]["schema"] =
+            schema;
+        spec
+    };
+    let pointer_true = write_spec(
+        &dir,
+        "pointer_true.json",
+        &pointer_diff(
+            "#/$defs/Bool",
+            json!({"type": "object", "properties": {"x": {"type": "integer"}}}),
+        ),
+    );
+    let document = diff_json(&old_path, &pointer_true, "1");
+    let records: Vec<&str> = document["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|record| {
+            record["details"]["schema_change"]["pointer"]
+                .as_str()
+                .unwrap()
+        })
+        .collect();
+    assert_eq!(records, ["/properties/x/type"], "{document:#?}");
+    let pointer_false = write_spec(
+        &dir,
+        "pointer_false.json",
+        &pointer_diff(
+            "#/$defs/Never",
+            json!({"properties": {"x": {"type": "integer"}}}),
+        ),
+    );
+    let document = diff_json(&old_path, &pointer_false, "1");
+    assert_eq!(
+        document["changes"].as_array().unwrap().len(),
+        1,
+        "{document:#?}"
+    );
+    assert_eq!(
+        document["changes"][0]["details"]["schema_change"]["pointer"],
+        ""
+    );
+    assert_eq!(
+        document["changes"][0]["details"]["schema_change"]["after"]["value"],
+        json!(false)
+    );
+
+    // Rendering both modes: no cycle error, true target shows its sibling,
+    // false target stays never, and pointer targets behave the same way.
+    let render_spec = json!({
+        "openapi": "3.1.0",
+        "info": {"title": "t", "version": "1"},
+        "paths": {
+            "/t": {"post": {"operationId": "t", "responses": {"200": {"description": "ok",
+                "content": {"application/json": {"schema": {
+                    "$ref": "#/components/schemas/Anything",
+                    "description": "overlay",
+                    "properties": {"x": {"type": "string"}}
+                }}}}}}},
+            "/f": {"post": {"operationId": "f", "responses": {"200": {"description": "ok",
+                "content": {"application/json": {"schema": {
+                    "$ref": "#/components/schemas/Never",
+                    "description": "overlay",
+                    "properties": {"y": {"type": "integer"}}
+                }}}}}}},
+            "/pt": {"post": {"operationId": "pt", "responses": {"200": {"description": "ok",
+                "content": {"application/json": {"schema": {
+                    "$ref": "#/$defs/Bool", "description": "ptr overlay"
+                }}}}}}},
+            "/pf": {"post": {"operationId": "pf", "responses": {"200": {"description": "ok",
+                "content": {"application/json": {"schema": {
+                    "$ref": "#/$defs/Never", "description": "ptr overlay"
+                }}}}}}}
+        },
+        "components": {"schemas": {"Anything": true, "Never": false}},
+        "$defs": {"Bool": true, "Never": false}
+    });
+    let render_path = write_spec(&dir, "render.json", &render_spec);
+    for inline in [false, true] {
+        let mut args = vec![
+            render_path.as_str(),
+            "--detail",
+            "full",
+            "--include-schemas",
+            "--no-report",
+        ];
+        if inline {
+            args.push("--inline-schemas");
+        }
+        let (stdout, code) = run(&args);
+        assert_eq!(code, 0, "{stdout}");
+        assert!(!stdout.contains("Cycle detected"), "{stdout}");
+        assert!(stdout.contains("overlay"), "{stdout}");
+        assert!(stdout.contains("ptr overlay"), "{stdout}");
+        assert!(stdout.contains("| `x` | string | No | - |"), "{stdout}");
+        assert!(!stdout.contains("| `y` |"), "{stdout}");
+        assert!(stdout.contains("| `(response body)` | never |"), "{stdout}");
+    }
+}
+
+#[test]
+fn boolean_additional_properties_renders_any_and_never() {
+    let spec = json!({
+        "openapi": "3.1.0",
+        "info": {"title": "t", "version": "1"},
+        "paths": {},
+        "components": {"schemas": {
+            "Open": {"type": "object", "additionalProperties": true},
+            "Closed": {"type": "object", "additionalProperties": false}
+        }}
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let path = write_spec(&dir, "ap.json", &spec);
+    let (stdout, code) = run(&[
+        &path,
+        "--schema",
+        "Open",
+        "--schema",
+        "Closed",
+        "--no-report",
+    ]);
+    assert_eq!(code, 0, "{stdout}");
+    assert!(
+        stdout.contains("| `Open.*` | any | - | Additional properties: any |"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("| `Closed.*` | never | - | No additional properties |"),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn pointer_target_keys_do_not_collide_when_tokens_contain_slashes() {
+    let old = json!({
+        "openapi": "3.1.0",
+        "info": {"title": "t", "version": "1"},
+        "paths": {
+            "/escaped": {"post": {"operationId": "escaped", "responses": {"200": {
+                "description": "ok", "content": {"application/json": {
+                    "schema": {"$ref": "#/$defs/a~1b"}
+                }}
+            }}}},
+            "/nested": {"post": {"operationId": "nested", "responses": {"200": {
+                "description": "ok", "content": {"application/json": {
+                    "schema": {"$ref": "#/$defs/a/b"}
+                }}
+            }}}}
+        },
+        "$defs": {
+            "a/b": {"type": "string"},
+            "a": {"b": {"type": "integer"}}
+        }
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let old_path = write_spec(&dir, "old.json", &old);
+    let (stdout, code) = run(&[
+        &old_path,
+        "--detail",
+        "full",
+        "--include-schemas",
+        "--no-report",
+    ]);
+    assert_eq!(code, 0, "{stdout}");
+    assert!(stdout.contains("**Operation:** POST /escaped"), "{stdout}");
+    assert!(stdout.contains("**Operation:** POST /nested"), "{stdout}");
+    // Each use resolves to its own target: string vs integer.
+    let escaped = stdout.split("### escaped").nth(1).unwrap();
+    let nested = stdout.split("### nested").nth(1).unwrap();
+    assert!(
+        escaped.contains("| `(response body)` | string |"),
+        "{escaped}"
+    );
+    assert!(
+        nested.contains("| `(response body)` | integer |"),
+        "{nested}"
+    );
+
+    // Changing one target reports only its use and its encoded pointer key.
+    for (case, key, expected_component) in [
+        ("escaped", "a/b", "/$defs/a~1b"),
+        ("nested", "nested", "/$defs/a/b"),
+    ] {
+        let mut new = old.clone();
+        if key == "a/b" {
+            new["$defs"]["a/b"]["type"] = json!("boolean");
+        } else {
+            new["$defs"]["a"]["b"]["type"] = json!("number");
+        }
+        let new_path = write_spec(&dir, &format!("{case}.json"), &new);
+        let document = diff_json(&old_path, &new_path, "1");
+        let records: Vec<(&str, &str)> = document["changes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|record| {
+                (
+                    record["details"]["component"].as_str().unwrap(),
+                    record["details"]["schema_change"]["pointer"]
+                        .as_str()
+                        .unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(records, [(expected_component, "/type")], "{document:#?}");
+    }
+}
+
+#[test]
+fn schema_keyword_and_dialect_changes_are_not_reported() {
+    let spec = |dialect: &str, schema_dialect: &str| {
+        json!({
+            "openapi": "3.1.0",
+            "info": {"title": "t", "version": "1"},
+            "jsonSchemaDialect": dialect,
+            "paths": {"/a": {"post": {"operationId": "a", "responses": {"200": {
+                "description": "ok", "content": {"application/json": {
+                    "schema": {"$ref": "#/components/schemas/P"}
+                }}
+            }}}}},
+            "components": {"schemas": {"P": {
+                "type": "object",
+                "$schema": schema_dialect,
+                "properties": {"id": {"type": "string"}}
+            }}}
+        })
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let old = write_spec(
+        &dir,
+        "old.json",
+        &spec(
+            "https://json-schema.org/draft/2020-12/schema",
+            "https://json-schema.org/draft/2020-12/schema",
+        ),
+    );
+    let new = write_spec(
+        &dir,
+        "new.json",
+        &spec(
+            "http://json-schema.org/draft-07/schema#",
+            "http://json-schema.org/draft-07/schema#",
+        ),
+    );
+    for contract in ["1", "2"] {
+        let document = diff_json(&old, &new, contract);
+        assert_eq!(
+            document["changes"],
+            json!([]),
+            "contract {contract}: {document:#?}"
+        );
+    }
+    let (stdout, code) = run(&["diff", &old, &new, "--fail-on-breaking"]);
+    assert_eq!(code, 0, "{stdout}");
 }

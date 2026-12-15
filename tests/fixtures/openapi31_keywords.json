@@ -1,0 +1,65 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "2020-12 keywords",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/things": {
+      "post": {
+        "operationId": "createThing",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/Thing" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Thing" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Thing": {
+        "type": "object",
+        "properties": {
+          "kind": { "const": "widget" },
+          "point": {
+            "type": "array",
+            "prefixItems": [
+              { "type": "string" },
+              { "type": "integer" }
+            ],
+            "items": false
+          },
+          "named": {
+            "type": "object",
+            "patternProperties": {
+              "^x-": { "type": "string" }
+            }
+          },
+          "samples": {
+            "type": "string",
+            "examples": ["a", "b"]
+          },
+          "objectExamples": {
+            "type": "object",
+            "examples": {
+              "Example1": { "value": { "a": 1 } }
+            }
+          }
+        }
+      }
+    }
+  }
+}

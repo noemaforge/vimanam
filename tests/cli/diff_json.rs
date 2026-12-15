@@ -1008,3 +1008,50 @@ fn completions_offer_the_diff_format_flag() {
         "bash completions should offer --format"
     );
 }
+
+// ── additive #167 v1 tests ─────────────────────────────────────────────────
+
+#[test]
+fn diff_json_reports_schema_level_examples_records() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = probe_spec(
+        serde_json::json!({"type": "string", "examples": ["a"]}),
+        serde_json::json!([]),
+    );
+    let new = probe_spec(
+        serde_json::json!({"type": "string", "examples": ["b"]}),
+        serde_json::json!([]),
+    );
+    let old_path = write_spec(&dir, "ex_old.json", &old);
+    let new_path = write_spec(&dir, "ex_new.json", &new);
+    let (document, code) = diff_json_run(&[&old_path, &new_path]);
+    assert_eq!(code, 0, "{document:#?}");
+    let changes = document["changes"].as_array().unwrap();
+    assert!(!changes.is_empty(), "{document:#?}");
+    let record = changes
+        .iter()
+        .find(|record| record["kind"] == "response_schema_changed")
+        .expect("response_schema_changed");
+    assert_eq!(record["details"]["schema_change"]["pointer"], "/examples/0");
+    assert_eq!(record["severity"], "review");
+    assert_eq!(record["details"]["schema_change"]["before"]["value"], "a");
+    assert_eq!(record["details"]["schema_change"]["after"]["value"], "b");
+}
+
+#[test]
+fn diff_json_does_not_report_number_respellings() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = probe_spec(
+        serde_json::json!({"type": "object", "enum": [1, 2], "default": 1}),
+        serde_json::json!([]),
+    );
+    let new = probe_spec(
+        serde_json::json!({"type": "object", "enum": [1.0, 2], "default": 1.0}),
+        serde_json::json!([]),
+    );
+    let old_path = write_spec(&dir, "num_old.json", &old);
+    let new_path = write_spec(&dir, "num_new.json", &new);
+    let (document, code) = diff_json_run(&[&old_path, &new_path]);
+    assert_eq!(code, 0, "{document:#?}");
+    assert_eq!(document["changes"], serde_json::json!([]), "{document:#?}");
+}

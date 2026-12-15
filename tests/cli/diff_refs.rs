@@ -518,3 +518,44 @@ fn invalid_input_forms_are_usage_errors_before_output_creation() {
         assert!(!dir.path().join("result.md").exists());
     }
 }
+
+#[test]
+fn a_ref_retargeted_between_two_pointer_targets_is_reviewed_at_the_use() {
+    let dir = tempfile::tempdir().unwrap();
+    let spec = |target: &str| {
+        serde_json::json!({
+            "openapi": "3.1.0",
+            "info": {"title": "t", "version": "1"},
+            "paths": {"/a": {"post": {"operationId": "a", "responses": {"200": {
+                "description": "ok", "content": {"application/json": {
+                    "schema": {"$ref": format!("#/$defs/{target}")}
+                }}
+            }}}}},
+            "$defs": {"A": {"type": "string"}, "B": {"type": "string"}}
+        })
+    };
+    let old_path = dir.path().join("old.json");
+    let new_path = dir.path().join("new.json");
+    std::fs::write(&old_path, serde_json::to_vec(&spec("A")).unwrap()).unwrap();
+    std::fs::write(&new_path, serde_json::to_vec(&spec("B")).unwrap()).unwrap();
+    let output = vimanam()
+        .args([
+            "diff",
+            old_path.to_str().unwrap(),
+            new_path.to_str().unwrap(),
+            "--format",
+            "json",
+            "--contract",
+            "1",
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let document: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let record = &document["changes"][0];
+    assert_eq!(record["kind"], "response_schema_changed");
+    assert_eq!(record["severity"], "review");
+    assert_eq!(record["details"]["old_component"], "/$defs/A");
+    assert_eq!(record["details"]["component"], "/$defs/B");
+    assert_eq!(record["details"]["schema_change"]["pointer"], "/$ref");
+}

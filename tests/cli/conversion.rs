@@ -288,25 +288,39 @@ fn json_without_openapi_fields_fails() {
 // Guards the IndexMap-based ordering of paths, responses, and content types.
 #[test]
 fn output_is_deterministic() {
-    let run = || {
-        vimanam()
-            .arg(OAS3)
-            .args([
-                "--detail",
-                "full",
-                "--include-schemas",
-                "--include-auth",
-                "--sort",
-                "none",
-            ])
-            .output()
-            .unwrap()
-            .stdout
-    };
+    // The existing 3.0 fixture plus 3.1 documents with webhooks, `$defs` and
+    // schema-level `examples` (#167).
+    for spec in [
+        OAS3,
+        "tests/fixtures/openapi31_webhooks_only.json",
+        "tests/fixtures/openapi31_defs.json",
+        "tests/fixtures/openapi31_keywords.json",
+    ] {
+        let run = || {
+            vimanam()
+                .arg(spec)
+                .args([
+                    "--detail",
+                    "full",
+                    "--include-schemas",
+                    "--include-auth",
+                    "--sort",
+                    "none",
+                ])
+                .output()
+                .unwrap()
+                .stdout
+        };
 
-    let first = run();
-    for _ in 0..4 {
-        assert_eq!(first, run(), "output differed between identical runs");
+        let first = run();
+        assert!(!first.is_empty(), "empty output for {spec}");
+        for _ in 0..4 {
+            assert_eq!(
+                first,
+                run(),
+                "output differed between identical runs for {spec}"
+            );
+        }
     }
 }
 
