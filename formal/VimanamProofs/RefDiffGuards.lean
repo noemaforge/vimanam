@@ -9,7 +9,7 @@ import VimanamProofs.RefDiffViews
 
 namespace Vimanam.RefDiff
 
-open Vimanam.Severity (Pointer Severity isIndex schemaPosition)
+open Vimanam.Severity (Pointer Severity isIndex schemaPosition requestSeverity)
 
 /-! ## Guard helpers -/
 
@@ -169,6 +169,14 @@ private def oas3 (comps : List (String × J)) (resp : J) : J :=
     && toFormat.length == 1 && toFormat[0]!.severity == .review
       && toFormat[0]!.ptr == ["properties", "a", "additionalProperties", "format"]
     && addedNever.length == 1 && addedNever[0]!.severity == .breaking
+
+-- `pointer_matches_inline`'s `schemaPosition pre` hypothesis is not decoration:
+-- a `$ref` at `allOf/not` is not a schema position, so the pair's record at
+-- `properties/a` is rated by the class rows while the inlined one at
+-- `allOf/not/properties/a` is rated by the keyword rows.
+#guard
+  requestSeverity ["properties", "a"] (.changed .anySchema .neverSchema) == .breaking
+    && requestSeverity ["allOf", "not", "properties", "a"] (.changed .tru .fls) == .review
 
 /-! ## Endpoints -/
 

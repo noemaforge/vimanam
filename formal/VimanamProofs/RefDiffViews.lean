@@ -9,11 +9,16 @@ there states the whole specification.
 -/
 import VimanamProofs.RefDiffWalk
 import VimanamProofs.RefDiffUses
+import VimanamProofs.Direction
 
 namespace Vimanam.RefDiff
 
-open Vimanam.Severity (Pointer Severity Loc underNot requestSeverity responseSeverity
-  failClosed RemovalNotice removalSeverity)
+open Vimanam.Severity (Pointer Severity Loc Node underNot requestSeverity responseSeverity
+  failClosed RemovalNotice removalSeverity schemaPosition schemaPosition_append
+  locate_of_schemaPosition walk inline severity severityOn classVerdicts classAt classPair
+  boolClass Val Surface requestRule responseRule bodyDropped
+  requestSeverity_append_schema responseSeverity_append_schema bodyDropped_of_ne
+  failClosed_plain schemaPosGo underNotGo classRequest classResponse atDefault became)
 
 /-! ## Grouped view -/
 
@@ -197,5 +202,101 @@ def Rec.policySeverity (r : Rec) (policy : Option RemovalNotice) : Severity :=
 theorem reference_policy_unchanged (r : Rec) (policy : Option RemovalNotice) :
     r.policySeverity policy = r.severity := by
   simp [Rec.policySeverity, removalSeverity]
+
+/-! ## A pointer target matches its inline verdict (#167)
+
+`component_matches_inline` (`Direction.lean`) does this for a declared
+component: reporting its change once, at the component pair, gives each
+occurrence's verdict. #167 puts the model's hardest new behaviour in the same
+place for a *local JSON Pointer*: a `#/$defs/Pet` use is compared as a pointer
+**pair**, so the change is reported at the pair's own relative pointer `p`, with
+the pointer key as the owner — `#/components/schemas/A/$defs/B` is owned by
+`"/components/schemas/A/$defs/B"`, never by the component `A` that contains it.
+
+The theorem says that reporting changes nothing: the verdict the pair's record
+gets is the verdict the same change inlined at `pre ++ p` gets, and conversely
+a change an inlining would report cannot vanish.
+
+Three hypotheses carry the proof, and each is a fact about the model rather than
+a convenience:
+
+* `schemaPosition pre` — the class rows are gated by the position predicate, so
+  a `$ref` at a non-schema position (`allOf/not`) is rated at the pair by rows
+  the inlined position does not have. `component_matches_inline` needs the same
+  hypothesis for the same reason.
+* `underNot pre = false` — `under_not` is pointer-local, so it composes across
+  the hop: `underNot (pre ++ p) = underNot pre || underNot p`.
+* `p ≠ []` — the pair's root is the exception, exactly as for a component: the
+  response root rule fires at `[]` but not at the inlined `pre`, and `locate []`
+  is `other` while `locate pre` can be a keyword location.
+
+A retarget record is reported at the pair's root only (it is the target itself
+that changed name), so `Ch.atPtr` excludes it here and `retarget_matches_inline`
+states its inlined side. -/
+theorem pointer_matches_inline (u : String) (d : Dir) (x y : String) (pre p : Pointer)
+    (c : Ch) (hs : schemaPosition pre = true) (h : Vimanam.Severity.walk Node.schema pre = Node.schema)
+    (hn : underNot pre = false) (hp : p ≠ []) (hc : c.atPtr = true) :
+    (⟨u, d, .pair x y, p, c, false, false⟩ : Rec).severity
+      = Vimanam.Severity.severity
+          (Vimanam.Severity.inline d.toDirection (pre ++ p) (c.kindAt (pre ++ p))) := by
+  have hsp : schemaPosition (pre ++ p) = schemaPosition p := schemaPosition_append pre p hs
+  have hk : c.kindAt (pre ++ p) = c.kindAt p := by
+    cases c <;> simp [Ch.kindAt, J.valAt, hsp]
+  cases c with
+  | retargeted o n => simp [Ch.atPtr] at hc
+  | added v =>
+    cases d with
+    | request =>
+      simp only [Rec.severity, failClosed_plain, hk, Vimanam.Severity.inline,
+        Vimanam.Severity.severity, severityOn, Dir.toDirection]
+      exact requestSeverity_append_schema pre p _ hs h hn hp
+    | response =>
+      simp only [Rec.severity, failClosed_plain, hk, Vimanam.Severity.inline,
+        Vimanam.Severity.severity, severityOn, Dir.toDirection]
+      exact responseSeverity_append_schema pre p _ hs h hn hp
+  | removed v =>
+    cases d with
+    | request =>
+      simp only [Rec.severity, failClosed_plain, hk, Vimanam.Severity.inline,
+        Vimanam.Severity.severity, severityOn, Dir.toDirection]
+      exact requestSeverity_append_schema pre p _ hs h hn hp
+    | response =>
+      simp only [Rec.severity, failClosed_plain, hk, Vimanam.Severity.inline,
+        Vimanam.Severity.severity, severityOn, Dir.toDirection]
+      exact responseSeverity_append_schema pre p _ hs h hn hp
+  | changed a b =>
+    cases d with
+    | request =>
+      simp only [Rec.severity, failClosed_plain, hk, Vimanam.Severity.inline,
+        Vimanam.Severity.severity, severityOn, Dir.toDirection]
+      exact requestSeverity_append_schema pre p _ hs h hn hp
+    | response =>
+      simp only [Rec.severity, failClosed_plain, hk, Vimanam.Severity.inline,
+        Vimanam.Severity.severity, severityOn, Dir.toDirection]
+      exact responseSeverity_append_schema pre p _ hs h hn hp
+
+/-- A retarget record is Review, and its inlined form at a schema position is
+Review too: a `$ref` pointed at another component changes a reference, which no
+keyword names. -/
+theorem retarget_matches_inline (d : Dir) (q : Pointer) (hs : schemaPosition q = true) :
+    Vimanam.Severity.severity
+      (Vimanam.Severity.inline d.toDirection q (.changed .other .other)) = .review := by
+  have hloc := locate_of_schemaPosition q hs
+  by_cases hq : q = []
+  · subst hq
+    have hd : bodyDropped ([] : Pointer) (.changed .other .other) = false := by
+      unfold bodyDropped; split <;> simp_all
+    cases d <;>
+      simp [Vimanam.Severity.inline, Vimanam.Severity.severity, severityOn, Dir.toDirection,
+        requestSeverity, responseSeverity, classAt, classPair, Val.assertion, bodyDropped,
+        requestRule, responseRule, schemaPosition, schemaPosGo,
+        Vimanam.Severity.locate, Vimanam.Severity.locateGo, underNot, underNotGo,
+        classRequest, classResponse, Option.getD]
+  · have hd : bodyDropped q (.changed .other .other) = false := bodyDropped_of_ne _ _ hq
+    rcases hloc with hl | hl | hl <;> cases d <;> by_cases hn : underNot q <;>
+      simp_all [Vimanam.Severity.inline, Vimanam.Severity.severity, severityOn, Dir.toDirection,
+        requestSeverity, responseSeverity, classAt, classPair,
+        classRequest, classResponse, Val.assertion, Val.bool?, bodyDropped, requestRule,
+        responseRule, atDefault, became] <;> (split <;> simp_all)
 
 end Vimanam.RefDiff

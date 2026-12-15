@@ -42,6 +42,13 @@ def Ch.kindAt (p : Pointer) : Ch → Kind
   | .changed a b => .changed (a.valAt p) (b.valAt p)
   | .retargeted _ _ => .changed .other .other
 
+/-- Whether a pair reports this change at a relative pointer. Everything but a
+retarget is: a retarget is reported at the pair's root only, because it is the
+target itself that changed name. -/
+def Ch.atPtr : Ch → Bool
+  | .retargeted _ _ => false
+  | _ => true
+
 /-- A boolean side as the object it is assertion-equivalent to, for the key walk
 only (`true` is `{}`, `false` is `{"not": {}}`); anything else unchanged. This
 is not the canonical form: it exists so that a `Bool` ↔ object pair still

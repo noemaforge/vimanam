@@ -34,6 +34,8 @@ import VimanamProofs
 #print axioms Vimanam.Severity.classVerdicts_append
 #print axioms Vimanam.Severity.classRequest_append
 #print axioms Vimanam.Severity.classResponse_append
+#print axioms Vimanam.Severity.requestSeverity_append_schema
+#print axioms Vimanam.Severity.responseSeverity_append_schema
 #print axioms Vimanam.Severity.request_boolSchema_narrowing_breaking
 #print axioms Vimanam.Severity.request_boolSchema_widening_not_breaking
 #print axioms Vimanam.Severity.response_boolSchema_narrowing_not_breaking
@@ -197,6 +199,8 @@ import VimanamProofs
 #print axioms Vimanam.Severity.openapi_schema_policy_unchanged
 #print axioms Vimanam.Severity.openapi_move_policy_unchanged
 #print axioms Vimanam.RefDiff.reference_policy_unchanged
+#print axioms Vimanam.RefDiff.pointer_matches_inline
+#print axioms Vimanam.RefDiff.retarget_matches_inline
 #print axioms Vimanam.Protobuf.removal_preserves_impacts
 #print axioms Vimanam.Protobuf.removal_wire_verdict_unchanged
 #print axioms Vimanam.Protobuf.removal_wire_gate_unchanged

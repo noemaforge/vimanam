@@ -26,6 +26,11 @@ def Dir.name : Dir → String
   | .request => "request"
   | .response => "response"
 
+/-- The severity table's direction for a use's direction. -/
+def Dir.toDirection : Dir → Vimanam.Severity.Direction
+  | .request => .request
+  | .response => .response
+
 /-- One schema use of a matched endpoint: `METHOD path` plus `param:IN:NAME`,
 `body` or `response:STATUS`, the last two followed by ` media:TYPE` when
 the body or response is compared media type by media type (#154). -/

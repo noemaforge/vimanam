@@ -1033,6 +1033,36 @@ theorem underNot_append_schema (pre p : Pointer) (h : walk .schema pre = .schema
 theorem bodyDropped_of_ne (p : Pointer) (k : Kind) (hp : p ≠ []) : bodyDropped p k = false := by
   unfold bodyDropped; split <;> simp_all
 
+/-- A schema position under a schema position: the request table agrees, so a
+change reported at a pointer target's `p` is rated as the same change inlined at
+`pre ++ p`. -/
+theorem requestSeverity_append_schema (pre p : Pointer) (k : Kind)
+    (hs : schemaPosition pre = true) (h : walk .schema pre = .schema)
+    (hn : underNot pre = false) (hp : p ≠ []) :
+    requestSeverity p k = requestSeverity (pre ++ p) k := by
+  have hpp : pre ++ p ≠ [] := by simp [hp]
+  have hclass := classRequest_append pre p k hs h hp
+  have hloc := locate_append_schema pre p h hp
+  have hnot := underNot_append_schema pre p h
+  cases hnp : underNot p <;>
+    simp [requestSeverity, hn, hnot, hnp, hclass, hloc]
+
+/-- The same for the response table: the root rule only fires at the root, and
+`p ≠ []` is not one. -/
+theorem responseSeverity_append_schema (pre p : Pointer) (k : Kind)
+    (hs : schemaPosition pre = true) (h : walk .schema pre = .schema)
+    (hn : underNot pre = false) (hp : p ≠ []) :
+    responseSeverity p k = responseSeverity (pre ++ p) k := by
+  have hpp : pre ++ p ≠ [] := by simp [hp]
+  have hclass := classResponse_append pre p k hs h hp
+  have hloc := locate_append_schema pre p h hp
+  have hnot := underNot_append_schema pre p h
+  have hd : bodyDropped p k = false := bodyDropped_of_ne p k hp
+  have hd2 : bodyDropped (pre ++ p) k = false := bodyDropped_of_ne _ k hpp
+  cases hnp : underNot p <;>
+    simp [responseSeverity, hn, hnot, hnp, hclass, hloc, hd, hd2]
+
+
 /-- `severity` on `ComponentSchemaChanged` with a plain reach uses the table
 of its direction: the request table for parameters and request bodies, the
 response table for responses. So every direction theorem above holds for
