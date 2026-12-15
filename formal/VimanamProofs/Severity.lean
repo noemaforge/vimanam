@@ -462,21 +462,54 @@ inductive Change
   | responseMediaTypeRemoved
   deriving DecidableEq, Repr
 
-/-- `diff::severity`. -/
-def severity : Change → Severity
+/-- The operation surface a change belongs to (#167): a path operation, or a
+webhook (OAS 3.1.1 §4.8.1: a request the API provider initiates and the
+consumer must accept). -/
+inductive Surface
+  | path
+  | webhook
+  deriving DecidableEq, Repr
+
+/-- `diff::severity_on`: the rule table for one surface. `severityOn .path` is
+[`severity`] arm for arm, so no existing change's verdict moves.
+
+A webhook swaps the two schema tables — its `requestBody` and its `parameters`
+are written by the API provider and must be accepted by the consumer, so they
+behave as a **response**, and its `responses` are sent by the consumer, so they
+behave as a **request** — and the two parameter requiredness rows invert with
+them. Every other arm is surface-independent: the structural rows, the
+media-type rows (identical in both columns, so they need no surface) and a
+component change, whose `direction` the component walk has already flipped. -/
+def severityOn (s : Surface) : Change → Severity
+  | .parameterSchemaChanged p k =>
+    match s with
+    | .path => requestSeverity p k
+    | .webhook => responseSeverity p k
+  | .requestSchemaChanged p k =>
+    match s with
+    | .path => requestSeverity p k
+    | .webhook => responseSeverity p k
+  | .responseSchemaChanged p k =>
+    match s with
+    | .path => responseSeverity p k
+    | .webhook => requestSeverity p k
+  | .parameterAdded required =>
+    match s with
+    | .path => if required then .breaking else .nonBreaking
+    | .webhook => .nonBreaking
+  | .parameterRequiredChanged now =>
+    match s with
+    | .path => if now then .breaking else .nonBreaking
+    | .webhook => if now then .nonBreaking else .breaking
   | .endpointAdded => .nonBreaking
   | .endpointRemoved _ | .endpointMoved => .breaking
-  | .parameterAdded required => if required then .breaking else .nonBreaking
   | .parameterRemoved => .breaking
-  | .parameterRequiredChanged now => if now then .breaking else .nonBreaking
   | .parameterLocationChanged => .breaking
-  | .parameterSchemaChanged p k | .requestSchemaChanged p k => requestSeverity p k
   | .responseAdded => .nonBreaking
   | .responseRemoved => .breaking
   | .operationIdChanged false true => .nonBreaking
   | .operationIdChanged _ _ => .breaking
   | .deprecatedChanged _ => .nonBreaking
-  | .responseSchemaChanged p k => responseSeverity p k
   | .componentSchemaChanged _ true _ _ => .review
   | .componentSchemaChanged .request false p k => requestSeverity p k
   | .componentSchemaChanged .response false p k => responseSeverity p k
@@ -484,6 +517,9 @@ def severity : Change → Severity
   | .requestMediaTypeRemoved => .breaking
   | .responseMediaTypeAdded => .nonBreaking
   | .responseMediaTypeRemoved => .breaking
+
+/-- `diff::severity`: the table for a path operation. -/
+def severity : Change → Severity := severityOn .path
 
 /-- A change the comparison could not see properly fails closed: a change
 the table cannot classify (Review) is Breaking; Breaking and Non-breaking

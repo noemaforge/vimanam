@@ -764,7 +764,7 @@ theorem parameter_required_like_schema_required (now : Bool) (v : Val) :
     severity (.parameterRequiredChanged now) =
       requestRule .requiredElement (if now then .added v else .removed v) ∧
     severity (.parameterAdded true) = requestRule .requiredElement (.added v) := by
-  cases now <;> simp [severity, requestRule]
+  cases now <;> simp [severity, severityOn, requestRule]
 
 /-- Table pin, not a variance result: `severity` rates removing anything a
 client calls, sends or handles (an endpoint, a parameter, a response code) or
@@ -776,14 +776,14 @@ theorem removal_breaking_addition_not (d : Bool) :
     severity .responseRemoved = .breaking ∧
     severity .endpointAdded = .nonBreaking ∧ severity (.parameterAdded false) = .nonBreaking ∧
     severity .responseAdded = .nonBreaking := by
-  simp [severity]
+  simp [severity, severityOn]
 
 /-- Table pin, not a variance result: `severity` on `OperationIdChanged`: only
 gaining an operationId where there was none is Non-breaking; generated
 clients name methods after it, so any rename or removal is Breaking. -/
 theorem operation_id (o n : Bool) :
     severity (.operationIdChanged o n) = .nonBreaking ↔ (o = false ∧ n = true) := by
-  cases o <;> cases n <;> simp [severity]
+  cases o <;> cases n <;> simp [severity, severityOn]
 
 /-! ## Media types (#154)
 
@@ -810,34 +810,34 @@ both directions: never Review, so `--fail-on-breaking` always decides a
 media-type change. -/
 theorem media_type_removal_breaking_addition_not (d : Direction) :
     severity (mediaChange d false) = .breaking ∧ severity (mediaChange d true) = .nonBreaking := by
-  cases d <;> simp [mediaChange, severity]
+  cases d <;> simp [mediaChange, severity, severityOn]
 
 /-- A request media type is rated like a member of a request `enum`: the
 server accepts a set, and narrowing it is Breaking. -/
 theorem request_media_type_like_enum_member (v : Val) :
     severity .requestMediaTypeRemoved = requestRule .enumElement (.removed v) ∧
     severity .requestMediaTypeAdded = requestRule .enumElement (.added v) := by
-  simp [severity, requestRule]
+  simp [severity, severityOn, requestRule]
 
 /-- A response media type is rated like a response property: the client
 chooses it and relies on it being there, so removing it is Breaking. -/
 theorem response_media_type_like_property (v : Val) :
     severity .responseMediaTypeRemoved = responseRule .property (.removed v) ∧
     severity .responseMediaTypeAdded = responseRule .property (.added v) := by
-  simp [severity, responseRule]
+  simp [severity, severityOn, responseRule]
 
 /-- The deliberate asymmetry: a response media type is not a response `enum`
 member, whose removal narrows what the server returns and is Non-breaking
 (#169). -/
 theorem response_media_type_not_like_enum_member (v : Val) :
     severity .responseMediaTypeRemoved ≠ responseRule .enumElement (.removed v) := by
-  simp [severity, responseRule]
+  simp [severity, severityOn, responseRule]
 
 /-- Swapping the two specs turns each media-type verdict into its opposite
 (Breaking ↔ Non-breaking), in both directions. -/
 theorem media_type_swap (d : Direction) (added : Bool) :
     severity (mediaChange d added) = .breaking ↔ severity (mediaChange d !added) = .nonBreaking := by
-  cases d <;> cases added <;> simp [mediaChange, severity]
+  cases d <;> cases added <;> simp [mediaChange, severity, severityOn]
 
 /-! ## Shared components (#181)
 
@@ -903,7 +903,7 @@ theorem component_matches_inline (d : Direction) (pre p : Pointer) (k : Kind)
   have hpp : pre ++ p ≠ [] := by simp [hp]
   rw [component_follows_direction]
   cases d <;>
-    simp [inline, severity, requestSeverity, responseSeverity,
+    simp [inline, severity, severityOn, requestSeverity, responseSeverity,
       classRequest_append pre p k hs h hp, classResponse_append pre p k hs h hp,
       locate_append_schema pre p h hp, underNot_append_schema pre p h, hn,
       bodyDropped_of_ne _ _ hp, bodyDropped_of_ne _ _ hpp]
@@ -919,7 +919,9 @@ theorem component_negated_matches_inline (d : Direction) (pre p : Pointer) (k : 
   have hu : underNot (pre ++ p) = true := by
     rw [underNot, underNotGo_append, ← underNot, hn]; rfl
   rw [component_negated_review]
-  cases d <;> simp [inline, severity, requestSeverity, responseSeverity, hu, bodyDropped_of_ne _ _ hpp]
+  cases d <;>
+    simp [inline, severity, severityOn, requestSeverity, responseSeverity, hu,
+      bodyDropped_of_ne _ _ hpp]
 
 /-! ## No-ops (#184)
 
@@ -1055,11 +1057,11 @@ theorem openapi_schema_policy_unchanged (policy : Option RemovalNotice) (direct 
       requestSeverity p k ∧
     openApiRemovalSeverity policy direct old new (.responseSchemaChanged p k) =
       responseSeverity p k := by
-  simp [openApiRemovalSeverity, removalSeverity, openApiRemoval, severity]
+  simp [openApiRemovalSeverity, removalSeverity, openApiRemoval, severity, severityOn]
 
 theorem openapi_move_policy_unchanged (policy : Option RemovalNotice) (direct : Bool)
     (old new : SubjectState) :
     openApiRemovalSeverity policy direct old new .endpointMoved = .breaking := by
-  simp [openApiRemovalSeverity, removalSeverity, openApiRemoval, severity]
+  simp [openApiRemovalSeverity, removalSeverity, openApiRemoval, severity, severityOn]
 
 end Vimanam.Severity
