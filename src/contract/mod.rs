@@ -404,6 +404,24 @@ fn needs_parent_lookup(entity: &Entity) -> bool {
     )
 }
 
+/// The canonical operation coordinate, from the identity string alone:
+/// `webhooks/NAME` is a webhook, anything else is a path (OAS 3.1.1 §4.8.8
+/// makes a path field name start with `/`, so the two cannot collide) (#167).
+///
+/// Every operation-rooted coordinate — the entity, a moved operation's root,
+/// `from_operation`, each `uses` id of a component fact, and [`Contract::cite`]'s
+/// re-resolution — is built here, so a webhook coordinate cannot be invented at
+/// one site and missed at another.
+pub(crate) fn operation_root(path: &str, method: &str) -> String {
+    fn escape(s: &str) -> String {
+        s.replace('~', "~0").replace('/', "~1")
+    }
+    match path.strip_prefix("webhooks/") {
+        Some(name) => format!("/webhooks/{}/{}", escape(name), method.to_lowercase()),
+        None => format!("/paths/{}/{}", escape(path), method.to_lowercase()),
+    }
+}
+
 fn cite_with_lookup<'a>(
     entity: &'a Entity,
     lookup: &dyn Fn(&str) -> Option<&'a Entity>,
@@ -453,10 +471,9 @@ fn cite_with_lookup<'a>(
             ..
         } => {
             let op_root = || {
-                format!(
-                    "/paths/{}/{}",
-                    esc(path.as_deref().unwrap_or("")),
-                    method.as_deref().unwrap_or("").to_lowercase()
+                operation_root(
+                    path.as_deref().unwrap_or(""),
+                    method.as_deref().unwrap_or(""),
                 )
             };
             let coord = match entity.kind {

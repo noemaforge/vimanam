@@ -8,8 +8,17 @@ use serde_json::json;
 pub(super) fn escape(s: &str) -> String {
     s.replace('~', "~0").replace('/', "~1")
 }
+
+/// The canonical operation coordinate, from the identity string alone:
+/// `webhooks/NAME` is a webhook, anything else is a path (OAS 3.1.1 §4.8.8
+/// makes a path field name start with `/`, so the two cannot collide) (#167).
+/// The single constructor lives in `contract` so [`Contract::cite`]'s
+/// re-resolution shares it; every operation-rooted coordinate here comes from
+/// it.
+pub(crate) use crate::contract::operation_root;
+
 pub(super) fn operation_coordinate(e: &Endpoint) -> String {
-    format!("/paths/{}/{}", escape(&e.path), e.method.to_lowercase())
+    operation_root(&e.path, &e.method)
 }
 pub(super) fn native(
     e: Option<&Endpoint>,
@@ -53,18 +62,17 @@ pub(super) fn schema_value(schema: &Schema) -> Value {
 pub(super) fn refs(value: &Value, out: &mut Vec<String>) {
     match value {
         Value::Object(map) => {
+            // Only a declared component is an entity; a local pointer target
+            // records no edge (#167), so `#/components/schemas/a/b` (a pointer)
+            // stops being the type `a/b` and `#/components/schemas/a~1b` keeps
+            // being it.
             if let Some(reference) = map.get("$ref").and_then(Value::as_str)
-                && let Some(name) = reference
-                    .strip_prefix("#/components/schemas/")
-                    .or_else(|| reference.strip_prefix("#/definitions/"))
+                && let Some(name) = crate::resolve::component_name(reference)
             {
                 let id = entity_id(
                     Format::Openapi,
                     EntityKind::Type,
-                    &format!(
-                        "/types/{}",
-                        escape(&crate::utils::decode_json_pointer_token(name))
-                    ),
+                    &format!("/types/{}", escape(&name)),
                 );
                 if !out.contains(&id) {
                     out.push(id);

@@ -2,7 +2,7 @@
 
 use super::facts::schema_kind;
 use super::pointers::{is_schema_deprecation_pointer, value_change_presence, value_has_key};
-use super::surface::{escape, native};
+use super::surface::{escape, native, operation_root};
 use super::{method_lower, verdict};
 use crate::Endpoint;
 use crate::contract::*;
@@ -17,6 +17,14 @@ use std::rc::Rc;
 /// the new one), the legacy directional verdict, and the reaching uses as
 /// context. Its ID hashes the component, direction and schema change, never
 /// the uses, so it does not depend on which operations reach the component.
+///
+/// A **pointer target** is not an entity (#167), so a change inside one is one
+/// fact **per reaching use** instead: the subject is that use's argument or
+/// result entity, `details.component` is the decoded pointer, and `native` has
+/// no method or path — `native.pointer` is the pointer key followed by the
+/// change's own pointer (`/$defs/Pet/properties/id`), a pointer into the input
+/// document, the analogue of `/types/NAME` plus a pointer for a component.
+/// `uses` is omitted because the fact has exactly one.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn component_fact<'u>(
     component: &diff::ComponentRef,
@@ -26,9 +34,10 @@ pub(super) fn component_fact<'u>(
     change: &ValueChange,
     uses: &'u [diff::SchemaUse],
     severity: diff::Severity,
+    pointer_target: bool,
     use_id_cache: &mut HashMap<&'u diff::SchemaUse, String>,
     use_ops: &mut HashMap<String, (String, String)>,
-) -> Change {
+) -> Vec<Change> {
     let kind = if change.pointer == "/type" {
         ChangeKind::TypeKindChanged
     } else {
@@ -54,11 +63,7 @@ pub(super) fn component_fact<'u>(
     );
     for use_ in uses {
         use_id_cache.entry(use_).or_insert_with(|| {
-            let root = format!(
-                "/paths/{}/{}",
-                escape(&use_.endpoint.path),
-                method_lower(&use_.endpoint.method)
-            );
+            let root = operation_root(&use_.endpoint.path, &use_.endpoint.method);
             let id = match &use_.location {
                 diff::UseLocation::Parameter { name, location } => entity_id(
                     Format::Openapi,
@@ -93,6 +98,39 @@ pub(super) fn component_fact<'u>(
             ids.push(id.to_owned());
         }
     }
+    let native_kind: String = fail_closed
+        .map_or("component_schema_changed", diff::FailClosed::native_kind)
+        .into();
+    let details = Value::Object(entries);
+    // A pointer target is not an entity: one fact per reaching use, located by
+    // its subject and by `details.component` because there is no coordinate.
+    if pointer_target {
+        return ids
+            .iter()
+            .map(|use_id| {
+                let mut fact = Change {
+                    id: String::new(),
+                    subject: use_id.clone(),
+                    kind,
+                    severity: verdict(severity),
+                    impacts: vec!["source".into()],
+                    native: native(
+                        None,
+                        &format!("{}{}", component.new, change.pointer),
+                        None,
+                        None,
+                        false,
+                    ),
+                    native_kind: native_kind.clone(),
+                    details: details.clone(),
+                    uses: Vec::new(),
+                    extensions: None,
+                };
+                fact.refresh_id();
+                fact
+            })
+            .collect();
+    }
     let mut fact = Change {
         id: String::new(),
         subject: entity_id(Format::Openapi, EntityKind::Type, &coordinate),
@@ -108,15 +146,13 @@ pub(super) fn component_fact<'u>(
         ),
         // A change that fails closed has its own rule (Breaking unless the
         // table classifies it).
-        native_kind: fail_closed
-            .map_or("component_schema_changed", diff::FailClosed::native_kind)
-            .into(),
-        details: Value::Object(entries),
+        native_kind,
+        details,
         uses: ids,
         extensions: None,
     };
     fact.refresh_id();
-    fact
+    vec![fact]
 }
 
 /// Deprecation changes inside the component pairs the uses reach (#181

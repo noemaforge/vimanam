@@ -78,6 +78,7 @@ pub(super) fn schema_has_deprecated_key(schema: &Schema) -> bool {
         nullable: _,
         additional_properties,
         extensions,
+        bool_schema: _,
     } = schema;
 
     extensions
@@ -105,12 +106,12 @@ pub(super) fn schema_has_deprecated_key(schema: &Schema) -> bool {
 pub(super) fn collect_ref_target_names(value: &Value, out: &mut Vec<String>) {
     match value {
         Value::Object(map) => {
+            // A declared component name, never a local pointer target: a
+            // pointer is not an entity, so it names no type (#167).
             if let Some(reference) = map.get("$ref").and_then(Value::as_str)
-                && let Some(name) = reference
-                    .strip_prefix("#/components/schemas/")
-                    .or_else(|| reference.strip_prefix("#/definitions/"))
+                && let Some(name) = crate::resolve::component_name(reference)
             {
-                let decoded = crate::utils::decode_json_pointer_token(name).into_owned();
+                let decoded = name.into_owned();
                 if !out.contains(&decoded) {
                     out.push(decoded);
                 }

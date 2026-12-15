@@ -14,7 +14,7 @@ use super::pointers::{
     schema_has_deprecated_key, value_change_presence,
 };
 use super::removal::{body_argument_id, first_body_name, media_body_name};
-use super::surface::{escape, native, operation_coordinate, schema_value};
+use super::surface::{escape, native, operation_coordinate, operation_root, schema_value};
 use super::{method_lower, verdict};
 use crate::contract::*;
 use crate::diff::{self, Location, ValueChange, ValueChangeKind};
@@ -118,7 +118,11 @@ pub(super) fn compare_aligned(
             // Deprecation under keywords the legacy canonicalizer does not
             // walk is reported by the independent type facts.
             if !is_schema_deprecation_pointer(&value.pointer) {
-                changes.push(component_fact(
+                // A pointer target is not an entity (#167): its change is one
+                // fact per reaching use, so it cannot be born unresolved.
+                let pointer_target = resolver.old.is_pointer(&component.old)
+                    || resolver.new.is_pointer(&component.new);
+                changes.extend(component_fact(
                     component,
                     *direction,
                     *negated,
@@ -126,6 +130,7 @@ pub(super) fn compare_aligned(
                     value,
                     uses,
                     diff::severity(change),
+                    pointer_target,
                     &mut use_id_cache,
                     &mut use_ops,
                 ));
@@ -152,11 +157,7 @@ pub(super) fn compare_aligned(
                 details["from_operation"] = json!(entity_id(
                     Format::Openapi,
                     EntityKind::Operation,
-                    &format!(
-                        "/paths/{}/{}",
-                        escape(&from.path),
-                        method_lower(&from.method)
-                    ),
+                    &operation_root(&from.path, &from.method),
                 ));
                 ChangeKind::OperationMoved
             }

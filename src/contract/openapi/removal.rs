@@ -1,7 +1,6 @@
 //! Removal facts of moved operations, re-keyed to the real old subject.
 
-use super::method_lower;
-use super::surface::{escape, operation_coordinate};
+use super::surface::{escape, operation_coordinate, operation_root};
 use crate::contract::*;
 use crate::{ApiDocumentation, Endpoint};
 use std::collections::{HashMap, HashSet};
@@ -23,7 +22,9 @@ pub(super) fn restore_removal_sides_direct(
             continue;
         };
         let orig_root = operation_coordinate(ep);
-        let aligned_root = format!("/paths/{}/{}", escape(new_path), method_lower(&ep.method));
+        // Moves are path-only (#167), so this is a path coordinate; it still
+        // goes through the one constructor.
+        let aligned_root = operation_root(new_path, &ep.method);
         let orig_op = entity_id(Format::Openapi, EntityKind::Operation, &orig_root);
         let aligned_op = entity_id(Format::Openapi, EntityKind::Operation, &aligned_root);
         if aligned_op != orig_op {
