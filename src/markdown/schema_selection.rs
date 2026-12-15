@@ -124,29 +124,42 @@ fn prune(
     }
     let mut selected = schema.clone();
     selected.properties = None;
+    selected.pattern_properties = None;
     selected.items = None;
+    selected.prefix_items = None;
     selected.all_of = None;
     selected.one_of = None;
     selected.any_of = None;
     selected.additional_properties = None;
     match tokens[0].as_str() {
-        "properties" if tokens.len() >= 2 => {
+        "properties" | "patternProperties" if tokens.len() >= 2 => {
             let name = &tokens[1];
-            let child = schema
-                .properties
-                .as_ref()
-                .and_then(|props| props.get(name))
-                .with_context(|| format!("No schema property '{name}'"))?;
-            let mut properties = IndexMap::new();
-            properties.insert(name.clone(), prune(child, &tokens[2..], doc, stack)?);
-            selected.properties = Some(properties);
-            selected.required = schema.required.as_ref().map(|required| {
-                required
-                    .iter()
-                    .filter(|field| *field == name)
-                    .cloned()
-                    .collect()
-            });
+            if tokens[0] == "properties" {
+                let child = schema
+                    .properties
+                    .as_ref()
+                    .and_then(|props| props.get(name))
+                    .with_context(|| format!("No schema property '{name}'"))?;
+                let mut properties = IndexMap::new();
+                properties.insert(name.clone(), prune(child, &tokens[2..], doc, stack)?);
+                selected.properties = Some(properties);
+                selected.required = schema.required.as_ref().map(|required| {
+                    required
+                        .iter()
+                        .filter(|field| *field == name)
+                        .cloned()
+                        .collect()
+                });
+            } else {
+                let child = schema
+                    .pattern_properties
+                    .as_ref()
+                    .and_then(|props| props.get(name))
+                    .with_context(|| format!("No schema pattern property '{name}'"))?;
+                let mut patterns = IndexMap::new();
+                patterns.insert(name.clone(), prune(child, &tokens[2..], doc, stack)?);
+                selected.pattern_properties = Some(patterns);
+            }
         }
         "items" => {
             let child = schema.items.as_deref().context("Schema has no items")?;
@@ -163,7 +176,7 @@ fn prune(
                 stack,
             )?)));
         }
-        "allOf" | "oneOf" | "anyOf" if tokens.len() >= 2 => {
+        "allOf" | "oneOf" | "anyOf" | "prefixItems" if tokens.len() >= 2 => {
             let index: usize = tokens[1]
                 .parse()
                 .context("Composition selector requires an array index")?;
@@ -173,7 +186,8 @@ fn prune(
             let variants = match tokens[0].as_str() {
                 "allOf" => &schema.all_of,
                 "oneOf" => &schema.one_of,
-                _ => &schema.any_of,
+                "anyOf" => &schema.any_of,
+                _ => &schema.prefix_items,
             };
             let child = variants
                 .as_ref()
@@ -188,14 +202,32 @@ fn prune(
             match tokens[0].as_str() {
                 "allOf" => selected.all_of = selected_variants,
                 "oneOf" => selected.one_of = selected_variants,
-                _ => selected.any_of = selected_variants,
+                "anyOf" => selected.any_of = selected_variants,
+                _ => selected.prefix_items = selected_variants,
             }
         }
+        // A pointer may end at a scalar schema keyword of the selected
+        // schema (for example `...#/prefixItems/0/type`): keep that schema.
+        "type" | "format" | "enum" | "const" | "required" | "dependentRequired" | "nullable"
+        | "contentEncoding" | "contentMediaType" | "exclusiveMinimum" | "exclusiveMaximum"
+            if tokens.len() == 1 => {}
         _ => bail!(
-            "Pointer must select a schema subtree through properties/NAME, items, additionalProperties or composition/INDEX"
+            "Pointer must select a schema subtree through properties/NAME, patternProperties/NAME, items, additionalProperties, prefixItems/INDEX or composition/INDEX"
         ),
     }
     Ok(selected)
+}
+
+/// The role this consumer gives the value of `key` in a schema, for the
+/// grammar-agreement test (`value::schema_grammar_consumers_agree`).
+#[cfg(all(test, feature = "openapi"))]
+pub(crate) fn schema_key_role(key: &str) -> &'static str {
+    match key {
+        "properties" | "patternProperties" => "map",
+        "items" | "additionalProperties" => "schema",
+        "allOf" | "oneOf" | "anyOf" | "prefixItems" => "list",
+        _ => "opaque",
+    }
 }
 
 pub(super) fn render<W: Write>(
@@ -247,12 +279,20 @@ pub(super) fn render<W: Write>(
                 let mut position = 0;
                 while position < tokens.len() {
                     edges += 1;
-                    position +=
-                        if ["properties", "allOf", "oneOf", "anyOf"].contains(&tokens[position]) {
-                            2
-                        } else {
-                            1
-                        };
+                    position += if [
+                        "properties",
+                        "patternProperties",
+                        "allOf",
+                        "oneOf",
+                        "anyOf",
+                        "prefixItems",
+                    ]
+                    .contains(&tokens[position])
+                    {
+                        2
+                    } else {
+                        1
+                    };
                 }
                 if pointer.is_empty() { 0 } else { edges }
             })

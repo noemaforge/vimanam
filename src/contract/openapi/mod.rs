@@ -28,6 +28,8 @@ use pagination::{PAGINATION_LEVELS, pagination_with};
 #[cfg(test)]
 use pointers::compatible_presence;
 use pointers::is_schema_deprecation_pointer;
+#[cfg(all(test, feature = "openapi"))]
+pub(crate) use pointers::schema_key_role;
 use removal::restore_removal_sides_direct;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};

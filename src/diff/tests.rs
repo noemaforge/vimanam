@@ -546,6 +546,275 @@ fn additional_properties_absent_to_true_is_non_breaking() {
 }
 
 #[test]
+fn schema_position_only() {
+    use crate::diff::value::schema_position;
+
+    assert!(!schema_position("/properties/a/default"));
+    assert!(!schema_position("/enum/true"));
+    // The class step never rates a value pointer: a boolean change in data is
+    // Review in both columns, never Breaking.
+    let data = changed("/properties/a/default", json!(true), json!(false));
+    assert_eq!(request(data.clone()), Severity::Review);
+    assert_eq!(response(data), Severity::Review);
+    let enum_member = changed("/enum/true", json!(true), json!(false));
+    assert_eq!(request(enum_member.clone()), Severity::Review);
+    assert_eq!(response(enum_member), Severity::Review);
+    // A schema position does take the class rows.
+    assert!(schema_position("/properties/a"));
+    let schema = changed("/properties/a", json!({}), json!({"not": {}}));
+    assert_eq!(request(schema.clone()), Severity::Breaking);
+    assert_eq!(response(schema), Severity::Review);
+}
+
+#[test]
+fn boolean_class_pairs() {
+    let pairs = [
+        // (old, new): became never for the first two, left never for the last.
+        (json!({}), json!({"not": {}})),
+        (json!({"not": {"type": "string"}}), json!({"not": {}})),
+        (json!({"not": {}}), json!({"type": "string"})),
+        (json!(false), json!({"type": "string"})),
+    ];
+    for pointer in [
+        "/properties/a",
+        "/additionalProperties",
+        "",
+        "/not/properties/a",
+    ] {
+        let under_not = pointer.starts_with("/not");
+        for (old, new) in &pairs {
+            let record = changed(pointer, old.clone(), new.clone());
+            let from = crate::diff::value::assertion(old);
+            let to = crate::diff::value::assertion(new);
+            let became_never = to == crate::diff::value::Assertion::Never
+                && from != crate::diff::value::Assertion::Never;
+            let expected_request = if under_not {
+                Severity::Review
+            } else if became_never {
+                Severity::Breaking
+            } else if pointer == "/additionalProperties" {
+                Severity::Review
+            } else {
+                Severity::NonBreaking
+            };
+            assert_eq!(
+                request(record.clone()),
+                expected_request,
+                "{pointer} {old} -> {new}"
+            );
+            assert_eq!(
+                response(record),
+                Severity::Review,
+                "{pointer} {old} -> {new}"
+            );
+        }
+    }
+    // `{}` -> `{"type": "string"}` at additionalProperties takes the type row
+    // (Breaking), not a class row.
+    let type_row = value_changes(
+        &json!({"additionalProperties": {}}),
+        &json!({"additionalProperties": {"type": "string"}}),
+    );
+    assert_eq!(type_row.len(), 1);
+    assert_eq!(type_row[0].pointer, "/additionalProperties/type");
+    assert_eq!(request(type_row[0].clone()), Severity::Breaking);
+    assert_eq!(response(type_row[0].clone()), Severity::Breaking);
+}
+
+#[test]
+fn additional_properties_written_at_any() {
+    for record in [
+        added("/additionalProperties", json!(true)),
+        added("/additionalProperties", json!({})),
+        removed("/additionalProperties", json!(true)),
+        removed("/additionalProperties", json!({})),
+    ] {
+        assert_eq!(request(record.clone()), Severity::NonBreaking, "{record:?}");
+        assert_eq!(
+            response(record.clone()),
+            Severity::NonBreaking,
+            "{record:?}"
+        );
+    }
+    assert_eq!(
+        request(added("/additionalProperties", json!(false))),
+        Severity::Breaking
+    );
+    assert_eq!(
+        response(added("/additionalProperties", json!(false))),
+        Severity::Review
+    );
+    for record in [
+        removed("/additionalProperties", json!(false)),
+        changed(
+            "/additionalProperties",
+            json!({"not": {}}),
+            json!({"type": "string"}),
+        ),
+        added("/additionalProperties", json!({"type": "string"})),
+        removed("/additionalProperties", json!({"type": "string"})),
+    ] {
+        assert_eq!(request(record.clone()), Severity::Review, "{record:?}");
+        assert_eq!(response(record.clone()), Severity::Review, "{record:?}");
+    }
+    // Other positions keep their keyword rows.
+    assert_eq!(request(added("/items", json!(true))), Severity::Review);
+    assert_eq!(response(added("/items", json!(true))), Severity::Review);
+    assert_eq!(
+        request(removed("/properties/a", json!(true))),
+        Severity::Breaking
+    );
+    assert_eq!(
+        response(removed("/properties/a", json!(true))),
+        Severity::Breaking
+    );
+}
+
+#[test]
+fn boolean_schema_rows() {
+    let never = value_changes(
+        &json!({"properties": {"a": true}}),
+        &json!({"properties": {"a": false}}),
+    );
+    assert_eq!(
+        never,
+        vec![changed("/properties/a", json!(true), json!(false))]
+    );
+    assert_eq!(request(never[0].clone()), Severity::Breaking);
+    assert_eq!(response(never[0].clone()), Severity::Review);
+
+    let any = value_changes(
+        &json!({"properties": {"a": false}}),
+        &json!({"properties": {"a": true}}),
+    );
+    assert_eq!(
+        any,
+        vec![changed("/properties/a", json!(false), json!(true))]
+    );
+    assert_eq!(request(any[0].clone()), Severity::NonBreaking);
+    assert_eq!(response(any[0].clone()), Severity::Review);
+
+    // Respellings report nothing.
+    assert!(
+        value_changes(
+            &json!({"properties": {"a": true}}),
+            &json!({"properties": {"a": {}}})
+        )
+        .is_empty()
+    );
+    assert!(
+        value_changes(
+            &json!({"properties": {"a": false}}),
+            &json!({"properties": {"a": {"not": {}}}})
+        )
+        .is_empty()
+    );
+}
+
+#[test]
+fn webhook_direction_swaps_schema_tables() {
+    use crate::models::OperationSurface;
+    let webhook_change = |kind: ChangeKind| Change {
+        endpoint: EndpointRef {
+            method: "POST".into(),
+            path: "webhooks/ev".into(),
+            surface: OperationSurface::Webhook,
+        },
+        kind,
+    };
+    let request_schema = |change: ValueChange| {
+        webhook_change(ChangeKind::RequestSchemaChanged {
+            media_type: None,
+            change,
+            fail_closed: None,
+        })
+    };
+    let response_schema = |change: ValueChange| {
+        webhook_change(ChangeKind::ResponseSchemaChanged {
+            status: "200".into(),
+            media_type: None,
+            change,
+            fail_closed: None,
+        })
+    };
+    let parameter_schema = |change: ValueChange| {
+        webhook_change(ChangeKind::ParameterSchemaChanged {
+            name: "q".into(),
+            location: "query".into(),
+            change,
+            fail_closed: None,
+        })
+    };
+    // A webhook body/parameter uses the response table; a webhook response
+    // uses the request table.
+    let required_added = added("/required/id", json!("id"));
+    assert_eq!(
+        severity(&request_schema(required_added.clone())),
+        Severity::NonBreaking
+    );
+    assert_eq!(
+        severity(&response_schema(removed("/required/id", json!("id")))),
+        Severity::NonBreaking
+    );
+    let enum_added = added("/enum/b", json!("b"));
+    assert_eq!(
+        severity(&parameter_schema(enum_added.clone())),
+        Severity::Review
+    );
+    assert_eq!(severity(&request_schema(enum_added)), Severity::Review);
+    // Parameter requiredness rows invert; structural rows do not.
+    let now_required = |now_required| {
+        webhook_change(ChangeKind::ParameterRequiredChanged {
+            name: "q".into(),
+            location: "query".into(),
+            now_required,
+        })
+    };
+    assert_eq!(severity(&now_required(true)), Severity::NonBreaking);
+    assert_eq!(severity(&now_required(false)), Severity::Breaking);
+    assert_eq!(
+        severity(&webhook_change(ChangeKind::ParameterAdded {
+            name: "q".into(),
+            location: "query".into(),
+            required: true,
+        })),
+        Severity::NonBreaking
+    );
+    assert_eq!(
+        severity(&webhook_change(ChangeKind::EndpointRemoved {
+            was_deprecated: false,
+        })),
+        Severity::Breaking
+    );
+    assert_eq!(
+        severity(&webhook_change(ChangeKind::EndpointAdded)),
+        Severity::NonBreaking
+    );
+}
+
+#[test]
+fn additional_properties_keyword_arms_match_lean_at_non_schema_positions() {
+    // `/allOf/not/additionalProperties` is not a schema position (the `not`
+    // under the list is not an index), yet `locate` still reports
+    // AdditionalProperties. The restored keyword arms match Severity.lean's
+    // requestRule/responseRule (Q-4).
+    let pointer = "/allOf/not/additionalProperties";
+    assert!(!crate::diff::value::schema_position(pointer));
+    assert_eq!(request(added(pointer, json!(true))), Severity::NonBreaking);
+    assert_eq!(response(added(pointer, json!(true))), Severity::NonBreaking);
+    assert_eq!(request(added(pointer, json!(false))), Severity::Breaking);
+    assert_eq!(response(added(pointer, json!(false))), Severity::Review);
+    assert_eq!(
+        request(removed(pointer, json!(true))),
+        Severity::NonBreaking
+    );
+    assert_eq!(
+        response(removed(pointer, json!(true))),
+        Severity::NonBreaking
+    );
+}
+
+#[test]
 fn severity_request_schema_review_rows() {
     // `not` reverses direction: dropping an excluded enum forbids more.
     assert_eq!(

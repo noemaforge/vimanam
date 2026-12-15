@@ -291,7 +291,12 @@ fn request_schema_severity(change: &ValueChange) -> Severity {
         // `additionalProperties` defaults to `true`, `nullable` to `false`.
         // The `additionalProperties` rows themselves are the class rows above
         // (#167): its absent value *is* *any*, so a one-sided record there is a
-        // class pair.
+        // class pair. These two keyword arms stay for a non-schema-position
+        // pointer whose `locate` is still `additionalProperties`
+        // (`/allOf/not/additionalProperties`), matching Severity.lean's
+        // `requestRule` (Q-4).
+        (Location::AdditionalProperties, kind) if at_default(kind, true) => Severity::NonBreaking,
+        (Location::AdditionalProperties, kind) if became(kind, false, true) => Severity::Breaking,
         (Location::Nullable, kind) if at_default(kind, false) => Severity::NonBreaking,
         (Location::Nullable, kind) if became(kind, true, false) => Severity::NonBreaking,
         (Location::Nullable, kind) if became(kind, false, false) => Severity::Breaking,
@@ -339,6 +344,9 @@ fn response_schema_severity(change: &ValueChange) -> Severity {
         (Location::Enum, Added(_)) => Severity::NonBreaking,
         (Location::RequiredElement, Removed(_)) => Severity::Breaking,
         (Location::RequiredElement, Added(_)) => Severity::NonBreaking,
+        // Kept for a non-schema-position pointer, matching
+        // Severity.lean's `responseRule` (Q-4).
+        (Location::AdditionalProperties, kind) if at_default(kind, true) => Severity::NonBreaking,
         (Location::Nullable, kind) if at_default(kind, false) => Severity::NonBreaking,
         (Location::Nullable, kind) if became(kind, true, false) => Severity::Breaking,
         (Location::Nullable, kind) if became(kind, false, false) => Severity::NonBreaking,

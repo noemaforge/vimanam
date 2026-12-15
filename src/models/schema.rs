@@ -129,7 +129,7 @@ impl Serialize for Schema {
 impl Schema {
     /// Whether this schema is nothing but its boolean form.
     fn is_bare_bool(&self) -> bool {
-        self.bool_schema.is_some() && self.has_no_keywords()
+        self.bool_schema.is_some() && self.reference.is_none() && self.has_no_keywords()
     }
 
     /// Whether this schema is nothing but a `$ref` (no sibling keyword).
@@ -144,7 +144,6 @@ impl Schema {
             && self.description.is_none()
             && self.schema_type.is_none()
             && self.format.is_none()
-            && self.reference.is_none()
             && self.properties.is_none()
             && self.items.is_none()
             && self.required.is_none()
@@ -304,8 +303,10 @@ pub struct Schema {
     pub content_media_type: Option<String>,
     /// `examples` (#167): sample instances. A semantic key, so it is kept
     /// (`example` is the deprecated 3.0 spelling and stays an annotation).
+    /// Kept as any JSON value rather than a `Vec`: a real-world document writes
+    /// an object here, and rejecting it would regress the corpus (B-1).
     #[serde(rename = "examples", skip_serializing_if = "Option::is_none")]
-    pub examples: Option<Vec<serde_json::Value>>,
+    pub examples: Option<serde_json::Value>,
     /// `exclusiveMinimum` (#167): a number in 3.1, a boolean modifier of
     /// `minimum` in 2.0/3.0. Kept as written, so both shapes survive.
     #[serde(rename = "exclusiveMinimum", skip_serializing_if = "Option::is_none")]
@@ -356,6 +357,25 @@ mod tests {
         let never: Schema = serde_json::from_value(json!(false)).unwrap();
         assert_eq!(never.bool_schema, Some(false));
         assert_eq!(serde_json::to_value(&never).unwrap(), json!(false));
+    }
+
+    /// B-1: `examples` is typed but lenient, so an object (or any JSON shape)
+    /// still parses and round-trips as written.
+    #[test]
+    fn examples_accept_any_shape() {
+        for value in [
+            serde_json::json!([1, {"a": 2}]),
+            serde_json::json!({"Example 1": {"value": {"a": 1}}}),
+            serde_json::json!("scalar"),
+        ] {
+            let schema: Schema =
+                serde_json::from_value(serde_json::json!({"examples": value.clone()})).unwrap();
+            assert_eq!(schema.examples, Some(value.clone()));
+            assert_eq!(
+                serde_json::to_value(&schema).unwrap(),
+                serde_json::json!({"examples": value})
+            );
+        }
     }
 
     /// JSVAL §6.1.3 allows any value, `null` included, and the docs promise it

@@ -40,6 +40,8 @@ pub(crate) use doc::DocResolver;
 pub(crate) use inspect::{schema_contains_ref, schema_json, schemas_identical};
 #[cfg_attr(not(feature = "openapi"), allow(unused_imports))]
 pub(crate) use pair::{PairResolver, RefEdge};
+#[cfg(all(test, feature = "openapi"))]
+pub(crate) use refname::schema_key_role;
 #[cfg_attr(not(feature = "openapi"), allow(unused_imports))]
 pub(crate) use refname::{component_name, pointer_segments, pointer_text, reference_name};
 #[cfg_attr(not(feature = "openapi"), allow(unused_imports))]
@@ -121,6 +123,12 @@ mod tests {
         );
         assert_eq!(key("#/$defs/X").as_deref(), Some("/$defs/X"));
         assert_eq!(key("#/$defs//$defs/").as_deref(), Some("/$defs//$defs/"));
+        // Pointer keys are RFC 6901-encoded, so an escaped slash and a nested
+        // token never collide (B-8).
+        assert_eq!(key("#/$defs/a~1b").as_deref(), Some("/$defs/a~1b"));
+        assert_eq!(key("#/$defs/a/b").as_deref(), Some("/$defs/a/b"));
+        assert_ne!(key("#/$defs/a~1b"), key("#/$defs/a/b"));
+        assert_eq!(key("#/$defs/a~0b").as_deref(), Some("/$defs/a~0b"));
         // The removed leniency: an unescaped slash is a separator.
         assert_eq!(
             key("#/components/schemas/a/b").as_deref(),
@@ -723,5 +731,81 @@ mod tests {
         assert!(!pair.direct_self_edges(&with_value_ref, &mut edges));
         let with_set_ref = json!({"type": "object", "enum": [reference("C")]});
         assert!(!pair.direct_self_edges(&with_set_ref, &mut edges));
+    }
+    fn doc_with_pointers(
+        schemas: &[(&str, Value)],
+        pointers: &[(&str, Value)],
+    ) -> crate::models::ApiDocumentation {
+        crate::models::ApiDocumentation {
+            title: "Test".into(),
+            version: "1".into(),
+            description: None,
+            summary: None,
+            license: None,
+            json_schema_dialect: None,
+            services: Vec::new(),
+            endpoints: Vec::new(),
+            servers: Vec::new(),
+            security_schemes: IndexMap::new(),
+            schemas: schemas
+                .iter()
+                .map(|(name, value)| ((*name).to_string(), schema(value.clone())))
+                .collect(),
+            unparsed_schemas: IndexMap::new(),
+            pointer_targets: pointers
+                .iter()
+                .map(|(name, value)| ((*name).to_string(), schema(value.clone())))
+                .collect(),
+            examples: IndexMap::new(),
+            declared_services: indexmap::IndexSet::new(),
+        }
+    }
+
+    #[test]
+    fn pointer_pairs() {
+        use super::PairResolver;
+        let old = doc_with_pointers(&[], &[("/$defs/P", json!({"type": "string"}))]);
+        let new = doc_with_pointers(&[], &[("/$defs/P", json!({"type": "integer"}))]);
+        let pair = PairResolver::for_docs(&old, &new);
+        assert!(pair.old.is_pointer("/$defs/P"));
+        assert!(!pair.old.is_pointer("P"));
+        assert!(!pair.is_stable("/$defs/P"));
+        let value = json!({"$ref": "#/$defs/P"});
+        let mut edges = Vec::new();
+        let (left, right) = pair.localize(&value, &value, &mut edges);
+        assert_eq!(edges.len(), 1);
+        assert_eq!(
+            edges[0].names,
+            ("/$defs/P".to_string(), "/$defs/P".to_string())
+        );
+        assert_eq!(left, json!({}));
+        assert_eq!(right, json!({}));
+        // An unchanged pointer target is stable and produces no edge change.
+        let same = PairResolver::for_docs(&old, &old);
+        assert!(same.is_stable("/$defs/P"));
+    }
+
+    #[test]
+    fn pointer_target_is_a_declared_edge() {
+        use super::DocResolver;
+        let doc = doc_with_pointers(&[], &[("/$defs/P", json!({"type": "string"}))]);
+        let resolver = DocResolver::for_doc(&doc);
+        assert!(resolver.declares("/$defs/P"));
+        assert!(resolver.is_pointer("/$defs/P"));
+        assert!(!resolver.is_unparsed("/$defs/P"));
+        assert_eq!(
+            crate::utils::resolve_schema_reference("#/$defs/P", &doc)
+                .map(|schema| schema.schema_type.clone()),
+            Some(Some("string".to_string()))
+        );
+        // A reference to a declared pointer target is an edge, not an inline.
+        let pair = super::PairResolver::for_docs(&doc, &doc);
+        let value = json!({"properties": {"a": {"$ref": "#/$defs/P"}}});
+        let mut edges = Vec::new();
+        let (left, right) = pair.localize(&value, &value, &mut edges);
+        assert_eq!(edges.len(), 1);
+        assert_eq!(edges[0].names.0, "/$defs/P");
+        assert_eq!(left, json!({"properties": {"a": {}}}));
+        assert_eq!(right, left);
     }
 }

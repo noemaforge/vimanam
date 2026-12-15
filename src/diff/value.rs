@@ -1086,6 +1086,298 @@ mod tests {
     }
 
     #[test]
+    fn boolean_spelling_does_not_change_the_record() {
+        use crate::diff::test_support::request;
+
+        // `true` -> `{"default": 1}` and `{}` -> `{"default": 1}` produce the
+        // same pointer and verdict (both Review at `/default`).
+        let from_true = value_changes(
+            &json!({"properties": {"a": true}}),
+            &json!({"properties": {"a": {"default": 1}}}),
+        );
+        let from_empty = value_changes(
+            &json!({"properties": {"a": {}}}),
+            &json!({"properties": {"a": {"default": 1}}}),
+        );
+        assert_eq!(from_true, from_empty);
+        assert_eq!(from_true.len(), 1);
+        assert_eq!(from_true[0].pointer, "/properties/a/default");
+        assert_eq!(request(from_true[0].clone()), Severity::Review);
+
+        // `true` -> `{"type": "string"}` and `{}` -> `{"type": "string"}` are
+        // both Breaking at `/type`.
+        let from_true = value_changes(
+            &json!({"properties": {"a": true}}),
+            &json!({"properties": {"a": {"type": "string"}}}),
+        );
+        let from_empty = value_changes(
+            &json!({"properties": {"a": {}}}),
+            &json!({"properties": {"a": {"type": "string"}}}),
+        );
+        assert_eq!(from_true, from_empty);
+        assert_eq!(from_true.len(), 1);
+        assert_eq!(from_true[0].pointer, "/properties/a/type");
+        assert_eq!(request(from_true[0].clone()), Severity::Breaking);
+    }
+
+    #[test]
+    fn assertion_ignores_value_positions() {
+        use crate::diff::test_support::{request, response};
+
+        // A boolean in a value position stays data.
+        let default_bool = value_changes(
+            &json!({"properties": {"a": {"default": true}}}),
+            &json!({"properties": {"a": {"default": false}}}),
+        );
+        assert_eq!(
+            default_bool,
+            vec![changed("/properties/a/default", json!(true), json!(false))]
+        );
+        assert_eq!(request(default_bool[0].clone()), Severity::Review);
+        assert_eq!(response(default_bool[0].clone()), Severity::Review);
+
+        let default_object = value_changes(&json!({"default": true}), &json!({"default": {}}));
+        assert_eq!(
+            default_object,
+            vec![changed("/default", json!(true), json!({}))]
+        );
+        assert_eq!(request(default_object[0].clone()), Severity::Review);
+        assert_eq!(response(default_object[0].clone()), Severity::Review);
+
+        // The `const` keyword removed is its own keyword row (Non-breaking in
+        // requests, Review in responses), not a boolean-schema class change.
+        let const_removed = value_changes(&json!({"const": true}), &json!({}));
+        assert_eq!(const_removed, vec![removed("/const", json!(true))]);
+        assert_eq!(request(const_removed[0].clone()), Severity::NonBreaking);
+        assert_eq!(response(const_removed[0].clone()), Severity::Review);
+
+        // `enum` members are compared by text: one removed (Breaking) and one
+        // added (Non-breaking) in requests.
+        let enum_values = value_changes(&json!({"enum": [true, 1]}), &json!({"enum": [{}, 1]}));
+        assert_eq!(
+            enum_values,
+            vec![
+                removed("/enum/true", json!(true)),
+                added("/enum/{}", json!({})),
+            ]
+        );
+        assert_eq!(request(enum_values[0].clone()), Severity::Breaking);
+        assert_eq!(request(enum_values[1].clone()), Severity::NonBreaking);
+    }
+
+    #[test]
+    fn schema_position_agrees_with_the_walk() {
+        let schema = |leaf: &str, boolean: bool| {
+            json!({
+                "type": "object",
+                "properties": {"p": boolean},
+                "patternProperties": {"^x": boolean},
+                "items": boolean,
+                "prefixItems": [boolean, boolean],
+                "allOf": [boolean],
+                "oneOf": [boolean],
+                "anyOf": [boolean],
+                "not": boolean,
+                "additionalProperties": boolean,
+                "required": [leaf],
+                "enum": [leaf],
+                "const": leaf,
+                "$defs": {"d": {"type": leaf}},
+                "definitions": {"e": {"type": leaf}},
+                "if": {"type": leaf},
+                "then": {"type": leaf},
+                "else": {"type": leaf},
+                "dependentSchemas": {"a": {"type": leaf}},
+                "contains": {"type": leaf},
+                "propertyNames": {"type": leaf},
+                "contentSchema": {"type": leaf},
+                "unevaluatedProperties": {"type": leaf},
+                "unevaluatedItems": {"type": leaf}
+            })
+        };
+        let old = schema("a", true);
+        let new = schema("b", false);
+        let changes = value_changes(&old, &new);
+        assert!(!changes.is_empty());
+        let mut saw_schema = false;
+        let mut saw_non_schema = false;
+        for change in &changes {
+            let mut node = Node::Schema;
+            for segment in change.pointer.split('/').skip(1) {
+                let segment = decode_json_pointer_token(segment);
+                node = node.child(&segment);
+            }
+            let is_schema = node == Node::Schema;
+            assert_eq!(
+                schema_position(&change.pointer),
+                is_schema,
+                "pointer {} reached {:?}",
+                change.pointer,
+                node
+            );
+            saw_schema |= is_schema;
+            saw_non_schema |= !is_schema;
+        }
+        assert!(saw_schema && saw_non_schema);
+    }
+
+    #[cfg(feature = "openapi")]
+    #[test]
+    fn schema_grammar_consumers_agree() {
+        // The 23 schema-valued keys of work-breakdown §2.4, with the role each
+        // of the six consumers gives it. Deliberate differences are pinned:
+        // the comparison walk treats applicators as opaque (#186), the
+        // deprecation-pointer test and canonicalisation descend into them, and
+        // `--schema-field` supports only the selectable subtree keywords.
+        let table: [(&str, &str, &str, &str, &str, &str, &str); 23] = [
+            (
+                "prefixItems",
+                "list",
+                "container",
+                "list",
+                "list",
+                "list",
+                "list",
+            ),
+            (
+                "items", "schema", "schema", "schema", "schema", "schema", "schema",
+            ),
+            (
+                "additionalProperties",
+                "schema",
+                "schema",
+                "schema",
+                "schema",
+                "schema",
+                "schema",
+            ),
+            (
+                "not", "schema", "schema", "schema", "opaque", "schema", "schema",
+            ),
+            ("properties", "map", "container", "map", "map", "map", "map"),
+            (
+                "patternProperties",
+                "map",
+                "container",
+                "map",
+                "map",
+                "map",
+                "map",
+            ),
+            ("allOf", "list", "container", "list", "list", "list", "list"),
+            ("oneOf", "list", "container", "list", "list", "list", "list"),
+            ("anyOf", "list", "container", "list", "list", "list", "list"),
+            ("required", "set", "set", "opaque", "opaque", "set", "set"),
+            ("enum", "set", "set", "opaque", "opaque", "set", "set"),
+            (
+                "const", "opaque", "opaque", "opaque", "opaque", "opaque", "opaque",
+            ),
+            ("$defs", "opaque", "opaque", "map", "opaque", "map", "map"),
+            (
+                "definitions",
+                "opaque",
+                "opaque",
+                "map",
+                "opaque",
+                "map",
+                "map",
+            ),
+            (
+                "if", "opaque", "opaque", "schema", "opaque", "schema", "schema",
+            ),
+            (
+                "then", "opaque", "opaque", "schema", "opaque", "schema", "schema",
+            ),
+            (
+                "else", "opaque", "opaque", "schema", "opaque", "schema", "schema",
+            ),
+            (
+                "dependentSchemas",
+                "opaque",
+                "opaque",
+                "map",
+                "opaque",
+                "map",
+                "map",
+            ),
+            (
+                "contains", "opaque", "opaque", "schema", "opaque", "schema", "schema",
+            ),
+            (
+                "propertyNames",
+                "opaque",
+                "opaque",
+                "schema",
+                "opaque",
+                "schema",
+                "schema",
+            ),
+            (
+                "contentSchema",
+                "opaque",
+                "opaque",
+                "schema",
+                "opaque",
+                "schema",
+                "schema",
+            ),
+            (
+                "unevaluatedProperties",
+                "opaque",
+                "opaque",
+                "schema",
+                "opaque",
+                "schema",
+                "schema",
+            ),
+            (
+                "unevaluatedItems",
+                "opaque",
+                "opaque",
+                "schema",
+                "opaque",
+                "schema",
+                "schema",
+            ),
+        ];
+        let node_role = |key: &str| match Node::Schema.child(key) {
+            Node::PropertyMap => "map",
+            Node::SchemaList => "list",
+            Node::Schema => "schema",
+            Node::Set(_) => "set",
+            Node::Opaque => "opaque",
+        };
+        for (key, node, resolve, pointers, selection, canonical, semantic) in table {
+            assert_eq!(node_role(key), node, "Node::child({key})");
+            assert_eq!(
+                crate::resolve::schema_key_role(key),
+                resolve,
+                "Role::child({key})"
+            );
+            assert_eq!(
+                crate::contract::openapi::schema_key_role(key),
+                pointers,
+                "is_schema_keyword_pointer({key})"
+            );
+            assert_eq!(
+                crate::markdown::schema_selection::schema_key_role(key),
+                selection,
+                "schema_selection({key})"
+            );
+            assert_eq!(
+                crate::utils::schema_key_role(key),
+                canonical,
+                "canonicalisation({key})"
+            );
+            assert_eq!(
+                crate::contract::schema_key_role(key),
+                semantic,
+                "semantic_attributes({key})"
+            );
+        }
+    }
+
+    #[test]
     fn canonical_form_is_grammar_aware() {
         assert_eq!(
             canonical_assertion(

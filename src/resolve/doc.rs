@@ -220,23 +220,12 @@ impl<'a> DocResolver<'a> {
 
         walk.stack.push(reference.to_string());
         let resolved = match target.as_ref() {
-            // A bare `{"$ref": r}` to an object resolves to the target itself,
-            // expanded in place without copying it first.
-            target @ Value::Object(_) if map.len() == 1 => {
-                self.expand(target, depth + 1, level, walk)
-            }
+            // A bare `{"$ref": r}` resolves to the target itself, whatever its
+            // JSON type (a boolean target included).
+            target if map.len() == 1 => self.expand(target, depth + 1, level, walk),
             target => {
-                // Start from the target and lay any sibling keys over it.
-                let mut merged = match target {
-                    Value::Object(target_map) => target_map.clone(),
-                    _ => Map::new(),
-                };
-                for (key, sibling) in map {
-                    if key != "$ref" {
-                        merged.insert(key.clone(), sibling.clone());
-                    }
-                }
-                self.expand(&Value::Object(merged), depth + 1, level, walk)
+                let merged = merge_sibling_keys(target, map);
+                self.expand(&merged, depth + 1, level, walk)
             }
         };
         walk.stack.pop();
@@ -341,18 +330,7 @@ impl DocResolver<'_> {
             // `definitions` entry kept as written can be `5`, #188), as
             // RefDiff.lean's `merge t []` is.
             target if map.len() == 1 => target.clone(),
-            target => {
-                let mut merged = match target {
-                    Value::Object(target_map) => target_map.clone(),
-                    _ => Map::new(),
-                };
-                for (key, sibling) in map {
-                    if key != "$ref" {
-                        merged.insert(key.clone(), sibling.clone());
-                    }
-                }
-                Value::Object(merged)
-            }
+            target => merge_sibling_keys(target, map),
         })
     }
 }
@@ -388,6 +366,44 @@ impl DocResolver<'_> {
                 .collect::<Vec<Value>>()
                 .into(),
             other => other.clone(),
+        }
+    }
+}
+
+/// Lays the `$ref` object's sibling keys over its target (siblings win). A
+/// `true` target leaves only the siblings (no `$ref`), and a `false` target
+/// stays `false`: the conjunction with `false` accepts nothing (B-4).
+fn merge_sibling_keys(target: &Value, map: &Map<String, Value>) -> Value {
+    match target {
+        Value::Bool(false) => Value::Bool(false),
+        Value::Object(target_map) => {
+            let mut merged = target_map.clone();
+            for (key, sibling) in map {
+                if key != "$ref" {
+                    merged.insert(key.clone(), sibling.clone());
+                }
+            }
+            Value::Object(merged)
+        }
+        Value::Bool(true) => {
+            let mut merged = Map::new();
+            for (key, sibling) in map {
+                if key != "$ref" {
+                    merged.insert(key.clone(), sibling.clone());
+                }
+            }
+            Value::Object(merged)
+        }
+        // A non-object, non-boolean target (an unparsed `definitions` entry
+        // kept as written) has no keywords to overlay.
+        _ => {
+            let mut merged = Map::new();
+            for (key, sibling) in map {
+                if key != "$ref" {
+                    merged.insert(key.clone(), sibling.clone());
+                }
+            }
+            Value::Object(merged)
         }
     }
 }

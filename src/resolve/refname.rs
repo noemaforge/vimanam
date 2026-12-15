@@ -49,10 +49,18 @@ pub(crate) fn pointer_segments(reference: &str) -> Option<Vec<std::borrow::Cow<'
     (!is_component_name(&segments)).then_some(segments)
 }
 
-/// The decoded pointer text of a local pointer: its tokens rejoined with `/`
-/// under a leading `/` (`#/$defs/X` is `/$defs/X`).
+/// The RFC 6901-encoded pointer text of a local pointer: each decoded token
+/// re-encoded (`~` -> `~0`, `/` -> `~1`) and joined with `/` under a leading
+/// `/` (`#/$defs/X` is `/$defs/X`; `#/$defs/a~1b` is `/$defs/a~1b`, distinct
+/// from the nested pointer `#/$defs/a/b` -> `/$defs/a/b`). The encoded form is
+/// also a valid native JSON Pointer into the input document (B-8).
 pub(crate) fn pointer_text(segments: &[std::borrow::Cow<'_, str>]) -> String {
-    format!("/{}", segments.join("/"))
+    let mut out = String::new();
+    for segment in segments {
+        out.push('/');
+        out.push_str(&segment.replace('~', "~0").replace('/', "~1"));
+    }
+    out
 }
 
 /// The key a local `$ref` names: a declared component's bare decoded name
@@ -131,6 +139,19 @@ impl Role {
             Role::Set => Role::Value,
             Role::Value | Role::Annotation => self,
         }
+    }
+}
+
+/// The role this consumer gives the value of `key` in a schema, for the
+/// grammar-agreement test (`value::schema_grammar_consumers_agree`).
+#[cfg(all(test, feature = "openapi"))]
+pub(crate) fn schema_key_role(key: &str) -> &'static str {
+    match Role::Schema.child(key) {
+        Role::Schema => "schema",
+        Role::Container => "container",
+        Role::Set => "set",
+        Role::Value => "opaque",
+        Role::Annotation => "annotation",
     }
 }
 

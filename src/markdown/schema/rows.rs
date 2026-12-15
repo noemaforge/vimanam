@@ -8,7 +8,9 @@ use anyhow::Result;
 use indexmap::IndexMap;
 
 use crate::models::{AdditionalProperties, Schema};
-use crate::utils::{resolve_schema_reference, resolve_schema_reference_merged};
+use crate::utils::{
+    resolve_schema_reference, resolve_schema_reference_merged, schema_has_overlay_siblings,
+};
 
 use super::context::SchemaContext;
 use super::labels::{
@@ -246,6 +248,42 @@ pub(super) fn push_cutoff_row(
     });
 }
 
+/// Expands one resolved `$ref` in place (inline mode, a pointer target, or a
+/// linked `$ref` carrying overlay siblings), applying the sibling overlay and
+/// guarding the reference chain against cycles. Both rendering modes use this
+/// so they produce the same effective rows (Q-1).
+#[allow(clippy::too_many_arguments)]
+fn collect_inlined_reference_rows(
+    reference: &str,
+    schema: &Schema,
+    target: &Schema,
+    field: &str,
+    required: Option<bool>,
+    rows: &mut Vec<SchemaRow>,
+    ref_stack: &mut Vec<String>,
+    depth: usize,
+    ctx: &mut SchemaContext,
+) {
+    ctx.record_use(reference, depth);
+    ref_stack.push(reference.to_string());
+    let prior_schema = ctx
+        .current_schema
+        .replace(short_schema_reference(reference));
+    // The inlined target's own row sits one edge below the ref.
+    let prior_root = std::mem::replace(&mut ctx.root_depth, depth + 1);
+    let mut merged = resolve_schema_reference_merged(reference, schema, ctx.doc)
+        .unwrap_or_else(|| target.clone());
+    if prefer_ref_description(schema)
+        && let Some(combined) = inlined_ref_description(schema, target)
+    {
+        merged.description = Some(combined);
+    }
+    collect_schema_rows(&merged, field, required, rows, ref_stack, depth + 1, ctx);
+    ctx.root_depth = prior_root;
+    ctx.current_schema = prior_schema;
+    ref_stack.pop();
+}
+
 pub(super) fn collect_schema_rows(
     schema: &Schema,
     field: &str,
@@ -312,31 +350,10 @@ pub(super) fn collect_schema_rows(
 
         // Inline mode + resolvable: expand in place, guarding against cycles.
         Some(reference) if ctx.inline => {
-            let doc = ctx.doc;
-            if let Some(resolved) = resolve_schema_reference(reference, doc) {
-                ctx.record_use(reference, depth);
-                ref_stack.push(reference.clone());
-                let prior_schema = ctx
-                    .current_schema
-                    .replace(short_schema_reference(reference));
-                // The inlined target's own row sits one edge below the ref.
-                let prior_root = std::mem::replace(&mut ctx.root_depth, depth + 1);
-                // The sibling overlay: a Schema Object holding `$ref` applies
-                // its other keywords in addition to the target, so both modes
-                // render the same effective schema (D-R6). The description is
-                // combined from the *unmerged* target for the adapters that
-                // ask for it, since the overlay already replaces it.
-                let mut merged = resolve_schema_reference_merged(reference, schema, doc)
-                    .unwrap_or_else(|| resolved.clone());
-                if prefer_ref_description(schema)
-                    && let Some(combined) = inlined_ref_description(schema, resolved)
-                {
-                    merged.description = Some(combined);
-                }
-                collect_schema_rows(&merged, field, required, rows, ref_stack, depth + 1, ctx);
-                ctx.root_depth = prior_root;
-                ctx.current_schema = prior_schema;
-                ref_stack.pop();
+            if let Some(resolved) = resolve_schema_reference(reference, ctx.doc) {
+                collect_inlined_reference_rows(
+                    reference, schema, resolved, field, required, rows, ref_stack, depth, ctx,
+                );
             } else {
                 // Inline + unresolvable.
                 rows.push(SchemaRow {
@@ -363,49 +380,51 @@ pub(super) fn collect_schema_rows(
                 });
                 return;
             }
-            match resolve_schema_reference_merged(reference, schema, ctx.doc) {
-                Some(resolved) => {
-                    ctx.record_use(reference, depth);
-                    ref_stack.push(reference.clone());
-                    let prior_schema = ctx
-                        .current_schema
-                        .replace(short_schema_reference(reference));
-                    let prior_root = std::mem::replace(&mut ctx.root_depth, depth + 1);
-                    collect_schema_rows(
-                        &resolved,
-                        field,
-                        required,
-                        rows,
-                        ref_stack,
-                        depth + 1,
-                        ctx,
-                    );
-                    ctx.root_depth = prior_root;
-                    ctx.current_schema = prior_schema;
-                    ref_stack.pop();
-                }
-                None => rows.push(SchemaRow {
+            if let Some(target) = resolve_schema_reference(reference, ctx.doc) {
+                collect_inlined_reference_rows(
+                    reference, schema, target, field, required, rows, ref_stack, depth, ctx,
+                );
+            } else {
+                rows.push(SchemaRow {
                     field: field.to_string(),
                     type_name: format!("ref {}", short_schema_reference(reference)),
                     required: required_to_string(required).to_string(),
                     description: format!("Unresolved schema reference: {reference}"),
-                }),
+                });
             }
             return;
         }
 
-        // Linked mode + resolvable: emit one row pointing at the shared definition.
-        Some(reference)
-            if let Some(resolved) = resolve_schema_reference_merged(reference, schema, ctx.doc) =>
-        {
+        // Linked mode + resolvable. A `$ref` with non-annotation siblings
+        // overlays them on the target, so it renders the effective merged
+        // schema exactly as inline mode does; a bare or annotation-only `$ref`
+        // keeps the one-row link (Q-1).
+        Some(reference) => {
+            let Some(resolved) = resolve_schema_reference(reference, ctx.doc) else {
+                rows.push(SchemaRow {
+                    field: field.to_string(),
+                    type_name: format!("ref {}", short_schema_reference(reference)),
+                    required: required_to_string(required).to_string(),
+                    description: format!("Unresolved schema reference: {reference}"),
+                });
+                return;
+            };
+            if schema_has_overlay_siblings(schema) {
+                collect_inlined_reference_rows(
+                    reference, schema, resolved, field, required, rows, ref_stack, depth, ctx,
+                );
+                return;
+            }
+            let merged = resolve_schema_reference_merged(reference, schema, ctx.doc)
+                .unwrap_or_else(|| resolved.clone());
             let name = short_schema_reference(reference);
             let description = if ctx.selected || prefer_ref_description(schema) {
                 schema
                     .description
                     .clone()
-                    .or_else(|| resolved.description.clone())
+                    .or_else(|| merged.description.clone())
             } else {
-                resolved.description.clone()
+                merged.description.clone()
             }
             .unwrap_or_else(|| "-".to_string());
             if ctx.max_depth.is_none() {
@@ -422,17 +441,6 @@ pub(super) fn collect_schema_rows(
                 },
                 required: required_to_string(required).to_string(),
                 description,
-            });
-            return;
-        }
-
-        // Any reference that couldn't be resolved (either mode).
-        Some(reference) => {
-            rows.push(SchemaRow {
-                field: field.to_string(),
-                type_name: format!("ref {}", short_schema_reference(reference)),
-                required: required_to_string(required).to_string(),
-                description: format!("Unresolved schema reference: {reference}"),
             });
             return;
         }
@@ -505,7 +513,8 @@ pub(super) fn collect_schema_rows(
 
     if let Some(prefix_items) = &schema.prefix_items {
         for (index, child_schema) in prefix_items.iter().enumerate() {
-            let child_field = format!("{field}[{index}]");
+            let source_index = composition_source_index(child_schema, index, ctx.selected);
+            let child_field = format!("{field}[{source_index}]");
             collect_schema_rows(
                 child_schema,
                 &child_field,
@@ -526,18 +535,34 @@ pub(super) fn collect_schema_rows(
         collect_schema_rows(items, &item_field, None, rows, ref_stack, depth + 1, ctx);
     }
 
-    if (ctx.max_depth.is_some() || ctx.selected)
-        && let Some(AdditionalProperties::Schema(child)) = &schema.additional_properties
-    {
-        collect_schema_rows(
-            child,
-            &format_field(field, "*"),
-            None,
-            rows,
-            ref_stack,
-            depth + 1,
-            ctx,
-        );
+    match &schema.additional_properties {
+        // A boolean `additionalProperties` is a schema position: render it as
+        // `any`/`never` where the schema table renders (#167, Q-3). Documents
+        // without one are unchanged (AC5).
+        Some(AdditionalProperties::Bool(allowed)) => {
+            rows.push(SchemaRow {
+                field: format_field(field, "*"),
+                type_name: if *allowed { "any" } else { "never" }.to_string(),
+                required: "-".to_string(),
+                description: if *allowed {
+                    "Additional properties: any".to_string()
+                } else {
+                    "No additional properties".to_string()
+                },
+            });
+        }
+        Some(AdditionalProperties::Schema(child)) if ctx.max_depth.is_some() || ctx.selected => {
+            collect_schema_rows(
+                child,
+                &format_field(field, "*"),
+                None,
+                rows,
+                ref_stack,
+                depth + 1,
+                ctx,
+            );
+        }
+        _ => {}
     }
 
     for (label, variants) in [

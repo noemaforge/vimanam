@@ -166,12 +166,37 @@ pub(crate) fn resolve_schema_reference<'a>(
         .or_else(|| doc.pointer_targets.get(&name))
 }
 
+/// Whether `schema` is a `$ref` carrying a non-annotation sibling keyword that
+/// changes the effective schema (#167). A bare or annotation-only `$ref` keeps
+/// its one-row link; one with overlay siblings renders the effective merged
+/// schema in both linked and inline modes (Q-1).
+pub(crate) fn schema_has_overlay_siblings(schema: &Schema) -> bool {
+    if schema.reference.is_none() {
+        return false;
+    }
+    serde_json::to_value(schema)
+        .ok()
+        .and_then(|value| {
+            value.as_object().map(|map| {
+                map.keys().any(|key| {
+                    key != "$ref"
+                        && !key.starts_with("x-")
+                        && !ANNOTATION_KEYS.contains(&key.as_str())
+                })
+            })
+        })
+        .unwrap_or(false)
+}
+
 /// The effective schema a `$ref` names, with the referencing schema's sibling
 /// keywords laid over the target (siblings win), exactly as resolution merges
-/// them (D-R6). A Schema Object holding `$ref` applies its other keywords *in
-/// addition to* the target (JSON Schema 2020-12 §8.2.3.1), so a linked row and
-/// `--inline-schemas` must both read this and agree. `None` when the reference
-/// does not resolve; a bare `$ref` returns the target itself.
+/// them (D-R6). This is the documented #181 overlay contract, not a JSON Schema
+/// conjunction: sibling top-level keys replace the target's, un-overlaid keys
+/// are inherited. Both linked and `--inline-schemas` rendering read this and
+/// agree. `None` when the reference does not resolve; a bare `$ref` returns the
+/// target itself. A `true` target leaves the sibling alone (with no `$ref`),
+/// and a `false` target stays `false` (the conjunction with false accepts
+/// nothing).
 pub(crate) fn resolve_schema_reference_merged(
     reference: &str,
     sibling: &Schema,
@@ -183,8 +208,20 @@ pub(crate) fn resolve_schema_reference_merged(
     }
     let mut merged = match serde_json::to_value(target).ok()? {
         Value::Object(map) => map,
-        // A boolean target has no keywords to overlay: the conjunction of a
-        // boolean and a sibling is the sibling.
+        Value::Bool(true) => {
+            let mut overlaid = sibling.clone();
+            overlaid.reference = None;
+            overlaid.bool_schema = None;
+            return Some(overlaid);
+        }
+        // Conjunction with `false` accepts nothing; never carry the sibling's
+        // `$ref` into the inline loop (B-4).
+        Value::Bool(false) => {
+            return Some(Schema {
+                bool_schema: Some(false),
+                ..Schema::default()
+            });
+        }
         _ => return Some(sibling.clone()),
     };
     let sibling_value = serde_json::to_value(sibling).ok()?;
@@ -199,8 +236,11 @@ pub(crate) fn resolve_schema_reference_merged(
 /// Keys that document a schema without changing the shape it accepts. They are
 /// dropped before comparison so a reworded description is not a "change".
 /// `deprecated` is tracked at the endpoint level instead. Schema-level
-/// `examples` is semantic (#167) and is not in this list.
-pub(crate) const ANNOTATION_KEYS: [&str; 4] = ["description", "title", "example", "deprecated"];
+/// `examples` is semantic (#167) and is not in this list. `$schema` is
+/// deliberately ignored: Vimanam does not switch vocabularies, so a changed
+/// dialect declaration is not reported (Q-2, B-10).
+pub(crate) const ANNOTATION_KEYS: [&str; 5] =
+    ["description", "title", "example", "deprecated", "$schema"];
 
 /// Keywords whose value is a map of *names* to schemas. The names are data, so
 /// annotation stripping must not touch them (a property may be called
@@ -234,13 +274,30 @@ const SCHEMA_LIST_KEYS: [&str; 4] = ["allOf", "oneOf", "anyOf", "prefixItems"];
 /// Keywords whose value is an order-insensitive set.
 const SET_KEYS: [&str; 2] = ["required", "enum"];
 
+/// The role canonicalisation gives the value of `key` in a schema, for the
+/// grammar-agreement test (`value::schema_grammar_consumers_agree`).
+#[cfg(all(test, feature = "openapi"))]
+pub(crate) fn schema_key_role(key: &str) -> &'static str {
+    if SCHEMA_MAP_KEYS.contains(&key) {
+        "map"
+    } else if SCHEMA_LIST_KEYS.contains(&key) {
+        "list"
+    } else if SCHEMA_KEYS.contains(&key) {
+        "schema"
+    } else if SET_KEYS.contains(&key) {
+        "set"
+    } else {
+        "opaque"
+    }
+}
+
 /// Rewrites a (resolved) schema value into a canonical form so that two
 /// semantically equal schemas compare equal and, when they differ, the
 /// differences are reported in a stable order:
 ///
 /// - `required` and `enum` arrays are sorted (their order carries no meaning),
 ///   and so are the members of a multi-type `type` ([`canonicalize_type_union`]);
-/// - `description`, `title`, `example`, `deprecated` and every `x-*`
+/// - `description`, `title`, `example`, `deprecated`, `$schema` and every `x-*`
 ///   extension are removed from schema objects (never from the property name
 ///   maps under `properties`, where such a key is a field name); schema
 ///   `examples` is semantic and kept (#167);
@@ -753,6 +810,90 @@ mod tests {
         assert_ne!(a, b);
         assert_eq!(a, json!({"examples": ["a"], "type": "string"}));
         assert_eq!(b, json!({"examples": ["b"], "type": "string"}));
+    }
+
+    #[test]
+    fn resolve_schema_reference_merged_handles_boolean_targets() {
+        use super::{resolve_schema_reference_merged, schema_has_overlay_siblings};
+
+        let mut doc = doc_with_schemas(&[
+            ("Anything", json!(true)),
+            ("Never", json!(false)),
+            (
+                "Pet",
+                json!({"type": "object", "properties": {"id": {"type": "integer"}}}),
+            ),
+        ]);
+        doc.pointer_targets
+            .insert("/$defs/Bool".into(), schema(json!(true)));
+        doc.pointer_targets
+            .insert("/$defs/Never".into(), schema(json!(false)));
+
+        let overlaid = schema(json!({
+            "$ref": "#/components/schemas/Anything",
+            "description": "overlay",
+            "properties": {"x": {"type": "string"}}
+        }));
+        assert!(schema_has_overlay_siblings(&overlaid));
+        let merged =
+            resolve_schema_reference_merged("#/components/schemas/Anything", &overlaid, &doc)
+                .unwrap();
+        assert_eq!(merged.reference, None);
+        assert_eq_schema(
+            &merged,
+            json!({
+                "description": "overlay",
+                "properties": {"x": {"type": "string"}}
+            }),
+        );
+
+        let never_sibling = schema(json!({
+            "$ref": "#/components/schemas/Never",
+            "properties": {"x": {"type": "string"}}
+        }));
+        let merged =
+            resolve_schema_reference_merged("#/components/schemas/Never", &never_sibling, &doc)
+                .unwrap();
+        assert_eq!(merged.bool_schema, Some(false));
+        assert_eq!(merged.reference, None);
+
+        // A pointer target behaves the same way.
+        let pointer_sibling = schema(json!({
+            "$ref": "#/$defs/Bool",
+            "description": "overlay"
+        }));
+        let merged =
+            resolve_schema_reference_merged("#/$defs/Bool", &pointer_sibling, &doc).unwrap();
+        assert_eq!(merged.reference, None);
+        assert_eq!(merged.description.as_deref(), Some("overlay"));
+        let pointer_never = schema(json!({
+            "$ref": "#/$defs/Never",
+            "description": "overlay"
+        }));
+        let merged =
+            resolve_schema_reference_merged("#/$defs/Never", &pointer_never, &doc).unwrap();
+        assert_eq!(merged.bool_schema, Some(false));
+
+        // A bare reference returns the target itself; an annotation-only
+        // sibling is not an overlay for the linked one-row path.
+        let bare = schema(json!({"$ref": "#/components/schemas/Anything"}));
+        assert!(!schema_has_overlay_siblings(&bare));
+        let merged =
+            resolve_schema_reference_merged("#/components/schemas/Anything", &bare, &doc).unwrap();
+        assert_eq!(merged.bool_schema, Some(true));
+        let described = schema(json!({
+            "$ref": "#/components/schemas/Pet",
+            "description": "the pet"
+        }));
+        assert!(!schema_has_overlay_siblings(&described));
+        let merged =
+            resolve_schema_reference_merged("#/components/schemas/Pet", &described, &doc).unwrap();
+        assert_eq!(merged.description.as_deref(), Some("the pet"));
+        assert_eq!(merged.reference, None);
+    }
+
+    fn assert_eq_schema(schema: &Schema, expected: Value) {
+        assert_eq!(serde_json::to_value(schema).unwrap(), expected);
     }
 
     #[test]

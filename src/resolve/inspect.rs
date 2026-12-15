@@ -188,7 +188,7 @@ fn typed_values(schema: &Schema) -> impl Iterator<Item = &Value> + '_ {
     schema
         .const_value
         .iter()
-        .chain(schema.examples.iter().flatten())
+        .chain(schema.examples.iter())
         .chain(schema.exclusive_minimum.iter())
         .chain(schema.exclusive_maximum.iter())
 }

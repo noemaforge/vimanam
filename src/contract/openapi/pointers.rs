@@ -181,13 +181,49 @@ pub(super) fn pointer_key(details: &Value) -> PointerKey {
 
 /// True when `pointer` addresses a schema `deprecated` keyword.
 ///
-/// Name maps (`properties`, `patternProperties`, `definitions`, `$defs`) and
-/// composition lists (`allOf`, `oneOf`, `anyOf`) consume the next token.
-/// Single-schema keywords (`items`, `not`, `additionalProperties`, `if`,
-/// `then`, `else`) are already inside the child schema, so that token is
+/// Name maps (`properties`, `patternProperties`, `definitions`, `$defs`,
+/// `dependentSchemas`) and composition/tuple lists (`allOf`, `oneOf`, `anyOf`,
+/// `prefixItems`) consume the next token. Single-schema keywords (`items`,
+/// `not`, `additionalProperties`, `if`, `then`, `else`,
+/// `unevaluatedProperties`, `unevaluatedItems`, `contains`, `propertyNames`,
+/// `contentSchema`) are already inside the child schema, so that token is
 /// tested. `schema` is the argument-attribute wrapper around a body schema.
 pub(super) fn is_schema_deprecation_pointer(pointer: &str) -> bool {
     is_schema_keyword_pointer(pointer, "deprecated")
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Node {
+    Schema,
+    Name,
+    Index,
+    Opaque,
+}
+
+fn advance_node(node: Node, token: &str) -> Node {
+    match node {
+        Node::Schema => match token {
+            "properties" | "patternProperties" | "definitions" | "$defs" | "dependentSchemas" => {
+                Node::Name
+            }
+            "allOf" | "oneOf" | "anyOf" | "prefixItems" => Node::Index,
+            "items"
+            | "not"
+            | "additionalProperties"
+            | "if"
+            | "then"
+            | "else"
+            | "unevaluatedProperties"
+            | "unevaluatedItems"
+            | "contains"
+            | "propertyNames"
+            | "contentSchema"
+            | "schema" => Node::Schema,
+            _ => Node::Opaque,
+        },
+        Node::Name | Node::Index => Node::Schema,
+        Node::Opaque => Node::Opaque,
+    }
 }
 
 pub(super) fn is_schema_keyword_pointer(pointer: &str, keyword: &str) -> bool {
@@ -197,30 +233,24 @@ pub(super) fn is_schema_keyword_pointer(pointer: &str, keyword: &str) -> bool {
     if path.is_empty() {
         return false;
     }
-    #[derive(Clone, Copy, PartialEq, Eq)]
-    enum Node {
-        Schema,
-        Name,
-        Index,
-        Opaque,
-    }
     let mut node = Node::Schema;
     for token in path.split('/').map(crate::utils::decode_json_pointer_token) {
         if node == Node::Schema && token == keyword {
             return true;
         }
-        node = match node {
-            Node::Schema => match &*token {
-                "properties" | "patternProperties" | "definitions" | "$defs" => Node::Name,
-                "allOf" | "oneOf" | "anyOf" => Node::Index,
-                "items" | "not" | "additionalProperties" | "if" | "then" | "else" | "schema" => {
-                    Node::Schema
-                }
-                _ => Node::Opaque,
-            },
-            Node::Name | Node::Index => Node::Schema,
-            Node::Opaque => Node::Opaque,
-        };
+        node = advance_node(node, &token);
     }
     false
+}
+
+/// The role this consumer gives the value of `key` in a schema, for the
+/// grammar-agreement test (`value::schema_grammar_consumers_agree`).
+#[cfg(all(test, feature = "openapi"))]
+pub(crate) fn schema_key_role(key: &str) -> &'static str {
+    match advance_node(Node::Schema, key) {
+        Node::Schema => "schema",
+        Node::Name => "map",
+        Node::Index => "list",
+        Node::Opaque => "opaque",
+    }
 }

@@ -20,7 +20,8 @@ use super::labels::short_schema_reference;
 use super::rows::{collect_schema_rows, write_rows};
 
 /// Distinct component schemas transitively reachable from `roots` through
-/// `$ref`s (properties, items, additionalProperties and compositions), counted
+/// `$ref`s (properties, patternProperties, items, prefixItems,
+/// additionalProperties and compositions), counted
 /// up to `cap + 1` so a huge graph stops early. Deterministic: a set size.
 pub(crate) fn reachable_component_count<'a>(
     doc: &'a ApiDocumentation,
@@ -45,8 +46,14 @@ pub(crate) fn reachable_component_count<'a>(
         if let Some(properties) = &schema.properties {
             stack.extend(properties.values());
         }
+        if let Some(patterns) = &schema.pattern_properties {
+            stack.extend(patterns.values());
+        }
         if let Some(items) = schema.items.as_deref() {
             stack.push(items);
+        }
+        if let Some(prefix_items) = &schema.prefix_items {
+            stack.extend(prefix_items);
         }
         if let Some(AdditionalProperties::Schema(child)) = &schema.additional_properties {
             stack.push(child);
@@ -134,13 +141,23 @@ impl<'a> InlineRowCounter<'a> {
                 self.walk(child, depth + 1);
             }
         }
+        if let Some(patterns) = &schema.pattern_properties {
+            for child in patterns.values() {
+                self.walk(child, depth + 1);
+            }
+        }
         if let Some(items) = schema.items.as_deref() {
             self.walk(items, depth + 1);
         }
-        if self.selected
-            && let Some(AdditionalProperties::Schema(child)) = &schema.additional_properties
-        {
+        for child in schema.prefix_items.iter().flatten() {
             self.walk(child, depth + 1);
+        }
+        match &schema.additional_properties {
+            Some(AdditionalProperties::Bool(_)) => self.rows += 1,
+            Some(AdditionalProperties::Schema(child)) if self.selected => {
+                self.walk(child, depth + 1);
+            }
+            _ => {}
         }
         for variants in [&schema.all_of, &schema.one_of, &schema.any_of]
             .into_iter()

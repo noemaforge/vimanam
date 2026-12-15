@@ -798,6 +798,49 @@ where
     Ok(names.into_iter().collect())
 }
 
+#[cfg(feature = "openapi")]
+const SCHEMA_MAPS: &[&str] = &[
+    "properties",
+    "patternProperties",
+    "definitions",
+    "$defs",
+    "dependentSchemas",
+];
+#[cfg(feature = "openapi")]
+const SCHEMA_CHILDREN: &[&str] = &[
+    "schema",
+    "items",
+    "not",
+    "additionalProperties",
+    "if",
+    "then",
+    "else",
+    "unevaluatedProperties",
+    "unevaluatedItems",
+    "contains",
+    "propertyNames",
+    "contentSchema",
+];
+#[cfg(feature = "openapi")]
+const SCHEMA_ARRAYS: &[&str] = &["allOf", "oneOf", "anyOf", "prefixItems"];
+
+/// The role this consumer gives the value of `key` in a schema, for the
+/// grammar-agreement test (`value::schema_grammar_consumers_agree`).
+#[cfg(all(test, feature = "openapi"))]
+pub(crate) fn schema_key_role(key: &str) -> &'static str {
+    if SCHEMA_MAPS.contains(&key) {
+        "map"
+    } else if SCHEMA_ARRAYS.contains(&key) {
+        "list"
+    } else if SCHEMA_CHILDREN.contains(&key) {
+        "schema"
+    } else if matches!(key, "required" | "enum") {
+        "set"
+    } else {
+        "opaque"
+    }
+}
+
 // Strip descriptive annotations only at schema objects, not named property keys.
 #[cfg(feature = "openapi")]
 pub(super) fn semantic_attributes(value: &Value) -> Value {
@@ -808,17 +851,6 @@ pub(super) fn semantic_attributes(value: &Value) -> Value {
         Value::Bool(false) => return json!({"not": {}}),
         _ => {}
     }
-    const SCHEMA_MAPS: &[&str] = &["properties", "patternProperties", "definitions", "$defs"];
-    const SCHEMA_CHILDREN: &[&str] = &[
-        "schema",
-        "items",
-        "not",
-        "additionalProperties",
-        "if",
-        "then",
-        "else",
-    ];
-    const SCHEMA_ARRAYS: &[&str] = &["allOf", "oneOf", "anyOf", "prefixItems"];
     let Some(map) = value.as_object() else {
         return value.clone();
     };
@@ -953,6 +985,92 @@ mod tests {
             ChangeKind::ConstraintChanged,
         ] {
             assert_eq!(json!(kind).as_str().unwrap(), kind.as_str());
+        }
+    }
+    #[cfg(feature = "openapi")]
+    fn parse_contract_spec(value: &Value) -> crate::ApiDocumentation {
+        crate::parse_openapi_bytes(&serde_json::to_vec(value).unwrap(), "json", None).unwrap()
+    }
+
+    #[cfg(feature = "openapi")]
+    fn contract_spec() -> Value {
+        json!({
+            "openapi": "3.1.0",
+            "info": {"title": "t", "version": "1"},
+            "paths": {
+                "/v1/items": {"get": {"operationId": "listItems", "responses": {"200": {
+                    "description": "ok", "content": {"application/json": {
+                        "schema": {"$ref": "#/components/schemas/Shared"}
+                    }}
+                }}}}
+            },
+            "webhooks": {"itemCreated": {"post": {
+                "requestBody": {"content": {"application/json": {
+                    "schema": {"$ref": "#/components/schemas/Shared"}
+                }}},
+                "responses": {"200": {"description": "Acknowledged"}}
+            }}},
+            "components": {"schemas": {"Shared": {"type": "object",
+                "properties": {"id": {"type": "string"}}}}}
+        })
+    }
+
+    #[cfg(feature = "openapi")]
+    #[test]
+    fn cite_round_trips_every_entity() {
+        let surface = crate::contract::openapi::adapt(&parse_contract_spec(&contract_spec()));
+        for entity in &surface.entities {
+            let cited = surface.cite(entity);
+            assert_eq!(
+                entity_id(cited.format, entity.kind, &cited.coordinate),
+                entity.id,
+                "citation round-trip failed for {entity:?}"
+            );
+            let resolved = surface
+                .entities
+                .iter()
+                .find(|other| other.id == cited.id)
+                .unwrap_or_else(|| panic!("{cited:?} does not resolve"));
+            assert_eq!(resolved.id, entity.id);
+        }
+    }
+
+    #[cfg(feature = "openapi")]
+    #[test]
+    fn every_use_id_resolves() {
+        let old = contract_spec();
+        let mut new = old.clone();
+        new["paths"] = json!({
+            "/v2/items": {"get": {"operationId": "listItems", "responses": {"200": {
+                "description": "ok", "content": {"application/json": {
+                    "schema": {"$ref": "#/components/schemas/Shared"}
+                }}
+            }}}}
+        });
+        new["components"]["schemas"]["Shared"]["properties"]["id"]["type"] = json!("integer");
+        let old_api = parse_contract_spec(&old);
+        let new_api = parse_contract_spec(&new);
+        let old_surface = crate::contract::openapi::adapt(&old_api);
+        let new_surface = crate::contract::openapi::adapt(&new_api);
+        let changes = crate::contract::openapi::diff_with(
+            &old_api,
+            &new_api,
+            crate::diff::EndpointMatching::Moves,
+        )
+        .unwrap();
+        let ids: std::collections::HashSet<&str> = old_surface
+            .entities
+            .iter()
+            .chain(&new_surface.entities)
+            .map(|entity| entity.id.as_str())
+            .collect();
+        for change in &changes {
+            for id in &change.uses {
+                assert!(
+                    ids.contains(id.as_str()),
+                    "{id} does not resolve: {change:#?}"
+                );
+            }
         }
     }
 }
