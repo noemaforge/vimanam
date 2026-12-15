@@ -1,14 +1,19 @@
 /-
 # Oracle vectors for `Severity.lean` and `EnumReport.lean`
 
-* `locate`, `underNot` against `diff::value::locate` / `under_not`, on fixed
-  pointers (keyword lookalikes under `properties`, `not` at several depths)
-  and random pointers over a small vocabulary of keywords and names.
+* `locate`, `underNot` and `schemaPosition` against `diff::value::locate`,
+  `diff::value::under_not` and `diff::value::schema_position`, on fixed
+  pointers (keyword lookalikes under `properties`, `not` at several depths, the
+  index rule under `allOf`/`anyOf`) and random pointers over a small vocabulary
+  of keywords and names.
 * `requestSeverity`, `responseSeverity`, and `requestSeverity` again for
   parameters, against `diff::severity` on `RequestSchemaChanged`,
-  `ResponseSchemaChanged` and `ParameterSchemaChanged`: every fixed pointer
-  with every change kind (each `Val` in each position), then random pointers
-  with random kinds (parameters: the random pairs only).
+  `ResponseSchemaChanged` and `ParameterSchemaChanged`: every fixed pointer with
+  every change kind its position can hold, then random pointers with random
+  kinds (parameters: the random pairs only).
+* `severityOn` on both surfaces against `diff::severity_on`: the three schema
+  variants over every fixed pointer with every kind its position can hold, and
+  every structural change kind, on `.path` and on `.webhook`.
 * `severity` on every structural `ChangeKind` (all flag combinations).
 * `severity` on `ComponentSchemaChanged`, both directions, negated and plain:
   the retarget record (`/$ref`, `changed other other`), the root pointer with
@@ -17,8 +22,17 @@
   `{"enum": new}` (an absent side is `{}`): the pointers and kinds in order,
   and each change's request and response verdict.
 
-Values: `tru`, `fls`, `null` are JSON `true`, `false`, `null`; `other` is the
-string `"x"`. Pointer tokens never contain `~` or `/`, so a pointer is
+## Values
+
+A value is spelled the way its **pointer's position** writes it (#167), and one
+`Val` has several spellings: `any_schema` is `true`, `{}` or `{"default": 5}`,
+`never_schema` is `false`, `{"not": {}}` or `{"not": true}`. The three tables
+are emitted once per spelling, so a Rust `assertion` that read the spelling
+instead of the class disagrees with the model. A data position holds `true`,
+`false`, `null` or the string `"x"`; a schema position holds the assertion
+classes, which is what `domain` says.
+
+Pointer tokens never contain `~` or `/`, so a pointer is
 `"/" ++ tokens joined by "/"` (the Rust test checks this).
 -/
 import VimanamProofs.EnumReport
@@ -44,18 +58,55 @@ def locName : Loc → String
   | .constValue => "const"
   | .other => "other"
 
-def valName : Val → String
-  | .tru => "true"
-  | .fls => "false"
-  | .null => "null"
-  | .anySchema => "any_schema"
-  | .neverSchema => "never_schema"
-  | .other => "other"
+def surfaceName : Surface → String
+  | .path => "path"
+  | .webhook => "webhook"
 
-def kindJson : Kind → Json
-  | .added v => toJson #["added", valName v]
-  | .removed v => toJson #["removed", valName v]
-  | .changed a b => toJson #["changed", valName a, valName b]
+/-- The spellings of a value at a pointer's position. A value outside the
+position's domain (`tru` at a schema position) keeps its own single spelling,
+which is a legal value there too; `domain` is what a vector draws from. -/
+def valNames (p : Pointer) (v : Val) : List String :=
+  match v with
+  | .tru => ["true"]
+  | .fls => ["false"]
+  | .null => ["null"]
+  | .other => ["other"]
+  | .anySchema =>
+    if schemaPosition p then ["true", "empty_object", "annotation_only_object"] else ["true"]
+  | .neverSchema =>
+    if schemaPosition p then ["false", "not_empty", "not_true"] else ["false"]
+
+/-- The values a pointer can hold: the assertion classes at a schema position,
+the value itself at a data position (#167). `allVals` stays the full domain
+because the theorems quantify over every `Val`; a vector must not pair a value
+with a position it cannot occur at. -/
+def domain (p : Pointer) : List Val :=
+  if schemaPosition p then [.anySchema, .neverSchema, .other]
+  else [.tru, .fls, .null, .other]
+
+/-- Every change kind a pointer can hold: one value from its domain in each
+position, and every pair of them. -/
+def kindsAt (p : Pointer) : List Kind :=
+  (domain p).map .added ++ (domain p).map .removed ++
+    (domain p).flatMap fun a => (domain p).map (.changed a)
+
+/-- One spelling of a kind at `p`, for the vectors whose point is the surface
+and not the spelling: the first spelling of each value. -/
+def kindJsonOne (p : Pointer) (k : Kind) : Json :=
+  match k with
+  | .added v => toJson #["added", (valNames p v).headD "other"]
+  | .removed v => toJson #["removed", (valNames p v).headD "other"]
+  | .changed a b =>
+    toJson #["changed", (valNames p a).headD "other", (valNames p b).headD "other"]
+
+/-- Every spelling of a kind at `p`: the spelling gate. -/
+def kindJson (p : Pointer) (k : Kind) : List Json :=
+  match k with
+  | .added v => (valNames p v).map fun s => toJson #["added", s]
+  | .removed v => (valNames p v).map fun s => toJson #["removed", s]
+  | .changed a b =>
+    (valNames p a).flatMap fun sa => (valNames p b).map fun sb =>
+      toJson #["changed", sa, sb]
 
 instance : Inhabited Val := ⟨.other⟩
 instance : Inhabited Kind := ⟨.added .other⟩
@@ -70,22 +121,27 @@ def fixedPointers : List Pointer := [
   ["nullable"], ["properties", "a", "nullable"], ["format"], ["allOf", "0"],
   ["allOf", "0", "required", "b"], ["items"], ["default", "type"],
   ["not"], ["not", "type"], ["not", "enum", "x"], ["items", "not", "nullable"],
-  ["properties", "not", "type"], ["allOf", "not"], ["patternProperties", "^a", "type"]
+  ["properties", "not", "type"], ["allOf", "not"], ["patternProperties", "^a", "type"],
+  ["const"], ["const", "x"], ["properties", "a", "const"],
+  ["prefixItems"], ["prefixItems", "0"], ["prefixItems", "0", "type"],
+  ["dependentRequired", "a", "0"], ["unevaluatedProperties"],
+  ["anyOf", "0", "not"], ["allOf", "items"], ["allOf", "0", "not"]
 ]
 
 def vocabulary : List String := [
   "properties", "patternProperties", "allOf", "oneOf", "anyOf", "items",
   "additionalProperties", "not", "required", "enum", "type", "nullable",
-  "format", "default", "a", "0", "x"
+  "format", "default", "a", "0", "x",
+  "const", "prefixItems", "dependentRequired", "unevaluatedProperties"
 ]
 
 def genPointer : Gen Pointer := do
   let n ← below 6
   many n (pick vocabulary)
 
-def genKind : Gen Kind := do
-  let v ← pick allVals
-  let w ← pick allVals
+def genKind (p : Pointer) : Gen Kind := do
+  let v ← pick (domain p)
+  let w ← pick (domain p)
   pick [.added v, .removed v, .changed v w]
 
 def ptrJson (p : Pointer) : Json := toJson p.toArray
@@ -95,7 +151,8 @@ def locateCases (ps : List Pointer) : List Json :=
     (toJson #[toJson (locName (locate p)), toJson (underNot p), toJson (schemaPosition p)])
 
 def tableCases (f : Pointer → Kind → Severity) (pairs : List (Pointer × Kind)) : List Json :=
-  pairs.map fun (p, k) => case (toJson #[ptrJson p, kindJson k]) (toJson (sevName (f p k)))
+  pairs.flatMap fun (p, k) =>
+    (kindJson p k).map fun kj => case (toJson #[ptrJson p, kj]) (toJson (sevName (f p k)))
 
 def structural : List Change :=
   [.endpointAdded, .endpointRemoved false, .endpointRemoved true, .endpointMoved,
@@ -126,6 +183,16 @@ def changeJson : Change → Json
   | .responseMediaTypeRemoved => toJson #["response_media_type_removed"]
   | _ => toJson #["schema"]
 
+/-- A change's JSON, with a schema change carrying its pointer and kind. -/
+def changeJsonAt : Change → Json
+  | .parameterSchemaChanged p k =>
+    toJson #[toJson "parameter_schema_changed", ptrJson p, kindJsonOne p k]
+  | .requestSchemaChanged p k =>
+    toJson #[toJson "request_schema_changed", ptrJson p, kindJsonOne p k]
+  | .responseSchemaChanged p k =>
+    toJson #[toJson "response_schema_changed", ptrJson p, kindJsonOne p k]
+  | c => changeJson c
+
 def directionName : Direction → String
   | .request => "request"
   | .response => "response"
@@ -136,11 +203,22 @@ def componentCases (pairs : List (Pointer × Kind)) : List Json :=
     -- The retarget record (a `$ref` pointed at another component) is a
     -- `Changed` at `/$ref`, pinned here as Review in every combination
     -- without `unparsed` (the flag is never set on it).
-    ((["$ref"], Kind.changed .other .other) ::
-        allKinds.map (fun k => (([] : Pointer), k)) ++ pairs).map fun (p, k) =>
-      case (toJson #[toJson (directionName d), toJson negated, ptrJson p, kindJson k,
-          toJson unparsed])
-        (toJson (sevName (failClosed unparsed (severity (.componentSchemaChanged d negated p k)))))
+    (((["$ref"], Kind.changed .other .other) : Pointer × Kind) ::
+        (kindsAt []).map (fun k => (([] : Pointer), k)) ++ pairs).flatMap fun (p, k) =>
+      (kindJson p k).map fun kj =>
+        case (toJson #[toJson (directionName d), toJson negated, ptrJson p, kj,
+            toJson unparsed])
+          (toJson (sevName (failClosed unparsed (severity (.componentSchemaChanged d negated p k)))))
+
+/-- One change rated on both surfaces. -/
+def surfaceCases (changes : List Change) : List Json :=
+  changes.flatMap fun c =>
+    [ case (toJson #[toJson "path", changeJsonAt c]) (toJson (sevName (severityOn .path c))),
+      case (toJson #[toJson "webhook", changeJsonAt c]) (toJson (sevName (severityOn .webhook c))) ]
+
+def schemaChanges (pairs : List (Pointer × Kind)) : List Change :=
+  pairs.flatMap fun (p, k) =>
+    [.parameterSchemaChanged p k, .requestSchemaChanged p k, .responseSchemaChanged p k]
 
 def enumJson : EnumReport.Enum → Json
   | none => Json.null
@@ -154,7 +232,7 @@ def enums : List EnumReport.Enum := none :: subsets.map some
 def enumCases : List Json :=
   enums.flatMap fun o => enums.map fun n =>
     let out := (EnumReport.report o n).map fun (p, k) =>
-      toJson #[toJson ("/" ++ "/".intercalate p), kindJson k,
+      toJson #[toJson ("/" ++ "/".intercalate p), kindJsonOne p k,
         toJson (sevName (requestSeverity p k)), toJson (sevName (responseSeverity p k))]
     case (toJson #[enumJson o, enumJson n]) (toJson out.toArray)
 
@@ -163,17 +241,18 @@ def seed : UInt64 := 0x5EEDD1FF
 def vectors : Vectors :=
   run seed do
     let randomPtrs ← many 300 genPointer
-    let fixedPairs := fixedPointers.flatMap fun p => allKinds.map fun k => (p, k)
-    let randomPairs ← many 300 (do return (← genPointer, ← genKind))
+    let fixedPairs := fixedPointers.flatMap fun p => (kindsAt p).map fun k => (p, k)
+    let randomPairs ← many 300 (do let p ← genPointer; return (p, ← genKind p))
     let pairs := fixedPairs ++ randomPairs
     return {
       model := "Severity"
       seed := seed
       notes := [
-        "Values: true, false, null as JSON; other is the string \"x\".",
+        "Values are spelled the way the pointer's position writes them: at a schema position any_schema is \"true\", \"empty_object\" or \"annotation_only_object\" and never_schema is \"false\", \"not_empty\" or \"not_true\"; at a data position a value is \"true\", \"false\", \"null\" or \"other\" (the string \"x\"). A kind is emitted once per spelling of each value it carries.",
         "A pointer is its tokens; none contains '~' or '/', so the Rust pointer is \"/\" + tokens joined by \"/\" (\"\" for []).",
-        "request/response: every fixed pointer with every change kind, then 300 random (pointer, kind) pairs; parameter: the random pairs only (same Rust table as request).",
+        "request/response: every fixed pointer with every kind its position can hold, then 300 random (pointer, kind) pairs; parameter: the random pairs only (same Rust table as request).",
         "component: [direction, negated, pointer, kind, unparsed]; the pointer is relative to the component; unparsed (#188) applies failClosed; the retarget record ([\"$ref\"], changed other other), the root with every kind, then the first 100 random pairs, for each direction and negated flag.",
+        "severity_on: [surface, change], where a schema change is [tag, pointer, kind]; both surfaces for the three schema variants over every fixed pointer and for every structural change, so the surface delegation and the rows that do not move are both pinned.",
         "Changed with equal sides is included: diff_values never emits it, but severity must still agree.",
         "enum_report: the enum keyword of a root schema, old and new each absent (null) or a list of distinct integers; output is [pointer, kind, request verdict, response verdict] per reported change, in order."
       ]
@@ -192,6 +271,8 @@ def vectors : Vectors :=
           cases := tableCases (fun p k => severity (.parameterSchemaChanged p k)) randomPairs },
         { lean := "Severity.responseSeverity", rust := "diff::severity(ResponseSchemaChanged)",
           cases := tableCases responseSeverity pairs },
+        { lean := "Severity.severityOn", rust := "diff::severity_on",
+          cases := surfaceCases (schemaChanges fixedPairs ++ structural) },
         { lean := "Severity.severity", rust := "diff::severity(structural ChangeKind)",
           cases := structural.map fun c => case (changeJson c) (toJson (sevName (severity c))) },
         { lean := "Severity.severity", rust := "diff::severity(ComponentSchemaChanged)",
