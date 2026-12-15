@@ -41,7 +41,7 @@ Conversion flags cannot be combined with subcommands (`diff`, `completions`, `ma
 | `--service-filter <NAME[,...]>` | Include only matching services (comma-separated) |
 | `--path-filter <PATTERN>` | Include only paths containing `<PATTERN>` |
 | `--method-filter <METHOD[,...]>` | Include only matching methods (comma-separated) |
-| `--operation <METHOD PATH>` | Render exact operation (repeatable; e.g. `"GET /users"`, `"RPC pkg.Svc.Call"`, `"QUERY Query.user"`) |
+| `--operation <METHOD PATH>` | Render exact operation (repeatable; e.g. `"GET /users"`, `"POST webhooks/newPet"`, `"RPC pkg.Svc.Call"`, `"QUERY Query.user"`). For an OpenAPI webhook operation, `PATH` is its identity `webhooks/NAME`; path operations use their exact path template |
 | `--operation-id <ID>` | Render exact case-sensitive `operationId` or RPC/GraphQL coordinate (repeatable) |
 | `--exclude-deprecated` | Hide deprecated operations |
 | `--required-only` | Show only required parameters |
@@ -55,7 +55,7 @@ Conversion flags cannot be combined with subcommands (`diff`, `completions`, `ma
 | `--inline-schemas` | `false` | Expand `$ref` schemas inline instead of linking to `Schema Definitions`; bounded at depth 2 when the expansion would exceed 2,000,000 schema rows and `--schema-depth` is unset |
 | `--schema-depth <0..=24>` | unbounded; `2` for a selected slice (standalone `--schema` / `--schema-field`, or `--operation` / `--operation-id` with `--detail full --include-schemas`) whose roots transitively reach more than 200 component schemas, or for an `--inline-schemas` render that would expand more than 2,000,000 schema rows | Cap schema traversal edges from each root (`0` keeps roots only) |
 | `--schema <NAME>` | — | Read named schema directly with full metadata (repeatable); bounded at depth 2 when it reaches more than 200 component schemas |
-| `--schema-field <NAME#POINTER>` | — | Read schema subtree and ancestor metadata via RFC 6901 pointer (repeatable) |
+| `--schema-field <NAME#POINTER>` | — | Read schema subtree and ancestor metadata via RFC 6901 pointer (repeatable). Selectors walk `properties/NAME`, `patternProperties/NAME`, `items`, `additionalProperties`, `prefixItems/INDEX` and composition/`INDEX` |
 | `--include-examples` | `false` | Include request/response examples (effective only at `--detail full`) |
 | `--include-auth` | `false` | Include servers and security schemes |
 | `--max-tokens <N>` | — | Fit single-file output to approximate token budget (using `--token-estimator`), stepping detail down |

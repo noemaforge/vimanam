@@ -63,11 +63,20 @@ Key Git-ref guarantees:
 - Automatic candidate discovery applies only to OpenAPI specs; Protobuf and GraphQL require `--spec` or paired `--from-spec`/`--to-spec`.
 - Historical `.proto` imports stay confined to repository-relative `-I` roots and reject symlinked `.proto` files.
 
+## OpenAPI operation identity and webhooks
+
+OpenAPI operations are matched by their identity:
+
+- A path operation is `(METHOD, path)` with the exact path template (without Swagger 2 `basePath`).
+- A webhook operation is `(METHOD, webhooks/NAME)`, where `NAME` is the key under `webhooks` exactly as written. The identity string `webhooks/NAME` is also what `--operation` accepts and what appears in `native.path` and v1 `endpoint.path`. Because path templates start with `/`, the two identities cannot collide.
+
+Webhooks are matched exactly: a renamed webhook is a removal plus an addition, not a move (the move pairing below applies to path operations only). Their direction is inverted because the provider initiates the request and the consumer implements it: a webhook's `requestBody` and parameters behave like a response (rated by the response column; widening can break the consumer), and its `responses` behave like a request (rated by the request column). The requiredness parameter rows invert accordingly, and a component reached by a path response and a webhook body shares one response-direction fact. `--fail-on-breaking` treats a webhook body break as breaking for the consumer.
+
 ## OpenAPI moved-operation pairing
 
 In OpenAPI Markdown and contract v2 JSON output, Vimanam pairs removed and added operations of the same HTTP method that moved to a new path:
 
-1. Matches exact `(METHOD, path)` pairs first.
+1. Matches exact `(METHOD, path)` pairs first (webhook operations use `(METHOD, webhooks/NAME)` and are matched exactly, never moved).
 2. Pairs remaining removed and added operations of the same method by unique `operationId` across the full old and new specs.
 3. Pairs remaining leftovers by path equality after normalizing whole `v<digits>` version segments (`/api/v1/items` ↔ `/api/v2/items`).
 
@@ -91,7 +100,7 @@ OpenAPI `$ref` targets are compared as edges, the way `oasdiff` does: each pair 
 
 A component sent in requests and returned in responses gets one row per direction, each classified by its own rule table, so `--fail-on-breaking` fails when either direction breaks. Changes inside an operation's own inline schemas stay on that operation. This keeps densely cross-linked specs fast: a change under Stripe's 97-node reference cycle is one row, not one per reference path (millions).
 
-Only schema positions the rule tables understand (the schema itself, `properties`, `items`, `additionalProperties`, `allOf`/`oneOf`/`anyOf` and `not`) count as uses of a component. A `$ref` under `default`, `const`, an `enum` member, `if`/`then`/`else`, `prefixItems` or `$defs` is expanded in place instead, so a change reached that way appears at its full pointer (for example `/default/type`, or `/enum/<member>/type` for an `enum` member that is a reference) and is classified `review`. Rewriting an `enum` member without changing what it resolves to (pointing it at an identical component, or inlining it) is one `review` change, not a removed and an added member.
+Only schema positions the rule tables understand (the schema itself, `properties` and `patternProperties` values, `items`, `additionalProperties`, `allOf`/`oneOf`/`anyOf`/`prefixItems` members and `not`) count as uses of a component. A `$ref` under `default`, `const`, an `enum` member, `if`/`then`/`else`, `dependentSchemas`, `contains`, `propertyNames`, `unevaluated*` or `$defs` is expanded in place instead, so a change reached that way appears at its full pointer (for example `/default/type`, or `/enum/<member>/type` for an `enum` member that is a reference) and is classified `review`. Rewriting an `enum` member without changing what it resolves to (pointing it at an identical component, or inlining it) is one `review` change, not a removed and an added member.
 
 A schema that moves between a `$ref` and an inline copy is compared field by field, also for a recursive component: writing `$ref: Node` as an inline copy of `Node` unrolled a level or two is no change, and a change inside the unrolled copy is reported where it is, with its own verdict. The expansion is bounded (64 levels on one path, 4,096 expansions per schema): past that the reference is compared as written and fails closed: the `$ref` row there is breaking, so a change hidden behind the limit still trips `--fail-on-breaking`. The bound is per pair of schemas compared, not per use: operations, media types and the request and response that carry the same schema share one comparison, and each still gets its own rows.
 

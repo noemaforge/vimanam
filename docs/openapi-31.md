@@ -193,32 +193,47 @@ The two rules are deliberately different:
 | Object | Siblings allowed | Effect |
 | --- | --- | --- |
 | Reference Object (`parameters`, `responses`, `requestBodies`, `pathItems`, `headers`, `links`, `examples`, `callbacks`) | `summary`, `description` only | override the target's; any other sibling is ignored |
-| Schema Object holding `$ref` | any keyword | applies **in addition to** the target (a conjunction) |
+| Schema Object holding `$ref` | any keyword | **overlay**: each sibling top-level key replaces the target's; un-overlaid keys are inherited |
 
 `summary`/`description` on a Reference Object are **new in 3.1**: OAS 3.0.4's
 Reference Object has `$ref` alone, so the same bytes mean different things under
 the two versions. Vimanam reads the 3.1 meaning whenever a 3.1 document is
 given, and never rejects a 3.0 document that carries one.
 
+[N] JSCORE §8.2.3.1 makes sibling keywords apply **in addition to** `$ref` (a
+conjunction). [D] Vimanam deliberately approximates that rule with an
+**overlay**: resolution lays each sibling top-level key over the target (the
+sibling wins) and inherits every key the siblings do not override, matching the
+overlay contract in [Neutral contract and JSON v2](neutral-contract-v2.md).
+A target change under an overlaid top-level key is therefore not reported for
+a use whose sibling overrides it. This is a documented approximation of JSON
+Schema's conjunction, not a claim that the two semantics are identical.
+
 - **PARSE** — A Reference Object with an unknown sibling is not an error
   ("SHALL be ignored"). A Schema Object with any sibling beside `$ref` is
   valid. A parser that treats `$ref` as terminal is not reading 3.1.
 - **RENDER** — The override wins where the reference is used, and the target's
-  text is the fallback. For a schema `$ref`, the effective schema is the
-  conjunction of target and siblings, so the sibling `required`, `properties`,
-  `enum`, `type` and `description` are all shown at the use site — the linked
-  table and `--inline-schemas` agree about this. [I]
+  text is the fallback. For a schema `$ref` carrying non-annotation siblings,
+  both the linked table and `--inline-schemas` render the effective merged
+  (overlay) schema at the use site, with the same rows: the sibling `required`,
+  `properties`, `enum`, `type` and `description` are shown there. A bare or
+  annotation-only `$ref` keeps its one-row link in linked mode (and expands
+  under `--inline-schemas`). [I]
 - **DIFF** — Non-annotation siblings of a schema `$ref` are compared, because
-  they narrow the referenced schema: `{"$ref": "#/components/schemas/Pet"}`
-  gaining `"required": ["id"]` is a real narrowing, reported as the masked key's
-  own change at the reference. Annotation siblings (`description`, `title`,
-  `example`, `deprecated`, `x-*`) are stripped before the walk and produce no
-  fact. `examples` is **not** one of them: it is a semantic sibling, compared at
-  the use exactly as `default` is (Review, at `/examples/N`), and it is the
-  overlay key for that member — a target's `examples` change is not reported for
-  a use whose sibling overrides them. The deprecated `example` remains an
-  annotation. Reference Object `summary`/`description` overrides produce no fact
-  either: they are documentation, not contract. [D]
+  they override the referenced schema's top-level keys: `{"$ref":
+  "#/components/schemas/Pet"}` gaining `"required": ["id"]` is a real narrowing,
+  reported as the masked key's own change at the reference. Each overlaid
+  sibling is compared at the reference with its effective value (the sibling's,
+  else the target's); a change in the target under an overlaid top-level key is
+  not reported for a use that reaches it only through that overlay. Annotation
+  siblings (`description`, `title`, `example`, `deprecated`, `x-*`; `$schema`
+  is also ignored) are stripped before the walk and produce no fact. `examples`
+  is **not** one of them: it is a semantic sibling, compared at the use exactly
+  as `default` is (Review, at `/examples/N` for an array or as written
+  otherwise), and it is the overlay key for that member — a target's `examples`
+  change is not reported for a use whose sibling overrides them. The deprecated
+  `example` remains an annotation. Reference Object `summary`/`description`
+  overrides produce no fact either: they are documentation, not contract. [D]
 - A `summary` sibling beside a *schema* `$ref` is not an annotation in
   Vimanam's canonical form, so it survives and is compared as a masked key; its
   verdict is Review because no rule names it. [D]
@@ -239,28 +254,30 @@ Object reference to be unresolvable."
   pointer's tokens are decoded (`~1` is `/`, `~0` is `~`). Vimanam resolves
   every local `#/…` reference it is given, by decoding the pointer and
   navigating the document. A reference it cannot resolve stays unresolved; it
-  is never silently discarded. A resolved pointer target is identified by its
-  decoded pointer, leading `/` included (`/$defs/X`), which no component name
-  containing no `/` can equal; a component is matched first, so the residual
-  case — a component whose name itself contains a `/` — is the only shadowing
-  this can produce. A `/` that is not escaped is a token separator, so a
-  component whose name contains a `/` must be referenced as `a~1b`; Vimanam
-  reads the unescaped `#/components/schemas/a/b` as a pointer to the key `b`
-  under the key `a`, which is what RFC 6901 says it is, and stops treating it
-  as the component name `a/b`. [D]
+  is never silently discarded. A resolved pointer target is keyed by its
+  **RFC 6901-encoded pointer text**, leading `/` included: `#/$defs/X` is
+  `/$defs/X`, while `#/$defs/a~1b` (the key `a/b`) is `/$defs/a~1b` and
+  `#/$defs/a/b` (key `a` then key `b`) is `/$defs/a/b`; the two are distinct
+  targets and do not collide. A component is matched first, so only a component
+  name that itself starts with `/` (written `~1…` in a reference) can shadow a
+  pointer key of the same encoded text. A `/` that is not escaped is a token
+  separator, so a component whose name contains a `/` must be referenced as
+  `a~1b`; Vimanam reads the unescaped `#/components/schemas/a/b` as the pointer
+  `/components/schemas/a/b`, which is what RFC 6901 says it is, and stops
+  treating it as the component name `a/b`. [D]
 - **RENDER** — A resolved pointer is shown like any other schema reference:
   inline at the use site, with a de-duplicated anchor derived from the whole
   pointer, so `#/$defs/Pet` and `#/components/schemas/Pet` cannot shadow each
   other's heading. A `$defs` target is **not** a declared named type: it is not
   listed in *Schema Definitions* and it is not a `--schema` root by its bare
   name (see [Known limitations](#known-limitations)). [I]
-- **DIFF** — A pointer target is compared as a pair, keyed by the decoded
-  pointer, exactly as a declared component is: the reference is an edge, so a
-  change inside the target is reported once per reaching use and a `$ref`
-  retargeted between two pointer targets is a retarget fact. A change inside a
-  pointer target that no use reaches is reported by nothing, because no
-  instance can observe it. Renaming a `$defs` member and updating the reference
-  is a retarget (Review), not an add plus a remove. [D]
+- **DIFF** — A pointer target is compared as a pair, keyed by its RFC 6901
+  encoded pointer text, exactly as a declared component is: the reference is an
+  edge, so a change inside the target is reported once per reaching use and a
+  `$ref` retargeted between two pointer targets is a retarget fact. A change
+  inside a pointer target that no use reaches is reported by nothing, because
+  no instance can observe it. Renaming a `$defs` member and updating the
+  reference is a retarget (Review), not an add plus a remove. [D]
 - A pointer target is not an entity in the neutral contract, so it has no
   `ve2_` ID and no `references` edge. Its changes are therefore reported **per
   reaching use**: the fact's subject is the argument or result entity that
@@ -305,18 +322,29 @@ boolean is a type error.
 - **RENDER** — A boolean schema has no `type`, no rows and no description. It
   renders as `any` (`true`) or `never` (`false`) rather than as an empty table,
   and a boolean component renders as one row in *Schema Definitions*. [I]
-- **RENDER — which positions are reached.** The renderer walks a schema through
-  `properties` and `patternProperties` values, `items`, `prefixItems` elements,
-  `allOf`/`oneOf`/`anyOf` members and `additionalProperties`, plus the roots it
-  is given directly: a component schema, `Parameter.schema`, `MediaType.schema`
-  and a response `schema`. A boolean at one of those twelve positions renders as
-  above. The other eleven positions listed above — `not`, `if`/`then`/`else`,
-  `unevaluatedProperties`, `unevaluatedItems`, `contains`, `propertyNames`,
-  `dependentSchemas`, `$defs` and `contentSchema` — are schemas that the
-  *renderer* does not visit at all, for objects as much as for booleans: a
-  `contains` schema produces no row today, and adding one is a rendering
-  feature, not a boolean-schema fix. They parse, round-trip and are compared;
-  they render nothing. [I]
+- **RENDER — which positions are reached.** Schema tables are rendered from
+  these roots: a component schema (in *Schema Definitions* or `--schema`), the
+  request-body schema (the first body media-type schema that has one), and the
+  first 2xx response schema (plus GraphQL argument root types for GraphQL
+  documents). Within a schema the renderer walks `properties` and
+  `patternProperties` values, `items`, `prefixItems` elements,
+  `allOf`/`oneOf`/`anyOf` members and `additionalProperties`: a boolean at one
+  of those walked positions renders as above. A boolean `additionalProperties`
+  renders its own row — `any` with "Additional properties: any" for `true`, or
+  `never` with "No additional properties" for `false` — while a schema-valued
+  `additionalProperties` is walked only when `--schema-depth` or a field
+  selection is active (unchanged from before). `Parameter.schema` and non-first
+  media-type schemas are parsed and diffed but are not rendered as schema tables
+  (see [Known limitations](#known-limitations)). The remaining schema-valued
+  keywords — `not`, `if`/`then`/`else`, `unevaluatedProperties`,
+  `unevaluatedItems`, `dependentRequired`, `contains`, `propertyNames`,
+  `dependentSchemas`, `$defs` and `contentSchema` — are not walked for rows:
+  the renderer shows `not`, `if`/`then`/`else`, `unevaluatedProperties`/
+  `unevaluatedItems` and `dependentRequired` as compact details in the schema
+  row's Description cell (for example `Conditional: if any, then never, else
+  any`, `Must not match never`, `No other items (including through allOf)`),
+  and produces no row for `contains`, `propertyNames`, `dependentSchemas`,
+  `$defs` or `contentSchema`. They parse, round-trip and are compared. [I]
 - **DIFF** — Schemas are compared by what they assert, not by how they are
   spelled. Comparison uses a **canonical form** of each side, computed at a
   schema position and nowhere else: `true` becomes `{}` and `false` becomes
@@ -348,7 +376,7 @@ boolean is a type error.
 
   | Class | Values |
   | --- | --- |
-  | *any* | `true`, or an object **none of whose keys asserts**: the keys canonicalisation drops (`description`, `title`, `example`, `deprecated`), plus `default`, `examples`, `readOnly`, `writeOnly`, `format`, `$comment` and `x-*`. The `content*` annotations are deliberately not here — see below |
+  | *any* | `true`, or an object **none of whose keys asserts**: the keys canonicalisation drops (`description`, `title`, `example`, `deprecated`, `$schema`), plus `default`, `examples`, `readOnly`, `writeOnly`, `format`, `$comment` and `x-*`. The `content*` annotations are deliberately not here — see below |
   | *never* | `false`, or an object whose only asserting key is `not` with an *any* value — `{"not": {}}`, `{"not": true}`, `{"not": {"default": 5}}` |
   | constraint | everything else |
 
@@ -390,7 +418,7 @@ boolean is a type error.
   | From | To | Request | Response | Reading |
   | --- | --- | --- | --- | --- |
   | *any* | *any*, equal canonical forms | no fact | no fact | a respelling: `true` ↔ `{}`, `{"description": …}` → `{}` |
-  | *any* | *any*, different canonical forms | the keyword rows | the keyword rows | not a class fact: a reported key is Review at `/default`, `/format`, `/examples/N`, and an added assertion is the keyword's own row |
+  | *any* | *any*, different canonical forms | the keyword rows | the keyword rows | not a class fact: a reported key is Review at `/default`, `/format`, `/examples/...`, and an added assertion is the keyword's own row |
   | *never* | *never* | no fact | no fact | a respelling |
   | anything else | *never* | Breaking | Review | narrows to nothing |
   | *never* | anything else | Non-breaking | Review | widens from nothing |
@@ -531,11 +559,13 @@ expression for the API. The `identifier` field is mutually exclusive of the
 `url` field"; `name` is the only required field.
 
 - **PARSE** — Both optional. A document with both `identifier` and `url` is
-  non-conforming; Vimanam accepts it and renders both, because nothing requires
-  a reader to reject it.
+  non-conforming; Vimanam accepts it rather than rejecting it, because nothing
+  requires a reader to reject it.
 - **RENDER** — `summary` sits beside `title` and `description` in the preamble;
   `identifier` is rendered as a licence expression and is not linkified (an
-  SPDX id such as `Apache-2.0` is not a URL). [I]
+  SPDX id such as `Apache-2.0` is not a URL). When `identifier` is present it
+  wins over `name`/`url`; otherwise the licence line shows the name (and URL in
+  parentheses when present). [I]
 - **DIFF** — Purely descriptive; no fact. [D]
 
 ## Path Item `servers`
@@ -548,8 +578,9 @@ OpenAPI Object level, it will be overridden by this value."
   the root `servers`", whose own default when absent is a Server Object with
   `url: "/"`.
 - **RENDER** — Where a path declares its own servers, they are the effective base
-  URL for that path's operations; rendering the root servers instead would be a
-  factual error. [I]
+  URLs for that path's operations; the operation line shows the first one as
+  `**Server:** <url>`. Rendering the root servers instead would be a factual
+  error. [I]
 - **DIFF** — Not compared, like root `servers`. A changed base URL changes where
   clients send requests, but Vimanam has never compared servers and inventing a
   verdict here would be a new rule with no evidence behind it. [D]
@@ -564,10 +595,16 @@ to their own types.
 - **PARSE** — `{"type": "mutualTLS"}` with an optional `description` is a
   complete Security Scheme. No reader may demand `name`, `in`, `scheme` or
   `flows`.
-- **RENDER** — A `mutualTLS` scheme is described as client-certificate
-  authentication, without empty name/location rows. [I]
+- **RENDER** — With `--include-auth`, a security scheme is listed in the
+  Authentication section as its `description` followed by its `type` in
+  parentheses; a `mutualTLS` scheme therefore renders as the description
+  followed by `(mutualTLS)` (empty description when none is given), without
+  empty name/location rows. [I]
 - **DIFF** — Security schemes are outside the schema and structural rules and
   produce no fact. [D]
+- Security schemes are parsed and rendered only: they are not entities in the
+  neutral contract surface and carry no neutral attributes (see
+  [Known limitations](#known-limitations)).
 
 ## `type` arrays
 
@@ -606,9 +643,10 @@ value is equal to the value of the keyword."
 
 - **PARSE** — Any JSON value, `null`, `false`, objects and arrays included. It
   is a keyword, not a type, and is never coerced into `type`.
-- **RENDER** — "Always `X`", with `X` rendered as JSON, including `false` and
-  `null`, which truthiness easily loses. A `const` beside `type` narrows the
-  type; both are shown. [I]
+- **RENDER** — In the schema row's Description cell (no rows): `Always` plus
+  the value as JSON in backticks (for example ``Always `"widget"` ``),
+  including `false` and `null`, which truthiness easily loses. A `const` beside
+  `type` narrows the type; both are shown. [I]
 - **DIFF** — Presence and value are compared. `const` added narrows (the schema
   now admits one value); removed widens. `const: a → b` is a removal of `a` and
   an addition of `b`, which is neither a pure narrowing nor a pure widening, so
@@ -643,10 +681,11 @@ an array there.
   is one schema (boolean included) in 3.1, 3.0 and 2.0 alike. `prefixItems: []`
   is technically invalid ("MUST be a non-empty array") but its assertion
   behaviour is defined, so it is read rather than rejected.
-- **RENDER** — A tuple is rendered positionally (`0: string`, `1: integer`,
-  `2+: never`), not as one `items` row, and an `items` beside `prefixItems` is
-  labelled as the additional-items schema. Dropping `prefixItems` would render a
-  tuple as an unconstrained array, the opposite of the contract. [I]
+- **RENDER** — A tuple is rendered positionally as rows (`[0] string`,
+  `[1] integer`, `[2+] never` for `items: false`), not as one `items` row, and
+  an `items` beside `prefixItems` is labelled as the additional-items schema
+  (`[N+]`). Dropping `prefixItems` would render a tuple as an unconstrained
+  array, the opposite of the contract. [I]
 - **DIFF** — Element positions are schema positions, so a change inside one is
   rated by the keyword it changes, exactly as inside `items`. The `prefixItems`
   keyword itself (gained, lost, or an element gained or lost) is Review, because
@@ -675,9 +714,9 @@ behavior as an empty object".
   tool cannot compile is a document it cannot fully evaluate, not an invalid
   document: the specification says property names "SHOULD be a valid regular
   expression".
-- **RENDER** — Each pattern is a documented constraint ("properties matching
-  `^foo`: string"). A renderer that shows only `properties` loses every
-  pattern-constrained field. [I]
+- **RENDER** — Each pattern renders as a `*` row with its schema and the
+  description suffix `matches /<pattern>/`. A renderer that shows only
+  `properties` loses every pattern-constrained field. [I]
 - **DIFF** — Compared per pattern key with the member-add/remove shape of
   `properties`: a pattern key added is rated as a property added, a pattern key
   removed as a property removed. This is a **convention that points the opposite
@@ -698,9 +737,12 @@ on `prefixItems`, `items` and `contains`.
 
 - **PARSE** — Schema or boolean, in any schema object. They are **not**
   interchangeable with `additionalProperties: false` or `items: false`.
-- **RENDER** — "No properties other than those listed anywhere in this schema,
-  including through `allOf`" — the "including through `allOf`" is the
-  user-visible difference from `additionalProperties`. [I]
+- **RENDER** — Rendered in the schema row's Description cell (no rows):
+  `No other properties (including through allOf)` / `No other items (including
+  through allOf)` for `false`, or `No other properties except <schema>` /
+  `No other items except <schema>` for a schema-valued keyword; `true` adds no
+  detail. The "including through `allOf`" is the user-visible difference from
+  `additionalProperties`. [I]
 - **DIFF** — Review, always. No local direction exists: the keyword's meaning is
   a function of annotations produced by *other* keywords in the same object and
   by in-place applicators, and the test suite's "can't see inside cousins" group
@@ -721,8 +763,9 @@ property is present"; "Omitting this keyword has the same behavior as an empty
 object".
 
 - **PARSE** — An object of arrays of unique strings.
-- **RENDER** — "If `bar` is present then `foo` is required", because a plain
-  field table cannot show a *conditional* requirement. [I]
+- **RENDER** — Rendered in the schema row's Description cell (no rows) as
+  ``If `bar` then `foo` is required`` (plural `are` for several names), because
+  a plain field table cannot show a *conditional* requirement. [I]
 - **DIFF** — Review. A direction is locally available (adding a dependency key
   narrows, adding a member to a dependency's array narrows, removing widens), but
   taking it needs a grammar node that says "a map of sets of property names",
@@ -744,8 +787,10 @@ when `if` is absent".
 - **PARSE** — Three optional schema-valued keywords, booleans included.
   `then`/`else` without `if` are normative no-ops; `if` alone is assertion-free
   but still produces annotations, which can change `unevaluated*`.
-- **RENDER** — "If `foo` is `X`, `bar` is required; otherwise `baz` is
-  required." Three independent constraint groups would be misleading. [I]
+- **RENDER** — Rendered in the schema row's Description cell (no rows) as
+  `Conditional: if <schema>, then <schema>, else <schema>` (each present part
+  only, with a schema named by reference or type label and booleans as
+  `any`/`never`). Three independent constraint groups would be misleading. [I]
 - **DIFF** — Review, always. Swapping which branch a value takes is neither
   narrowing nor widening in general, and the `then`/`else`-without-`if` no-op is
   not special-cased: it is reported as a Review change, a false positive that
@@ -759,8 +804,9 @@ it fails to validate successfully against the schema defined by this keyword."
 `false`, `not: true` is `false`, and `not: false` is `true`.
 
 - **PARSE** — Any schema, booleans included.
-- **RENDER** — "must **not** match …"; rendering a negation as a positive
-  constraint inverts the contract. [I]
+- **RENDER** — Rendered in the schema row's Description cell (no rows) as
+  `Must not match <schema>`; rendering a negation as a positive constraint
+  inverts the contract. [I]
 - **DIFF** — Everything at or beneath a `not` is Review in both tables, because
   `not` reverses every compatibility direction. `not: false` (a no-op) is
   reported as Review rather than as nothing: a false Review never gates. [D]
@@ -774,9 +820,10 @@ keywords strings, meaningful only on strings. [N] OAS 3.1.1 §4.8.24.3.1: `forma
 the data, but are treated as annotations instead of being validated directly."
 
 - **PARSE** — Two optional strings.
-- **RENDER** — They are the only way to say "this string contains
-  base64-encoded JSON"; dropping them turns an opaque blob into an untyped
-  string. [I]
+- **RENDER** — Rendered in the schema row's Description cell (no rows) as
+  `Content: <encoding> of <media>` (or the one present): they are the only way
+  to say "this string contains base64-encoded JSON", and dropping them turns an
+  opaque blob into an untyped string. [I]
 - **DIFF** — Review. No assertion direction exists — the keywords cannot make an
   instance invalid — so a Breaking verdict would be unjustifiable, and a silent
   pass would hide a documented-contract change from a human reader. [D]
@@ -815,14 +862,21 @@ that these values be valid against the associated schema." [N] OAS 3.1.1
 §4.8.24.2: "The `example` field has been deprecated in favor of the JSON Schema
 `examples` keyword. Use of `example` is discouraged."
 
-- **PARSE** — An array of anything, not necessarily valid against the schema
-  (RECOMMENDED, not MUST). Members are never type-checked against the schema.
-- **RENDER** — `examples` are shown, and preferred over the deprecated `example`
-  when both are present. This is the only place where Vimanam renders schema
-  *values*. [I]
-- **DIFF** — Compared, as Review, at `/examples/N`. This is a deliberate change
-  of policy: `examples` was an annotation and invisible to `diff`, which meant an
-  example rewrite was silent. It is now a semantic key like `default` — the same
+- **PARSE** — Lenient: any JSON shape is accepted and preserved as written, not
+  only the array JSVAL §9.5 requires. Real-world documents write an object here
+  (for example `{"Example 1": {"value": {...}}}`), and rejecting that shape
+  would regress real-world documents; the keyword is typed so it leaves
+  `extensions`, but its value is kept as `serde_json::Value`. Array members are
+  never type-checked against the schema (RECOMMENDED, not MUST).
+- **RENDER** — `examples` are shown as JSON in the schema row's Description
+  cell (an array or an object alike), and preferred over the deprecated
+  `example` when both are present; `const` is likewise rendered there as
+  ``Always `X` ``. [I]
+- **DIFF** — Compared, as Review: an array member at `/examples/N`; a non-array
+  value at its own pointer beneath `/examples` (for example
+  `/examples/Example1/value/a`). This is a deliberate change of policy:
+  `examples` was an annotation and invisible to `diff`, which meant an example
+  rewrite was silent. It is now a semantic key like `default` — the same
   treatment in every walk: canonicalisation keeps it, the comparison reports it,
   a `$ref` sibling overrides the target's for that use, and it is *any* in the
   assertion class because no instance is invalid because of an example. The
@@ -831,11 +885,11 @@ that these values be valid against the associated schema." [N] OAS 3.1.1
   it. [D]
 - The change is visible in **both** contracts. `--contract 1` shares the
   comparison path, so a document whose schema-level `examples` changed gains
-  `/examples/N` Review records in v1 output as well as v2. No v1 record kind is
-  added, no existing `vc1_` ID moves, and the v1 exit gate cannot move, because
-  every such fact is Review — Review never trips `--fail-on-breaking`. This is
-  the same shape as a `$defs` change, which v1 also reports now that it can see
-  it. [D]
+  `/examples/...` Review records in v1 output as well as v2. No v1 record kind
+  is added, no existing `vc1_` ID moves, and the v1 exit gate cannot move,
+  because every such fact is Review — Review never trips `--fail-on-breaking`.
+  This is the same shape as a `$defs` change, which v1 also reports now that it
+  can see it. [D]
 - Because the fact carries the member's value in `details`, that value is part of
   the fact's `vc2_` ID: changing an example changes the ID of the fact that
   reports it. The neutral contract's exclusion list says prose, comments, titles
@@ -1118,7 +1172,20 @@ location (for example a `type` change inside `prefixItems`, which moves from
 change and is listed in `CHANGELOG.md` as a Change ID impact. The same applies to
 an assertion-class fact: a `not` that appeared or vanished is reported once at
 the schema position that holds it, so that fact's `kind` and `details` — and
-therefore its ID — change.
+therefore its ID — change. Two further intentional moves are listed there too:
+a `$ref` under `prefixItems` is now a component edge, so a change in its target
+is one component-pair fact (v2 `component_schema_changed` at `/type`, v1 with
+`component` and a component-relative pointer) rather than an inline use-site
+fact at `/prefixItems/0/...`; and at `additionalProperties`, two-sided object
+pairs take the keyword rows instead of one fact at `/additionalProperties`
+(`true` → `{"type": "string"}` is a Breaking `field_type_changed` fact at
+`/additionalProperties/type`; `true` → `{"default": 5}` and `true` →
+`{"format": "date"}` move to `/additionalProperties/default` and
+`/additionalProperties/format`; `true` ↔ `{}` removes the former fact). The
+matching independent type `surface_changed` facts move with them. Suppression
+lists keyed on the old `/additionalProperties` or `/prefixItems/...` IDs need
+the new IDs. `CHANGELOG.md` records the full Change ID impact and migration
+note.
 
 **Native locations.** A fact's `native` carries `method` and `path`; for a
 webhook, `path` is the identity string `webhooks/NAME`. The identity string is
@@ -1146,21 +1213,23 @@ record is added or removed.
 
 | Change | v1 effect | Can it move the v1 gate? |
 | --- | --- | --- |
-| schema-level `examples` becomes semantic | new `/examples/N` **Review** records for documents that have them | no — Review never trips `--fail-on-breaking` |
+| schema-level `examples` becomes semantic | new `/examples/...` **Review** records for documents that have them (array members at `/examples/N`, other shapes beneath `/examples`) | no — Review never trips `--fail-on-breaking` |
 | a boolean schema in a schema position | a class record is emitted where one opaque `Changed` record was, and a respelling that canonicalises to the same value (`true` ↔ `{}`) is no record at all; a component root `true` → `false` is Breaking in requests, `false` → `true` is Non-breaking | yes, and that is the point: the class rows are what make a boolean schema's verdict meaningful, and `true` did not parse at all before |
-| the assertion-class rows, for the **object** spellings too | "became *never*" (`{}` → `{"not": {}}`, `{"not": {"type": "string"}}` → `{"not": {}}`, `absent` → `{"not": {}}`) is one Breaking fact in requests instead of one or two Review facts; "left *never*" (`{"not": {}}` → `{"type": "string"}`) is Review instead of one Breaking plus one Review; at `additionalProperties`, `true` → `{"type": "string"}` is Breaking instead of Review, `{}` or `true` written or dropped is Non-breaking instead of Review, and `true` ↔ `{}` produces no record instead of one Review; a class fact is reported at the schema position that holds the value, so `{"not": {}}` → `{"not": false}` moves from `/properties/a/not` to `/properties/a`, and `true` → `{"default": 5}` / `true` → `{"format": "date"}` move from `/additionalProperties` to `/additionalProperties/default` and `/additionalProperties/format` | yes, in both directions — each is the class row replacing a verdict that depended on how the same assertion was spelled, which is the defect this rule exists to remove |
+| the assertion-class rows, for the **object** spellings too | "became *never*" (`{}` → `{"not": {}}`, `{"not": {"type": "string"}}` → `{"not": {}}`, `absent` → `{"not": {}}`) is one Breaking fact in requests instead of one or two Review facts; "left *never*" (`{"not": {}}` → `{"type": "string"}`) is Review instead of one Breaking plus one Review; at `additionalProperties`, `true` → `{"type": "string"}` is Breaking instead of Review, `{}` written or dropped is Non-breaking instead of Review (writing or dropping `true` was already Non-breaking), and `true` ↔ `{}` produces no record instead of one Review; a class fact is reported at the schema position that holds the value, so `{"not": {}}` → `{"not": false}` moves from `/properties/a/not` to `/properties/a`, and `true` → `{"default": 5}` / `true` → `{"format": "date"}` move from `/additionalProperties` to `/additionalProperties/default` and `/additionalProperties/format` | yes, in both directions — each is the class row replacing a verdict that depended on how the same assertion was spelled, which is the defect this rule exists to remove |
 | `1` vs `1.0` (`enum`, `const`, a scalar) | the spurious removed/added pair (`enum`) or `Changed` record (`const`, a scalar) disappears | yes — a false Breaking stops gating; this is a defect fix, not a new rule |
 
 Apart from the `changes` array and the `summary` counts (`review` grows with
 every added Review record; `breaking` and `non_breaking` shrink with the
 spurious number pair), every other v1 byte is unchanged: no record kind is
 added, no details key is added, and no `vc1_` ID of a surviving fact moves — a
-fact the class rows replace is a new record with its own ID, or is gone. No
-fixture under `tests/fixtures/` contains schema-level `examples`, `$defs`, `not`,
-`const`, `patternProperties` or `prefixItems`, and none contains a numeric `enum`
-or `const` member, so no pinned v1 record moves — which is why the pinned
-`vc1_8efeff46…` is asserted unedited rather than updated. The class rows do
-reach documents that have none of those keys, through `additionalProperties`'
+fact the class rows replace is a new record with its own ID, or is gone. The
+new `tests/fixtures/openapi31_*.json` fixtures do exercise schema-level
+`examples`, `$defs`, `not`, `const`, `patternProperties` and `prefixItems`, but
+they are new inputs with no pre-existing pinned v1 records. No fixture that
+predates this support contains those keys, and none contains a numeric `enum`
+or `const` member, so no pre-existing pinned v1 record moves — which is why the
+pinned `vc1_8efeff46…` is asserted unedited rather than updated. The class rows
+do reach documents that have none of those keys, through `additionalProperties`'
 object spellings; that is the third row above, and it is the only one of the
 four that a 2.x document can hit without using a 3.1-only keyword.
 
@@ -1200,8 +1269,15 @@ instead of documenting them.
 | `$defs` / local pointer target | none: the fact's subject is the argument or result that reaches the pointer | the pointer's own change kind, with `details.component` naming the pointer and `details.direction`, one fact per reaching use | the pointer key plus the change pointer (`/$defs/Pet/properties/id`), no method or path |
 | `const` | none | `constraint_changed` | `/const` |
 | `prefixItems` | none | `constraint_changed` at `/prefixItems…`; element facts take the element keyword's kind | `/prefixItems/N/…` |
-| schema `examples` | none | `constraint_changed` at `/examples/N` | `/examples/N` |
-| `info.summary`, `info.license.identifier`, `jsonSchemaDialect`, `PathItem.servers`, `mutualTLS` | metadata entities carry them in `attributes` where they exist | none | — |
+| schema `examples` | none | `constraint_changed` at `/examples/...` (array members at `/examples/N`; other shapes at their own pointer beneath `/examples`) | `/examples/...` |
+| `info.summary`, `info.license.identifier`, `jsonSchemaDialect`, `PathItem.servers`, `mutualTLS` | none — no metadata entities or attributes are created | none | — |
+
+These metadata constructs are parsed and rendered in Markdown (`info.summary`,
+`info.license.identifier` and `jsonSchemaDialect` in the preamble;
+`PathItem.servers` on the operation; `mutualTLS` in the Authentication section
+with `--include-auth`), but the OpenAPI contract surface creates only
+Service/Operation/Argument/Result/Type/Field/Value entities, so they appear on
+no entity and produce no diff fact; security schemes are not entities.
 
 `attributes` remains the full serialized schema, so a construct Vimanam does not
 model is still present there and still inspectable; what it does not get is a
@@ -1233,22 +1309,24 @@ Stated so that silence is not read as a guarantee.
   `dependentSchemas`, `contains`, `propertyNames`, `if`/`then`/`else`,
   `unevaluatedProperties`, `unevaluatedItems` and
   `contentSchema` hold schemas, but a change inside one is compared as written
-  and rated Review rather than by the keyword it changes — so a boolean schema
-  there takes the Review verdict, not the class rows, and is never canonicalised.
-  The renderer and the component-level canonicalisation reach several of these
-  keys (which is why an annotation edit inside `if` is stripped from a component
-  comparison and still reported by the value walk); the walks are not the same
-  walk, and this document says which is which rather than implying they agree.
+  at its own pointer and rated Review rather than by the keyword it changes — so
+  a boolean schema there takes the Review verdict, not the class rows, and is
+  never canonicalised. Annotation edits inside them are still stripped before
+  comparison and produce no fact. The renderer renders several of these keywords
+  as Description-cell details (not rows), and component-level canonicalisation
+  reaches these keys; the walks are not the same walk, and this document says
+  which is which rather than implying they agree.
 - **`callbacks` are not modelled.** §4.8.18 *Callback Object* describes
   provider-initiated requests nested inside an operation, and this support
   covers the top-level `webhooks` map only. A `callbacks` entry is preserved in
   the serialized model and produces no entity, no rendered section and no diff
   fact; a change inside one is invisible.
 - **A component whose name starts with `/` could shadow a pointer key.** Pointer
-  targets are keyed by their decoded pointer including the leading `/`
-  (`/$defs/X`) and components are looked up first, so only a component named
-  `/…` (written `~1…` in a reference) can be confused with a pointer of the same
-  text. Documented rather than prevented; every other name is disjoint from
+  targets are keyed by their RFC 6901-encoded pointer text including the leading
+  `/` (`/$defs/X`; `#/$defs/a~1b` and `#/$defs/a/b` are distinct keys) and
+  components are looked up first, so only a component named `/…` (written
+  `~1…` in a reference) can be confused with a pointer of the same encoded text.
+  Documented rather than prevented; every other component name is disjoint from
   every pointer key.
 - **`minContains`, `maxContains` and `additionalItems` are not modelled.** They
   constrain a count or a legacy tail rather than holding a schema, so they have
@@ -1268,41 +1346,77 @@ Stated so that silence is not read as a guarantee.
   is exact, because a webhook name has no path to normalise and a cross-surface
   `operationId` pair would compare a provider-initiated body against a
   consumer-supplied one.
-- **The renderer does not visit every schema position.** `not`,
-  `if`/`then`/`else`, `unevaluatedProperties`, `unevaluatedItems`, `contains`,
-  `propertyNames`, `dependentSchemas`, `$defs` and `contentSchema` hold schemas,
-  but the Markdown renderer walks none of them, for objects as much as for
-  booleans: a `contains` schema renders no row. They parse, round-trip and are
-  compared. The twelve positions it does reach are listed under
-  [Boolean schemas](#boolean-schemas).
+- **The renderer does not walk every schema position.** Schema-table roots are
+  the request-body schema (the first body media-type schema that has one) and
+  the first 2xx response schema, plus component schemas in *Schema Definitions*
+  / `--schema` and GraphQL argument root types. `Parameter.schema` and non-first
+  media-type schemas are parsed and diffed but are never rendered as schema
+  tables. Within a walked schema the renderer descends through `properties` and
+  `patternProperties` values, `items`, `prefixItems` elements,
+  `allOf`/`oneOf`/`anyOf` members and `additionalProperties` (a boolean
+  `additionalProperties` renders a row; a schema-valued one is walked only when
+  `--schema-depth` or a field selection is active). It renders `not`,
+  `if`/`then`/`else`, `unevaluatedProperties`/`unevaluatedItems`,
+  `dependentRequired`, `const`, content annotations, numeric exclusive bounds
+  and schema-level `examples` as compact details in the Description cell, but
+  produces no rows and does not recurse into `contains`, `propertyNames`,
+  `dependentSchemas`, `$defs` or `contentSchema`. Those keywords parse,
+  round-trip and are compared. See [Boolean schemas](#boolean-schemas).
 - **`patternProperties` verdicts follow the property convention**, which is the
   opposite direction from validation semantics for a pattern added.
+- **`patternProperties` creates no neutral `Field` entities.** The OpenAPI
+  contract surface synthesizes `Field` entities only for `properties` (and
+  descends through `items`, composition and object-valued
+  `additionalProperties`); pattern entries stay in the owning schema's
+  `attributes` and facts still report `/patternProperties/PATTERN/...` pointers.
+  `prefixItems` tuple positions likewise create no `Field` entities; they appear
+  in `attributes` and in facts.
 - **Rendering is a product choice throughout.** No specification requires any of
   it, and a different renderer that shows the same document differently is not
   wrong.
-- **The parsed model gained public fields.** `Schema::bool_schema`,
-  `Endpoint::surface` and `ApiDocumentation::pointer_targets` are new public
-  fields on types the crate re-exports, and none of the three is
-  `#[non_exhaustive]`, so a downstream exhaustive struct literal or pattern
-  stops compiling. `EndpointRef` in `src/report.rs` gains `surface` for the same
-  reason — it is public, re-exported as `diff::EndpointRef`, not
-  `#[non_exhaustive]`, and appears in `Change.endpoint` and `SchemaUse.endpoint`,
-  so a downstream literal for it breaks as well. That is a **breaking change for
-  library users** and it ships in a minor release, with the impact and the
-  migration note stated in `CHANGELOG.md`. The alternative — a new
+- **Metadata constructs do not appear in the neutral contract surface.** The
+  OpenAPI contract surface creates only Service/Operation/Argument/Result/Type/
+  Field/Value entities. `info.summary`, `info.license.identifier`,
+  `jsonSchemaDialect`, `PathItem.servers` and `mutualTLS` are parsed and
+  rendered in Markdown (preamble, operation server line, Authentication section
+  with `--include-auth`), but they create no entities or attributes and produce
+  no diff facts; security schemes are not entities.
+- **The parsed model gained public fields.** This is a **breaking change for
+  library users** shipping in a minor release; the impact and migration note are
+  stated in `CHANGELOG.md`. The new public surface, none of it
+  `#[non_exhaustive]`, is:
+  - `Schema` gained 15 typed fields — `const_value`, `prefix_items`,
+    `pattern_properties`, `dependent_required`, `not`, `if_schema`,
+    `then_schema`, `else_schema`, `unevaluated_properties`,
+    `unevaluated_items`, `content_encoding`, `content_media_type`, `examples`,
+    `exclusive_minimum`, `exclusive_maximum` — plus `bool_schema`.
+  - `Endpoint` gained `surface` and `servers`; `ApiDocumentation` gained
+    `pointer_targets`, `summary`, `license` and `json_schema_dialect`;
+    `Parameter` and `Response` gained `summary`.
+  - `EndpointRef` (in `src/report.rs`, re-exported as `diff::EndpointRef` and
+    used by `Change.endpoint` and `SchemaUse.endpoint`) gained `surface`.
+  - New public types `License` and `OperationSurface` are re-exported from the
+    crate root, and `Endpoint::webhook_name` is a new public method.
+  Downstream code that builds any of these structs as literals or matches all
+  their fields without `..` must be updated; exhaustive matches on
+  `OperationSurface` must cover `Path` and `Webhook`. The alternative — a new
   `enum Schema` — would break the same users harder (every `&Schema` field
-  access), so the field is the smaller break, not the absence of one.
-- **A typed keyword is validated on parse.** Supporting `const`,
-  `prefixItems`, `examples`, `patternProperties`, `not`, `if`/`then`/`else`,
-  `unevaluated*`, `contentEncoding`/`contentMediaType` and the numeric exclusive
-  bounds real types so they can be rendered and compared. Today they ride the
-  extension map and any JSON shape is accepted, so a document that writes
-  `examples` as an object rather than an array (or `contentEncoding` as a
-  number) parses today and will not afterwards. This is a deliberate tightening
-  toward the specification — JSVAL §9.5 says `examples` "MUST be an array" — and
-  the guard is the 47-specification corpus, which is re-parsed in the same
-  commit with zero new failures required. A failure found there is a blocker for
-  that keyword, not a note.
+  access), so the fields are the smaller break, not the absence of one.
+- **Typed keywords are parsed as declared shapes, with `examples` deliberately
+  lenient.** `const`, `prefixItems`, `patternProperties`, `dependentRequired`,
+  `not`, `if`/`then`/`else`, `unevaluatedProperties`/`unevaluatedItems`,
+  `contentEncoding`/`contentMediaType`, schema-level `examples` and the numeric
+  exclusive bounds are now typed fields rather than extension entries, so they
+  are rendered and compared. Their declared Rust shapes are validated on parse
+  (`not` must be a schema, `prefixItems` an array of schemas,
+  `patternProperties` a map of schemas, `dependentRequired` a map of string
+  arrays, `contentEncoding`/`contentMediaType` strings, `unevaluated*` a boolean
+  or schema; a malformed shape such as `not: 5` is rejected). Two keywords stay
+  permissive: `const` accepts any JSON value, and schema-level `examples` is
+  kept as any JSON value so real-world documents that write an object there
+  (rather than the array JSVAL §9.5 requires) still parse, render and compare
+  as written. Exclusive bounds accept either the 3.1 numeric form or the
+  2.0/3.0 boolean form and preserve it as written.
 
 # Specifications
 
