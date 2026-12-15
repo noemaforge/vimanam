@@ -92,9 +92,9 @@ const ANNOTATIONS: [&str; 5] = ["description", "title", "example", "examples", "
 ///
 /// Only a schema position treats a `$ref` object as a reference (an edge, or
 /// a one-sided expansion). Outside the grammar (`default`, `const`, `enum`
-/// and `required` members, `if`/`then`/`else`, `prefixItems`, tuple `items`,
-/// `$defs`, `dependentSchemas`, unknown keywords, ...) a reference is not a
-/// schema use the table can rate (#186): each side is inlined there as
+/// and `required` members, `if`/`then`/`else`, tuple `items`, `$defs`,
+/// `dependentSchemas`, unknown keywords, ...) a reference is not a schema use
+/// the table can rate (#186): each side is inlined there as
 /// [`DocResolver::resolve`] would, and compared as plain JSON at the use (or
 /// the component) that holds it, where every change is Review.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -120,7 +120,8 @@ impl Role {
     pub(super) fn child(self, key: &str) -> Role {
         match self {
             Role::Schema => match key {
-                "properties" | "patternProperties" | "allOf" | "oneOf" | "anyOf" => Role::Container,
+                "properties" | "patternProperties" | "allOf" | "oneOf" | "anyOf"
+                | "prefixItems" => Role::Container,
                 "items" | "additionalProperties" | "not" => Role::Schema,
                 "required" | "enum" => Role::Set,
                 _ if key.starts_with("x-") || ANNOTATIONS.contains(&key) => Role::Annotation,

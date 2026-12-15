@@ -333,6 +333,34 @@ impl PairResolver<'_> {
         members: &mut Vec<ValueChange>,
         closed: &mut Vec<(String, FailClosed)>,
     ) -> (Value, Value) {
+        self.localize_with(old, new, edges, members, closed, false)
+    }
+
+    /// [`Self::localize_with_members`] for the diff comparison: each
+    /// both-sides reference keeps a constant `$ref` marker so the assertion
+    /// class of the schema position that holds it sees a constraint, as the
+    /// reference model's walker does (#167). The marker is identical on both
+    /// sides, so it never reports a change.
+    pub(crate) fn localize_for_diff(
+        &self,
+        old: &Value,
+        new: &Value,
+        edges: &mut Vec<RefEdge>,
+        members: &mut Vec<ValueChange>,
+        closed: &mut Vec<(String, FailClosed)>,
+    ) -> (Value, Value) {
+        self.localize_with(old, new, edges, members, closed, true)
+    }
+
+    fn localize_with(
+        &self,
+        old: &Value,
+        new: &Value,
+        edges: &mut Vec<RefEdge>,
+        members: &mut Vec<ValueChange>,
+        closed: &mut Vec<(String, FailClosed)>,
+        mark_refs: bool,
+    ) -> (Value, Value) {
         #[cfg(test)]
         self.walks.set(self.walks.get() + 1);
         let mut walk = LocalWalk {
@@ -345,6 +373,7 @@ impl PairResolver<'_> {
             edges,
             path: Vec::new(),
             members,
+            mark_refs,
         };
         self.local(old, new, Role::Schema, &mut walk)
     }
@@ -505,8 +534,15 @@ impl PairResolver<'_> {
                                 }
                                 out
                             };
-                        let old_effective = effective(before, &self.old, &a);
-                        let new_effective = effective(after, &self.new, &b);
+                        let mut old_effective = effective(before, &self.old, &a);
+                        let mut new_effective = effective(after, &self.new, &b);
+                        if walk.mark_refs {
+                            // Same on both sides: the key keeps the object
+                            // asserting without ever reporting a change.
+                            let marker = Value::String(String::new());
+                            old_effective.insert("$ref".to_string(), marker.clone());
+                            new_effective.insert("$ref".to_string(), marker);
+                        }
                         let at = (walk.depth > 0).then(|| walk.top.clone()).flatten();
                         walk.edges.push(RefEdge {
                             names: (a, b),

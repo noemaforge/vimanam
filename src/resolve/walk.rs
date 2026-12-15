@@ -164,4 +164,9 @@ pub(super) struct LocalWalk<'w> {
     /// Changes inside `required`/`enum` members that hold references (see
     /// [`Role::Set`]), at pointers from the walked schema.
     pub(super) members: &'w mut Vec<ValueChange>,
+    /// Keep a same-on-both-sides `$ref` marker in each localized ref pair.
+    /// Comparison needs the marker so a synthetic empty overlay cannot be
+    /// read as an assertion class (`{"not": {"$ref": ...}}` is a constraint,
+    /// not *never*); resolution/contract callers keep the `$ref`-free form.
+    pub(super) mark_refs: bool,
 }

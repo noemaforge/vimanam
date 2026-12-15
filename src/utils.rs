@@ -199,7 +199,8 @@ pub(crate) fn resolve_schema_reference_merged(
 /// Keys that document a schema without changing the shape it accepts. They are
 /// dropped before comparison so a reworded description is not a "change".
 /// `deprecated` is tracked at the endpoint level instead.
-const ANNOTATION_KEYS: [&str; 5] = ["description", "title", "example", "examples", "deprecated"];
+pub(crate) const ANNOTATION_KEYS: [&str; 5] =
+    ["description", "title", "example", "examples", "deprecated"];
 
 /// Keywords whose value is a map of *names* to schemas. The names are data, so
 /// annotation stripping must not touch them (a property may be called

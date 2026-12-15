@@ -1,7 +1,10 @@
 // ── generic value differ ────────────────────────────────────────────────────
 
-use serde_json::Value;
+use std::borrow::Cow;
 
+use serde_json::{Map, Value};
+
+use crate::diff::Severity;
 use crate::utils::decode_json_pointer_token;
 
 /// One difference between two canonical JSON values.
@@ -53,6 +56,8 @@ pub(crate) enum Location {
     AdditionalProperties,
     /// A `nullable` keyword.
     Nullable,
+    /// A `const` keyword (#167): the one instance value the schema admits.
+    Const,
     /// Anything else (`format`, `minimum`, an `allOf` variant, ...).
     Other,
 }
@@ -86,7 +91,11 @@ impl Node {
         match self {
             Node::Schema => match segment {
                 "properties" | "patternProperties" => Node::PropertyMap,
-                "allOf" | "oneOf" | "anyOf" => Node::SchemaList,
+                // `prefixItems` is a list of schemas like the composition
+                // keywords (#167): its element positions are schema positions,
+                // so a change inside one takes the keyword rows, exactly as
+                // inside `items`.
+                "allOf" | "oneOf" | "anyOf" | "prefixItems" => Node::SchemaList,
                 "items" | "additionalProperties" | "not" => Node::Schema,
                 "required" => Node::Set(Location::RequiredElement),
                 "enum" => Node::Set(Location::EnumElement),
@@ -106,6 +115,7 @@ impl Node {
                 "nullable" => Location::Nullable,
                 "enum" => Location::Enum,
                 "additionalProperties" => Location::AdditionalProperties,
+                "const" => Location::Const,
                 _ => Location::Other,
             },
             Node::PropertyMap => Location::Property,
@@ -129,9 +139,25 @@ pub(crate) fn locate(pointer: &str) -> Location {
     location
 }
 
+/// An array index in a JSON Pointer: a non-empty run of ASCII digits. Only an
+/// index names an element of `allOf`/`oneOf`/`anyOf`/`prefixItems`, so
+/// `/allOf/0` is a schema position and `/allOf/not` is not (Severity.lean's
+/// `isIndex`).
+fn is_index(segment: &str) -> bool {
+    !segment.is_empty() && segment.bytes().all(|b| b.is_ascii_digit())
+}
+
 /// Whether a pointer denotes a schema value, not an opaque literal or name map.
-#[cfg(feature = "openapi")]
-pub(crate) fn is_schema_position(pointer: &str) -> bool {
+///
+/// A pointer is a schema position when the node it reaches is a schema **and**
+/// every segment under a composition list is an array index: `allOf/not` and
+/// `allOf/items` are not schema positions, `allOf/0` and `anyOf/0/not` are
+/// (Severity.lean's `schemaPosition`). The grammar stops where the comparison
+/// walk stops, so `$defs`, `dependentSchemas`, `contains`, `propertyNames`,
+/// `if`/`then`/`else` and `contentSchema` are not schema positions.
+///
+/// Unconditional, because the severity table reads it in every build (#167).
+pub(crate) fn schema_position(pointer: &str) -> bool {
     if pointer.is_empty() {
         return true;
     }
@@ -141,12 +167,287 @@ pub(crate) fn is_schema_position(pointer: &str) -> bool {
     let mut node = Node::Schema;
     for segment in pointer.split('/').skip(1) {
         let segment = decode_json_pointer_token(segment);
-        if node == Node::SchemaList && segment.parse::<usize>().is_err() {
+        if node == Node::SchemaList && !is_index(&segment) {
             return false;
         }
         node = node.child(&segment);
     }
     node == Node::Schema
+}
+
+/// The OpenAPI-facing name of [`schema_position`] (kept for its callers).
+#[cfg(feature = "openapi")]
+pub(crate) fn is_schema_position(pointer: &str) -> bool {
+    schema_position(pointer)
+}
+
+/// The assertion class of a schema-position value (JSON Schema 2020-12 §4.3.2).
+/// `Any` accepts every instance, `Never` accepts none, and everything else is a
+/// constraint. It decides one thing: whether a change is a change of assertion
+/// class at all, which is the one thing no keyword names (#167).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Assertion {
+    /// `true`, or an object none of whose keys asserts.
+    Any,
+    /// `false`, or an object whose only asserting key is `not` with an `Any`
+    /// value.
+    Never,
+    /// Everything else. An unrecognised key counts as asserting, so the
+    /// classification reports more, never less.
+    Constraint,
+}
+
+/// Keys whose presence does not constrain an instance: the keys
+/// canonicalisation drops ([`crate::utils::ANNOTATION_KEYS`]), plus the ones
+/// Vimanam reports but that make no instance invalid.
+///
+/// Written as the annotation list plus the rest, so a key cannot be added to
+/// canonicalisation and missed by the classifier. The two lists are not the
+/// same list and must not be merged: `format` is assertion-free but **is**
+/// compared (a `/format` edit is Review), and `default`/`examples` are
+/// assertion-free and semantic. Assertion class answers "can this make an
+/// instance invalid"; canonicalisation answers "is this prose".
+///
+/// `contentEncoding`/`contentMediaType`/`contentSchema` are deliberately
+/// absent: their comparison is Review anyway, and calling them *any* would make
+/// `additionalProperties: {}` → `{"contentEncoding": "base64"}` a move between
+/// two *any* values — Non-breaking at that keyword instead of Review.
+pub(crate) fn is_assertion_free(key: &str) -> bool {
+    key.starts_with("x-")
+        || crate::utils::ANNOTATION_KEYS.contains(&key)
+        || matches!(
+            key,
+            "default" | "examples" | "readOnly" | "writeOnly" | "format" | "$comment"
+        )
+}
+
+/// Whether a value accepts everything, read one level deep: `true`, or an
+/// object none of whose keys asserts.
+fn assertion_any(value: &Value) -> bool {
+    match value {
+        Value::Bool(true) => true,
+        Value::Object(map) => map.keys().all(|key| is_assertion_free(key)),
+        _ => false,
+    }
+}
+
+/// The assertion class of a schema-position value (JSON Schema 2020-12 §4.3.2):
+/// *any* is `true` or an object none of whose keys asserts; *never* is `false`
+/// or an object whose only asserting key is `not` with an *any* value —
+/// `{"not": {}}`, `{"not": true}`, `{"not": {"default": 5}}`; anything else is a
+/// constraint. It is one level deep: `{"not": {"not": {}}}` and `{"not":
+/// false}` accept everything too, but recognising that would mean evaluating the
+/// schema rather than reading one key, so they are constraints.
+pub(crate) fn assertion(value: &Value) -> Assertion {
+    match value {
+        Value::Bool(true) => Assertion::Any,
+        Value::Bool(false) => Assertion::Never,
+        Value::Object(map) => {
+            if map.keys().all(|key| is_assertion_free(key)) {
+                return Assertion::Any;
+            }
+            let asserting: Vec<&String> =
+                map.keys().filter(|key| !is_assertion_free(key)).collect();
+            match asserting.as_slice() {
+                [only] if only.as_str() == "not" => match map.get("not") {
+                    Some(inner) if assertion_any(inner) => Assertion::Never,
+                    _ => Assertion::Constraint,
+                },
+                _ => Assertion::Constraint,
+            }
+        }
+        _ => Assertion::Constraint,
+    }
+}
+
+/// The canonical comparison form of a value at `node` (JSON Schema 2020-12
+/// §4.3.2): at a schema position `true` is `{}` and `false` is `{"not": {}}`.
+/// The recursion follows [`Node::child`], so it descends exactly where the walk
+/// descends and a boolean at a *value* position (`default`, `const`, an `enum`
+/// member, a `required` name, an unknown key) is returned unchanged. Each
+/// rewrite removes one boolean literal and introduces none (`{"not": {}}` holds
+/// no boolean), so it terminates and `{"not": {"not": {}}}` is a fixed point.
+///
+/// Comparison only: the model, `spec_json` and every reported payload keep what
+/// the document wrote.
+fn canonical_assertion(node: Node, value: &Value) -> Cow<'_, Value> {
+    match (node, value) {
+        (Node::Schema, Value::Bool(true)) => Cow::Owned(Value::Object(Map::new())),
+        (Node::Schema, Value::Bool(false)) => {
+            let mut map = Map::new();
+            map.insert("not".to_string(), Value::Object(Map::new()));
+            Cow::Owned(Value::Object(map))
+        }
+        (Node::Schema, Value::Object(map)) => {
+            canonical_object(value, map, |key| Node::Schema.child(key))
+        }
+        (Node::PropertyMap, Value::Object(map)) => canonical_object(value, map, |_| Node::Schema),
+        (Node::SchemaList, Value::Array(items)) => canonical_array(value, items),
+        _ => Cow::Borrowed(value),
+    }
+}
+
+/// `value` in its one-level assertion-equivalent object form: `true` is `{}` and
+/// `false` is `{"not": {}}`; everything else is returned as it is. This is the
+/// substitution that lets a `Bool`↔`Object` pair reach the key walk (`true` →
+/// `{"type": "string"}` must still reach the `type` row); it is *not* the
+/// canonical form, and it is applied at the node being compared only.
+fn object_form(value: &Value) -> Cow<'_, Value> {
+    match value {
+        Value::Bool(true) => Cow::Owned(Value::Object(Map::new())),
+        Value::Bool(false) => {
+            let mut map = Map::new();
+            map.insert("not".to_string(), Value::Object(Map::new()));
+            Cow::Owned(Value::Object(map))
+        }
+        _ => Cow::Borrowed(value),
+    }
+}
+
+/// An object whose values are canonicalised at `child(key)`, borrowing when
+/// nothing changed.
+fn canonical_object<'v, F>(value: &'v Value, map: &Map<String, Value>, child: F) -> Cow<'v, Value>
+where
+    F: Fn(&str) -> Node,
+{
+    let mut changed = false;
+    let mut out = Map::with_capacity(map.len());
+    for (key, entry) in map {
+        let canonical = canonical_assertion(child(key), entry);
+        changed |= matches!(canonical, Cow::Owned(_));
+        out.insert(key.clone(), canonical.into_owned());
+    }
+    if changed {
+        Cow::Owned(Value::Object(out))
+    } else {
+        Cow::Borrowed(value)
+    }
+}
+
+/// An array whose elements are canonicalised at `Node::Schema`, borrowing when
+/// nothing changed.
+fn canonical_array<'v>(value: &'v Value, items: &[Value]) -> Cow<'v, Value> {
+    let mut changed = false;
+    let mut out = Vec::with_capacity(items.len());
+    for item in items {
+        let canonical = canonical_assertion(Node::Schema, item);
+        changed |= matches!(canonical, Cow::Owned(_));
+        out.push(canonical.into_owned());
+    }
+    if changed {
+        Cow::Owned(Value::Array(out))
+    } else {
+        Cow::Borrowed(value)
+    }
+}
+
+/// The class pair a record stands for, or `None` when the keyword rows decide.
+///
+/// A `Changed` record is a class pair only when one side accepts nothing: a pair
+/// with both sides present and neither `Never` has a keyword to compare at every
+/// position, `additionalProperties` included, so the comparison reports those
+/// keys instead. A written-or-dropped keyword is a move from/to *any* at
+/// `additionalProperties` alone, because that is the only keyword whose absent
+/// value is *any*. Everywhere a one-sided record is the keyword's own row
+/// (`items` gaining `true` is the `items` row; a property whose schema was
+/// `true` and is gone is `property`/`removed`).
+fn class_pair(at: Location, kind: &ValueChangeKind) -> Option<(Assertion, Assertion)> {
+    match kind {
+        ValueChangeKind::Changed { old, new } => {
+            let (from, to) = (assertion(old), assertion(new));
+            if from == Assertion::Never || to == Assertion::Never {
+                Some((from, to))
+            } else {
+                None
+            }
+        }
+        ValueChangeKind::Added(value) if at == Location::AdditionalProperties => {
+            Some((Assertion::Any, assertion(value)))
+        }
+        ValueChangeKind::Removed(value) if at == Location::AdditionalProperties => {
+            Some((assertion(value), Assertion::Any))
+        }
+        _ => None,
+    }
+}
+
+/// The class rows for one record, or `None` when the keyword rows decide. The
+/// single source of the class table: the comparison walk calls it to decide
+/// whether to report one record at the pointer, and the two severity tables call
+/// it on the record they were handed, so the two cannot disagree about the
+/// verdict, the position or the record shape.
+///
+/// Returns `None` unless the pointer is a schema position, so a class verdict
+/// cannot be applied where the walk would not have applied it: `/default`,
+/// `/const` and `/enum/<member>` are data to both readers.
+pub(crate) fn class_verdicts(
+    pointer: &str,
+    kind: &ValueChangeKind,
+) -> Option<(Severity, Severity)> {
+    if !schema_position(pointer) {
+        return None;
+    }
+    let at = locate(pointer);
+    let (from, to) = class_pair(at, kind)?;
+    Some(match (at, from, to) {
+        (_, _, Assertion::Never) if from != Assertion::Never => {
+            (Severity::Breaking, Severity::Review)
+        }
+        (_, Assertion::Never, _) if to != Assertion::Never => (
+            if at == Location::AdditionalProperties {
+                Severity::Review
+            } else {
+                Severity::NonBreaking
+            },
+            Severity::Review,
+        ),
+        (Location::AdditionalProperties, Assertion::Any, Assertion::Any) => {
+            (Severity::NonBreaking, Severity::NonBreaking)
+        }
+        (Location::AdditionalProperties, _, _) if from != to => {
+            (Severity::Review, Severity::Review)
+        }
+        _ => return None,
+    })
+}
+
+/// Whether two JSON values are the same value (JSON Schema 2020-12 §4.2.2):
+/// numbers compare mathematically, so `1` and `1.0` are one number, and arrays
+/// and objects compare structurally with that same rule at every depth.
+///
+/// The residual is precision, not respelling: `serde_json` holds an `i64`/`u64`
+/// or an `f64`, so two literals whose `f64` representations coincide are equal
+/// here even when they are not mathematically equal
+/// (`1.0000000000000001` and `1`). Keeping the original text would need the
+/// `arbitrary_precision` feature, which changes how every number is serialized.
+pub(crate) fn values_equal(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => numbers_equal(x, y),
+        (Value::Array(xs), Value::Array(ys)) => {
+            xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| values_equal(x, y))
+        }
+        (Value::Object(xs), Value::Object(ys)) => {
+            xs.len() == ys.len()
+                && xs
+                    .iter()
+                    .all(|(key, x)| ys.get(key).is_some_and(|y| values_equal(x, y)))
+        }
+        _ => a == b,
+    }
+}
+
+/// Mathematical equality of two JSON numbers.
+fn numbers_equal(a: &serde_json::Number, b: &serde_json::Number) -> bool {
+    if let (Some(x), Some(y)) = (a.as_i64(), b.as_i64()) {
+        return x == y;
+    }
+    if let (Some(x), Some(y)) = (a.as_u64(), b.as_u64()) {
+        return x == y;
+    }
+    match (a.as_f64(), b.as_f64()) {
+        (Some(x), Some(y)) => x == y,
+        _ => a == b,
+    }
 }
 
 /// The value to compare `present` against when the key for `child` exists on
@@ -278,7 +579,51 @@ pub(crate) fn diff_opaque_values(
 }
 
 fn diff_nodes(old: &Value, new: &Value, node: Node, path: &mut String, out: &mut Vec<ValueChange>) {
-    match (old, new) {
+    // Every record is built from `old`/`new`, so a payload is always the value
+    // the document wrote: the canonical and object forms below are inputs to
+    // the walk, never payloads.
+    let (walk_old, walk_new);
+    if node == Node::Schema {
+        // Equality on the canonical form: an assertion respelling is no fact,
+        // at any depth (#167). Only a boolean side needs the canonical form;
+        // object pairs are compared key by key, as Severity.lean's `plain`.
+        if (old.is_boolean() || new.is_boolean())
+            && values_equal(
+                &canonical_assertion(node, old),
+                &canonical_assertion(node, new),
+            )
+        {
+            return;
+        }
+        // Two values that both accept nothing are the same assertion too,
+        // even when canonicalisation does not spell them alike
+        // (`{"not": {}}` versus `{"not": {"default": 5}}`).
+        if assertion(old) == Assertion::Never && assertion(new) == Assertion::Never {
+            return;
+        }
+        // One class record, as written, rated by the same function the severity
+        // tables read.
+        let kind = ValueChangeKind::Changed {
+            old: old.clone(),
+            new: new.clone(),
+        };
+        if class_verdicts(path, &kind).is_some() {
+            out.push(ValueChange {
+                pointer: path.clone(),
+                kind,
+            });
+            return;
+        }
+        // Otherwise a boolean side has to reach the key walk (`true` →
+        // `{"type": "string"}` must still take the `type` row), so at this node
+        // only it is replaced by its assertion-equivalent object.
+        walk_old = object_form(old);
+        walk_new = object_form(new);
+    } else {
+        walk_old = Cow::Borrowed(old);
+        walk_new = Cow::Borrowed(new);
+    }
+    match (walk_old.as_ref(), walk_new.as_ref()) {
         (Value::Object(old_map), Value::Object(new_map)) => {
             for (key, old_child) in old_map {
                 let child = node.child(key);
@@ -338,7 +683,7 @@ fn diff_nodes(old: &Value, new: &Value, node: Node, path: &mut String, out: &mut
                 path.truncate(mark);
             }
         }
-        _ if old == new => {}
+        _ if values_equal(old, new) => {}
         _ => out.push(ValueChange {
             pointer: path.clone(),
             kind: ValueChangeKind::Changed {
@@ -351,11 +696,15 @@ fn diff_nodes(old: &Value, new: &Value, node: Node, path: &mut String, out: &mut
 
 /// Set difference for `required`/`enum`: members only in `old` are `Removed`,
 /// members only in `new` are `Added`, each addressed as `<path>/<member>`.
+/// Membership is [`values_equal`], so `enum: [1]` → `[1.0]` moves nothing.
 fn diff_sets(old: &Value, new: &Value, path: &mut String, out: &mut Vec<ValueChange>) {
     let old_items = old.as_array().map(Vec::as_slice).unwrap_or_default();
     let new_items = new.as_array().map(Vec::as_slice).unwrap_or_default();
 
-    for item in old_items.iter().filter(|item| !new_items.contains(item)) {
+    for item in old_items
+        .iter()
+        .filter(|item| !new_items.iter().any(|other| values_equal(item, other)))
+    {
         let mark = push_segment(path, &set_element_segment(item));
         out.push(ValueChange {
             pointer: path.clone(),
@@ -363,7 +712,10 @@ fn diff_sets(old: &Value, new: &Value, path: &mut String, out: &mut Vec<ValueCha
         });
         path.truncate(mark);
     }
-    for item in new_items.iter().filter(|item| !old_items.contains(item)) {
+    for item in new_items
+        .iter()
+        .filter(|item| !old_items.iter().any(|other| values_equal(item, other)))
+    {
         let mark = push_segment(path, &set_element_segment(item));
         out.push(ValueChange {
             pointer: path.clone(),

@@ -189,15 +189,15 @@ fn a_component_under_if_is_inlined_and_reviewed() {
 }
 
 #[test]
-fn a_component_under_prefix_items_is_inlined_and_reviewed() {
+fn a_component_under_prefix_items_is_a_component_fact() {
     let (records, code) = outside(json!({"type": "array", "prefixItems": [r("P")]}));
-    assert_eq!(code, 0, "{records:?}");
+    assert_eq!(code, 3, "{records:?}");
     assert_eq!(
         records,
         [(
-            "/prefixItems/0/type".to_string(),
-            "review".to_string(),
-            None
+            "/type".to_string(),
+            "breaking".to_string(),
+            Some("P".to_string())
         )]
     );
 }

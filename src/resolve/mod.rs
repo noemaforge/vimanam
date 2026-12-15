@@ -612,13 +612,19 @@ mod tests {
             [r##"/enum/{"$ref":"#~1components~1schemas~1C"}/type"##]
         );
         let (left, right, edges) = localized(&pair, value.clone(), value);
-        // Only the `properties` use is an edge.
-        assert_eq!(edges, [("A".to_string(), "A".to_string())]);
+        // The `prefixItems` element and `properties` uses are edges (#167).
+        assert_eq!(
+            edges,
+            [
+                ("C".to_string(), "C".to_string()),
+                ("A".to_string(), "A".to_string())
+            ]
+        );
         for (side, ty) in [(&left, "string"), (&right, "integer")] {
             assert_eq!(side["properties"]["a"], json!({}));
             assert_eq!(side["default"], json!({"type": ty}));
             assert_eq!(side["if"], json!({"type": "array", "items": {"type": ty}}));
-            assert_eq!(side["prefixItems"], json!([{"type": ty}]));
+            assert_eq!(side["prefixItems"], json!([{}]));
             assert_eq!(side["$defs"]["d"]["not"], json!({"type": ty}));
             // Set members stay as written; their change is reported inside.
             assert_eq!(side["enum"], json!([reference("C")]));

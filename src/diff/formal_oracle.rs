@@ -10,12 +10,14 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
+use super::severity::severity_on;
 use super::test_support::change;
 use super::{
     ChangeKind, ComponentRef, Direction, MoveRule, Severity, ValueChange, ValueChangeKind, severity,
 };
 use super::{diff_values, locate, under_not};
-use crate::diff::value::Location;
+use crate::diff::value::{Location, schema_position};
+use crate::models::OperationSurface;
 use crate::report::EndpointRef;
 
 /// Declares `ALL_VARIANTS` (every `ChangeKind` variant's name) and `variant`
@@ -97,6 +99,7 @@ fn location_name(location: Location) -> &'static str {
         Location::Property => "property",
         Location::AdditionalProperties => "additional_properties",
         Location::Nullable => "nullable",
+        Location::Const => "const",
         Location::Other => "other",
     }
 }
@@ -108,6 +111,12 @@ fn value(name: &Value) -> Value {
         "false" => json!(false),
         "null" => Value::Null,
         "other" => json!("x"),
+        // The assertion-class spellings (#167): an object accepted for *any*
+        // and for *never* must classify like its boolean counterpart.
+        "empty_object" => json!({}),
+        "annotation_only_object" => json!({"default": 5}),
+        "not_empty" => json!({"not": {}}),
+        "not_true" => json!({"not": true}),
         other => panic!("unknown value {other}"),
     }
 }
@@ -277,9 +286,13 @@ fn replay(rust: &str, cases: &[Value], seen: &mut BTreeSet<&'static str>) -> Vec
                     S::Review => "review",
                 })
             }
-            "diff::value::locate, diff::value::under_not" => {
+            "diff::value::locate, diff::value::under_not, diff::value::schema_position" => {
                 let pointer = pointer(input);
-                json!([location_name(locate(&pointer)), under_not(&pointer)])
+                json!([
+                    location_name(locate(&pointer)),
+                    under_not(&pointer),
+                    schema_position(&pointer)
+                ])
             }
             "diff::severity(structural ChangeKind)" => {
                 json!(severity_name(rate(structural(input), seen)))
@@ -347,6 +360,48 @@ fn replay(rust: &str, cases: &[Value], seen: &mut BTreeSet<&'static str>) -> Vec
                     uses: Vec::new(),
                 };
                 json!(severity_name(rate(kind, seen)))
+            }
+            "diff::severity_on" => {
+                let surface = match input[0].as_str().expect("surface") {
+                    "path" => OperationSurface::Path,
+                    "webhook" => OperationSurface::Webhook,
+                    other => panic!("unknown surface {other}"),
+                };
+                let body = &input[1];
+                let tag = body[0].as_str().expect("change tag");
+                let kind = match tag {
+                    "parameter_schema_changed"
+                    | "request_schema_changed"
+                    | "response_schema_changed" => {
+                        let pointer = pointer(&body[1]);
+                        let value_change = ValueChange {
+                            pointer,
+                            kind: kind(&body[2]),
+                        };
+                        match tag {
+                            "parameter_schema_changed" => ChangeKind::ParameterSchemaChanged {
+                                name: "p".into(),
+                                location: "query".into(),
+                                change: value_change,
+                                fail_closed: None,
+                            },
+                            "request_schema_changed" => ChangeKind::RequestSchemaChanged {
+                                media_type: None,
+                                change: value_change,
+                                fail_closed: None,
+                            },
+                            _ => ChangeKind::ResponseSchemaChanged {
+                                media_type: None,
+                                status: "200".into(),
+                                change: value_change,
+                                fail_closed: None,
+                            },
+                        }
+                    }
+                    _ => structural(body),
+                };
+                let change = change(kind);
+                json!(severity_name(severity_on(surface, &change)))
             }
             _ => {
                 let kind = schema_change(rust, pointer(&input[0]), kind(&input[1]));

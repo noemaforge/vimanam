@@ -653,6 +653,11 @@ fn describe_value_change(change: &ValueChange) -> String {
                 brief(value)
             )
         }
+        (Location::Const, Added(value)) => format!("`const` added `{}`", brief(value)),
+        (Location::Const, Removed(value)) => format!("`const` removed `{}`", brief(value)),
+        (Location::Const, Changed { old, new }) => {
+            format!("`const` changed `{}` → `{}`", brief(old), brief(new))
+        }
         (_, Added(value)) if !value.is_object() && !value.is_array() => {
             format!("`{}` added (`{}`)", display_pointer(pointer), brief(value))
         }

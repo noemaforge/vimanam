@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 
-use crate::diff::value::{Location, locate, under_not};
+use crate::diff::value::{Location, class_verdicts, locate, under_not};
 use crate::diff::{Change, ChangeKind, Direction, Severity, ValueChange, ValueChangeKind};
 use crate::models::OperationSurface;
 
@@ -265,10 +265,23 @@ fn request_schema_severity(change: &ValueChange) -> Severity {
         return Severity::Review;
     }
 
+    // The class rows (#167), after `under_not` and before the keyword rows:
+    // one call on the record itself, so the reader applies the same position
+    // guard and the same record-shape rule as the comparison that produced it.
+    if let Some((request, _)) = class_verdicts(&change.pointer, &change.kind) {
+        return request;
+    }
+
     match (locate(&change.pointer), &change.kind) {
         (Location::RequiredElement, Added(_)) => Severity::Breaking,
         (Location::RequiredElement, Removed(_)) => Severity::NonBreaking,
         (Location::Type, _) => Severity::Breaking,
+        // `const` added narrows (the schema now admits one value); removed
+        // widens; changed is a removal plus an addition, so neither pure
+        // direction, and an old client sending the old value now fails.
+        (Location::Const, Added(_)) => Severity::Breaking,
+        (Location::Const, Removed(_)) => Severity::NonBreaking,
+        (Location::Const, ValueChangeKind::Changed { .. }) => Severity::Breaking,
         (Location::Property, Removed(_)) => Severity::Breaking,
         (Location::Property, Added(_)) => Severity::NonBreaking,
         (Location::EnumElement, Removed(_)) => Severity::Breaking,
@@ -276,8 +289,9 @@ fn request_schema_severity(change: &ValueChange) -> Severity {
         (Location::Enum, Added(_)) => Severity::Breaking,
         (Location::Enum, Removed(_)) => Severity::NonBreaking,
         // `additionalProperties` defaults to `true`, `nullable` to `false`.
-        (Location::AdditionalProperties, kind) if at_default(kind, true) => Severity::NonBreaking,
-        (Location::AdditionalProperties, kind) if became(kind, false, true) => Severity::Breaking,
+        // The `additionalProperties` rows themselves are the class rows above
+        // (#167): its absent value *is* *any*, so a one-sided record there is a
+        // class pair.
         (Location::Nullable, kind) if at_default(kind, false) => Severity::NonBreaking,
         (Location::Nullable, kind) if became(kind, true, false) => Severity::NonBreaking,
         (Location::Nullable, kind) if became(kind, false, false) => Severity::Breaking,
@@ -301,10 +315,19 @@ fn response_schema_severity(change: &ValueChange) -> Severity {
         return Severity::Review;
     }
 
+    if let Some((_, response)) = class_verdicts(&change.pointer, &change.kind) {
+        return response;
+    }
+
     match (locate(&change.pointer), &change.kind) {
         (Location::Property, Removed(_)) => Severity::Breaking,
         (Location::Property, Added(_)) => Severity::NonBreaking,
         (Location::Type, _) => Severity::Breaking,
+        // `const` removed or changed is Review: a client that matched the old
+        // value no longer sees it, and the new value may be unknown to it.
+        (Location::Const, Added(_)) => Severity::NonBreaking,
+        (Location::Const, Removed(_)) => Severity::Review,
+        (Location::Const, ValueChangeKind::Changed { .. }) => Severity::Review,
         // Narrowing what the server returns cannot break a client (#169). A
         // component shared with a request still reports its request-side
         // removal as breaking.
@@ -316,7 +339,6 @@ fn response_schema_severity(change: &ValueChange) -> Severity {
         (Location::Enum, Added(_)) => Severity::NonBreaking,
         (Location::RequiredElement, Removed(_)) => Severity::Breaking,
         (Location::RequiredElement, Added(_)) => Severity::NonBreaking,
-        (Location::AdditionalProperties, kind) if at_default(kind, true) => Severity::NonBreaking,
         (Location::Nullable, kind) if at_default(kind, false) => Severity::NonBreaking,
         (Location::Nullable, kind) if became(kind, true, false) => Severity::Breaking,
         (Location::Nullable, kind) if became(kind, false, false) => Severity::NonBreaking,
