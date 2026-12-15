@@ -116,6 +116,9 @@ serde-saphyr = { version = "3.0", default-features = false, features = ["deseria
 # Insertion-order-preserving maps for deterministic output
 indexmap = { version = "2.14", features = ["serde"] }
 
+# SIMD substring search for the JSON `$ref` pre-scan (#167)
+memchr = "2.8"
+
 # Error handling
 anyhow = "1.0"
 

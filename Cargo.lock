@@ -1069,6 +1069,7 @@ dependencies = [
  "env_logger",
  "indexmap",
  "log",
+ "memchr",
  "predicates",
  "prost",
  "prost-reflect",

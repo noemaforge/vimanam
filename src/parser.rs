@@ -57,13 +57,18 @@ pub(crate) fn parse_openapi_bytes_observed(
     // misnamed or extension-less file). When the fallback also fails, surface the
     // *primary* parser's error — it's the targeted, format-appropriate one; the
     // fallback's error just restates the same structural problem in the wrong format.
-    let spec: OpenApiSpec = if file_extension == "yaml" || file_extension == "yml" {
-        parse_yaml_spec(&content)
-            .or_else(|yaml_err| parse_json_spec(&content).map_err(|_| yaml_err))?
-    } else {
-        parse_json_spec(&content)
-            .or_else(|json_err| parse_yaml_spec(&content).map_err(|_| json_err))?
-    };
+    let (spec, parsed_as_json): (OpenApiSpec, bool) =
+        if file_extension == "yaml" || file_extension == "yml" {
+            match parse_yaml_spec(&content) {
+                Ok(spec) => (spec, false),
+                Err(yaml_err) => (parse_json_spec(&content).map_err(|_| yaml_err)?, true),
+            }
+        } else {
+            match parse_json_spec(&content) {
+                Ok(spec) => (spec, true),
+                Err(json_err) => (parse_yaml_spec(&content).map_err(|_| json_err)?, false),
+            }
+        };
 
     // Validate the parsed spec
     validate_openapi(&spec, path)?;
@@ -92,7 +97,11 @@ pub(crate) fn parse_openapi_bytes_observed(
     debug!("Extracted {} reusable schemas", schemas.len());
     let examples = extract_examples(&spec);
     debug!("Extracted {} reusable examples", examples.len());
-    let pointer_targets = collect_pointer_targets(&spec_json);
+    let pointer_targets = if parsed_as_json && json_refs_are_all_declared_components(&content) {
+        IndexMap::new()
+    } else {
+        collect_pointer_targets(&spec_json)
+    };
     debug!("Extracted {} local pointer targets", pointer_targets.len());
 
     Ok(ApiDocumentation {
@@ -578,26 +587,6 @@ fn extract_schemas(
     (schemas, unparsed)
 }
 
-/// Every `$ref` string anywhere in `value`, in document order.
-fn collect_ref_strings(value: &serde_json::Value, out: &mut Vec<String>) {
-    match value {
-        serde_json::Value::Object(map) => {
-            if let Some(serde_json::Value::String(reference)) = map.get("$ref") {
-                out.push(reference.clone());
-            }
-            for child in map.values() {
-                collect_ref_strings(child, out);
-            }
-        }
-        serde_json::Value::Array(items) => {
-            for item in items {
-                collect_ref_strings(item, out);
-            }
-        }
-        _ => {}
-    }
-}
-
 /// Every local `#/…` reference target the document uses that is not a
 /// declared component, decoded, as a schema (#167). Keyed by the decoded
 /// pointer text including its leading `/` (`/$defs/X`), in first-reference
@@ -607,24 +596,127 @@ fn collect_ref_strings(value: &serde_json::Value, out: &mut Vec<String>) {
 /// not by the document size.
 fn collect_pointer_targets(spec_json: &serde_json::Value) -> IndexMap<String, Schema> {
     let mut targets = IndexMap::new();
-    let mut references = Vec::new();
-    collect_ref_strings(spec_json, &mut references);
-    for reference in references {
-        let Some(segments) = crate::resolve::pointer_segments(&reference) else {
-            continue;
-        };
-        let key = crate::resolve::pointer_text(&segments);
-        if targets.contains_key(&key) {
-            continue;
+    collect_pointer_targets_in(spec_json, spec_json, &mut targets);
+    targets
+}
+
+/// The `$ref` string of `map`, if any. Small maps (nearly all schema objects)
+/// are scanned directly; hashing the key on every object dominates the walk.
+fn ref_string(map: &serde_json::Map<String, serde_json::Value>) -> Option<&str> {
+    if map.len() <= 8 {
+        for (key, value) in map {
+            if key == "$ref" {
+                return match value {
+                    serde_json::Value::String(reference) => Some(reference),
+                    _ => None,
+                };
+            }
         }
-        let Some(value) = crate::utils::resolve_ref(spec_json, &reference) else {
-            continue;
-        };
-        if let Ok(schema) = serde_json::from_value::<Schema>(value) {
-            targets.insert(key, schema);
+        None
+    } else {
+        match map.get("$ref") {
+            Some(serde_json::Value::String(reference)) => Some(reference),
+            _ => None,
         }
     }
-    targets
+}
+
+/// Whether `reference` names a declared component, whose target is already in
+/// `components.schemas`/`definitions` and needs no pointer-target entry.
+fn is_declared_component_reference(reference: &str) -> bool {
+    let Some(rest) = reference.strip_prefix("#/") else {
+        return false;
+    };
+    if let Some(name) = rest.strip_prefix("components/schemas/") {
+        !name.contains('/')
+    } else if let Some(name) = rest.strip_prefix("definitions/") {
+        !name.contains('/')
+    } else {
+        false
+    }
+}
+
+/// Whether every `$ref` key in a JSON document names a declared component, so
+/// no local pointer target exists. Only returns `true` when the raw text
+/// proves it; escaped keys or values and anything unusual fall back to the
+/// tree walk.
+fn json_refs_are_all_declared_components(content: &str) -> bool {
+    let bytes = content.as_bytes();
+    for pos in memchr::memchr2_iter(b'$', b'\\', bytes) {
+        if bytes[pos] == b'\\' {
+            if bytes.get(pos + 1) == Some(&b'u') {
+                return false;
+            }
+            continue;
+        }
+        if !bytes[pos..].starts_with(b"$ref\"") || pos == 0 || bytes[pos - 1] != b'"' {
+            continue;
+        }
+        let mut i = pos + 5;
+        while i < bytes.len() && matches!(bytes[i], b' ' | b'\t' | b'\n' | b'\r') {
+            i += 1;
+        }
+        if bytes.get(i) != Some(&b':') {
+            continue;
+        }
+        i += 1;
+        while i < bytes.len() && matches!(bytes[i], b' ' | b'\t' | b'\n' | b'\r') {
+            i += 1;
+        }
+        if bytes.get(i) != Some(&b'"') {
+            continue;
+        }
+        i += 1;
+        let start = i;
+        while i < bytes.len() {
+            match bytes[i] {
+                b'\\' => return false,
+                b'"' => break,
+                _ => i += 1,
+            }
+        }
+        if i >= bytes.len() {
+            return false;
+        }
+        if !is_declared_component_reference(&content[start..i]) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Walks `value` in document order, considering each `$ref` in place so the
+/// common declared-component reference allocates nothing.
+fn collect_pointer_targets_in(
+    spec_json: &serde_json::Value,
+    value: &serde_json::Value,
+    targets: &mut IndexMap<String, Schema>,
+) {
+    match value {
+        serde_json::Value::Object(map) => {
+            if let Some(reference) = ref_string(map)
+                && !is_declared_component_reference(reference)
+                && let Some(segments) = crate::resolve::pointer_segments(reference)
+            {
+                let key = crate::resolve::pointer_text(&segments);
+                if !targets.contains_key(&key)
+                    && let Some(target) = crate::utils::resolve_ref(spec_json, reference)
+                    && let Ok(schema) = serde_json::from_value::<Schema>(target)
+                {
+                    targets.insert(key, schema);
+                }
+            }
+            for child in map.values() {
+                collect_pointer_targets_in(spec_json, child, targets);
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                collect_pointer_targets_in(spec_json, item, targets);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Collects reusable examples from OpenAPI 3 `components.examples` into a/// deterministic registry, so media-type `examples` entries that are `$ref`s
