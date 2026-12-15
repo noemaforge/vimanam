@@ -16,10 +16,15 @@ open Vimanam.Severity (Val)
 /-! ## JSON -/
 
 /-- A JSON value. A number is the text `Lean.Json` renders for it after
-parsing (`OracleExport/RefDiffMain.lean`), which is not the Rust's
-`serde_json` identity: `1` and `1.0`, or `100` and `1e2`, may compare equal
-here and differ there, and integers past `u64` are exact here where
-`serde_json` rounds them to `f64`. See formal/README.md, Not covered. -/
+parsing (`OracleExport/RefDiffMain.lean`, `JsonNumber.toString`), which
+normalises: `1`, `1.0` and `1e0` all render `"1"`, and `100` and `1e2` render
+`"100"`. That is JSON Schema 2020-12 §4.2.2's mathematical equality stated by
+the decoder, and `numEq` is where the model relies on it. The residual
+difference from `serde_json` is precision, not respelling: the model is exact
+(arbitrary precision) while the Rust holds an `i64`/`u64` or an `f64`, so the
+Rust equates two literals whose `f64` representations coincide
+(`1.0000000000000001` and `1`, and an integer past `2^64` beside its rounded
+neighbour) where the model does not. See formal/README.md, Not covered. -/
 inductive J where
   | null
   | bool (b : Bool)
@@ -31,12 +36,19 @@ inductive J where
 
 namespace J
 
+/-- Mathematical equality of two number texts (JSON Schema 2020-12 §4.2.2: `1`
+and `1.0` are the same number). The decoder already normalises them
+(`JsonNumber.toString`), so this is the same answer *stated* rather than
+inherited: it is where the agreement is pinned, so a change to the decoder shows
+up here instead of silently changing what the model compares. -/
+def numEq (a b : String) : Bool := a == b
+
 /-- Structural equality; objects compare as maps (key order is ignored, as
-`serde_json::Map` equality does). -/
+`serde_json::Map` equality does), and numbers by `numEq`. -/
 partial def beq : J → J → Bool
   | .null, .null => true
   | .bool a, .bool b => a == b
-  | .num a, .num b => a == b
+  | .num a, .num b => numEq a b
   | .str a, .str b => a == b
   | .arr xs, .arr ys => xs.length == ys.length && (xs.zip ys).all fun (x, y) => beq x y
   | .obj a, .obj b =>

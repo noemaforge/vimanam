@@ -91,6 +91,15 @@ def document : Parser J := do
 
 def parse (s : String) : Except String J := Parser.run document s
 
+/-! `VimanamProofs.RefDiffJson.numEq` is identity over the decoder's
+*normalised* text, so a guard of the shape `numEq "1" "1.0"` would be false and
+the model file would not build. The normalisation happens here, in the parser,
+which the model cannot import (the export imports the model, not the reverse),
+so the agreement is pinned here, where it is observable. -/
+#guard ((Json.parse "1").toOption.map (·.compress) == (Json.parse "1.0").toOption.map (·.compress))
+#guard ((Json.parse "100").toOption.map (·.compress) == (Json.parse "1e2").toOption.map (·.compress))
+#guard ((Json.parse "1.5").toOption.map (·.compress) != (Json.parse "1").toOption.map (·.compress))
+
 end Ordered
 
 def sevName : Severity → String

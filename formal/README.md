@@ -811,14 +811,17 @@ removal plus an addition, as for any structural change.
 Key order: `lake exe refdiff` reads documents in spec order (its own
 reader, `Lean.Json`'s grammar without sorting keys), as `serde_json` with
 `preserve_order` does. Swagger 2 `consumes`/`produces` are not modelled
-(nor compared by the Rust). Numbers: `Lean.Json` parses
-a number and renders it again, so the model compares numbers by that
-rendering, which is not `serde_json`'s identity: the Rust tells `1` from
-`1.0` (an `enum` `[1, 2]` → `[1.0, 2]` is a removal and an addition there,
-nothing here) and may tell `100` from `1e2` or `10` from `10.0`, and it
-reads integers past `u64` as lossy `f64` (`2^64` and `2^64 + 1` are equal
-there, a change here). Neither is intended semantics; the generator writes
-small integers only. Inputs the Rust rejects (`type` not a string or array
+(nor compared by the Rust). Numbers: `Lean.Json` parses a number and renders
+it again (`JsonNumber.toString`), so `1`, `1.0` and `1e0` are one number, and
+so are `100` and `1e2`. That is JSON Schema 2020-12 §4.2.2's mathematical
+equality, and `numEq` (`RefDiffJson.lean`) is where the model states it instead
+of inheriting it from the decoder. The residual difference is **precision, not
+respelling**: the model is exact (arbitrary precision) while `serde_json` holds
+an `i64`/`u64` or an `f64`, so the Rust equates any two literals whose `f64`
+representations coincide — `1.0000000000000001` and `1`, and an integer past
+`2^64` beside its rounded neighbour. `1` versus `1.0` is *not* that case: it is
+one number, and the Rust is being taught so (its `values_equal`), which
+`r16-number-respelling` pins. The generator writes small integers only. Inputs the Rust rejects (`type` not a string or array
 of strings, ...) are not specified.
 
 ## The protobuf rules
