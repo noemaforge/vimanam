@@ -508,7 +508,7 @@ pub(crate) fn yaml_options() -> serde_saphyr::Options {
     serde_saphyr::options! {
         strict_booleans: true,
         leading_zero_numbers_as_strings: true,
-        underscored_numbers_as_strings: true,
+        allow_numeric_underscores: false,
         budget: serde_saphyr::budget! {
             max_events: 5_000_000,
             max_nodes: 2_500_000,
