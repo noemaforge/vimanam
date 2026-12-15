@@ -29,8 +29,8 @@
 
 [[model]]
 lean = "formal/VimanamProofs/Severity.lean"
-read_against = "e1a8e021c80a"
-read_digest = "v1:sha256:f1f5c2057cdcca413797294abf28030981f29264238c32ee7839568a575a452c"
+read_against = "c69f0acf2071"
+read_digest = "v1:sha256:932e7f2a13e03c9d6ffc3d3e452235276134e1cc88441d538bf559359baab268"
 rust = [
   "src/cli/removal_policy.rs#CalendarDate",
   "src/cli/removal_policy.rs#Notice",
@@ -80,8 +80,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/EnumReport.lean"
-read_against = "c07be972ec30"
-read_digest = "v1:sha256:245302ebd129aaa3f004a38cc0861ac46599d7ef370350a4665d8bb49c9ba538"
+read_against = "c69f0acf2071"
+read_digest = "v1:sha256:99c6bbcd1f72743c3b4f93d67a23b3cf113c469f012ccdc45058f00748da9709"
 rust = [
   "src/diff/value.rs#diff_values",
   "src/diff/value.rs#diff_nodes",
@@ -129,8 +129,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffSchema.lean"
-read_against = "968618cdc3ee"
-read_digest = "v1:sha256:8269070849f6bbc3296d5dcd87f5544f260c14ca0563ce3701b7dab22460532a"
+read_against = "c69f0acf2071"
+read_digest = "v1:sha256:53d3c892116daa0b887100304921bf9b0f42e5b9f4cfb437d793fafa891a5180"
 rust = [
   "src/utils.rs#ANNOTATION_KEYS",
   "src/utils.rs#SCHEMA_MAP_KEYS",
@@ -182,8 +182,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffWalk.lean"
-read_against = "968618cdc3ee"
-read_digest = "v1:sha256:0ffd70d16fba07309541ecb7219f59186cc561fd52f8afc60c1d2371f650c8ba"
+read_against = "c69f0acf2071"
+read_digest = "v1:sha256:ae63997241b467855f8589c5cbd08dceefc4dc94d0b64a62c69bfd02d6a13383"
 rust = [
   "src/diff/operations.rs#value_changes",
   "src/diff/render.rs#required_member_pointer",
@@ -270,8 +270,8 @@ rust = []
 # `adapt` decide which attributes a fragment change touches.
 [[model]]
 lean = "formal/VimanamProofs/Protobuf.lean"
-read_against = "c07be972ec30"
-read_digest = "v1:sha256:8f992310376aa318a5aefe2f7ae188c87861aa64534a6bec21770d8316436b0c"
+read_against = "c69f0acf2071"
+read_digest = "v1:sha256:3cf73a58880beec9cf1064a0b2a655eeef21f8797136ad621b88c2c80da59bc5"
 rust = [
   "src/cli/removal_policy.rs#NumberedRemoval",
   "src/cli/removal_policy.rs#protobuf_removal",
