@@ -1,11 +1,13 @@
 //! The source schema model and its OpenAPI 3.1 normalisation.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use indexmap::IndexMap;
-use serde::{Deserialize, Serialize, ser::SerializeStruct};
-
-use super::spec::sorted_extensions;
+use serde::{
+    Deserialize, Serialize,
+    ser::{SerializeMap, SerializeStruct},
+};
 
 /// Policy for extra properties of an object schema.
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -211,6 +213,140 @@ impl Serialize for Schema31Field {
     }
 }
 
+/// A schema keyword, matched without allocating for known keys.
+enum SchemaKey<'de> {
+    Title,
+    Description,
+    Type,
+    Format,
+    Reference,
+    Properties,
+    Items,
+    Required,
+    AllOf,
+    OneOf,
+    AnyOf,
+    Enum,
+    Nullable,
+    AdditionalProperties,
+    Const,
+    PrefixItems,
+    PatternProperties,
+    DependentRequired,
+    Not,
+    If,
+    Then,
+    Else,
+    UnevaluatedProperties,
+    UnevaluatedItems,
+    ContentEncoding,
+    ContentMediaType,
+    Examples,
+    ExclusiveMinimum,
+    ExclusiveMaximum,
+    Other(Cow<'de, str>),
+}
+
+impl<'de> SchemaKey<'de> {
+    fn known(name: &str) -> Option<Self> {
+        Some(match name {
+            "title" => Self::Title,
+            "description" => Self::Description,
+            "type" => Self::Type,
+            "format" => Self::Format,
+            "$ref" => Self::Reference,
+            "properties" => Self::Properties,
+            "items" => Self::Items,
+            "required" => Self::Required,
+            "allOf" => Self::AllOf,
+            "oneOf" => Self::OneOf,
+            "anyOf" => Self::AnyOf,
+            "enum" => Self::Enum,
+            "nullable" => Self::Nullable,
+            "additionalProperties" => Self::AdditionalProperties,
+            "const" => Self::Const,
+            "prefixItems" => Self::PrefixItems,
+            "patternProperties" => Self::PatternProperties,
+            "dependentRequired" => Self::DependentRequired,
+            "not" => Self::Not,
+            "if" => Self::If,
+            "then" => Self::Then,
+            "else" => Self::Else,
+            "unevaluatedProperties" => Self::UnevaluatedProperties,
+            "unevaluatedItems" => Self::UnevaluatedItems,
+            "contentEncoding" => Self::ContentEncoding,
+            "contentMediaType" => Self::ContentMediaType,
+            "examples" => Self::Examples,
+            "exclusiveMinimum" => Self::ExclusiveMinimum,
+            "exclusiveMaximum" => Self::ExclusiveMaximum,
+            _ => return None,
+        })
+    }
+}
+
+impl<'de> Deserialize<'de> for SchemaKey<'de> {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        struct KeyVisitor;
+
+        impl<'de> serde::de::Visitor<'de> for KeyVisitor {
+            type Value = SchemaKey<'de>;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+                formatter.write_str("a JSON Schema keyword")
+            }
+
+            fn visit_str<E>(self, value: &str) -> Result<Self::Value, E>
+            where
+                E: serde::de::Error,
+            {
+                Ok(match SchemaKey::known(value) {
+                    Some(key) => key,
+                    None => SchemaKey::Other(Cow::Owned(value.to_owned())),
+                })
+            }
+
+            fn visit_borrowed_str<E>(self, value: &'de str) -> Result<Self::Value, E>
+            where
+                E: serde::de::Error,
+            {
+                Ok(match SchemaKey::known(value) {
+                    Some(key) => key,
+                    None => SchemaKey::Other(Cow::Borrowed(value)),
+                })
+            }
+
+            fn visit_string<E>(self, value: String) -> Result<Self::Value, E>
+            where
+                E: serde::de::Error,
+            {
+                Ok(match SchemaKey::known(&value) {
+                    Some(key) => key,
+                    None => SchemaKey::Other(Cow::Owned(value)),
+                })
+            }
+        }
+
+        deserializer.deserialize_identifier(KeyVisitor)
+    }
+}
+
+/// Deserializes the `type` keyword through [`deserialize_optional_type`].
+struct OptionalTypeSeed;
+
+impl<'de> serde::de::DeserializeSeed<'de> for OptionalTypeSeed {
+    type Value = Option<String>;
+
+    fn deserialize<D>(self, deserializer: D) -> Result<Self::Value, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        deserialize_optional_type(deserializer)
+    }
+}
+
 impl<'de> Deserialize<'de> for Schema {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
@@ -238,12 +374,229 @@ impl<'de> Deserialize<'de> for Schema {
                 })
             }
 
-            fn visit_map<A>(self, map: A) -> Result<Self::Value, A::Error>
+            fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
             where
                 A: serde::de::MapAccess<'de>,
             {
-                let mut schema =
-                    Schema::deserialize(serde::de::value::MapAccessDeserializer::new(map))?;
+                const BIT_TITLE: u32 = 1 << 0;
+                const BIT_DESCRIPTION: u32 = 1 << 1;
+                const BIT_TYPE: u32 = 1 << 2;
+                const BIT_FORMAT: u32 = 1 << 3;
+                const BIT_REFERENCE: u32 = 1 << 4;
+                const BIT_PROPERTIES: u32 = 1 << 5;
+                const BIT_ITEMS: u32 = 1 << 6;
+                const BIT_REQUIRED: u32 = 1 << 7;
+                const BIT_ALL_OF: u32 = 1 << 8;
+                const BIT_ONE_OF: u32 = 1 << 9;
+                const BIT_ANY_OF: u32 = 1 << 10;
+                const BIT_ENUM: u32 = 1 << 11;
+                const BIT_NULLABLE: u32 = 1 << 12;
+                const BIT_ADDITIONAL_PROPERTIES: u32 = 1 << 13;
+                const BIT_CONST: u32 = 1 << 14;
+                const BIT_PREFIX_ITEMS: u32 = 1 << 15;
+                const BIT_PATTERN_PROPERTIES: u32 = 1 << 16;
+                const BIT_DEPENDENT_REQUIRED: u32 = 1 << 17;
+                const BIT_NOT: u32 = 1 << 18;
+                const BIT_IF: u32 = 1 << 19;
+                const BIT_THEN: u32 = 1 << 20;
+                const BIT_ELSE: u32 = 1 << 21;
+                const BIT_UNEVALUATED_PROPERTIES: u32 = 1 << 22;
+                const BIT_UNEVALUATED_ITEMS: u32 = 1 << 23;
+                const BIT_CONTENT_ENCODING: u32 = 1 << 24;
+                const BIT_CONTENT_MEDIA_TYPE: u32 = 1 << 25;
+                const BIT_EXAMPLES: u32 = 1 << 26;
+                const BIT_EXCLUSIVE_MINIMUM: u32 = 1 << 27;
+                const BIT_EXCLUSIVE_MAXIMUM: u32 = 1 << 28;
+
+                macro_rules! mark {
+                    ($seen:ident, $bit:expr, $name:literal) => {
+                        if $seen & $bit != 0 {
+                            return Err(serde::de::Error::duplicate_field($name));
+                        }
+                        $seen |= $bit;
+                    };
+                }
+
+                let mut title = None;
+                let mut description = None;
+                let mut schema_type = None;
+                let mut format = None;
+                let mut reference = None;
+                let mut properties = None;
+                let mut items = None;
+                let mut required = None;
+                let mut all_of = None;
+                let mut one_of = None;
+                let mut any_of = None;
+                let mut enum_values = None;
+                let mut nullable = None;
+                let mut additional_properties = None;
+                let mut k31: Option<Schema31> = None;
+                let mut extensions: HashMap<String, serde_json::Value> = HashMap::new();
+                let mut seen = 0u32;
+
+                while let Some(key) = map.next_key::<SchemaKey<'de>>()? {
+                    match key {
+                        SchemaKey::Title => {
+                            mark!(seen, BIT_TITLE, "title");
+                            title = map.next_value::<Option<String>>()?;
+                        }
+                        SchemaKey::Description => {
+                            mark!(seen, BIT_DESCRIPTION, "description");
+                            description = map.next_value::<Option<String>>()?;
+                        }
+                        SchemaKey::Type => {
+                            mark!(seen, BIT_TYPE, "type");
+                            schema_type = map.next_value_seed(OptionalTypeSeed)?;
+                        }
+                        SchemaKey::Format => {
+                            mark!(seen, BIT_FORMAT, "format");
+                            format = map.next_value::<Option<String>>()?;
+                        }
+                        SchemaKey::Reference => {
+                            mark!(seen, BIT_REFERENCE, "$ref");
+                            reference = map.next_value::<Option<String>>()?;
+                        }
+                        SchemaKey::Properties => {
+                            mark!(seen, BIT_PROPERTIES, "properties");
+                            properties = map.next_value::<Option<IndexMap<String, Schema>>>()?;
+                        }
+                        SchemaKey::Items => {
+                            mark!(seen, BIT_ITEMS, "items");
+                            items = map.next_value::<Option<Box<Schema>>>()?;
+                        }
+                        SchemaKey::Required => {
+                            mark!(seen, BIT_REQUIRED, "required");
+                            required = map.next_value::<Option<Vec<String>>>()?;
+                        }
+                        SchemaKey::AllOf => {
+                            mark!(seen, BIT_ALL_OF, "allOf");
+                            all_of = map.next_value::<Option<Vec<Schema>>>()?;
+                        }
+                        SchemaKey::OneOf => {
+                            mark!(seen, BIT_ONE_OF, "oneOf");
+                            one_of = map.next_value::<Option<Vec<Schema>>>()?;
+                        }
+                        SchemaKey::AnyOf => {
+                            mark!(seen, BIT_ANY_OF, "anyOf");
+                            any_of = map.next_value::<Option<Vec<Schema>>>()?;
+                        }
+                        SchemaKey::Enum => {
+                            mark!(seen, BIT_ENUM, "enum");
+                            enum_values = map.next_value::<Option<Vec<serde_json::Value>>>()?;
+                        }
+                        SchemaKey::Nullable => {
+                            mark!(seen, BIT_NULLABLE, "nullable");
+                            nullable = map.next_value::<Option<bool>>()?;
+                        }
+                        SchemaKey::AdditionalProperties => {
+                            mark!(seen, BIT_ADDITIONAL_PROPERTIES, "additionalProperties");
+                            additional_properties =
+                                map.next_value::<Option<AdditionalProperties>>()?;
+                        }
+                        SchemaKey::Const => {
+                            mark!(seen, BIT_CONST, "const");
+                            let value = Some(map.next_value::<serde_json::Value>()?);
+                            k31.get_or_insert_with(Schema31::default).const_value = value;
+                        }
+                        SchemaKey::PrefixItems => {
+                            mark!(seen, BIT_PREFIX_ITEMS, "prefixItems");
+                            let value = map.next_value::<Option<Vec<Schema>>>()?;
+                            k31.get_or_insert_with(Schema31::default).prefix_items = value;
+                        }
+                        SchemaKey::PatternProperties => {
+                            mark!(seen, BIT_PATTERN_PROPERTIES, "patternProperties");
+                            let value = map.next_value::<Option<IndexMap<String, Schema>>>()?;
+                            k31.get_or_insert_with(Schema31::default).pattern_properties = value;
+                        }
+                        SchemaKey::DependentRequired => {
+                            mark!(seen, BIT_DEPENDENT_REQUIRED, "dependentRequired");
+                            let value =
+                                map.next_value::<Option<IndexMap<String, Vec<String>>>>()?;
+                            k31.get_or_insert_with(Schema31::default).dependent_required = value;
+                        }
+                        SchemaKey::Not => {
+                            mark!(seen, BIT_NOT, "not");
+                            let value = map.next_value::<Option<Box<Schema>>>()?;
+                            k31.get_or_insert_with(Schema31::default).not = value;
+                        }
+                        SchemaKey::If => {
+                            mark!(seen, BIT_IF, "if");
+                            let value = map.next_value::<Option<Box<Schema>>>()?;
+                            k31.get_or_insert_with(Schema31::default).if_schema = value;
+                        }
+                        SchemaKey::Then => {
+                            mark!(seen, BIT_THEN, "then");
+                            let value = map.next_value::<Option<Box<Schema>>>()?;
+                            k31.get_or_insert_with(Schema31::default).then_schema = value;
+                        }
+                        SchemaKey::Else => {
+                            mark!(seen, BIT_ELSE, "else");
+                            let value = map.next_value::<Option<Box<Schema>>>()?;
+                            k31.get_or_insert_with(Schema31::default).else_schema = value;
+                        }
+                        SchemaKey::UnevaluatedProperties => {
+                            mark!(seen, BIT_UNEVALUATED_PROPERTIES, "unevaluatedProperties");
+                            let value = map.next_value::<Option<AdditionalProperties>>()?;
+                            k31.get_or_insert_with(Schema31::default)
+                                .unevaluated_properties = value;
+                        }
+                        SchemaKey::UnevaluatedItems => {
+                            mark!(seen, BIT_UNEVALUATED_ITEMS, "unevaluatedItems");
+                            let value = map.next_value::<Option<AdditionalProperties>>()?;
+                            k31.get_or_insert_with(Schema31::default).unevaluated_items = value;
+                        }
+                        SchemaKey::ContentEncoding => {
+                            mark!(seen, BIT_CONTENT_ENCODING, "contentEncoding");
+                            let value = map.next_value::<Option<String>>()?;
+                            k31.get_or_insert_with(Schema31::default).content_encoding = value;
+                        }
+                        SchemaKey::ContentMediaType => {
+                            mark!(seen, BIT_CONTENT_MEDIA_TYPE, "contentMediaType");
+                            let value = map.next_value::<Option<String>>()?;
+                            k31.get_or_insert_with(Schema31::default).content_media_type = value;
+                        }
+                        SchemaKey::Examples => {
+                            mark!(seen, BIT_EXAMPLES, "examples");
+                            let value = map.next_value::<Option<serde_json::Value>>()?;
+                            k31.get_or_insert_with(Schema31::default).examples = value;
+                        }
+                        SchemaKey::ExclusiveMinimum => {
+                            mark!(seen, BIT_EXCLUSIVE_MINIMUM, "exclusiveMinimum");
+                            let value = map.next_value::<Option<serde_json::Value>>()?;
+                            k31.get_or_insert_with(Schema31::default).exclusive_minimum = value;
+                        }
+                        SchemaKey::ExclusiveMaximum => {
+                            mark!(seen, BIT_EXCLUSIVE_MAXIMUM, "exclusiveMaximum");
+                            let value = map.next_value::<Option<serde_json::Value>>()?;
+                            k31.get_or_insert_with(Schema31::default).exclusive_maximum = value;
+                        }
+                        SchemaKey::Other(key) => {
+                            let value = map.next_value::<serde_json::Value>()?;
+                            extensions.insert(key.into_owned(), value);
+                        }
+                    }
+                }
+
+                let mut schema = Schema {
+                    title,
+                    description,
+                    schema_type,
+                    format,
+                    reference,
+                    properties,
+                    items,
+                    required,
+                    all_of,
+                    one_of,
+                    any_of,
+                    enum_values,
+                    nullable,
+                    additional_properties,
+                    k31: Schema31Field(k31.filter(|k| !k.is_empty()).map(Box::new)),
+                    extensions,
+                    bool_schema: None,
+                };
                 schema.normalize_null_type();
                 Ok(schema)
             }
@@ -267,7 +620,112 @@ impl Serialize for Schema {
             );
             return serializer.serialize_bool(value);
         }
-        Schema::serialize(self, serializer)
+        let mut map = serializer.serialize_map(None)?;
+        if let Some(value) = &self.title {
+            map.serialize_entry("title", value)?;
+        }
+        if let Some(value) = &self.description {
+            map.serialize_entry("description", value)?;
+        }
+        if let Some(value) = &self.schema_type {
+            map.serialize_entry("type", value)?;
+        }
+        if let Some(value) = &self.format {
+            map.serialize_entry("format", value)?;
+        }
+        if let Some(value) = &self.reference {
+            map.serialize_entry("$ref", value)?;
+        }
+        if let Some(value) = &self.properties {
+            map.serialize_entry("properties", value)?;
+        }
+        if let Some(value) = &self.items {
+            map.serialize_entry("items", value)?;
+        }
+        if let Some(value) = &self.required {
+            map.serialize_entry("required", value)?;
+        }
+        if let Some(value) = &self.all_of {
+            map.serialize_entry("allOf", value)?;
+        }
+        if let Some(value) = &self.one_of {
+            map.serialize_entry("oneOf", value)?;
+        }
+        if let Some(value) = &self.any_of {
+            map.serialize_entry("anyOf", value)?;
+        }
+        if let Some(value) = &self.enum_values {
+            map.serialize_entry("enum", value)?;
+        }
+        if let Some(value) = &self.nullable {
+            map.serialize_entry("nullable", value)?;
+        }
+        if let Some(value) = &self.additional_properties {
+            map.serialize_entry("additionalProperties", value)?;
+        }
+        if let Some(k31) = self.k31.as_ref() {
+            if let Some(value) = &k31.const_value {
+                map.serialize_entry("const", value)?;
+            }
+            if let Some(value) = &k31.prefix_items {
+                map.serialize_entry("prefixItems", value)?;
+            }
+            if let Some(value) = &k31.pattern_properties {
+                map.serialize_entry("patternProperties", value)?;
+            }
+            if let Some(value) = &k31.dependent_required {
+                map.serialize_entry("dependentRequired", value)?;
+            }
+            if let Some(value) = &k31.not {
+                map.serialize_entry("not", value)?;
+            }
+            if let Some(value) = &k31.if_schema {
+                map.serialize_entry("if", value)?;
+            }
+            if let Some(value) = &k31.then_schema {
+                map.serialize_entry("then", value)?;
+            }
+            if let Some(value) = &k31.else_schema {
+                map.serialize_entry("else", value)?;
+            }
+            if let Some(value) = &k31.unevaluated_properties {
+                map.serialize_entry("unevaluatedProperties", value)?;
+            }
+            if let Some(value) = &k31.unevaluated_items {
+                map.serialize_entry("unevaluatedItems", value)?;
+            }
+            if let Some(value) = &k31.content_encoding {
+                map.serialize_entry("contentEncoding", value)?;
+            }
+            if let Some(value) = &k31.content_media_type {
+                map.serialize_entry("contentMediaType", value)?;
+            }
+            if let Some(value) = &k31.examples {
+                map.serialize_entry("examples", value)?;
+            }
+            if let Some(value) = &k31.exclusive_minimum {
+                map.serialize_entry("exclusiveMinimum", value)?;
+            }
+            if let Some(value) = &k31.exclusive_maximum {
+                map.serialize_entry("exclusiveMaximum", value)?;
+            }
+        }
+        match self.extensions.len() {
+            0 => {}
+            1 => {
+                if let Some((key, value)) = self.extensions.iter().next() {
+                    map.serialize_entry(key, value)?;
+                }
+            }
+            _ => {
+                let mut entries: Vec<_> = self.extensions.iter().collect();
+                entries.sort_by_key(|(key, _)| *key);
+                for (key, value) in entries {
+                    map.serialize_entry(key, value)?;
+                }
+            }
+        }
+        map.end()
     }
 }
 
@@ -405,75 +863,49 @@ impl Schema {
 // via `..Schema::default()`); serde does not consult it during deserialization
 // — missing fields fall back to `Option`/empty-map defaults on their own.
 /// A source schema with property order and unknown metadata preserved.
-// The derives generate inherent `Schema::deserialize` / `serialize`
-// (`remote = "Self"`); the trait impls above wrap them to normalise 3.1 types.
-#[derive(Debug, Default, Deserialize, Serialize, Clone)]
-#[serde(remote = "Self")]
+// `Deserialize` and `Serialize` are written by hand above: a single pass over
+// the map matches keywords directly, avoiding serde's flatten buffering.
+#[derive(Debug, Default, Clone)]
 pub struct Schema {
     /// Declared title.
-    #[serde(rename = "title", skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     /// Optional source description.
-    #[serde(rename = "description", skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    #[serde(
-        rename = "type",
-        default,
-        deserialize_with = "deserialize_optional_type",
-        skip_serializing_if = "Option::is_none"
-    )]
     /// Type keyword. An OAS 3.1 type array keeps its non-`"null"` members in
     /// spec order joined by `" | "`; a `"null"` member sets [`Self::nullable`].
     pub schema_type: Option<String>,
     /// Optional format annotation such as `int64` or `date-time`.
-    #[serde(rename = "format", skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
     /// A `$ref` URI into the source specification.
-    #[serde(rename = "$ref", skip_serializing_if = "Option::is_none")]
     pub reference: Option<String>,
     /// Object properties in declaration order.
-    #[serde(rename = "properties", skip_serializing_if = "Option::is_none")]
     pub properties: Option<IndexMap<String, Schema>>,
     /// Schema of each array item.
-    #[serde(rename = "items", skip_serializing_if = "Option::is_none")]
     pub items: Option<Box<Schema>>,
     /// Names of required object properties.
-    #[serde(rename = "required", skip_serializing_if = "Option::is_none")]
     pub required: Option<Vec<String>>,
     /// Composition members that must all match.
-    #[serde(rename = "allOf", skip_serializing_if = "Option::is_none")]
     pub all_of: Option<Vec<Schema>>,
     /// Composition members of which exactly one must match.
-    #[serde(rename = "oneOf", skip_serializing_if = "Option::is_none")]
     pub one_of: Option<Vec<Schema>>,
     /// Composition members of which at least one must match.
-    #[serde(rename = "anyOf", skip_serializing_if = "Option::is_none")]
     pub any_of: Option<Vec<Schema>>,
     /// Allowed values in declaration order.
-    #[serde(rename = "enum", skip_serializing_if = "Option::is_none")]
     pub enum_values: Option<Vec<serde_json::Value>>,
     /// Whether null is explicitly permitted.
-    #[serde(rename = "nullable", skip_serializing_if = "Option::is_none")]
     pub nullable: Option<bool>,
-    #[serde(
-        rename = "additionalProperties",
-        skip_serializing_if = "Option::is_none"
-    )]
     /// Whether extra object properties are allowed, or their schema.
     pub additional_properties: Option<AdditionalProperties>,
     /// Typed OpenAPI 3.1 / JSON Schema 2020-12 keywords (#167), boxed so a
     /// schema without them pays one pointer rather than fifteen inline
     /// `Option`s. See [`Schema31`].
-    #[serde(flatten)]
     pub k31: Schema31Field,
     /// Unrecognized source fields preserved as JSON values.
-    #[serde(flatten, serialize_with = "sorted_extensions")]
     pub extensions: HashMap<String, serde_json::Value>,
     /// `true` or `false` when this schema *is* a boolean schema (JSON Schema
     /// 2020-12 §4.3.2). Every other field is unset in that case; `Serialize`
     /// writes the boolean, not an object. Never deserialised from an object,
     /// so a `true`/`false` spelling survives parse, render and diff (#167).
-    #[serde(skip)]
     pub bool_schema: Option<bool>,
 }
 
