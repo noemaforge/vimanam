@@ -24,7 +24,9 @@ one — and components are looked up first, as `DocResolver` does. -/
 inductive RefKey where
   /-- A component's bare decoded name: `#/components/schemas/a~1b` is `a/b`. -/
   | name (n : String)
-  /-- A local pointer's decoded text, leading `/`: `#/$defs/X` is `/$defs/X`. -/
+  /-- A local pointer's RFC 6901-encoded text, leading `/`: `#/$defs/X` is
+  `/$defs/X`, and `#/$defs/a~1b` is `/$defs/a~1b` (distinct from
+  `#/$defs/a/b` -> `/$defs/a/b`). -/
   | pointer (p : String)
   deriving BEq, Repr, Inhabited
 
@@ -43,9 +45,10 @@ def pointerSegments? (r : String) : Option (List String) :=
 /-- The key a local `$ref` names (`resolve::reference_name`): a component's
 bare name when `#/components/schemas/` or `#/definitions/` is followed by
 exactly one token (`#/components/schemas/a~1b` is the name `a/b`); any other
-local pointer as its decoded text including the leading `/`
-(`#/components/schemas/A/$defs/B` is `/components/schemas/A/$defs/B`); `none`
-for a reference that is not local.
+local pointer as its RFC 6901-encoded text including the leading `/`
+(`#/components/schemas/A/$defs/B` is `/components/schemas/A/$defs/B`;
+`#/$defs/a~1b` is `/$defs/a~1b`, distinct from `#/$defs/a/b` ->
+`/$defs/a/b`, #167 B-8); `none` for a reference that is not local.
 
 `#/components/schemas/a/b` is a **pointer**, not the name `a/b`: RFC 6901
 makes an unescaped `/` a token separator, so the escaped `a~1b` is the only
@@ -58,7 +61,7 @@ def refKey? (r : String) : Option RefKey :=
     match segs with
     | ["components", "schemas", t] => some (.name t)
     | ["definitions", t] => some (.name t)
-    | _ => some (.pointer ("/" ++ "/".intercalate segs))
+    | _ => some (.pointer ("/" ++ "/".intercalate (segs.map encodeToken)))
 
 /-- The decoded tokens of a `$ref` that is a local pointer rather than a
 component name, `none` for a component name and for a non-local reference. -/
@@ -98,7 +101,7 @@ structure Side where
   /-- The `definitions` entries that do not deserialise as a schema (#188). -/
   unparsed : List String := []
   /-- The local pointer targets the document references (#167), canonicalised:
-  `ApiDocumentation.pointer_targets`, by decoded pointer text. -/
+  `ApiDocumentation.pointer_targets`, by RFC 6901-encoded pointer text. -/
   pointers : List (String × J) := []
   /-- The same targets, as deserialised. -/
   rawPointers : List (String × J) := []
@@ -176,10 +179,15 @@ def dropRef : J → J
   | .obj kvs => .obj (kvs.filter (·.1 != "$ref"))
   | j => j
 
-/-- A target with siblings laid over it (siblings win). -/
+/-- A target with siblings laid over it (siblings win, `DocResolver::merge_target`
+and `resolve_schema_reference_merged`, #167 B-4). A bare reference is its
+target whatever its JSON type; a `true` target leaves the siblings without
+`$ref`, and a `false` target stays `false` (the conjunction with `false`
+accepts nothing). -/
 def merge (t : J) (sibs : List (String × J)) : J :=
   if sibs.isEmpty then t else
   match t with
+  | .bool false => .bool false
   | .obj tk => .obj ((tk.filter fun (k, _) => !(sibs.any (·.1 == k))) ++ sibs)
   | _ => .obj sibs
 
@@ -227,7 +235,7 @@ def side (doc : J) : Side :=
   let ptrs := (refStrings doc).foldl (fun (acc : List (String × J)) r =>
     match pointerTokens? r with
     | some segs =>
-      let p := "/" ++ "/".intercalate segs
+      let p := "/" ++ "/".intercalate (segs.map encodeToken)
       if acc.any (·.1 == p) then acc
       else
         match pointerValue? doc segs with

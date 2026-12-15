@@ -25,7 +25,9 @@ private def oas3 (comps : List (String × J)) (resp : J) : J :=
 /-! ## Deserialisation -/
 
 #guard parsesAsSchema (.obj [("type", .str "object"), ("required", .arr [.str "a"])])
-#guard parsesAsSchema (.obj [("required", .null), ("x-y", .num "1"), ("not", .num "2")])
+#guard parsesAsSchema (.obj [("required", .null), ("x-y", .num "1")])
+-- #167 B-17: `not` is a typed schema now, so a malformed value rejects.
+#guard !parsesAsSchema (.obj [("not", .num "2")])
 -- #188's repro: `required` is a string.
 #guard !parsesAsSchema (.obj [("type", .str "object"), ("required", .str "a")])
 #guard !parsesAsSchema (.obj [("properties", .obj [("a", .obj [("nullable", .str "yes")])])])
@@ -38,11 +40,47 @@ private def oas3 (comps : List (String × J)) (resp : J) : J :=
 #guard (schemaNorm (.obj [("type", .arr [.str "string", .str "null"])])).render
   == "{\"type\":\"string\",\"nullable\":true}"
 #guard (schemaNorm (.obj [("type", .arr [.str "null"])])).render == "{\"type\":\"null\"}"
+-- #167: `not` is a typed schema, so `schemaNorm` recurses into it.
 #guard (schemaNorm (.obj [("not", .obj [("type", .arr [.str "string", .str "null"])])])).render
-  == "{\"not\":{\"type\":[\"string\",\"null\"]}}"
+  == "{\"not\":{\"type\":\"string\",\"nullable\":true}}"
 -- A boolean schema is not rewritten as `{}` (#167).
 #guard (schemaNorm (.bool true)).render == "true"
 #guard (schemaNorm (.bool false)).render == "false"
+
+-- #167 B-17: the new typed schema positions are normalised recursively.
+#guard (schemaNorm (.obj [("prefixItems", .arr [.obj [("type", .arr [.str "string", .str "null"])]])])).render
+  == "{\"prefixItems\":[{\"type\":\"string\",\"nullable\":true}]}"
+#guard (schemaNorm (.obj [("patternProperties", .obj [
+    ("^x", .obj [("type", .arr [.str "string", .str "null"])])])])).render
+  == "{\"patternProperties\":{\"^x\":{\"type\":\"string\",\"nullable\":true}}}"
+#guard (schemaNorm (.obj [("if", .obj [("type", .arr [.str "integer", .str "null"])])])).render
+  == "{\"if\":{\"type\":\"integer\",\"nullable\":true}}"
+#guard (schemaNorm (.obj [("unevaluatedProperties", .obj [("type", .arr [.str "string", .str "null"])])])).render
+  == "{\"unevaluatedProperties\":{\"type\":\"string\",\"nullable\":true}}"
+
+-- #167 B-17: a typed `null` disappears, except `const` whose present `null`
+-- is a value (`deserialize_present_value`).
+#guard (schemaNorm (.obj [("prefixItems", .null), ("not", .null), ("examples", .null),
+    ("const", .null)])).render == "{\"const\":null}"
+#guard parsesAsSchema (.obj [("const", .null), ("examples", .obj [("Example 1", .num "1")]),
+    ("exclusiveMinimum", .bool true), ("exclusiveMaximum", .str "x")])
+
+-- #167 B-17: the new typed keys validate their shapes and accept booleans
+-- where `models::Schema` does.
+#guard !parsesAsSchema (.obj [("not", .num "5")])
+#guard !parsesAsSchema (.obj [("prefixItems", .obj [])])
+#guard !parsesAsSchema (.obj [("prefixItems", .arr [.num "5"])])
+#guard !parsesAsSchema (.obj [("patternProperties", .obj [("a", .num "5")])])
+#guard !parsesAsSchema (.obj [("dependentRequired", .obj [("a", .str "b")])])
+#guard !parsesAsSchema (.obj [("unevaluatedProperties", .num "5")])
+#guard !parsesAsSchema (.obj [("contentEncoding", .num "1")])
+#guard !parsesAsSchema (.obj [("contentMediaType", .bool true)])
+#guard parsesAsSchema (.obj [("not", .bool true), ("if", .bool false),
+    ("prefixItems", .arr [.bool true, .obj [("type", .str "string")]]),
+    ("patternProperties", .obj [("^x", .bool false)]),
+    ("dependentRequired", .obj [("a", .arr [.str "b"])]),
+    ("unevaluatedProperties", .bool false), ("unevaluatedItems", .obj []),
+    ("contentEncoding", .str "base64"), ("contentMediaType", .str "application/json")])
 
 /-! ## Canonicalisation -/
 
@@ -53,6 +91,12 @@ private def oas3 (comps : List (String × J)) (resp : J) : J :=
   == .obj [("examples", .arr [.str "e"]), ("type", .str "string")]
 #guard !annotationKeys.contains "examples" && isAssertionFree "examples"
 #guard assertion (.obj [("examples", .arr [.str "x"])]) == .any
+-- #167 Q-2/B-10: `$schema` is an annotation, so canonicalisation drops it
+-- and it asserts nothing.
+#guard annotationKeys.contains "$schema" && isAssertionFree "$schema"
+#guard canon (.obj [("$schema", .str "https://json-schema.org/draft/2020-12/schema"),
+    ("type", .str "string")]) == .obj [("type", .str "string")]
+#guard assertion (.obj [("$schema", .str "x")]) == .any
 
 -- #167: `prefixItems` is a schema list: annotations inside its members are
 -- stripped and nested `required` lists are sorted.
@@ -114,8 +158,8 @@ private def oas3 (comps : List (String × J)) (resp : J) : J :=
 #guard refKey? "#/components/schemas/x~1y" == some (.name "x/y")
 #guard refKey? "other.json#/X" == none
 
--- #167: a local pointer is a key of its own, its decoded text with the
--- leading `/`, so it cannot be confused with a component name.
+-- #167: a local pointer is a key of its own, its RFC 6901-encoded text with
+-- the leading `/`, so it cannot be confused with a component name.
 #guard refKey? "#/$defs/X" == some (.pointer "/$defs/X")
 #guard refKey? "#/components/schemas/A/$defs/B"
   == some (.pointer "/components/schemas/A/$defs/B")
@@ -123,6 +167,11 @@ private def oas3 (comps : List (String × J)) (resp : J) : J :=
 -- An unescaped `/` is a token separator (RFC 6901), so this is a pointer and
 -- not the component named `a/b`; only `a~1b` names that component.
 #guard refKey? "#/components/schemas/a/b" == some (.pointer "/components/schemas/a/b")
+-- #167 B-8: pointer keys are RFC 6901-encoded, so escaped and nested paths
+-- are distinct keys.
+#guard refKey? "#/$defs/a~1b" == some (.pointer "/$defs/a~1b")
+#guard refKey? "#/$defs/a/b" == some (.pointer "/$defs/a/b")
+#guard refKey? "#/$defs/a~01b" == some (.pointer "/$defs/a~01b")
 
 -- A pointer target is retained only when it resolves and deserialises as a
 -- schema; an unresolvable or malformed one leaves the reference literal.
@@ -137,6 +186,34 @@ private def oas3 (comps : List (String × J)) (resp : J) : J :=
     ("$defs", .obj [("Pet", obj1 "type" (.str "string")),
                     ("NotASchema", obj1 "type" (.num "1"))])]
   ((side doc).pointers.map (·.1)) == ["/$defs/Pet"]
+
+-- #167 B-8: escaped and nested pointer targets are separate keys, and a
+-- change to one is reported against its own owner.
+#guard
+  let doc (escaped nested : String) : J := .obj [
+    ("openapi", .str "3.1.0"),
+    ("paths", obj1 "/a" (obj1 "get" (obj1 "responses" (obj1 "200"
+      (obj1 "content" (obj1 "application/json" (obj1 "schema"
+        (obj1 "properties" (.obj [
+          ("escaped", .obj [("$ref", .str "#/$defs/a~1b")]),
+          ("nested", .obj [("$ref", .str "#/$defs/a/b")])]))))))))),
+    ("$defs", .obj [
+      ("a/b", obj1 "type" (.str escaped)),
+      ("a", .obj [("b", obj1 "type" (.str nested))])])]
+  ((side (doc "string" "integer")).pointers.map (·.1))
+      == ["/$defs/a~1b", "/$defs/a/b"]
+    && ((grouped (doc "string" "integer") (doc "string" "boolean")).map fun r =>
+        (r.owner, r.ptr)) == [(.pair "/$defs/a/b" "/$defs/a/b", ["type"])]
+    && ((grouped (doc "string" "integer") (doc "boolean" "integer")).map fun r =>
+        (r.owner, r.ptr)) == [(.pair "/$defs/a~1b" "/$defs/a~1b", ["type"])]
+
+-- #167 B-4: boolean targets with `$ref` siblings merge as resolution does:
+-- `true` leaves the siblings without `$ref`, and `false` stays `false`.
+#guard merge (.bool true) [("type", .str "string")] == .obj [("type", .str "string")]
+#guard merge (.bool false) [("description", .str "d")] == .bool false
+#guard merge (.bool false) [] == .bool false
+#guard merge (.obj [("type", .str "string"), ("format", .str "date")])
+    [("type", .str "integer")] == .obj [("format", .str "date"), ("type", .str "integer")]
 
 /-! ## The local walk -/
 

@@ -38,8 +38,8 @@ python3 -I scripts/formal/check-model-drift.py
 | `VimanamProofs/ProtobufCompat.lean` | The specification (wire and source hazards) and the theorems over `Protobuf.lean`. Reads no Rust of its own. |
 | `VimanamProofs/RefDiff.lean` | The `$ref`-aware schema diff reference model (#181): executable, no theorems. Imports the seven parts below and defines nothing; its module doc is the specification. See "Reference semantics of `$ref` diffs". |
 | `VimanamProofs/RefDiffJson.lean` | The model's JSON value `J`, its compact rendering, and the JSON Pointer token codec. |
-| `VimanamProofs/RefDiffSchema.lean` | `schemaNorm`/`parsesAsSchema` (`models::Schema` as the Rust reads it, #188; a boolean is a schema, #167) and `canon` (`canonicalize_schema_value`). |
-| `VimanamProofs/RefDiffRefs.lean` | `refKey?` (a component name, or a local pointer) and `pointerSegments?`, `Side`, `side` (components and the pointer targets a document references, #167), `merge`, and the one-sided `Side.inline` with its depth and expansion-budget limits. |
+| `VimanamProofs/RefDiffSchema.lean` | `schemaNorm`/`parsesAsSchema` (`models::Schema` as the Rust reads it, #188; the 3.1 typed fields and a boolean schema, #167) and `canon` (`canonicalize_schema_value`). |
+| `VimanamProofs/RefDiffRefs.lean` | `refKey?` (a component name, or an RFC 6901-encoded local pointer) and `pointerSegments?`, `Side`, `side` (components and the pointer targets a document references, #167), `merge`, and the one-sided `Side.inline` with its depth and expansion-budget limits. |
 | `VimanamProofs/RefDiffWalk.lean` | `Ch`, `Hop`, `Out` and the three-rule comparison walk `go`, with `plain`, `setCmp`, `expand` and `suppress`. |
 | `VimanamProofs/RefDiffUses.lean` | Endpoint matching over the Paths Object and the Webhooks Object (#167), parameter pairing, bodies, responses, the direction inversion a webhook needs, and media-type matching (#154). |
 | `VimanamProofs/RefDiffViews.lean` | `Rec` and its verdict, the grouped and per-path views, the removal overlay, and `pointer_matches_inline` (the `$ref` pointer analogue of `component_matches_inline`, which is why it imports `Direction.lean`). |
@@ -81,9 +81,13 @@ JSON Schema would call it a narrowing or a widening. For example:
 `writeOnly`, `prefixItems`, `contains`, `propertyNames`,
 `dependentRequired`, `if`/`then`/`else`, `unevaluated*`,
 `additionalProperties` between a boolean and a schema, `items` shape,
-`allOf`/`oneOf`/`anyOf` variants, `const`, `default`, and `type` (including
-adding `"null"` to a 3.1 `type` array). So "every narrowing" in a theorem below means every narrowing
-`effect` recognises; the others are left to a human as Review.
+`allOf`/`oneOf`/`anyOf` variants, `const`, `default`, and `type`. The parser
+normalises a 3.1 `type` array before comparison: `type: ["string"]` folds to
+`"string"` and reports nothing, while adding `"null"` folds to
+`nullable: true`, which the `nullable` rows (and `effect`) rate Non-breaking
+for a request and Breaking for a response. So "every narrowing" in a theorem
+below means every narrowing `effect` recognises; the others are left to a
+human as Review.
 
 Every theorem states a property of named Rust behaviour, and its doc comment
 says which in one sentence. Lemmas that only serve proofs (`forall_of_check`,
@@ -195,8 +199,11 @@ old Rust violates:
 | `noop_never_breaking` | No such no-op is Breaking, under `not` or not, in either table. |
 | `issue184_repros`, `issue184_component_repros` | The three repros of #184 (request `nullable: false` added, request `additionalProperties: true` removed, response `nullable: false` removed) are Non-breaking, inline and through a shared component. |
 
-Other no-ops are outside `noop`: `type: "string"` to `type: ["string"]` is
-still rated Breaking (#167).
+Other no-ops are outside `noop` because the parser normalises them before
+comparison: `type: "string"` to `type: ["string"]` folds to the same schema
+and produces no fact at all, and adding `"null"` to a 3.1 `type` array folds
+to `nullable: true`, which is rated by the `nullable` rows (Non-breaking for
+a request, Breaking for a response), not by the `type` row.
 
 ### Assertion classes (#167)
 
@@ -228,12 +235,18 @@ move.
 * How `diff_values` produces changes, beyond one `enum` keyword at the root
   (`EnumReport.lean`); `$ref` resolution, canonicalisation and the
   suppression of the companion `required` removal in `value_changes`.
-* JSON pointer escaping (`~0`, `~1`): pointers are their decoded tokens.
-* Values: the table sees only `true`, `false`, `null` and "anything else", so
-  that is all the model distinguishes. In particular `type` changes have no
-  direction in `effect`; adding `"null"` to an OpenAPI 3.1 `type` array
-  widens the schema and is still rated Breaking on the request side
-  (conservative, not unsafe).
+* JSON pointer escaping (`~0`, `~1`): the severity table's pointers are
+  their decoded tokens (the `$ref` model's pointer keys are RFC 6901-encoded,
+  see "Inputs" above).
+* Values: at a data position the table sees `true`, `false`, `null` and
+  anything else (`Val.other`); at a schema position it also sees the value's
+  **assertion class** (`Assertion`: *any*, *never* or a constraint), carried
+  by `Val.anySchema`/`Val.neverSchema`/`Val.other`, while `Val.tru`/`Val.fls`
+  keep their class too (`Val.assertion`). In particular `type` changes have no
+  direction in `effect`; the tables rate them Breaking by convention, while
+  the parser normalises a 3.1 `type` array before comparison (`["string"]` is
+  `"string"` and reports nothing; adding `"null"` folds to `nullable: true`,
+  Non-breaking for a request and Breaking for a response).
 * Response status codes: removing one is rated Breaking by convention
   (clients rely on documented statuses), which the model records but does not
   justify by variance.
@@ -385,8 +398,8 @@ the same specification in prose.
 
 * **Components** are, in either OpenAPI version, every `components.schemas`
   entry, then every top-level `definitions` entry whose name is not taken
-  (`parser::extract_schemas`), then — keyed by decoded pointer text — every
-  local pointer target the document references
+  (`parser::extract_schemas`), then — keyed by RFC 6901-encoded pointer text —
+  every local pointer target the document references
   (`parser::collect_pointer_targets`, #167). A `definitions` entry that
   `models::Schema` cannot deserialise is a component all the same, kept
   exactly as written, with none of the deserialisation's normalisation
@@ -394,12 +407,16 @@ the same specification in prose.
   `parsesAsSchema` decides this: a **boolean is a schema** (`true` is the
   empty schema and `false` accepts nothing, JSON Schema 2020-12 §4.3.2, so
   both are legal wherever a schema is, a component root included — #167), and
-  an object is one unless one of its typed keys (`title`, `type`, `required`,
-  `nullable`, `items`, ...) holds the wrong JSON type, where the check
-  recurses only through the typed schema keys (`properties` values, `items`,
-  `allOf`/`oneOf`/`anyOf` members, an object `additionalProperties`), as serde
-  does; a malformed value under any other key (`not`, `x-*`, `default`, ...) is
-  an extension and parses. Changes inside such an entry are compared as for any
+  an object is one unless one of its typed keys holds the wrong JSON type,
+  where the check recurses through the typed schema keys (`properties`/
+  `patternProperties` values, `items`, `not`, `if`/`then`/`else`,
+  `allOf`/`oneOf`/`anyOf`/`prefixItems` members, and an object
+  `additionalProperties`/`unevaluatedProperties`/`unevaluatedItems`), as
+  serde does: `dependentRequired` is an object of string arrays, `const`,
+  `examples`, `exclusiveMinimum` and `exclusiveMaximum` accept any JSON value
+  (with `examples` lenient because real documents write an object, B-1), and
+  a malformed value under any other key (`$defs`, `dependentSchemas`,
+  `contains`, `x-*`, `default`, ...) is an extension and parses. Changes inside such an entry are compared as for any
   other component and **fail closed** (`Severity.failClosed`): one the rule
   table leaves to review is Breaking, while Breaking and Non-breaking
   verdicts stand, so `--fail-on-breaking` trips on any change there. That
@@ -414,10 +431,13 @@ the same specification in prose.
   component name `NAME` when the remainder is **one** token, decoded (`~1` is
   `/`, `~0` is `~`); the two spellings are the same name everywhere below.
   Every other same-document `#/…` reference is a local **pointer**, keyed by
-  its decoded text with the leading `/` (`#/$defs/X` is `/$defs/X`,
+  its RFC 6901-encoded text with the leading `/` (`#/$defs/X` is `/$defs/X`,
   `#/components/schemas/A/$defs/B` is `/components/schemas/A/$defs/B`), which
   no component name containing no `/` can equal; components are looked up
-  first, so only a name that itself contains a `/` shadows a pointer. A
+  first, so only a name that itself contains a `/` shadows a pointer. The
+  encoded key keeps distinct pointers distinct: `#/$defs/a~1b` (the key
+  `a/b`) is `/$defs/a~1b`, while the nested `#/$defs/a/b` is `/$defs/a/b`
+  (#167 B-8). A
   pointer is a component when it resolves against the document and
   deserialises as a schema; one that does not resolve, or whose target is not
   a schema, is not retained, so its reference is a plain object compared as
@@ -462,18 +482,21 @@ the same specification in prose.
   "Webhooks (#167)").
 * Every schema at a typed position is read as `models::Schema` reads it
   (a component; a parameter, media-type or response `schema`; recursively
-  `properties` values, `items`, `allOf`/`oneOf`/`anyOf` members and an
-  object `additionalProperties`): an OpenAPI 3.1 `type` array becomes a
-  `"a | b"` union string, deduplicated in order, and a `"null"` member of a
-  union becomes `nullable: true` (`["string", "null"]` reads exactly as
-  `type: string, nullable: true`; a lone `["null"]` stays); a typed key
-  whose value is `null` is absent. Untyped keys (`not`, `default`,
-  `patternProperties`, ...) are kept as written. A boolean is left as
+  `properties`/`patternProperties` values, `items`, `allOf`/`oneOf`/`anyOf`/
+  `prefixItems` members, `not`, `if`/`then`/`else`, and an object
+  `additionalProperties`/`unevaluatedProperties`/`unevaluatedItems`): an
+  OpenAPI 3.1 `type` array becomes a `"a | b"` union string, deduplicated in
+  order, and a `"null"` member of a union becomes `nullable: true`
+  (`["string", "null"]` reads exactly as `type: string, nullable: true`; a
+  lone `["null"]` stays); a typed key whose value is `null` is absent, except
+  `const`, whose present `null` is a value (`deserialize_present_value`).
+  Untyped keys (`$defs`, `dependentSchemas`, `contains`, `propertyNames`,
+  `contentSchema`, `default`, ...) are kept as written. A boolean is left as
   written: `true` and `false` are schemas (#167) and `schemaNorm` rewrites
   only objects.
 * Then it is **canonicalised** as `canonicalize_schema_value` does:
-  annotations (`description`, `title`, `example`, `deprecated`, `x-*`) are
-  removed from schema objects; schema-level `examples` is semantic and is
+  annotations (`description`, `title`, `example`, `deprecated`, `$schema`,
+  `x-*`) are removed from schema objects; schema-level `examples` is semantic and is
   kept (#167). Canonicalisation recurses through the schema maps
   (`properties`, `patternProperties`, `definitions`, `$defs`,
   `dependentSchemas`), single-schema keywords (`items`,
@@ -562,7 +585,9 @@ comparison), with three rules at a schema position holding a `$ref`:
 2. **One-sided expansion.** One side references a declared component and
    the other side is an inline object (including an undeclared `$ref`
    object): the reference is replaced by its target with its siblings merged
-   over it, and the walk continues at the same position. Two sides can keep
+   over it (siblings win; a `true` target leaves the siblings without `$ref`,
+   and a `false` target stays `false`, #167 B-4), and the walk continues at
+   the same position. Two sides can keep
    expanding against each other's inline content forever; the walk is a
    function of the value pair it compares, so where a pair produced by an
    expansion recurs deeper on the chain the rest is periodic and nothing more

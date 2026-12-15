@@ -29,8 +29,8 @@
 
 [[model]]
 lean = "formal/VimanamProofs/Severity.lean"
-read_against = "c07be972ec30"
-read_digest = "v1:sha256:a9a21bdfb3933a8ff13dce6aa6f488f8dc2fc77d7048f1c279fe201c6d2da811"
+read_against = "968618cdc3ee"
+read_digest = "v1:sha256:1e51c5b488299f166d9ed3dd7260c4a8e508568e33464ff4efe7996a6f910a1d"
 rust = [
   "src/cli/removal_policy.rs#CalendarDate",
   "src/cli/removal_policy.rs#Notice",
@@ -50,6 +50,8 @@ rust = [
   "src/diff/value.rs#is_index",
   "src/diff/value.rs#schema_position",
   "src/diff/value.rs#assertion",
+  "src/diff/value.rs#is_assertion_free",
+  "src/diff/value.rs#assertion_any",
   "src/diff/value.rs#canonical_assertion",
   "src/diff/value.rs#class_pair",
   "src/diff/value.rs#class_verdicts",
@@ -58,7 +60,9 @@ rust = [
   "src/diff/mod.rs#Severity",
   "src/diff/mod.rs#ChangeKind",
   "src/diff/mod.rs#Direction",
+  "src/models/ir.rs#OperationSurface",
   "src/diff/severity.rs#severity",
+  "src/diff/severity.rs#severity_on",
   "src/diff/severity.rs#became",
   "src/diff/severity.rs#at_default",
   "src/diff/severity.rs#request_schema_severity",
@@ -111,17 +115,20 @@ rust = []
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffJson.lean"
-read_against = "14b53dfa4a1f"
-read_digest = "v1:sha256:0095b82444e586f5d874e33bffb4371ae164ada7dfbb18ca2676731ff97105c8"
+read_against = "968618cdc3ee"
+read_digest = "v1:sha256:77f73ef011377ff5189853444434515b19b3dafea3708b9ccb466db9fe3757f3"
 rust = [
   "src/diff/value.rs#encode_json_pointer_token",
+  "src/diff/value.rs#numbers_equal",
+  "src/diff/value.rs#values_equal",
+  "src/utils.rs#decode_json_pointer_token",
   "src/models/schema.rs#TYPE_UNION_SEPARATOR",
 ]
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffSchema.lean"
-read_against = "c07be972ec30"
-read_digest = "v1:sha256:bca6ae538bc694c0fedccd37b8563bf0ae7a151f9f8ce939b07369456b6ebd51"
+read_against = "968618cdc3ee"
+read_digest = "v1:sha256:8269070849f6bbc3296d5dcd87f5544f260c14ca0563ce3701b7dab22460532a"
 rust = [
   "src/utils.rs#ANNOTATION_KEYS",
   "src/utils.rs#SCHEMA_MAP_KEYS",
@@ -130,25 +137,42 @@ rust = [
   "src/utils.rs#SET_KEYS",
   "src/utils.rs#canonicalize_schema",
   "src/utils.rs#canonicalize_type_union",
+  "src/diff/value.rs#schema_position",
+  "src/diff/value.rs#assertion",
+  "src/diff/value.rs#is_assertion_free",
+  "src/diff/value.rs#assertion_any",
+  "src/diff/value.rs#canonical_assertion",
   "src/models/schema.rs#Schema",
   "src/models/schema.rs#deserialize_optional_type",
+  "src/models/schema.rs#deserialize_present_value",
   "src/models/schema.rs#AdditionalProperties",
   "src/models/ir.rs#UnparsedSchema",
 ]
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffRefs.lean"
-read_against = "c07be972ec30"
-read_digest = "v1:sha256:e239909f118adcea0aa04c04fbcc76a938521b3680b788618479872a72cff6a1"
+read_against = "968618cdc3ee"
+read_digest = "v1:sha256:c9b2501aa334090f2b61f9db1bcb9d881acac62ace1713e8894aa73ccfb59fa6"
 rust = [
   "src/resolve/refname.rs#reference_name",
+  "src/resolve/refname.rs#reference_name_cow",
+  "src/resolve/refname.rs#component_name",
+  "src/resolve/refname.rs#pointer_segments",
+  "src/resolve/refname.rs#pointer_text",
+  "src/resolve/refname.rs#local_segments",
+  "src/resolve/refname.rs#is_component_name",
   "src/resolve/doc.rs#DocResolver",
+  "src/resolve/doc.rs#merge_sibling_keys",
   "src/resolve/pagination.rs#DocResolver",
   "src/resolve/mod.rs#MAX_RESOLVE_DEPTH",
   "src/resolve/refname.rs#Role",
   "src/resolve/refname.rs#component_ref",
   "src/resolve/refname.rs#overlay_keys",
   "src/parser.rs#extract_schemas",
+  "src/parser.rs#collect_pointer_targets",
+  "src/parser.rs#collect_ref_strings",
+  "src/utils.rs#resolve_ref",
+  "src/utils.rs#resolve_schema_reference_merged",
   "src/resolve/pair.rs#RefEdge",
   "src/resolve/pair.rs#PairResolver",
   "src/resolve/mod.rs#EXPANSION_BUDGET",
@@ -156,8 +180,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffWalk.lean"
-read_against = "c07be972ec30"
-read_digest = "v1:sha256:30a0688c7c6aad6f11b843916a98b8fde57c8cf8e5f992c1fb9739dbd0075d6b"
+read_against = "968618cdc3ee"
+read_digest = "v1:sha256:0ffd70d16fba07309541ecb7219f59186cc561fd52f8afc60c1d2371f650c8ba"
 rust = [
   "src/diff/operations.rs#value_changes",
   "src/diff/render.rs#required_member_pointer",
@@ -170,6 +194,16 @@ rust = [
   "src/diff/value.rs#set_element_segment",
   "src/diff/value.rs#set_member_rewritten",
   "src/diff/value.rs#push_segment",
+  "src/diff/value.rs#schema_position",
+  "src/diff/value.rs#assertion",
+  "src/diff/value.rs#is_assertion_free",
+  "src/diff/value.rs#assertion_any",
+  "src/diff/value.rs#canonical_assertion",
+  "src/diff/value.rs#class_pair",
+  "src/diff/value.rs#class_verdicts",
+  "src/diff/value.rs#object_form",
+  "src/diff/value.rs#values_equal",
+  "src/utils.rs#canonicalize_schema",
   "src/diff/operations.rs#schema_changes",
   "src/resolve/inspect.rs#contains_ref",
   "src/resolve/inspect.rs#sorted_text",
@@ -180,8 +214,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffUses.lean"
-read_against = "9c60f452221f"
-read_digest = "v1:sha256:60bede926f821fcd770d175218bba80fba1cedf893d5d97d86e115cc822b6468"
+read_against = "968618cdc3ee"
+read_digest = "v1:sha256:397c2fa32b45d743a7d27181de09bb0e801a6b3845bbf598bc3bc598cea4cfa0"
 rust = [
   "src/diff/operations.rs#diff_parameters",
   "src/diff/operations.rs#find_parameter",
@@ -203,6 +237,8 @@ rust = [
   "src/diff/json.rs#with_media_type",
   "src/parser.rs#extract_endpoints",
   "src/parser.rs#dedup_parameters",
+  "src/models/spec.rs#WebhooksObject",
+  "src/models/ir.rs#OperationSurface",
   "src/markdown/schema/mod.rs#response_schema",
 ]
 

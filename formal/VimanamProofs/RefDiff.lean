@@ -80,9 +80,10 @@ owner (or its owner was so reached); verdicts there are Review, as
   document (`side`). A reference names a component when it is
   `#/components/schemas/NAME` or `#/definitions/NAME` followed by one token
   (decoded); any other same-document `#/…` reference is a pointer, keyed by
-  its decoded text with the leading `/`, as in `resolve::reference_name`
-  (`refKey?`). A boolean is a schema, at a component root too, and is left as
-  written.
+  its RFC 6901-encoded text with the leading `/`, as in
+  `resolve::reference_name` (`refKey?`), so `#/$defs/a~1b` and `#/$defs/a/b`
+  are distinct keys. A boolean is a schema, at a component root too, and is
+  left as written.
 * Numbers compare by `Lean.Json`'s rendering, not `serde_json`'s identity
   (`1` vs `1.0`, integers past `u64`): not specified.
 * Endpoints match on `(METHOD, path)` only (moves are not paired, as in

@@ -31,8 +31,11 @@ call it a narrowing or a widening. For example: `maxLength`, `minLength`,
 `contains`, `propertyNames`, `dependentRequired`, `if`/`then`/`else`,
 `unevaluatedProperties`/`unevaluatedItems`, `additionalProperties` between a
 boolean and a schema, `items` shape, `allOf`/`oneOf`/`anyOf` variants,
-`const`, `default`, and `type` (including adding `"null"` to a 3.1 `type`
-array). A theorem's "every change that narrows" means every change `effect`
+`const`, `default`, and `type`. The parser normalises a 3.1 `type` array
+before the table sees it: `type: ["string"]` folds to `"string"` and produces
+no fact, while adding `"null"` folds to `nullable: true`, which the `nullable`
+rows (and `effect`) rate Non-breaking for a request and Breaking for a
+response. A theorem's "every change that narrows" means every change `effect`
 calls a narrowing.
 -/
 import VimanamProofs.Severity
@@ -1141,8 +1144,11 @@ theorem component_negated_matches_inline (d : Direction) (pre p : Pointer) (k : 
 tables rate every such no-op Non-breaking, wherever the pointer's grammar
 puts the keyword, except under `not` (Review, as everything there). Before
 #184 was fixed, `became` ignored the default and three of them were Breaking
-(`History.lean`, `pre184_*`). Other no-ops are out of scope: `type: "string"`
-to `type: ["string"]` is still rated Breaking (#167).
+(`History.lean`, `pre184_*`). Other no-ops are out of scope: a 3.1 `type`
+array is normalised before comparison, so `type: "string"` to
+`type: ["string"]` folds to the same schema and produces no fact at all, and
+adding `"null"` folds to `nullable: true` (rated by the `nullable` rows:
+Non-breaking for a request, Breaking for a response), not by the `type` row.
 -/
 
 theorem requestRule_noop :

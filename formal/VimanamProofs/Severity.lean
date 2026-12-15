@@ -50,10 +50,11 @@ and canonicalisation, the suppression of the companion `required` removal in
 directions and `negated` reaches (`resolve::PairResolver::localize`),
 endpoint matching and moves, the protobuf and GraphQL rule
 tables (`src/contract/`), and the v2 JSON verdicts. `type` changes are taken
-as having no known direction (the table rates them Breaking on both sides);
-in particular adding `"null"` to an OpenAPI 3.1 `type` array widens the
-schema, which the request table still rates Breaking (conservative, not a
-direction error in the unsafe sense).
+as having no known direction (the table rates them Breaking on both sides).
+The parser normalises a 3.1 `type` array before comparison: `type: ["string"]`
+folds to `"string"` and reports nothing, and adding `"null"` folds to
+`nullable: true`, which the nullable rows rate Non-breaking for a request and
+Breaking for a response.
 -/
 
 namespace Vimanam.Severity

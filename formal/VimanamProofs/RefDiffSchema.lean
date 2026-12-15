@@ -1,11 +1,12 @@
 /-
-# Schema deserialisation and canonicalisation (#181)
+# Schema deserialisation and canonicalisation (#181, #167)
 
 `schemaNorm` and `parsesAsSchema` read a value as `models::Schema` leaves it
 (a 3.1 `type` array becomes a union string, `"null"` moves to `nullable`, a
-typed `null` disappears, #188), and `canon` applies
-`utils::canonicalize_schema_value`. Split out of `RefDiff.lean`; the module
-doc there states the whole specification.
+typed `null` disappears except `const`, whose present `null` is a value, and
+the 3.1 typed keywords validate and recurse through their schema positions,
+#188), and `canon` applies `utils::canonicalize_schema_value`. Split out of
+`RefDiff.lean`; the module doc there states the whole specification.
 -/
 import VimanamProofs.RefDiffJson
 
@@ -16,21 +17,32 @@ open Vimanam.Severity (Pointer Val Node Assertion schemaPosition)
 /-! ## Deserialisation (`models::Schema`)
 
 The Rust reads every schema at a typed position (a component, a parameter,
-media type or response `schema`, and recursively `properties` values,
-`items`, `allOf`/`oneOf`/`anyOf` members and an object `additionalProperties`)
-into `models::Schema` and serialises it back before comparing. That pass
-changes two things the comparison sees: an OpenAPI 3.1 `type` array becomes a
-`"a | b"` string (members deduplicated in order) whose `"null"` member moves
-to `nullable: true`, and a typed key whose value is `null` disappears (it is
-an `Option` that serialises as absent). Every other key (`not`, `default`,
-`patternProperties`, ...) is kept as written, unnormalised. A boolean is a
-schema (#167) and passes through both functions as written: `schemaNorm`'s
-rewrites are all in the object arm. -/
+media type or response `schema`, and recursively `properties`/`patternProperties`
+values, `items`, `allOf`/`oneOf`/`anyOf`/`prefixItems` members, `not`,
+`if`/`then`/`else`, and an object `additionalProperties`/`unevaluatedProperties`/
+`unevaluatedItems`) into `models::Schema` and serialises it back before
+comparing. That pass changes two things the comparison sees: an OpenAPI 3.1
+`type` array becomes a `"a | b"` string (members deduplicated in order) whose
+`"null"` member moves to `nullable: true`, and a typed key whose value is `null`
+disappears (it is an `Option` that serialises as absent) — except `const`,
+whose present `null` is a value (`deserialize_present_value`). The other typed
+keys (`title`, `description`, `format`, `$ref`, `dependentRequired`,
+`contentEncoding`, `contentMediaType`, `examples`, `exclusiveMinimum`,
+`exclusiveMaximum`) are validated and kept as written. Every other key (for
+example `$defs`, `dependentSchemas`, `contains`, `propertyNames`,
+`contentSchema`, `default`, `pattern`) is an extension kept as written,
+unnormalised. A boolean is a schema (#167) and passes through both functions
+as written: `schemaNorm`'s rewrites are all in the object arm. -/
 
-/-- The typed keys of `models::Schema`; a `null` value of one is dropped. -/
+/-- The typed keys of `models::Schema`; a `null` value of one is dropped,
+except `const`, whose present `null` is a value (`deserialize_present_value`). -/
 def typedKeys : List String :=
   ["title", "description", "type", "format", "$ref", "properties", "items", "required",
-   "allOf", "oneOf", "anyOf", "enum", "nullable", "additionalProperties"]
+   "allOf", "oneOf", "anyOf", "enum", "nullable", "additionalProperties",
+   "const", "prefixItems", "patternProperties", "dependentRequired", "not",
+   "if", "then", "else", "unevaluatedProperties", "unevaluatedItems",
+   "contentEncoding", "contentMediaType", "examples", "exclusiveMinimum",
+   "exclusiveMaximum"]
 
 /-- `deserialize_optional_type`: a string stays, an array of strings becomes
 its members (deduplicated in order) joined by `" | "`, nothing for `[]`. -/
@@ -61,18 +73,21 @@ def normNull (kvs : List (String × J)) : List (String × J) :=
 partial def schemaNorm : J → J
   | .obj kvs =>
     let kvs := kvs.filterMap fun (k, v) =>
-      if typedKeys.contains k && v.isNull then none
+      if k == "const" then some (k, v)
+      else if typedKeys.contains k && v.isNull then none
       else if k == "type" then (normType v).map (k, ·)
-      else if k == "properties" then
+      else if k == "properties" || k == "patternProperties" then
         some (k, match v with
           | .obj m => .obj (m.map fun (n, x) => (n, schemaNorm x))
           | v => v)
-      else if k == "items" then some (k, schemaNorm v)
-      else if k == "allOf" || k == "oneOf" || k == "anyOf" then
+      else if k == "items" || k == "not" || k == "if" || k == "then" || k == "else" then
+        some (k, schemaNorm v)
+      else if k == "allOf" || k == "oneOf" || k == "anyOf" || k == "prefixItems" then
         some (k, match v with
           | .arr xs => .arr (xs.map schemaNorm)
           | v => v)
-      else if k == "additionalProperties" then
+      else if k == "additionalProperties" || k == "unevaluatedProperties"
+          || k == "unevaluatedItems" then
         some (k, if v.isObj then schemaNorm v else v)
       else some (k, v)
     .obj (normNull kvs)
@@ -82,11 +97,14 @@ partial def schemaNorm : J → J
 Schema 2020-12 §4.3.2 makes `true` and `false` schemas, at every schema
 position including a component root), or an object whose typed keys hold, when
 not `null`, the types the struct declares (`title`, `description`, `format`,
-`$ref` strings; `type` a string or an array of strings; `properties` an object
-of schemas; `items` a schema; `required` an array of strings;
-`allOf`/`oneOf`/`anyOf` arrays of schemas; `enum` an array; `nullable` a
-boolean; `additionalProperties` a boolean or a schema). Every other key is an
-extension and holds anything. -/
+`$ref`, `contentEncoding`, `contentMediaType` strings; `type` a string or an
+array of strings; `properties`/`patternProperties` an object of schemas;
+`items`/`not`/`if`/`then`/`else` a schema; `required` an array of strings;
+`allOf`/`oneOf`/`anyOf`/`prefixItems` arrays of schemas; `enum` an array;
+`nullable` a boolean; `additionalProperties`/`unevaluatedProperties`/
+`unevaluatedItems` a boolean or a schema; `dependentRequired` an object of
+string arrays; `const`, `examples`, `exclusiveMinimum` and `exclusiveMaximum`
+any JSON value). Every other key is an extension and holds anything. -/
 partial def parsesAsSchema : J → Bool
   | .bool _ => true
   | .obj kvs => kvs.all fun (k, v) =>
@@ -94,22 +112,24 @@ partial def parsesAsSchema : J → Bool
       | .str _ => true
       | _ => false
     v.isNull ||
-    if k == "title" || k == "description" || k == "format" || k == "$ref" then str v
+    if k == "title" || k == "description" || k == "format" || k == "$ref"
+        || k == "contentEncoding" || k == "contentMediaType" then str v
     else if k == "type" then
       match v with
       | .str _ => true
       | .arr xs => xs.all str
       | _ => false
-    else if k == "properties" then
+    else if k == "properties" || k == "patternProperties" then
       match v with
       | .obj m => m.all fun (_, x) => parsesAsSchema x
       | _ => false
-    else if k == "items" then parsesAsSchema v
+    else if k == "items" || k == "not" || k == "if" || k == "then" || k == "else" then
+      parsesAsSchema v
     else if k == "required" then
       match v with
       | .arr xs => xs.all str
       | _ => false
-    else if k == "allOf" || k == "oneOf" || k == "anyOf" then
+    else if k == "allOf" || k == "oneOf" || k == "anyOf" || k == "prefixItems" then
       match v with
       | .arr xs => xs.all parsesAsSchema
       | _ => false
@@ -121,16 +141,25 @@ partial def parsesAsSchema : J → Bool
       match v with
       | .bool _ => true
       | _ => false
-    else if k == "additionalProperties" then
+    else if k == "additionalProperties" || k == "unevaluatedProperties"
+        || k == "unevaluatedItems" then
       match v with
       | .bool _ => true
       | v => parsesAsSchema v
+    else if k == "dependentRequired" then
+      match v with
+      | .obj m => m.all fun (_, x) =>
+        match x with
+        | .arr ys => ys.all str
+        | _ => false
+      | _ => false
     else true
   | _ => false
 
 /-! ## Canonicalisation (`utils::canonicalize_schema_value`) -/
 
-def annotationKeys : List String := ["description", "title", "example", "deprecated"]
+def annotationKeys : List String :=
+  ["description", "title", "example", "deprecated", "$schema"]
 def schemaMapKeys : List String :=
   ["properties", "patternProperties", "definitions", "$defs", "dependentSchemas"]
 def schemaKeys : List String :=
@@ -150,7 +179,7 @@ def canonType : J → J
   | j => j
 
 /-- Strips annotations (`description`, `title`, `example`, `deprecated`,
-`x-*`) from schema objects, recursing through the schema grammar, and sorts
+`$schema`, `x-*`) from schema objects, recursing through the schema grammar, and sorts
 `required` and `enum` arrays by their JSON text (`SET_KEYS`). Schema-level
 `examples` is semantic (#167) and is kept, not stripped. The recursion follows
 `schemaMapKeys` (named schema maps, including `dependentSchemas`),
