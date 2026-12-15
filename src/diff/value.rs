@@ -389,6 +389,14 @@ pub(crate) fn class_verdicts(
     }
     let at = locate(pointer);
     let (from, to) = class_pair(at, kind)?;
+    class_verdicts_for_pair(at, from, to)
+}
+
+fn class_verdicts_for_pair(
+    at: Location,
+    from: Assertion,
+    to: Assertion,
+) -> Option<(Severity, Severity)> {
     Some(match (at, from, to) {
         (_, _, Assertion::Never) if from != Assertion::Never => {
             (Severity::Breaking, Severity::Review)
@@ -598,19 +606,24 @@ fn diff_nodes(old: &Value, new: &Value, node: Node, path: &mut String, out: &mut
         // Two values that both accept nothing are the same assertion too,
         // even when canonicalisation does not spell them alike
         // (`{"not": {}}` versus `{"not": {"default": 5}}`).
-        if assertion(old) == Assertion::Never && assertion(new) == Assertion::Never {
+        let old_assertion = assertion(old);
+        let new_assertion = assertion(new);
+        if old_assertion == Assertion::Never && new_assertion == Assertion::Never {
             return;
         }
         // One class record, as written, rated by the same function the severity
-        // tables read.
-        let kind = ValueChangeKind::Changed {
-            old: old.clone(),
-            new: new.clone(),
-        };
-        if class_verdicts(path, &kind).is_some() {
+        // tables read. Only build the payload clone when a class verdict
+        // actually applies.
+        if (old_assertion == Assertion::Never || new_assertion == Assertion::Never)
+            && schema_position(path)
+            && class_verdicts_for_pair(locate(path), old_assertion, new_assertion).is_some()
+        {
             out.push(ValueChange {
                 pointer: path.clone(),
-                kind,
+                kind: ValueChangeKind::Changed {
+                    old: old.clone(),
+                    new: new.clone(),
+                },
             });
             return;
         }
