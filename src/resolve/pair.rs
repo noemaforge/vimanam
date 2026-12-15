@@ -157,7 +157,7 @@ impl<'a> PairResolver<'a> {
     /// resolved values are then equal and any comparison of them is empty.
     /// `false` means only "not proven".
     pub(crate) fn values_equal(&self, before: &Value, after: &Value) -> bool {
-        before == after && value_refs_all_stable(before, &self.unstable)
+        crate::diff::values_equal(before, after) && value_refs_all_stable(before, &self.unstable)
     }
 
     /// Zero-allocation fast-path variant of [`Self::values_equal`] directly over
@@ -408,7 +408,13 @@ impl PairResolver<'_> {
         let pointer = pointer_of(&walk.path);
         let mut seen: Vec<&Value> = Vec::new();
         for member in before.iter().filter(|member| contains_ref(member)) {
-            if seen.contains(&member) || !after.contains(member) {
+            if seen
+                .iter()
+                .any(|seen_member| crate::diff::values_equal(seen_member, member))
+                || !after
+                    .iter()
+                    .any(|other| crate::diff::values_equal(other, member))
+            {
                 continue;
             }
             seen.push(member);
@@ -423,7 +429,13 @@ impl PairResolver<'_> {
         fn only<'v>(these: &'v [Value], those: &[Value]) -> Vec<&'v Value> {
             let mut out: Vec<&Value> = Vec::new();
             for member in these {
-                if !those.contains(member) && !out.contains(&member) {
+                if !those
+                    .iter()
+                    .any(|other| crate::diff::values_equal(other, member))
+                    && !out
+                        .iter()
+                        .any(|other| crate::diff::values_equal(other, member))
+                {
                     out.push(member);
                 }
             }
@@ -450,7 +462,7 @@ impl PairResolver<'_> {
             let found = (0..new_only.len()).find(|&index| {
                 !used[index]
                     && (contains_ref(old) || contains_ref(new_only[index]))
-                    && new_inlined[index] == old_inlined
+                    && crate::diff::values_equal(&new_inlined[index], &old_inlined)
             });
             if let Some(index) = found {
                 used[index] = true;
@@ -464,7 +476,7 @@ impl PairResolver<'_> {
             .map(|member| {
                 rewritten
                     .iter()
-                    .find(|(new, _)| *new == member)
+                    .find(|(new, _)| crate::diff::values_equal(new, member))
                     .map_or_else(|| member.clone(), |(_, old)| (*old).clone())
             })
             .collect()

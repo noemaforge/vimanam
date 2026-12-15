@@ -198,20 +198,38 @@ pub(crate) fn resolve_schema_reference_merged(
 
 /// Keys that document a schema without changing the shape it accepts. They are
 /// dropped before comparison so a reworded description is not a "change".
-/// `deprecated` is tracked at the endpoint level instead.
-pub(crate) const ANNOTATION_KEYS: [&str; 5] =
-    ["description", "title", "example", "examples", "deprecated"];
+/// `deprecated` is tracked at the endpoint level instead. Schema-level
+/// `examples` is semantic (#167) and is not in this list.
+pub(crate) const ANNOTATION_KEYS: [&str; 4] = ["description", "title", "example", "deprecated"];
 
 /// Keywords whose value is a map of *names* to schemas. The names are data, so
 /// annotation stripping must not touch them (a property may be called
 /// `description`); only the schemas underneath are canonicalised.
-const SCHEMA_MAP_KEYS: [&str; 4] = ["properties", "patternProperties", "definitions", "$defs"];
+const SCHEMA_MAP_KEYS: [&str; 5] = [
+    "properties",
+    "patternProperties",
+    "definitions",
+    "$defs",
+    "dependentSchemas",
+];
 
 /// Keywords whose value is a single nested schema.
-const SCHEMA_KEYS: [&str; 3] = ["items", "additionalProperties", "not"];
+const SCHEMA_KEYS: [&str; 11] = [
+    "items",
+    "additionalProperties",
+    "not",
+    "unevaluatedProperties",
+    "unevaluatedItems",
+    "if",
+    "then",
+    "else",
+    "contains",
+    "propertyNames",
+    "contentSchema",
+];
 
 /// Keywords whose value is a list of schemas.
-const SCHEMA_LIST_KEYS: [&str; 3] = ["allOf", "oneOf", "anyOf"];
+const SCHEMA_LIST_KEYS: [&str; 4] = ["allOf", "oneOf", "anyOf", "prefixItems"];
 
 /// Keywords whose value is an order-insensitive set.
 const SET_KEYS: [&str; 2] = ["required", "enum"];
@@ -222,9 +240,10 @@ const SET_KEYS: [&str; 2] = ["required", "enum"];
 ///
 /// - `required` and `enum` arrays are sorted (their order carries no meaning),
 ///   and so are the members of a multi-type `type` ([`canonicalize_type_union`]);
-/// - `description`, `title`, `example`, `examples`, `deprecated` and every
-///   `x-*` extension are removed from schema objects (never from the property
-///   name maps under `properties`, where such a key is a field name);
+/// - `description`, `title`, `example`, `deprecated` and every `x-*`
+///   extension are removed from schema objects (never from the property name
+///   maps under `properties`, where such a key is a field name); schema
+///   `examples` is semantic and kept (#167);
 /// - object keys are sorted, so the walk order never depends on how the model
 ///   serialised its unmodelled fields.
 pub(crate) fn canonicalize_schema_value(value: &mut Value) {
@@ -725,6 +744,15 @@ mod tests {
             a,
             json!({"properties": {"id": {"type": "string"}}, "type": "object"})
         );
+    }
+
+    #[test]
+    fn canonicalize_keeps_schema_examples() {
+        let a = canonical(json!({"type": "string", "examples": ["a"], "description": "x"}));
+        let b = canonical(json!({"type": "string", "examples": ["b"]}));
+        assert_ne!(a, b);
+        assert_eq!(a, json!({"examples": ["a"], "type": "string"}));
+        assert_eq!(b, json!({"examples": ["b"], "type": "string"}));
     }
 
     #[test]

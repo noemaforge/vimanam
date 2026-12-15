@@ -12,8 +12,8 @@ use crate::utils::{resolve_schema_reference, resolve_schema_reference_merged};
 
 use super::context::SchemaContext;
 use super::labels::{
-    append_enum, composition_source_index, inlined_ref_description, prefer_ref_description,
-    schema_type_label, short_schema_reference,
+    append_enum, append_keyword_details, composition_source_index, inlined_ref_description,
+    prefer_ref_description, schema_type_label, short_schema_reference,
 };
 use super::{REQUEST_BODY_LABEL, RESPONSE_BODY_LABEL, SCHEMA_DEPTH_LIMIT};
 
@@ -205,9 +205,15 @@ pub(super) fn push_cutoff_row(
     // Depth-limited rows always keep enums; this branch is only reached when
     // max_depth or selected is set, so default output is unchanged.
     append_enum(&mut description, metadata, true);
+    append_keyword_details(&mut description, metadata);
     let expandable = schema.reference.is_some()
         || schema.properties.as_ref().is_some_and(|v| !v.is_empty())
+        || schema
+            .pattern_properties
+            .as_ref()
+            .is_some_and(|v| !v.is_empty())
         || schema.items.is_some()
+        || schema.prefix_items.as_ref().is_some_and(|v| !v.is_empty())
         || matches!(
             schema.additional_properties,
             Some(AdditionalProperties::Schema(_))
@@ -448,6 +454,7 @@ pub(super) fn collect_schema_rows(
             {
                 description.push_str(&format!("; {title}"));
             }
+            append_keyword_details(&mut description, schema);
             description
         },
     });
@@ -473,8 +480,49 @@ pub(super) fn collect_schema_rows(
         }
     }
 
+    if let Some(patterns) = &schema.pattern_properties {
+        for (pattern, child_schema) in patterns {
+            let child_field = format_field(field, "*");
+            let start = rows.len();
+            collect_schema_rows(
+                child_schema,
+                &child_field,
+                None,
+                rows,
+                ref_stack,
+                depth + 1,
+                ctx,
+            );
+            if let Some(row) = rows.get_mut(start) {
+                if row.description.is_empty() || row.description == "-" {
+                    row.description = format!("matches /{pattern}/");
+                } else {
+                    row.description.push_str(&format!("; matches /{pattern}/"));
+                }
+            }
+        }
+    }
+
+    if let Some(prefix_items) = &schema.prefix_items {
+        for (index, child_schema) in prefix_items.iter().enumerate() {
+            let child_field = format!("{field}[{index}]");
+            collect_schema_rows(
+                child_schema,
+                &child_field,
+                None,
+                rows,
+                ref_stack,
+                depth + 1,
+                ctx,
+            );
+        }
+    }
+
     if let Some(items) = &schema.items {
-        let item_field = format!("{}[]", field);
+        let item_field = match &schema.prefix_items {
+            Some(prefix_items) => format!("{field}[{}+]", prefix_items.len()),
+            None => format!("{}[]", field),
+        };
         collect_schema_rows(items, &item_field, None, rows, ref_stack, depth + 1, ctx);
     }
 

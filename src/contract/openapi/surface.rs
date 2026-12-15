@@ -171,6 +171,9 @@ pub(super) fn schema_nodes(
             &format!("{pointer}/additionalProperties"),
         );
     }
+    // `prefixItems` positions deliberately add no `Field` entities (#167):
+    // tuple positions appear in `attributes` and in facts, not as entities,
+    // so `ve2_` counts for existing documents do not move.
 }
 
 /// Adapt the existing parsed OpenAPI IR into a neutral surface. Refs remain

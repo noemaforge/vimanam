@@ -801,6 +801,13 @@ where
 // Strip descriptive annotations only at schema objects, not named property keys.
 #[cfg(feature = "openapi")]
 pub(super) fn semantic_attributes(value: &Value) -> Value {
+    // A schema-position boolean canonicalises to its assertion-equivalent
+    // object form (#167), so a respelling (`true` -> `{}`) is not a type fact.
+    match value {
+        Value::Bool(true) => return json!({}),
+        Value::Bool(false) => return json!({"not": {}}),
+        _ => {}
+    }
     const SCHEMA_MAPS: &[&str] = &["properties", "patternProperties", "definitions", "$defs"];
     const SCHEMA_CHILDREN: &[&str] = &[
         "schema",
@@ -811,15 +818,18 @@ pub(super) fn semantic_attributes(value: &Value) -> Value {
         "then",
         "else",
     ];
-    const SCHEMA_ARRAYS: &[&str] = &["allOf", "oneOf", "anyOf"];
+    const SCHEMA_ARRAYS: &[&str] = &["allOf", "oneOf", "anyOf", "prefixItems"];
     let Some(map) = value.as_object() else {
         return value.clone();
     };
     let mut output = serde_json::Map::new();
     for (key, child) in map {
-        if ["description", "title", "example", "examples"].contains(&key.as_str())
-            || key.starts_with("x-")
-        {
+        // Derive the stripped set from `ANNOTATION_KEYS`, minus `deprecated`:
+        // a `deprecated` edit is a reported fact in the neutral contract, so it
+        // cannot be stripped here. Schema-level `examples` is semantic (#167).
+        let annotation =
+            crate::utils::ANNOTATION_KEYS.contains(&key.as_str()) && key != "deprecated";
+        if annotation || key.starts_with("x-") {
             continue;
         }
         let normalized = if key == "required" || key == "enum" {
@@ -864,6 +874,38 @@ pub(super) fn semantic_attributes(value: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "openapi")]
+    #[test]
+    fn semantic_attributes_keeps_examples_and_canonicalizes_booleans() {
+        assert_eq!(semantic_attributes(&json!(true)), json!({}));
+        assert_eq!(semantic_attributes(&json!(false)), json!({"not": {}}));
+        let old = json!({
+            "type": "object",
+            "examples": [1],
+            "description": "old",
+            "properties": {"a": {"type": "string", "description": "d"}},
+            "prefixItems": [{"type": "string", "description": "d"}]
+        });
+        let new = json!({
+            "type": "object",
+            "examples": [2],
+            "description": "new",
+            "properties": {"a": {"type": "string", "description": "e"}},
+            "prefixItems": [{"type": "string", "description": "e"}]
+        });
+        assert_eq!(
+            semantic_attributes(&old),
+            json!({
+                "type": "object",
+                "examples": [1],
+                "properties": {"a": {"type": "string"}},
+                "prefixItems": [{"type": "string"}]
+            })
+        );
+        assert_eq!(semantic_attributes(&old)["examples"], json!([1]));
+        assert_ne!(semantic_attributes(&old), semantic_attributes(&new));
+    }
 
     #[test]
     fn enum_as_str_matches_serde_serialization() {

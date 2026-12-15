@@ -83,8 +83,8 @@ pub(super) fn reference_name_cow(reference: &str) -> Option<std::borrow::Cow<'_,
 }
 
 /// Keys whose values canonicalisation drops from a schema object; refs under
-/// them are left as written.
-const ANNOTATIONS: [&str; 5] = ["description", "title", "example", "examples", "deprecated"];
+/// them are left as written (the single list lives in `utils`).
+use crate::utils::ANNOTATION_KEYS as ANNOTATIONS;
 
 /// The schema-grammar role of a node while [`PairResolver::localize`] walks
 /// it: the grammar `diff_values` and the severity table read (`value::Node`),

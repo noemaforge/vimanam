@@ -432,3 +432,62 @@ fn inline_row_count_stops_past_cap() {
         INLINE_ROW_BUDGET + 1
     );
 }
+
+#[test]
+fn keyword_details_render_const_examples_and_3_1_constraints() {
+    let schema: Schema = serde_json::from_value(serde_json::json!({
+        "type": "string",
+        "const": false,
+        "examples": ["a"],
+        "contentEncoding": "base64",
+        "contentMediaType": "application/json",
+        "exclusiveMinimum": 1.1,
+        "exclusiveMaximum": 3.0,
+        "unevaluatedProperties": false,
+        "dependentRequired": {"a": ["b"]},
+        "if": {"type": "object"},
+        "then": {"required": ["a"]},
+        "not": {"type": "number"}
+    }))
+    .unwrap();
+    let mut description = "-".to_string();
+    append_keyword_details(&mut description, &schema);
+    assert!(description.contains("Always `false`"), "{description}");
+    assert!(description.contains("Examples: [\"a\"]"), "{description}");
+    assert!(
+        description.contains("Content: base64 of application/json"),
+        "{description}"
+    );
+    assert!(description.contains("> 1.1"), "{description}");
+    assert!(description.contains("< 3.0"), "{description}");
+    assert!(
+        description.contains("No other properties (including through allOf)"),
+        "{description}"
+    );
+    assert!(
+        description.contains("If `a` then `b` is required"),
+        "{description}"
+    );
+    assert!(
+        description.contains("Conditional: if object, then unknown"),
+        "{description}"
+    );
+    assert!(
+        description.contains("Must not match number"),
+        "{description}"
+    );
+}
+
+#[test]
+fn schema_type_label_and_keyword_details_for_tuple() {
+    let schema: Schema = serde_json::from_value(serde_json::json!({
+        "type": "array",
+        "prefixItems": [{"type": "string"}],
+        "unevaluatedItems": false
+    }))
+    .unwrap();
+    assert_eq!(display(schema_type_label(&schema)), "array<tuple>");
+    let mut description = "tuple".to_string();
+    append_keyword_details(&mut description, &schema);
+    assert!(description.contains("No other items (including through allOf)"));
+}

@@ -582,6 +582,17 @@ mod tests {
     /// #186: outside the schema grammar a reference is not an edge; each side
     /// is inlined in full (cycles cut by name), as resolution would.
     #[test]
+    fn values_equal_treats_1_and_1_0_as_one() {
+        let schemas = schemas(&[]);
+        let pair = PairResolver::new(&schemas, &schemas);
+        assert!(pair.values_equal(&json!({"enum": [1]}), &json!({"enum": [1.0]})));
+        assert!(pair.values_equal(
+            &json!({"const": 1, "default": [1]}),
+            &json!({"const": 1.0, "default": [1.0]})
+        ));
+    }
+
+    #[test]
     fn localize_inlines_refs_outside_the_schema_grammar() {
         let (old, new) = (graph("string"), graph("integer"));
         let pair = PairResolver::new(&old, &new);

@@ -935,6 +935,174 @@ mod tests {
         assert_eq!(locate("/nullable"), Location::Nullable);
         assert_eq!(locate("/format"), Location::Other);
         assert_eq!(locate("/default/type"), Location::Other);
+        assert_eq!(locate("/const"), Location::Const);
+        assert_eq!(locate("/properties/a/const"), Location::Const);
+        assert_eq!(locate("/properties/const"), Location::Property);
+        assert_eq!(locate("/const/x"), Location::Other);
+        assert_eq!(locate("/prefixItems/0/type"), Location::Type);
+        assert_eq!(locate("/prefixItems/0"), Location::Other);
+        assert_eq!(locate("/prefixItems"), Location::Other);
         assert_eq!(locate(""), Location::Other);
+    }
+
+    // ── positions, numbers and assertion classes (#167) ────────────────
+
+    #[test]
+    fn is_index_is_a_digit_run() {
+        for index in ["0", "10", "000"] {
+            assert!(is_index(index), "{index}");
+        }
+        for other in ["", "not", "+5", " 5", "1.0"] {
+            assert!(!is_index(other), "{other}");
+        }
+        for pointer in ["/allOf/not", "/allOf/items", "/prefixItems/x"] {
+            assert!(!schema_position(pointer), "{pointer}");
+        }
+        for pointer in ["", "/allOf/0", "/anyOf/0/not", "/prefixItems/0"] {
+            assert!(schema_position(pointer), "{pointer}");
+        }
+    }
+
+    #[test]
+    fn numbers_equal_mathematically() {
+        assert!(values_equal(&json!(1), &json!(1.0)));
+        assert!(values_equal(&json!(100), &json!(1e2)));
+        assert!(!values_equal(&json!(1.5), &json!(1)));
+        assert!(values_equal(
+            &json!({"a": [1, 2.5]}),
+            &json!({"a": [1.0, 2.50]})
+        ));
+    }
+
+    #[test]
+    fn enum_float_respelling_is_not_a_change() {
+        assert!(value_changes(&json!({"enum": [1, 2]}), &json!({"enum": [1.0, 2]})).is_empty());
+        assert!(value_changes(&json!({"default": 1}), &json!({"default": 1.0})).is_empty());
+        assert!(value_changes(&json!({"const": 1}), &json!({"const": 1.0})).is_empty());
+    }
+
+    #[test]
+    fn assertion_classes() {
+        for value in [
+            json!(true),
+            json!({}),
+            json!({"default": 1}),
+            json!({"format": "date"}),
+        ] {
+            assert_eq!(assertion(&value), Assertion::Any, "{value}");
+        }
+        for value in [
+            json!(false),
+            json!({"not": {}}),
+            json!({"not": true}),
+            json!({"not": {"default": 1}}),
+        ] {
+            assert_eq!(assertion(&value), Assertion::Never, "{value}");
+        }
+        for value in [
+            json!({"type": "string"}),
+            json!({"contentEncoding": "base64"}),
+            json!({"not": false}),
+            json!({"not": {"not": {}}}),
+        ] {
+            assert_eq!(assertion(&value), Assertion::Constraint, "{value}");
+        }
+    }
+
+    #[test]
+    fn assertion_equivalent_forms_report_nothing() {
+        assert!(
+            value_changes(
+                &json!({"properties": {"a": true}}),
+                &json!({"properties": {"a": {}}})
+            )
+            .is_empty()
+        );
+        assert!(
+            value_changes(
+                &json!({"properties": {"a": false}}),
+                &json!({"properties": {"a": {"not": {}}}})
+            )
+            .is_empty()
+        );
+        assert!(
+            value_changes(
+                &json!({"properties": {"a": {"not": {}}}}),
+                &json!({"properties": {"a": {"not": {"default": 5}}}})
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn additional_properties_true_to_empty_reports_nothing() {
+        assert!(
+            value_changes(
+                &json!({"additionalProperties": true}),
+                &json!({"additionalProperties": {}})
+            )
+            .is_empty()
+        );
+        assert!(
+            value_changes(
+                &json!({"additionalProperties": {}}),
+                &json!({"additionalProperties": true})
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn class_payloads_are_as_written_at_every_depth() {
+        let nested = value_changes(
+            &json!({"properties": {"a": {"items": true}}}),
+            &json!({"properties": {"a": {"items": false}}}),
+        );
+        assert_eq!(nested.len(), 1);
+        assert_eq!(nested[0].pointer, "/properties/a/items");
+        assert_eq!(
+            nested[0].kind,
+            ValueChangeKind::Changed {
+                old: json!(true),
+                new: json!(false)
+            }
+        );
+        let root_removed = value_changes(&json!(true), &Value::Null);
+        assert_eq!(
+            root_removed[0].kind,
+            ValueChangeKind::Changed {
+                old: json!(true),
+                new: Value::Null
+            }
+        );
+        let root_added = value_changes(&Value::Null, &json!(true));
+        assert_eq!(
+            root_added[0].kind,
+            ValueChangeKind::Changed {
+                old: Value::Null,
+                new: json!(true)
+            }
+        );
+    }
+
+    #[test]
+    fn canonical_form_is_grammar_aware() {
+        assert_eq!(
+            canonical_assertion(
+                Node::Schema,
+                &json!({"items": true, "default": true, "const": true})
+            )
+            .into_owned(),
+            json!({"items": {}, "default": true, "const": true})
+        );
+        assert_eq!(
+            canonical_assertion(Node::Set(Location::EnumElement), &json!([true, false]))
+                .into_owned(),
+            json!([true, false])
+        );
+        assert_eq!(
+            canonical_assertion(Node::Schema, &json!({"not": {"not": {}}})).into_owned(),
+            json!({"not": {"not": {}}})
+        );
     }
 }

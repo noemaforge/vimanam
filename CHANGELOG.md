@@ -10,6 +10,35 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
 
 ## [Unreleased]
 
+**Change ID impact:** Existing `ve2_` entity IDs are preserved, and existing
+facts outside the two fact-construction changes below keep their IDs
+(**Change ID impact: None** for them). Two intentional fact-construction
+changes move `vc2_` IDs for the affected facts:
+- `prefixItems` element facts take the element keyword's kind (for example
+  `type_kind_changed` instead of `constraint_changed`), so their `vc2_` IDs
+  change;
+- assertion-class facts: a pair whose written form is a `not` that appeared or
+  vanished is reported once at the schema position that holds it (was beneath
+  it), so that fact's `kind`, `details` and `vc2_` ID change.
+
+### Changed
+
+- **OpenAPI 3.1 and JSON Schema 2020-12** (#167): parses, renders and compares
+  `webhooks`, boolean schemas, local JSON Pointer targets (`$defs`), `const`,
+  `prefixItems`, `patternProperties`, `dependentRequired`, `not`,
+  `if`/`then`/`else`, `unevaluatedProperties`/`unevaluatedItems`, content
+  annotations, numeric `exclusiveMinimum`/`exclusiveMaximum` and schema-level
+  `examples`.
+
+### Fixed
+
+- **v1 verdict defect fix:** a number respelling (`1` vs `1.0`) is no longer
+  reported as remove+add in either contract; `enum: [1, 2]` → `[1.0, 2]` and
+  `default: 1` → `1.0` report nothing.
+- **Assertion-class facts:** a schema pair that becomes or leaves *never* is
+  reported once at the schema position that holds it, with the request/response
+  class row, instead of depending on how the assertion was spelled.
+
 ## [2.6.0] - 2026-12-12
 
 **Change ID impact:** Existing fact IDs are preserved. Corrected comparisons can remove false-positive facts or reveal facts that were previously missing.

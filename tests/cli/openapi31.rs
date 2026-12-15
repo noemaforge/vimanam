@@ -359,7 +359,7 @@ fn booleans_parse_and_render_as_any_and_never() {
     assert!(stdout.contains("| `(response body)` | never |"), "{stdout}");
     // …and the positions inside one: properties, items and compositions.
     assert!(stdout.contains("| `Everything.a` | any |"), "{stdout}");
-    assert!(stdout.contains("| `Everything[]` | any |"), "{stdout}");
+    assert!(stdout.contains("| `Everything[1+]` | any |"), "{stdout}");
     assert!(
         stdout.contains("| `Everything.allOf[0]` | any |"),
         "{stdout}"

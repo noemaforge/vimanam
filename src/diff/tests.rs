@@ -469,6 +469,83 @@ fn severity_request_schema_non_breaking_rows() {
 }
 
 #[test]
+fn severity_const_rows() {
+    assert_eq!(request(added("/const", json!("a"))), Severity::Breaking);
+    assert_eq!(response(added("/const", json!("a"))), Severity::NonBreaking);
+    assert_eq!(
+        request(removed("/const", json!("a"))),
+        Severity::NonBreaking
+    );
+    assert_eq!(response(removed("/const", json!("a"))), Severity::Review);
+    assert_eq!(
+        request(changed("/const", json!("a"), json!("b"))),
+        Severity::Breaking
+    );
+    assert_eq!(
+        response(changed("/const", json!("a"), json!("b"))),
+        Severity::Review
+    );
+}
+
+#[test]
+fn additional_properties_true_to_type_is_breaking() {
+    let from_true = value_changes(
+        &json!({"additionalProperties": true}),
+        &json!({"additionalProperties": {"type": "string"}}),
+    );
+    let from_empty = value_changes(
+        &json!({"additionalProperties": {}}),
+        &json!({"additionalProperties": {"type": "string"}}),
+    );
+    assert_eq!(from_true, from_empty);
+    assert_eq!(from_true.len(), 1);
+    assert_eq!(from_true[0].pointer, "/additionalProperties/type");
+    assert_eq!(request(from_true[0].clone()), Severity::Breaking);
+    assert_eq!(response(from_true[0].clone()), Severity::Breaking);
+}
+
+#[test]
+fn additional_properties_true_to_format_is_review() {
+    let changes = value_changes(
+        &json!({"additionalProperties": true}),
+        &json!({"additionalProperties": {"format": "date"}}),
+    );
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].pointer, "/additionalProperties/format");
+    assert_eq!(request(changes[0].clone()), Severity::Review);
+    assert_eq!(response(changes[0].clone()), Severity::Review);
+}
+
+#[test]
+fn additional_properties_empty_to_default_is_review() {
+    let changes = value_changes(
+        &json!({"additionalProperties": {}}),
+        &json!({"additionalProperties": {"default": 5}}),
+    );
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].pointer, "/additionalProperties/default");
+    assert_eq!(request(changes[0].clone()), Severity::Review);
+    assert_eq!(response(changes[0].clone()), Severity::Review);
+}
+
+#[test]
+fn additional_properties_absent_to_true_is_non_breaking() {
+    for change in [
+        added("/additionalProperties", json!(true)),
+        removed("/additionalProperties", json!(true)),
+        added("/additionalProperties", json!({})),
+        removed("/additionalProperties", json!({})),
+    ] {
+        assert_eq!(request(change.clone()), Severity::NonBreaking, "{change:?}");
+        assert_eq!(
+            response(change.clone()),
+            Severity::NonBreaking,
+            "{change:?}"
+        );
+    }
+}
+
+#[test]
 fn severity_request_schema_review_rows() {
     // `not` reverses direction: dropping an excluded enum forbids more.
     assert_eq!(
