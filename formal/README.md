@@ -38,10 +38,10 @@ python3 -I scripts/formal/check-model-drift.py
 | `VimanamProofs/ProtobufCompat.lean` | The specification (wire and source hazards) and the theorems over `Protobuf.lean`. Reads no Rust of its own. |
 | `VimanamProofs/RefDiff.lean` | The `$ref`-aware schema diff reference model (#181): executable, no theorems. Imports the seven parts below and defines nothing; its module doc is the specification. See "Reference semantics of `$ref` diffs". |
 | `VimanamProofs/RefDiffJson.lean` | The model's JSON value `J`, its compact rendering, and the JSON Pointer token codec. |
-| `VimanamProofs/RefDiffSchema.lean` | `schemaNorm`/`parsesAsSchema` (`models::Schema` as the Rust reads it, #188) and `canon` (`canonicalize_schema_value`). |
-| `VimanamProofs/RefDiffRefs.lean` | `refName?`, `Side`, `side`, `merge`, and the one-sided `Side.inline` with its depth and expansion-budget limits. |
+| `VimanamProofs/RefDiffSchema.lean` | `schemaNorm`/`parsesAsSchema` (`models::Schema` as the Rust reads it, #188; a boolean is a schema, #167) and `canon` (`canonicalize_schema_value`). |
+| `VimanamProofs/RefDiffRefs.lean` | `refKey?` (a component name, or a local pointer) and `pointerSegments?`, `Side`, `side` (components and the pointer targets a document references, #167), `merge`, and the one-sided `Side.inline` with its depth and expansion-budget limits. |
 | `VimanamProofs/RefDiffWalk.lean` | `Ch`, `Hop`, `Out` and the three-rule comparison walk `go`, with `plain`, `setCmp`, `expand` and `suppress`. |
-| `VimanamProofs/RefDiffUses.lean` | Endpoint matching, parameter pairing, bodies, responses, and media-type matching (#154). |
+| `VimanamProofs/RefDiffUses.lean` | Endpoint matching over the Paths Object and the Webhooks Object (#167), parameter pairing, bodies, responses, the direction inversion a webhook needs, and media-type matching (#154). |
 | `VimanamProofs/RefDiffViews.lean` | `Rec` and its verdict, the grouped and per-path views, and the removal overlay. |
 | `VimanamProofs/RefDiffGuards.lean` | Every `#guard` of the reference model, one block per topic. |
 | `VimanamProofs/Audit.lean` | `#print axioms` for every theorem. |
@@ -206,10 +206,21 @@ still rated Breaking (#167).
   `component_matches_inline` for two reasons. The response root rule fires
   there when the component's schema becomes `null`, but not at the inlined
   position. And `locate []` is `other` while the inlined position can be a
-  keyword location: a request component change at `[]` to `false` is Review,
-  but the same change inlined at `["additionalProperties"]` is Breaking; this
-  cannot happen today, because the parser rejects boolean component schemas.
-  `response_swap` keeps its `p ≠ []` hypothesis (it is about
+  keyword location, so a change at the component's root takes the fall-through
+  (Review) while the same value inlined at a keyword position takes that
+  keyword's row. A boolean component root (#167) makes the second a real
+  case, and the difference it leaves is narrow:
+  `docs/openapi-31.md`, "Boolean component roots", gives the table, in which
+  `true → false`, `true → {"type": "string"}` and `true → {"format": "date"}`
+  agree at both positions, `false → true` (*left never*) is Review at
+  `additionalProperties` rather than Non-breaking, and a keyword written or
+  dropped has no component-root analogue, because a root always exists. The
+  reason is #184's carve-out for the *one-sided* record
+  (`additionalProperties` written or dropped, whose absent value is *any*): a
+  record with **two** sides takes the keyword rows at every position. Until
+  the record-shape rule that says so lands (the Rust half of #167), the two
+  positions also differ on a two-sided pair, which is what the hypothesis
+  covers. `response_swap` keeps its `p ≠ []` hypothesis (it is about
   `response_schema_severity`, whichever change kind calls it).
 * Endpoint matching and moves, the GraphQL rule table
   (`src/contract/graphql.rs`), the v2 JSON verdicts, and rendering. The
@@ -324,31 +335,52 @@ the same specification in prose.
 
 * **Components** are, in either OpenAPI version, every `components.schemas`
   entry, then every top-level `definitions` entry whose name is not taken
-  (`parser::extract_schemas`). A `definitions` entry that
+  (`parser::extract_schemas`), then — keyed by decoded pointer text — every
+  local pointer target the document references
+  (`parser::collect_pointer_targets`, #167). A `definitions` entry that
   `models::Schema` cannot deserialise is a component all the same, kept
   exactly as written, with none of the deserialisation's normalisation
   (#188, which dropped it, so changes inside it went unreported).
-  `parsesAsSchema` decides this: the entry is not an object, or one of its
-  typed keys (`title`, `type`, `required`, `nullable`, `items`, ...) holds
-  the wrong JSON type, where the check recurses only through the typed
-  schema keys (`properties` values, `items`, `allOf`/`oneOf`/`anyOf`
-  members, an object `additionalProperties`), as serde does; a malformed
-  value under any other key (`not`, `x-*`, `default`, ...) is an extension
-  and parses. Changes inside such an entry are compared as for any other
-  component and **fail closed** (`Severity.failClosed`): one the rule
+  `parsesAsSchema` decides this: a **boolean is a schema** (`true` is the
+  empty schema and `false` accepts nothing, JSON Schema 2020-12 §4.3.2, so
+  both are legal wherever a schema is, a component root included — #167), and
+  an object is one unless one of its typed keys (`title`, `type`, `required`,
+  `nullable`, `items`, ...) holds the wrong JSON type, where the check
+  recurses only through the typed schema keys (`properties` values, `items`,
+  `allOf`/`oneOf`/`anyOf` members, an object `additionalProperties`), as serde
+  does; a malformed value under any other key (`not`, `x-*`, `default`, ...) is
+  an extension and parses. Changes inside such an entry are compared as for any
+  other component and **fail closed** (`Severity.failClosed`): one the rule
   table leaves to review is Breaking, while Breaking and Non-breaking
   verdicts stand, so `--fail-on-breaking` trips on any change there. That
   holds for a pair with such a side and for a one-sided expansion of one
   against an inline schema (everything at and beneath it in that walk,
   `Out.closed`); the retarget record of a pair is not inside the entry and
   stays Review. The
-  diff report, stderr and the v2 JSON `warnings` name the entry. A `$ref` names a component when it is
-  `#/components/schemas/NAME` or `#/definitions/NAME`, in either kind of
-  document, with the token decoded (`~1` is `/`, `~0` is `~`). The two
-  spellings are the same name everywhere below. Any other `$ref`, or one
-  naming a component the document does not declare, is a plain object.
+  diff report, stderr and the v2 JSON `warnings` name the entry.
+
+  A `$ref` names its target as `resolve::reference_name` does (`refKey?` in
+  the model). `#/components/schemas/NAME` and `#/definitions/NAME` are the
+  component name `NAME` when the remainder is **one** token, decoded (`~1` is
+  `/`, `~0` is `~`); the two spellings are the same name everywhere below.
+  Every other same-document `#/…` reference is a local **pointer**, keyed by
+  its decoded text with the leading `/` (`#/$defs/X` is `/$defs/X`,
+  `#/components/schemas/A/$defs/B` is `/components/schemas/A/$defs/B`), which
+  no component name containing no `/` can equal; components are looked up
+  first, so only a name that itself contains a `/` shadows a pointer. A
+  pointer is a component when it resolves against the document and
+  deserialises as a schema; one that does not resolve, or whose target is not
+  a schema, is not retained, so its reference is a plain object compared as
+  written (rule 3). Any other `$ref` (an external one) is a plain object too.
+  An unescaped `/` is a token separator, so `#/components/schemas/a/b` is the
+  pointer to the key `b` under the key `a`, and `a~1b` is the only spelling of
+  a component named `a/b` (#167 drops the older leniency that read the
+  unescaped form as that name). The model resolves a pointer against the
+  document as written; the Rust resolves it against `spec_json`, its
+  serialisation, and `schemaNorm` then normalises the target either way.
 * **Uses** are the schema positions of an endpoint present in both
-  documents (matched on `METHOD path`), as `diff/mod.rs` collects them:
+  documents (matched on `METHOD path`; a webhook's identity is
+  `webhooks/NAME`, see "Webhooks (#167)"), as `diff/mod.rs` collects them:
   * each non-body parameter, matched on `(name, in)` over path-level then
     operation-level parameters (the operation's wins), then a parameter
     that moved to another location under the same name, when the name is
@@ -376,7 +408,8 @@ the same specification in prose.
     one Review change at the use.
 
   Parameters and request bodies are the **request** direction, responses
-  the **response** direction.
+  the **response** direction — except for a webhook, where the two swap (see
+  "Webhooks (#167)").
 * Every schema at a typed position is read as `models::Schema` reads it
   (a component; a parameter, media-type or response `schema`; recursively
   `properties` values, `items`, `allOf`/`oneOf`/`anyOf` members and an
@@ -385,12 +418,68 @@ the same specification in prose.
   union becomes `nullable: true` (`["string", "null"]` reads exactly as
   `type: string, nullable: true`; a lone `["null"]` stays); a typed key
   whose value is `null` is absent. Untyped keys (`not`, `default`,
-  `patternProperties`, ...) are kept as written.
+  `patternProperties`, ...) are kept as written. A boolean is left as
+  written: `true` and `false` are schemas (#167) and `schemaNorm` rewrites
+  only objects.
 * Then it is **canonicalised** as `canonicalize_schema_value` does:
   annotations (`description`, `title`, `example`, `examples`, `deprecated`,
   `x-*`) are removed from schema objects, `type` arrays and union strings
   are sets, and `required`/`enum` are compared as sets. Annotation siblings
   of a `$ref` therefore vanish before anything below: they never mask.
+
+### Webhooks (#167)
+
+A webhook is an operation of the Webhooks Object (OAS 3.1.1 §4.8.1: a request
+"that may be initiated by the API provider and the expected responses"), and
+it is API surface like a path operation — adding or removing one, and adding
+or removing an operation inside one, are endpoint facts. What changes is
+identity and direction.
+
+**Identity.** Every identity in the model is `(METHOD, path)`, so a webhook's
+`path` is the identity string `webhooks/NAME`, `NAME` exactly as written. This
+cannot collide with a path: §4.8.8 requires a path field name to start with
+`/`. `endpoints` therefore reads `paths` (filtering `x-` keys, because that
+object has a Specification Extensions clause) and then `webhooks` (filtering
+**nothing**: §4.8.1 defines it as a `Map[string, Path Item Object]`, so a key
+`x-newPet` is a webhook named `x-newPet`, not metadata), each in spec order.
+Matching is unchanged — exact `(METHOD, path)` — and because the two surfaces
+cannot share an identity, a webhook is never paired with a path operation.
+A renamed webhook is therefore a removal plus an addition, never a move.
+
+**Direction.** A webhook's `requestBody` and `parameters` are written by the
+API provider and must be accepted by the consumer, so they behave as a
+**response**; its `responses` are sent by the consumer, so they behave as a
+**request**. That is an inference from HTTP, not from OAS text, and it is the
+one place where reading a webhook as an ordinary operation is unsafe: a body
+widening there breaks the consumer, and a response narrowing does not. The
+model carries the inversion in `Use.dir` (`endpointUses` picks
+`bodyDir`/`respDir` from `Endpoint.surface`), so every verdict follows from
+the direction's table in `Severity.lean` — including a webhook parameter's
+schema, which is rated by the response table, and therefore its two
+requiredness rows invert with it:
+
+| Change | Path operation | Webhook |
+| --- | --- | --- |
+| `required` member added | Breaking (request) | Non-breaking (response) |
+| `required` member removed | Non-breaking (request) | Breaking (response) |
+| property added | Non-breaking (request) | Non-breaking (response) |
+| `enum` member added | Non-breaking (request) | Review (response) |
+
+The rows that do *not* invert are the ones about the operation itself:
+removing a webhook is Breaking and adding one is Non-breaking, exactly as for
+a path. The media-type rows need no surface either: the four rows are
+identical in both columns (added Non-breaking, removed Breaking), so a webhook
+body's media types keep their verdicts and only the direction they are
+reported under changes — which is why `MediaRec` has no `surface` field.
+
+One record per direction, not per use: a component reached by a path response
+and by a webhook body is one grouped record whose `dir` is `response` and
+whose uses list both, because both are response-directional.
+
+A webhook's Path Item may carry `parameters`, `servers` and a `$ref`; the
+model reads `parameters` as the operation's parameters (path-level then
+operation-level, as everywhere) and ignores `servers`, which it does not
+compare for paths either.
 
 ### The comparison walk
 
@@ -712,6 +801,11 @@ fails the gate where the cut's own records were not Breaking), and
 external references, non-object component targets beyond "compare as
 written", endpoint moves (v1 output never pairs them), and every structural
 change (endpoints, parameters, status codes) except media types (#154).
+A pointer target is compared only when it resolves and deserialises as a
+schema; anything else stays a literal reference. A webhook is modelled as an
+operation with an inverted direction (#167), but its Path Item `servers` and
+a webhook *rename* are not: moves are never paired, so a renamed webhook is a
+removal plus an addition, as for any structural change.
 Key order: `lake exe refdiff` reads documents in spec order (its own
 reader, `Lean.Json`'s grammar without sorting keys), as `serde_json` with
 `preserve_order` does. Swagger 2 `consumes`/`produces` are not modelled

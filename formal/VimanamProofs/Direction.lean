@@ -527,10 +527,22 @@ under `not`), the component change at `p` gets the verdict the inlined change
 at `pre ++ p` gets. The component's root (`p = []`) is the exception, for two
 reasons. First, the response root rule applies there (`bodyDropped` fires when
 the component's schema becomes `null`) but not at the inlined `pre`. Second,
-`locate []` is `other` while `locate pre` can be a keyword location: a request
-component change at `[]` to `false` is Review, but the same change inlined
-at `["additionalProperties"]` is Breaking. The second cannot happen today,
-because the parser rejects boolean component schemas. -/
+`locate []` is `other` while `locate pre` can be a keyword location, so a
+change at the component's root is rated by the fall-through (Review) while the
+same value inlined at a keyword position takes that keyword's row.
+
+The second is a real case now that a boolean is a schema at a component root
+too (#167). The difference it leaves is narrow: `docs/openapi-31.md`,
+"Boolean component roots", gives the table, in which `true → false`,
+`true → {"type": "string"}` and `true → {"format": "date"}` agree at both
+positions, `false → true` (*left never*) is Review at `additionalProperties`
+rather than Non-breaking, and a keyword written or dropped has no
+component-root analogue, because a root always exists. The reason is #184's
+carve-out for the *one-sided* record (`additionalProperties` written or
+dropped, whose absent value is *any*): a record with **two** sides takes the
+keyword rows at every position. Until the record-shape rule that says so
+lands (the Rust half of #167), the two positions also differ on a two-sided
+pair, which is what the hypothesis covers. -/
 theorem component_matches_inline (d : Direction) (pre p : Pointer) (k : Kind)
     (h : walk .schema pre = .schema) (hn : underNot pre = false) (hp : p ≠ []) :
     severity (.componentSchemaChanged d false p k) = severity (inline d (pre ++ p) k) := by

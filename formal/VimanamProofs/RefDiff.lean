@@ -75,20 +75,30 @@ owner (or its owner was so reached); verdicts there are Review, as
   the order of uses and records, and, when a side names no media type (a
   Swagger 2 side), which of the other side's media types is "the first that
   has a schema".
-* Components are `components.schemas` then unclaimed `definitions`, in
-  either kind of document (`side`). Component names come from
-  `#/components/schemas/NAME` and `#/definitions/NAME` (decoded), as in
-  `resolve::reference_name`.
+* Components are `components.schemas`, then unclaimed `definitions`, then the
+  local pointer targets the document references (#167), in either kind of
+  document (`side`). A reference names a component when it is
+  `#/components/schemas/NAME` or `#/definitions/NAME` followed by one token
+  (decoded); any other same-document `#/…` reference is a pointer, keyed by
+  its decoded text with the leading `/`, as in `resolve::reference_name`
+  (`refKey?`). A boolean is a schema, at a component root too, and is left as
+  written.
 * Numbers compare by `Lean.Json`'s rendering, not `serde_json`'s identity
   (`1` vs `1.0`, integers past `u64`): not specified.
 * Endpoints match on `(METHOD, path)` only (moves are not paired, as in
-  v1 output). A use is a non-body parameter (by `(name, in)`, then a
-  location change), the request body, or a response status present on both
-  sides, with the schemas `diff/mod.rs` takes for them (`uses`); a body or
-  response with several media types is one use per media type both sides
-  declare (`perMedia`, #154), and a media type one side lacks is a
-  `MediaRec` with the media-type rows of `Severity.lean`. Schemas are
+  v1 output), over the Paths Object and then the Webhooks Object (#167): a
+  webhook's `path` is the identity string `webhooks/NAME`, and every key of
+  `webhooks` is a webhook, `x-…` included. A use is a non-body parameter (by
+  `(name, in)`, then a location change), the request body, or a response
+  status present on both sides, with the schemas `diff/mod.rs` takes for them
+  (`uses`); a body or response with several media types is one use per media
+  type both sides declare (`perMedia`, #154), and a media type one side lacks
+  is a `MediaRec` with the media-type rows of `Severity.lean`. Schemas are
   read as `models::Schema` deserialisation leaves them (`schemaNorm`).
+* A webhook's direction is inverted (#167): its body and parameters are
+  provider-written and so response-directional, its responses
+  request-directional (`endpointUses`). The media-type rows are the same in
+  both columns, so a `MediaRec` needs no surface.
 * References are hops only at schema positions of the `diff_values` grammar
   (`Node`); elsewhere (`default`, `if`, `prefixItems`, `$defs`, ...) they are
   inlined (#186, see above).
@@ -103,7 +113,7 @@ owner (or its owner was so reached); verdicts there are Review, as
 The model is split into parts, each in `namespace Vimanam.RefDiff`, so the
 fully qualified names are unchanged: `RefDiffJson.lean` (`J` and the pointer
 token codec), `RefDiffSchema.lean` (`schemaNorm`, `parsesAsSchema`, `canon`),
-`RefDiffRefs.lean` (`refName?`, `Side`, `side`, `merge`, `inline`),
+`RefDiffRefs.lean` (`refKey?`, `Side`, `side`, `merge`, `inline`),
 `RefDiffWalk.lean` (`Ch`, `Hop`, `Out`, `go` and its helpers),
 `RefDiffUses.lean` (endpoints, parameters, bodies, media types),
 `RefDiffViews.lean` (`Rec`, `grouped`, `perPathUse`, the removal overlay) and
