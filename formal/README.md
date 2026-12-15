@@ -472,10 +472,18 @@ the same specification in prose.
   written: `true` and `false` are schemas (#167) and `schemaNorm` rewrites
   only objects.
 * Then it is **canonicalised** as `canonicalize_schema_value` does:
-  annotations (`description`, `title`, `example`, `examples`, `deprecated`,
-  `x-*`) are removed from schema objects, `type` arrays and union strings
-  are sets, and `required`/`enum` are compared as sets. Annotation siblings
-  of a `$ref` therefore vanish before anything below: they never mask.
+  annotations (`description`, `title`, `example`, `deprecated`, `x-*`) are
+  removed from schema objects; schema-level `examples` is semantic and is
+  kept (#167). Canonicalisation recurses through the schema maps
+  (`properties`, `patternProperties`, `definitions`, `$defs`,
+  `dependentSchemas`), single-schema keywords (`items`,
+  `additionalProperties`, `not`, `unevaluatedProperties`,
+  `unevaluatedItems`, `if`/`then`/`else`, `contains`, `propertyNames`,
+  `contentSchema`) and schema lists (`allOf`/`oneOf`/`anyOf`,
+  `prefixItems`); other keywords such as `dependentRequired` are left
+  untouched. `type` arrays and union strings are sets, and
+  `required`/`enum` are compared as sets. Annotation siblings of a `$ref`
+  therefore vanish before anything below: they never mask.
 
 ### Webhooks (#167)
 
@@ -588,7 +596,8 @@ comparison), with three rules at a schema position holding a `$ref`:
 
 A "schema position" is one of the grammar `diff_values` walks (`Node` in
 `Severity.lean`): the root, `properties`/`patternProperties` values,
-`allOf`/`oneOf`/`anyOf` members, `items`, `additionalProperties` and `not`.
+`allOf`/`oneOf`/`anyOf`/`prefixItems` members, `items`,
+`additionalProperties` and `not`.
 
 **Outside the grammar (#186).** Where the walk leaves the grammar
 (`Node.opaq` or `Node.set`: `default`, `const`, `enum` and `required`
@@ -602,12 +611,19 @@ reference to a declared component is replaced by the component as
 deserialised (not canonicalised) with its siblings merged over it,
 recursively, leaving the object as written where its component is already on
 the chain (by name) or 64 deep, and the two are compared as plain JSON at
-the current owner (`rawCmp`). Beneath `$defs`/`definitions`, which
-`canonicalize_schema` still treats as maps of schemas, the inlined result is
-canonicalised (`canonOutside`). `locate` rates every such change Review.
+the current owner (`rawCmp`). At an outside-grammar keyword that
+`canonicalize_schema` reaches — the schema maps `$defs`/`definitions`/
+`dependentSchemas` and the single-schema keys `if`/`then`/`else`,
+`contains`, `propertyNames`, `contentSchema`, `unevaluatedProperties`,
+`unevaluatedItems` — the inlined result is canonicalised
+(`canonOutside`); other keys (`default`, `const`, `dependentRequired`, ...)
+are not walked by canonicalisation. `locate` rates every such change
+Review.
 This is what diffing before #182 reported (Review at `/default/type`,
-`/if/type`, `/prefixItems/0/type`, `/$defs/d/not/type`), and the
-`refdiff/cases/r4-ref-*` and `r6-ref-const` cases pin it.
+`/if/type`, `/$defs/d/not/type`; `prefixItems` became a grammar list in
+#167, so `r4-ref-prefixItems` is now a hop), and the
+`refdiff/cases/r4-ref-default`, `r4-ref-if`, `r4-ref-defs` and
+`r6-ref-const` cases pin it.
 
 A `required`/`enum` set directly under a schema (`Node.set`) is the one place
 the table rates members, so it is handled apart (`setCmp`,
@@ -642,9 +658,10 @@ literal object `{"$ref": ...}` (JSON Schema's reading, which would report
 nothing) is open; Review keeps the change visible without gating on it.
 `r6-ref-enum` and the `r6-enum-*` cases pin it. A component reached this way and also
 through the grammar gets its own records there, with the table's verdict.
-`prefixItems` is a real JSON Schema 2020-12 subschema list, but the table has
-no rule for tuple positions, so it stays Review rather than borrowing the
-root's rules.
+`prefixItems` is a real JSON Schema 2020-12 subschema list and part of the
+walk's grammar (#167): a `$ref` at `prefixItems/0` is a hop, and a change
+inside an element takes the keyword's own row; the list itself and a whole
+element added or removed locate as `other`, so they are Review.
 
 ### Owners, states and reach
 
@@ -804,9 +821,13 @@ Known limits of inlining (each matches the resolver before #182):
 * A chain of more than 64 references under `default` (or anywhere outside
   the grammar) is cut at the limit on both sides alike, so a change past it
   is not reported (exit 0, no record).
-* Canonicalisation does not reach applicators such as `if` or
-  `dependentSchemas`, so an annotation or ordering edit inside a component
-  inlined there is a Review record, not nothing.
+* Canonicalisation reaches the 3.1 schema-carrying keywords too
+  (`if`/`then`/`else`, `contains`, `propertyNames`, `contentSchema`,
+  `unevaluatedProperties`/`unevaluatedItems`, `dependentSchemas`,
+  `prefixItems`), so an annotation or ordering edit inside a component
+  inlined there is dropped or sorted like one inline. `dependentRequired`
+  and unknown value-carrying keywords are not walked by canonicalisation,
+  so an edit there is a Review record.
 * A reference retargeted outside the grammar (`if: {$ref: P}` to
   `if: {$ref: Q}`) gets no `/$ref` retarget fact; the inlined contents are
   compared, so differently shaped targets give Review records and

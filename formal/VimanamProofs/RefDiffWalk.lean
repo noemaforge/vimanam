@@ -142,14 +142,24 @@ def outsideGrammar : Node → Bool
   | .opaq | .set _ => true
   | _ => false
 
-/-- `canonicalize_schema` beneath `$defs`/`definitions` (which it treats as
-maps of schemas though `diff_values` does not): applied to what inlining put
-there, as the Rust canonicalises after inlining. Elsewhere outside the
-grammar canonicalisation does not reach. -/
+/-- `canonicalize_schema` at the outside-grammar keyword that inlining put a
+value under, as the Rust canonicalises after inlining. The recursion follows
+the same key lists as `canon`: the schema-map keys (`dependentSchemas`,
+`$defs`, `definitions`) canonicalise each map value, the single-schema keys
+(`if`, `then`, `else`, `contains`, `propertyNames`, `contentSchema`,
+`unevaluatedProperties`, `unevaluatedItems`) canonicalise the value, and other
+keys (a value such as `default`, an ordered list such as `dependentRequired`,
+or an unknown keyword) are left untouched. -/
 def canonOutside (p : Pointer) (j : J) : J :=
-  match p.getLast?, j with
-  | some k, .obj m => if k == "$defs" || k == "definitions" then .obj (m.map fun (n, s) => (n, canon s)) else j
-  | _, _ => j
+  match p.getLast? with
+  | some k =>
+    if k == "$defs" || k == "definitions" || k == "dependentSchemas" then
+      match j with
+      | .obj m => .obj (m.map fun (n, s) => (n, canon s))
+      | _ => j
+    else if schemaKeys.contains k then canon j
+    else j
+  | none => j
 
 /-- Whether `j` holds a `$ref` object anywhere (`resolve::contains_ref`). -/
 partial def hasRef : J → Bool

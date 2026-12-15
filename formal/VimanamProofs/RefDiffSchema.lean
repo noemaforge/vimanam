@@ -130,10 +130,13 @@ partial def parsesAsSchema : J → Bool
 
 /-! ## Canonicalisation (`utils::canonicalize_schema_value`) -/
 
-def annotationKeys : List String := ["description", "title", "example", "examples", "deprecated"]
-def schemaMapKeys : List String := ["properties", "patternProperties", "definitions", "$defs"]
-def schemaKeys : List String := ["items", "additionalProperties", "not"]
-def schemaListKeys : List String := ["allOf", "oneOf", "anyOf"]
+def annotationKeys : List String := ["description", "title", "example", "deprecated"]
+def schemaMapKeys : List String :=
+  ["properties", "patternProperties", "definitions", "$defs", "dependentSchemas"]
+def schemaKeys : List String :=
+  ["items", "additionalProperties", "not", "unevaluatedProperties", "unevaluatedItems",
+   "if", "then", "else", "contains", "propertyNames", "contentSchema"]
+def schemaListKeys : List String := ["allOf", "oneOf", "anyOf", "prefixItems"]
 
 /-- A `type` array is a set: sorted by its JSON text, deduplicated; so is a
 `"a | b"` union string's member list (`utils::canonicalize_type_union`). -/
@@ -146,12 +149,18 @@ def canonType : J → J
     else .str s
   | j => j
 
-/-- Strips annotations (`description`, `title`, `example(s)`, `deprecated`,
+/-- Strips annotations (`description`, `title`, `example`, `deprecated`,
 `x-*`) from schema objects, recursing through the schema grammar, and sorts
-`required` and `enum` arrays by their JSON text (`SET_KEYS`). At a schema
-position the walk compares them as sets, where order does not matter; under
-`$defs`/`definitions`, which this recursion reaches and `diff_values` does
-not treat as schemas, they are compared by index, where it does. Applied before
+`required` and `enum` arrays by their JSON text (`SET_KEYS`). Schema-level
+`examples` is semantic (#167) and is kept, not stripped. The recursion follows
+`schemaMapKeys` (named schema maps, including `dependentSchemas`),
+`schemaKeys` (single nested schemas, including the 3.1 applicators `if`/`then`/
+`else`, `contains`, `propertyNames`, `contentSchema`, `unevaluatedProperties`
+and `unevaluatedItems`) and `schemaListKeys` (including `prefixItems`); unknown
+keys such as `dependentRequired` are left untouched. At a schema position the
+walk compares `required` and `enum` as sets, where order does not matter; under
+`$defs`/`definitions`, which this recursion reaches and `diff_values` does not
+treat as schemas, they are compared by index, where it does. Applied before
 references are followed, which is equivalent to main's resolve-then-
 canonicalise because stripping is per key at fixed grammar positions and
 merging a reference keeps every key at its position. -/
@@ -179,18 +188,20 @@ partial def canon : J → J
 /-! ## Assertion classes (#167) -/
 
 /-- The keys that assert nothing: the ones canonicalisation drops
-(`annotationKeys`), plus `default`, `readOnly`, `writeOnly`, `format`,
-`$comment` and every `x-*`. One list, so a key cannot be assertion-free in
-canonicalisation and asserting here. `format` is assertion-free because
-Vimanam switches no vocabularies and reads no format-assertion vocabulary, but
-it is still *compared* (a `/format` edit is Review): "can this make an instance
-invalid" and "is this prose" are different questions. The `content*`
-annotations are deliberately not here — they are compared as Review anyway, and
-calling them *any* would let the `additionalProperties` written-at-*any* row
-report `{}` → `{"contentEncoding": "base64"}` Non-breaking instead of Review.
-Reporting more is the safe direction. -/
+(`annotationKeys`), plus `default`, `examples`, `readOnly`, `writeOnly`,
+`format`, `$comment` and every `x-*`. Written as the annotation list plus the
+rest, so a key cannot be added to canonicalisation and missed by the classifier.
+The two lists are not the same and must not be merged: `format` is
+assertion-free but still *compared* (a `/format` edit is Review), and
+`default`/`examples` are assertion-free and semantic (#167). Assertion class
+answers "can this make an instance invalid"; canonicalisation answers "is this
+prose". The `content*` annotations are deliberately not here — they are
+compared as Review anyway, and calling them *any* would let the
+`additionalProperties` written-at-*any* row report `{}` →
+`{"contentEncoding": "base64"}` Non-breaking instead of Review. Reporting more
+is the safe direction. -/
 def assertionFreeKeys : List String :=
-  annotationKeys ++ ["default", "readOnly", "writeOnly", "format", "$comment"]
+  annotationKeys ++ ["default", "examples", "readOnly", "writeOnly", "format", "$comment"]
 
 /-- Whether a key asserts nothing. -/
 def isAssertionFree (k : String) : Bool :=

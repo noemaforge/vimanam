@@ -44,6 +44,70 @@ private def oas3 (comps : List (String × J)) (resp : J) : J :=
 #guard (schemaNorm (.bool true)).render == "true"
 #guard (schemaNorm (.bool false)).render == "false"
 
+/-! ## Canonicalisation -/
+
+-- #167: schema-level `examples` is semantic and survives canonicalisation;
+-- `example` is still an annotation and is stripped.
+#guard canon (.obj [("description", .str "d"), ("example", .str "e"),
+    ("examples", .arr [.str "e"]), ("x-note", .bool true), ("type", .str "string")])
+  == .obj [("examples", .arr [.str "e"]), ("type", .str "string")]
+#guard !annotationKeys.contains "examples" && isAssertionFree "examples"
+#guard assertion (.obj [("examples", .arr [.str "x"])]) == .any
+
+-- #167: `prefixItems` is a schema list: annotations inside its members are
+-- stripped and nested `required` lists are sorted.
+#guard canon (.obj [("prefixItems", .arr [.obj [
+    ("description", .str "x"), ("required", .arr [.str "b", .str "a"])]])])
+  == .obj [("prefixItems", .arr [.obj [("required", .arr [.str "a", .str "b"])]])]
+
+-- #167: `if`/`then`/`else` hold single schemas and are canonicalised
+-- recursively.
+#guard canon (.obj [
+    ("if", .obj [("description", .str "c"), ("type", .str "b | a")]),
+    ("then", .obj [("example", .num "1")]),
+    ("else", .obj [("title", .str "t"), ("type", .str "number")])])
+  == .obj [("if", .obj [("type", .str "a | b")]),
+           ("then", .obj []),
+           ("else", .obj [("type", .str "number")])]
+
+-- #167: `dependentSchemas` is a named schema map: the names are data (a key
+-- called `description` stays), and the values are canonicalised recursively.
+#guard canon (.obj [("dependentSchemas", .obj [
+    ("a", .obj [("description", .str "x"), ("required", .arr [.str "b", .str "a"])]),
+    ("description", .obj [("title", .str "t"), ("type", .str "string")])])])
+  == .obj [("dependentSchemas", .obj [
+    ("a", .obj [("required", .arr [.str "a", .str "b"])]),
+    ("description", .obj [("type", .str "string")])])]
+
+-- #167: `dependentRequired` is not a schema keyword: its name lists stay
+-- untouched and the grammar does not walk it.
+#guard canon (.obj [("dependentRequired", .obj [("a", .arr [.str "b", .str "a"])])])
+  == .obj [("dependentRequired", .obj [("a", .arr [.str "b", .str "a"])])]
+#guard !schemaPosition ["dependentRequired", "a", "0"]
+  && Vimanam.Severity.locate ["dependentRequired", "a", "0"] == .other
+
+-- #167: canonicalisation after inlining reaches the 3.1 applicators too, and
+-- still leaves `dependentRequired` alone.
+#guard canonOutside ["if"] (.obj [("description", .str "x"), ("type", .str "string")])
+  == .obj [("type", .str "string")]
+#guard canonOutside ["dependentSchemas"] (.obj [
+    ("a", .obj [("description", .str "x"), ("type", .str "string")])])
+  == .obj [("a", .obj [("type", .str "string")])]
+#guard canonOutside ["dependentRequired"] (.obj [("a", .arr [.str "b", .str "a"])])
+  == .obj [("a", .arr [.str "b", .str "a"])]
+
+-- A target inlined under `if` is canonicalised after inlining, so a
+-- description-only change inside it is no fact.
+#guard
+  let r := .obj [("if", ref "P")]
+  let req (d : String) : J := .obj [
+    ("openapi", .str "3.1.0"),
+    ("paths", obj1 "/a" (obj1 "post" (obj1 "requestBody" (obj1 "content"
+      (obj1 "application/json" (obj1 "schema" r)))))),
+    ("components", obj1 "schemas" (obj1 "P" (.obj [("type", .str "string"),
+      ("description", .str d)])))]
+  (grouped (req "old") (req "new")).isEmpty
+
 /-! ## References -/
 
 #guard refKey? "#/definitions/a~01b" == some (.name "a~1b")
