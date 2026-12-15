@@ -99,6 +99,14 @@ fn prune(
     if tokens.is_empty() {
         return Ok(schema.clone());
     }
+    // A boolean schema is `any` (`true`) or `never` (`false`) and has no
+    // subtree to descend into (#167).
+    if let Some(value) = schema.bool_schema {
+        bail!(
+            "Cannot descend into a boolean schema ({}): it has no properties, items or composition",
+            if value { "true (any)" } else { "false (never)" }
+        );
+    }
     if let Some(reference) = &schema.reference {
         let visit = format!("{reference}:{}", tokens.len());
         if stack.contains(&visit) {

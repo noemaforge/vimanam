@@ -8,7 +8,7 @@ use anyhow::Result;
 use indexmap::IndexMap;
 
 use crate::models::{AdditionalProperties, Schema};
-use crate::utils::resolve_schema_reference;
+use crate::utils::{resolve_schema_reference, resolve_schema_reference_merged};
 
 use super::context::SchemaContext;
 use super::labels::{
@@ -19,6 +19,14 @@ use super::{REQUEST_BODY_LABEL, RESPONSE_BODY_LABEL, SCHEMA_DEPTH_LIMIT};
 
 pub(super) fn is_body_label(label: &str) -> bool {
     label == REQUEST_BODY_LABEL || label == RESPONSE_BODY_LABEL
+}
+
+/// Whether a `$ref` names a declared component (`#/components/schemas/NAME`,
+/// `#/definitions/NAME`) rather than a local pointer target (#167). Only a
+/// component is listed in Schema Definitions and linked; a pointer target is
+/// rendered inline at its use site.
+fn is_component_reference(reference: &str) -> bool {
+    crate::resolve::component_name(reference).is_some()
 }
 
 /// One depth-limited row whose nested expansion was omitted.
@@ -265,6 +273,18 @@ pub(super) fn collect_schema_rows(
         return;
     }
 
+    // A boolean schema is `any` (`true`) or `never` (`false`): one row, and no
+    // properties or items to descend into (#167).
+    if schema.bool_schema.is_some() {
+        rows.push(SchemaRow {
+            field: field.to_string(),
+            type_name: schema_type_label(schema).to_string(),
+            required: required_to_string(required).to_string(),
+            description: schema.description.as_deref().unwrap_or("-").to_string(),
+        });
+        return;
+    }
+
     match &schema.reference {
         // Inline mode + cycle detected.
         Some(reference) if ctx.inline && ref_stack.contains(reference) => {
@@ -295,17 +315,19 @@ pub(super) fn collect_schema_rows(
                     .replace(short_schema_reference(reference));
                 // The inlined target's own row sits one edge below the ref.
                 let prior_root = std::mem::replace(&mut ctx.root_depth, depth + 1);
-                let mut inlined;
-                let target = if prefer_ref_description(schema)
+                // The sibling overlay: a Schema Object holding `$ref` applies
+                // its other keywords in addition to the target, so both modes
+                // render the same effective schema (D-R6). The description is
+                // combined from the *unmerged* target for the adapters that
+                // ask for it, since the overlay already replaces it.
+                let mut merged = resolve_schema_reference_merged(reference, schema, doc)
+                    .unwrap_or_else(|| resolved.clone());
+                if prefer_ref_description(schema)
                     && let Some(combined) = inlined_ref_description(schema, resolved)
                 {
-                    inlined = resolved.clone();
-                    inlined.description = Some(combined);
-                    &inlined
-                } else {
-                    resolved
-                };
-                collect_schema_rows(target, field, required, rows, ref_stack, depth + 1, ctx);
+                    merged.description = Some(combined);
+                }
+                collect_schema_rows(&merged, field, required, rows, ref_stack, depth + 1, ctx);
                 ctx.root_depth = prior_root;
                 ctx.current_schema = prior_schema;
                 ref_stack.pop();
@@ -321,8 +343,55 @@ pub(super) fn collect_schema_rows(
             return;
         }
 
+        // A local pointer target (`#/$defs/X`, #167) is not a declared named
+        // type: it is not listed in Schema Definitions and has no anchor, so it
+        // is always rendered inline at the use site. The sibling overlay
+        // applies here exactly as it does in `--inline-schemas`.
+        Some(reference) if !is_component_reference(reference) => {
+            if ref_stack.contains(reference) {
+                rows.push(SchemaRow {
+                    field: field.to_string(),
+                    type_name: format!("ref {}", short_schema_reference(reference)),
+                    required: required_to_string(required).to_string(),
+                    description: "Cycle detected while expanding schema reference".to_string(),
+                });
+                return;
+            }
+            match resolve_schema_reference_merged(reference, schema, ctx.doc) {
+                Some(resolved) => {
+                    ctx.record_use(reference, depth);
+                    ref_stack.push(reference.clone());
+                    let prior_schema = ctx
+                        .current_schema
+                        .replace(short_schema_reference(reference));
+                    let prior_root = std::mem::replace(&mut ctx.root_depth, depth + 1);
+                    collect_schema_rows(
+                        &resolved,
+                        field,
+                        required,
+                        rows,
+                        ref_stack,
+                        depth + 1,
+                        ctx,
+                    );
+                    ctx.root_depth = prior_root;
+                    ctx.current_schema = prior_schema;
+                    ref_stack.pop();
+                }
+                None => rows.push(SchemaRow {
+                    field: field.to_string(),
+                    type_name: format!("ref {}", short_schema_reference(reference)),
+                    required: required_to_string(required).to_string(),
+                    description: format!("Unresolved schema reference: {reference}"),
+                }),
+            }
+            return;
+        }
+
         // Linked mode + resolvable: emit one row pointing at the shared definition.
-        Some(reference) if let Some(resolved) = resolve_schema_reference(reference, ctx.doc) => {
+        Some(reference)
+            if let Some(resolved) = resolve_schema_reference_merged(reference, schema, ctx.doc) =>
+        {
             let name = short_schema_reference(reference);
             let description = if ctx.selected || prefer_ref_description(schema) {
                 schema

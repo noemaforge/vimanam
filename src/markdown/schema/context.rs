@@ -11,6 +11,18 @@ use super::SCHEMA_DEPTH_LIMIT;
 use super::labels::{schema_type_label, short_schema_reference};
 use super::rows::{Omission, summarize_omissions};
 
+/// The text a schema anchor is derived from: a declared component's bare name,
+/// or the whole decoded pointer of a pointer target.
+fn anchor_source(reference: &str) -> String {
+    match crate::resolve::component_name(reference) {
+        Some(name) => name.into_owned(),
+        None => match crate::resolve::pointer_segments(reference) {
+            Some(segments) => crate::resolve::pointer_text(&segments),
+            None => short_schema_reference(reference),
+        },
+    }
+}
+
 /// Observation of one component reference's use sites in a rendered document.
 /// Pure observation: recording never changes output bytes.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -226,9 +238,16 @@ impl<'a> SchemaContext<'a> {
         if let Some(reference) = &schema.reference {
             if let Some(resolved) = resolve_schema_reference(reference, self.doc) {
                 let next = depth + 1;
+                // A pointer target is rendered inline and is not a definition
+                // (#167): it is descended into but never registered, so it
+                // never reaches the Schema Definitions section. Its depth is
+                // still recorded, which bounds the recursion on a cycle.
+                let component = crate::resolve::component_name(reference).is_some();
                 if self.depths.get(reference).is_none_or(|old| next < *old) {
                     self.depths.insert(reference.clone(), next);
-                    self.register(reference);
+                    if component {
+                        self.register(reference);
+                    }
                     self.discover(resolved, next);
                 }
             }
@@ -410,10 +429,11 @@ impl<'a> SchemaContext<'a> {
             return target;
         }
 
-        let base = format!(
-            "schema-{}",
-            clean_for_id(&short_schema_reference(reference))
-        );
+        // A component keeps its bare-name anchor (byte-identical output for
+        // every 2.0/3.0 document); a pointer target derives its anchor from
+        // the whole decoded pointer, so `#/$defs/Pet` and
+        // `#/components/schemas/Pet` cannot shadow each other's heading (#167).
+        let base = format!("schema-{}", clean_for_id(&anchor_source(reference)));
         let mut anchor = base.clone();
         let mut suffix = 2;
         while self.used_anchors.contains(&anchor) {

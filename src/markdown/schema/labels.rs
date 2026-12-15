@@ -67,6 +67,12 @@ pub(super) fn append_enum(description: &mut String, schema: &Schema, enabled: bo
 /// `"enum[3]"`, `"boolean | null"`.
 pub(super) fn schema_type_label(schema: &Schema) -> impl fmt::Display + '_ {
     fmt::from_fn(move |f| {
+        // A boolean schema has no `type`, no rows and no description: `true`
+        // is the empty schema and `false` accepts nothing (#167).
+        if let Some(value) = schema.bool_schema {
+            f.write_str(if value { "any" } else { "never" })?;
+            return Ok(());
+        }
         // Core type token — each branch writes directly into the formatter.
         if let Some(schema_type) = &schema.schema_type {
             if schema_type == "array" {
@@ -111,7 +117,9 @@ pub(super) fn schema_type_label(schema: &Schema) -> impl fmt::Display + '_ {
 /// `array<…>` labels, writing directly into the formatter (#74).
 pub(super) fn schema_type_hint(schema: &Schema) -> impl fmt::Display + '_ {
     fmt::from_fn(move |f| {
-        if let Some(reference) = &schema.reference {
+        if let Some(value) = schema.bool_schema {
+            f.write_str(if value { "any" } else { "never" })
+        } else if let Some(reference) = &schema.reference {
             write!(f, "ref {}", short_schema_reference(reference))
         } else if let Some(schema_type) = &schema.schema_type {
             f.write_str(schema_type)
