@@ -2430,3 +2430,115 @@ fn pointer_targets_have_no_reference_edges_and_escaped_names_do() {
     // A `$defs` pointer target is not an entity either.
     assert_eq!(references("/properties/pointer"), Some(0));
 }
+
+/// #167 B-5: deprecation inside `prefixItems[0]` and under
+/// `unevaluatedProperties` is a deprecation fact at both use sites and
+/// component paths.
+#[test]
+fn deprecation_inside_prefix_items_and_unevaluated_properties_is_reported() {
+    // Use-site operation schema.
+    for (schema_before, schema_after, pointer_suffix) in [
+        (
+            json!({"type": "array", "prefixItems": [{"type": "string", "deprecated": false}]}),
+            json!({"type": "array", "prefixItems": [{"type": "string", "deprecated": true}]}),
+            "/prefixItems/0/deprecated",
+        ),
+        (
+            json!({"type": "object", "unevaluatedProperties": {"type": "string", "deprecated": false}}),
+            json!({"type": "object", "unevaluatedProperties": {"type": "string", "deprecated": true}}),
+            "/unevaluatedProperties/deprecated",
+        ),
+    ] {
+        let mut old = spec();
+        *response_schema(&mut old) = schema_before;
+        let mut new = old.clone();
+        *response_schema(&mut new) = schema_after;
+        let changes = openapi_diff(&parse(&old), &parse(&new));
+        let deprecated: Vec<_> = changes
+            .iter()
+            .filter(|change| change.kind == ChangeKind::DeprecatedChanged)
+            .collect();
+        assert_eq!(deprecated.len(), 1, "{changes:#?}");
+        assert!(
+            deprecated[0].details["pointer"]
+                .as_str()
+                .unwrap()
+                .ends_with(pointer_suffix),
+            "{deprecated:#?}"
+        );
+        assert!(
+            !changes
+                .iter()
+                .any(|change| change.kind == ChangeKind::ConstraintChanged),
+            "{changes:#?}"
+        );
+    }
+
+    // Component path.
+    for (key, pointer_suffix) in [
+        ("prefixItems", "/prefixItems/0/deprecated"),
+        ("unevaluatedProperties", "/unevaluatedProperties/deprecated"),
+    ] {
+        let mut old = spec();
+        old["components"]["schemas"]["Unused"] = match key {
+            "prefixItems" => {
+                json!({"type": "array", "prefixItems": [{"type": "string", "deprecated": false}]})
+            }
+            _ => {
+                json!({"type": "object", "unevaluatedProperties": {"type": "string", "deprecated": false}})
+            }
+        };
+        let mut new = old.clone();
+        match key {
+            "prefixItems" => {
+                new["components"]["schemas"]["Unused"]["prefixItems"][0]["deprecated"] = json!(true)
+            }
+            _ => {
+                new["components"]["schemas"]["Unused"]["unevaluatedProperties"]["deprecated"] =
+                    json!(true)
+            }
+        }
+        let changes = openapi_diff(&parse(&old), &parse(&new));
+        let deprecated: Vec<_> = changes
+            .iter()
+            .filter(|change| change.kind == ChangeKind::DeprecatedChanged)
+            .collect();
+        assert_eq!(deprecated.len(), 1, "{key}: {changes:#?}");
+        assert!(
+            deprecated[0].details["pointer"]
+                .as_str()
+                .unwrap()
+                .ends_with(pointer_suffix),
+            "{key}: {deprecated:#?}"
+        );
+    }
+}
+
+/// #167 B-9: an annotation-only edit inside any schema-valued 3.1 keyword
+/// produces no v2 fact.
+#[test]
+fn annotation_only_edits_inside_schema_valued_keywords_produce_no_fact() {
+    for key in [
+        "dependentSchemas",
+        "unevaluatedProperties",
+        "unevaluatedItems",
+        "contains",
+        "propertyNames",
+        "contentSchema",
+    ] {
+        let make = |description: &str| {
+            let child = json!({"type": "string", "description": description});
+            let value = if key == "dependentSchemas" {
+                json!({"x": child})
+            } else {
+                child
+            };
+            let mut document = spec();
+            document["components"]["schemas"]["Unused"] = json!({"type": "object"});
+            document["components"]["schemas"]["Unused"][key] = value;
+            document
+        };
+        let changes = openapi_diff(&parse(&make("before")), &parse(&make("after")));
+        assert!(changes.is_empty(), "{key}: {changes:#?}");
+    }
+}

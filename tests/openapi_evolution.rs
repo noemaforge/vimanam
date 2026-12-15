@@ -858,3 +858,101 @@ fn moved_operation_facts_resolve_in_their_own_surface() {
     };
     assert_eq!(removed_ids(&changes), removed_ids(&exact));
 }
+
+/// #167: a real-shaped OpenAPI 3.1 evolution pair with a path move, webhooks,
+/// pointer targets, boolean schemas and the 2020-12 keywords.
+#[test]
+fn openapi_31_evolution_pair_keeps_webhook_and_pointer_facts() {
+    let old = json!({
+        "openapi": "3.1.0",
+        "info": {"title": "Events API", "version": "1.0.0"},
+        "paths": {
+            "/v1/events": {"post": {
+                "operationId": "publishEvent",
+                "requestBody": {"content": {"application/json": {
+                    "schema": {"$ref": "#/components/schemas/Event"}
+                }}},
+                "responses": {"200": {"description": "ok", "content": {"application/json": {
+                    "schema": {"$ref": "#/$defs/Receipt"}
+                }}}}
+            }}
+        },
+        "webhooks": {"eventDelivered": {"post": {
+            "requestBody": {"content": {"application/json": {
+                "schema": {"$ref": "#/$defs/Receipt"}
+            }}},
+            "responses": {"200": {"description": "Acknowledged"}}
+        }}},
+        "components": {"schemas": {"Event": {
+            "type": "object",
+            "required": ["id"],
+            "properties": {
+                "id": {"type": "string"},
+                "kind": {"const": "created"},
+                "payload": {"type": "array", "prefixItems": [{"type": "string"}, {"type": "integer"}]},
+                "samples": {"type": "string", "examples": ["a"]},
+                "metadata": true
+            }
+        }}},
+        "$defs": {"Receipt": {"type": "object", "properties": {"ok": {"type": "boolean"}}}}
+    });
+    let mut new = old.clone();
+    new["info"]["version"] = json!("1.1.0");
+    new["paths"] = json!({
+        "/v2/events": {"post": {
+            "operationId": "publishEvent",
+            "requestBody": {"content": {"application/json": {
+                "schema": {"$ref": "#/components/schemas/Event"}
+            }}},
+            "responses": {"200": {"description": "ok", "content": {"application/json": {
+                "schema": {"$ref": "#/$defs/Receipt"}
+            }}}}
+        }}
+    });
+    new["components"]["schemas"]["Event"]["properties"]["id"]["type"] = json!("integer");
+    new["components"]["schemas"]["Event"]["properties"]["kind"]["const"] = json!("updated");
+    new["components"]["schemas"]["Event"]["properties"]["payload"]["prefixItems"][0]["type"] =
+        json!("integer");
+    new["components"]["schemas"]["Event"]["properties"]["samples"]["examples"][0] = json!("b");
+    new["components"]["schemas"]["Event"]["properties"]["metadata"] = json!(false);
+    new["$defs"]["Receipt"]["properties"]["ok"]["type"] = json!("string");
+
+    let changes = neutral(&old, &new, EndpointMatching::Moves);
+    let kinds = kinds(&changes);
+    assert!(kinds.contains(&ChangeKind::OperationMoved), "{kinds:?}");
+    // The webhook body and path response both reach `Receipt`, a pointer
+    // target: one response-directional fact per use, both resolved.
+    let receipt: Vec<_> = changes
+        .iter()
+        .filter(|change| change.details.get("component") == Some(&json!("/$defs/Receipt")))
+        .collect();
+    assert_eq!(receipt.len(), 2, "{receipt:#?}");
+    assert!(receipt.iter().all(|change| {
+        change.details["direction"] == json!("response")
+            && matches!(&change.native, NativeLocation::Openapi { pointer, .. }
+                if pointer.starts_with("/$defs/Receipt/"))
+    }));
+    // The component's 2020-12 edits are reported, including the boolean class
+    // change and the schema-level examples record.
+    let event: Vec<_> = changes
+        .iter()
+        .filter(|change| change.details.get("component") == Some(&json!("Event")))
+        .collect();
+    assert!(!event.is_empty(), "{changes:#?}");
+    assert!(event.iter().any(|change| {
+        change.details["schema_change"]["pointer"] == json!("/properties/metadata")
+    }));
+    assert!(event.iter().any(|change| {
+        change.details["schema_change"]["pointer"] == json!("/properties/kind/const")
+    }));
+    assert!(event.iter().any(|change| {
+        change.details["schema_change"]["pointer"]
+            .as_str()
+            .is_some_and(|pointer| pointer.contains("/prefixItems/0/type"))
+    }));
+    assert!(event.iter().any(|change| {
+        change.details["schema_change"]["pointer"]
+            .as_str()
+            .is_some_and(|pointer| pointer.contains("/examples/0"))
+    }));
+}
