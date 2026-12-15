@@ -863,7 +863,8 @@ that these values be valid against the associated schema." [N] OAS 3.1.1
 `examples` keyword. Use of `example` is discouraged."
 
 - **PARSE** — Lenient: any JSON shape is accepted and preserved as written, not
-  only the array JSVAL §9.5 requires. Real-world documents write an object here
+  only the array JSVAL §9.5 requires (a literal `null` reads as absent, as for
+  every typed key other than `const`). Real-world documents write an object here
   (for example `{"Example 1": {"value": {...}}}`), and rejecting that shape
   would regress real-world documents; the keyword is typed so it leaves
   `extensions`, but its value is kept as `serde_json::Value`. Array members are

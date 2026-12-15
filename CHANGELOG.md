@@ -83,8 +83,7 @@ only reads fields or matches with `..` is unaffected.
   `prefixItems`, `patternProperties`, `dependentRequired`, `not`,
   `if`/`then`/`else`, `unevaluatedProperties`/`unevaluatedItems`, content
   annotations, numeric `exclusiveMinimum`/`exclusiveMaximum` and schema-level
-  `examples` (lenient: any JSON shape is accepted and preserved, arrays compared
-  at `/examples/N` and other shapes beneath `/examples`). Also parses and
+  `examples` (lenient: any JSON shape is accepted and preserved, except a literal `null` which reads as absent; arrays compared at `/examples/N` and other shapes beneath `/examples`). Also parses and
   renders the 3.1 metadata additions — `info.summary`,
   `info.license.identifier`, `jsonSchemaDialect`, `PathItem.servers` and
   `mutualTLS` security schemes (rendered as `description (mutualTLS)` with
