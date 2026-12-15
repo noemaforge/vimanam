@@ -282,11 +282,7 @@ fn extract_services(
             path_item
         };
 
-        for op in path_item
-            .operations()
-            .into_iter()
-            .filter_map(|(_, op)| op.as_ref())
-        {
+        for op in path_item.operations().into_iter().filter_map(|(_, op)| op) {
             if let Some(tags) = &op.tags {
                 for tag in tags {
                     if seen.insert(tag.clone()) {
@@ -463,7 +459,7 @@ fn extract_item_endpoints(
                 // A `requestBody` may be a `$ref`; resolve it before reading
                 // its content, otherwise the synthetic body is dropped.
                 let req_body = resolve_request_body_ref(spec_json, req_body)
-                    .unwrap_or_else(|| req_body.clone());
+                    .unwrap_or_else(|| req_body.as_ref().clone());
 
                 // Iterate over all media types instead of just the first one
                 for (content_type, media_type) in &req_body.content {

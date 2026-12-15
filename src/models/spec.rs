@@ -166,8 +166,10 @@ pub(crate) struct Info {
     pub version: String,
     pub description: Option<String>,
     /// A short summary of the API (OAS 3.1.1 §4.8.2).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
     /// Licence metadata (OAS 3.1.1 §4.8.4).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub license: Option<License>,
     #[serde(flatten, serialize_with = "sorted_extensions")]
     pub extensions: HashMap<String, serde_json::Value>,
@@ -195,29 +197,32 @@ pub(crate) struct Tag {
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub(crate) struct PathItem {
     #[serde(rename = "get", skip_serializing_if = "Option::is_none")]
-    pub get: Option<Operation>,
+    pub get: Option<Box<Operation>>,
     #[serde(rename = "put", skip_serializing_if = "Option::is_none")]
-    pub put: Option<Operation>,
+    pub put: Option<Box<Operation>>,
     #[serde(rename = "post", skip_serializing_if = "Option::is_none")]
-    pub post: Option<Operation>,
+    pub post: Option<Box<Operation>>,
     #[serde(rename = "delete", skip_serializing_if = "Option::is_none")]
-    pub delete: Option<Operation>,
+    pub delete: Option<Box<Operation>>,
     #[serde(rename = "options", skip_serializing_if = "Option::is_none")]
-    pub options: Option<Operation>,
+    pub options: Option<Box<Operation>>,
     #[serde(rename = "head", skip_serializing_if = "Option::is_none")]
-    pub head: Option<Operation>,
+    pub head: Option<Box<Operation>>,
     #[serde(rename = "patch", skip_serializing_if = "Option::is_none")]
-    pub patch: Option<Operation>,
+    pub patch: Option<Box<Operation>>,
     #[serde(rename = "trace", skip_serializing_if = "Option::is_none")]
-    pub trace: Option<Operation>,
+    pub trace: Option<Box<Operation>>,
     #[serde(rename = "parameters", skip_serializing_if = "Option::is_none")]
     pub parameters: Option<Vec<Parameter>>,
     /// A short summary of the path item (OAS 3.1.1 §4.8.9).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
     /// A description of the path item (OAS 3.1.1 §4.8.9).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     /// An alternative `servers` array for every operation in this path item
     /// (OAS 3.1.1 §4.8.9), overriding the root `servers` when present.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub servers: Option<Vec<Server>>,
     // A path item may itself be a `$ref` into `components/pathItems`; capture it
     // so the parser can resolve it instead of silently dropping the operations.
@@ -231,16 +236,16 @@ pub(crate) struct PathItem {
 impl PathItem {
     /// The eight HTTP operations paired with their lowercase method name, in a
     /// stable order. Centralizes the method list so callers don't repeat it.
-    pub fn operations(&self) -> [(&'static str, &Option<Operation>); 8] {
+    pub fn operations(&self) -> [(&'static str, Option<&Operation>); 8] {
         [
-            ("get", &self.get),
-            ("post", &self.post),
-            ("put", &self.put),
-            ("delete", &self.delete),
-            ("options", &self.options),
-            ("head", &self.head),
-            ("patch", &self.patch),
-            ("trace", &self.trace),
+            ("get", self.get.as_deref()),
+            ("post", self.post.as_deref()),
+            ("put", self.put.as_deref()),
+            ("delete", self.delete.as_deref()),
+            ("options", self.options.as_deref()),
+            ("head", self.head.as_deref()),
+            ("patch", self.patch.as_deref()),
+            ("trace", self.trace.as_deref()),
         ]
     }
 }
@@ -254,7 +259,7 @@ pub(crate) struct Operation {
     pub operation_id: Option<String>,
     pub parameters: Option<Vec<Parameter>>,
     #[serde(rename = "requestBody", skip_serializing_if = "Option::is_none")]
-    pub request_body: Option<RequestBody>,
+    pub request_body: Option<Box<RequestBody>>,
     // Defaulted so an operation missing `responses` doesn't fail the whole parse.
     #[serde(default)]
     pub responses: IndexMap<String, Response>,
