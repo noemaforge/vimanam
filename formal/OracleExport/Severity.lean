@@ -85,10 +85,16 @@ def domain (p : Pointer) : List Val :=
   else [.tru, .fls, .null, .other]
 
 /-- Every change kind a pointer can hold: one value from its domain in each
-position, and every pair of them. -/
+position, and every *unequal* pair of them. A `changed` record with equal
+values is not emitted: the comparison never produces one (equal canonical forms
+are no fact at all), and a schema-position `Val` is the assertion class, so it
+cannot carry the boolean-ness the keyword rows would read from such a record.
+The retarget record, whose kind is `changed other other` at a pair's root, is
+emitted explicitly by the component vectors. -/
 def kindsAt (p : Pointer) : List Kind :=
   (domain p).map .added ++ (domain p).map .removed ++
-    (domain p).flatMap fun a => (domain p).map (.changed a)
+    (domain p).flatMap fun a =>
+      (domain p).filterMap fun b => if a = b then none else some (.changed a b)
 
 /-- One spelling of a kind at `p`, for the vectors whose point is the surface
 and not the spelling: the first spelling of each value. -/
@@ -253,7 +259,7 @@ def vectors : Vectors :=
         "request/response: every fixed pointer with every kind its position can hold, then 300 random (pointer, kind) pairs; parameter: the random pairs only (same Rust table as request).",
         "component: [direction, negated, pointer, kind, unparsed]; the pointer is relative to the component; unparsed (#188) applies failClosed; the retarget record ([\"$ref\"], changed other other), the root with every kind, then the first 100 random pairs, for each direction and negated flag.",
         "severity_on: [surface, change], where a schema change is [tag, pointer, kind]; both surfaces for the three schema variants over every fixed pointer and for every structural change, so the surface delegation and the rows that do not move are both pinned.",
-        "Changed with equal sides is included: diff_values never emits it, but severity must still agree.",
+        "Changed with equal values is not emitted: diff_values never produces one, and a schema-position Val is the assertion class, so the boolean-ness a keyword row would read from it is not representable. The retarget record (changed other other) is emitted explicitly.",
         "enum_report: the enum keyword of a root schema, old and new each absent (null) or a list of distinct integers; output is [pointer, kind, request verdict, response verdict] per reported change, in order."
       ]
       fns := [
