@@ -105,8 +105,8 @@ rust = []
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffJson.lean"
-read_against = "dcb6d9268868"
-read_digest = "v1:sha256:555332e05a4f381b41c6426a2d561d8898abc4a3fd20a0c77fe53155f65aca50"
+read_against = "14b53dfa4a1f"
+read_digest = "v1:sha256:0095b82444e586f5d874e33bffb4371ae164ada7dfbb18ca2676731ff97105c8"
 rust = [
   "src/diff/value.rs#encode_json_pointer_token",
   "src/models/schema.rs#TYPE_UNION_SEPARATOR",
@@ -114,8 +114,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffSchema.lean"
-read_against = "dcb6d9268868"
-read_digest = "v1:sha256:d1b24d204830c3f023890f2dbfb4329f4ec3277d1e3a69297cf3512d8e422443"
+read_against = "14b53dfa4a1f"
+read_digest = "v1:sha256:b4b050dce02c0859c8f1071a949149d4187a972e78c195a72043d0cd872f0dd8"
 rust = [
   "src/utils.rs#ANNOTATION_KEYS",
   "src/utils.rs#SCHEMA_MAP_KEYS",
