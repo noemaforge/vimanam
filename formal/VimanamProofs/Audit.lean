@@ -34,6 +34,16 @@ import VimanamProofs
 #print axioms Vimanam.Severity.classVerdicts_append
 #print axioms Vimanam.Severity.classRequest_append
 #print axioms Vimanam.Severity.classResponse_append
+#print axioms Vimanam.Severity.request_boolSchema_narrowing_breaking
+#print axioms Vimanam.Severity.request_boolSchema_widening_not_breaking
+#print axioms Vimanam.Severity.response_boolSchema_narrowing_not_breaking
+#print axioms Vimanam.Severity.response_boolSchema_widening_not_nonBreaking
+#print axioms Vimanam.Severity.boolSchema_class_pair_is_the_only_rated_one
+#print axioms Vimanam.Severity.additionalProperties_class_rows
+#print axioms Vimanam.Severity.webhook_body_is_response
+#print axioms Vimanam.Severity.webhook_response_is_request
+#print axioms Vimanam.Severity.webhook_parameter_requiredness
+#print axioms Vimanam.Severity.webhook_structural_rows_unchanged
 #print axioms Vimanam.Severity.locateGo_append
 #print axioms Vimanam.Severity.underNotGo_append
 #print axioms Vimanam.Severity.failClosed_never_review

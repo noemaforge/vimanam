@@ -12,9 +12,13 @@ and these proofs either still build or name the guarantee that broke.
 
 Only these, so every direction theorem below is about these changes alone:
 a `required` member added or removed, an `enum` member added or removed, a
-whole `enum` keyword added or removed, and a boolean `nullable` or
-`additionalProperties` whose effective value changes (absent means `false`
-and `true` respectively).
+whole `enum` keyword added or removed, a whole `const` keyword added or removed,
+a boolean `nullable` or `additionalProperties` whose effective value changes
+(absent means `false` and `true` respectively), and — through
+`boolSchemaEffect` — an assertion class that becomes or leaves `never` (#167).
+`const` **changed** has no direction: it is a removal plus an addition, so the
+request table's Breaking verdict there is a convention the theorems leave
+alone.
 
 Every other change has no direction here. The tables rate `type` changes
 and property additions/removals by convention (a `patternProperties` entry
@@ -76,7 +80,8 @@ def flagNoop (dflt : Bool) (k : Kind) : Bool :=
 
 /-- The JSON Schema meaning of a change at a location, independent of the
 table. `required` members restrict, `enum` members allow values, a whole `enum`
-keyword restricts (an absent `enum` admits every value), `nullable` defaults
+keyword restricts (an absent `enum` admits every value), a whole `const`
+keyword restricts (an absent `const` admits every value), `nullable` defaults
 to `false` (OpenAPI 3.0) and `additionalProperties` to `true` (JSON Schema).
 `type`, properties and every other location have no direction here. -/
 def effect : Loc → Kind → Option Dir
@@ -86,9 +91,22 @@ def effect : Loc → Kind → Option Dir
   | .enumElement, .removed _ => some .narrows
   | .enum, .added _ => some .narrows
   | .enum, .removed _ => some .widens
+  | .constValue, .added _ => some .narrows
+  | .constValue, .removed _ => some .widens
   | .nullable, k => flagDir false k
   | .additionalProperties, k => flagDir true k
   | _, _ => none
+
+/-- The JSON Schema direction of an assertion-class change (#167), at a schema
+position: a value that accepts nothing and stops is a widening, one that starts
+accepting nothing is a narrowing, and a pair with neither side `never` has no
+class direction at all — the keyword rows decide it, because it has keywords to
+compare. -/
+def boolSchemaEffect (p : Pointer) (was now : Assertion) : Option Dir :=
+  if !schemaPosition p then none
+  else if now = .never && was ≠ .never then some .narrows
+  else if was = .never && now ≠ .never then some .widens
+  else none
 
 /-- A change the JSON Schema semantics say does nothing: a boolean keyword
 written or dropped at the value it already had by default. -/
@@ -749,6 +767,161 @@ theorem response_review_only_when_undirected (p : Pointer) (k : Kind)
         · exact Or.inr (Or.inl h')
         · exact Or.inr (Or.inr (Or.inl h'))
         · exact Or.inr (Or.inr (Or.inr (of_decide_eq_true h')))
+
+/-! ## The assertion classes (#167)
+
+The class rows rate the one change no keyword names: a schema-position value
+that becomes or leaves `never`. The guarantees are stated against
+`boolSchemaEffect`, which reads the class rather than the spelling, so `true`,
+`false`, `{}` and `{"not": {}}` are covered by one statement each.
+
+The record shape decides which rule applies, and that is part of what is
+proved: a `changed` record is a class pair only when one side accepts nothing,
+and a one-sided record only at `additionalProperties`. A pair with both sides
+present and neither `never` is the keyword rows at every position, which is what
+keeps `{"type": "string"}` → `{}` the `type` row (Breaking in requests) instead
+of a class widening. -/
+
+/-- Requests are contravariant at the class layer too: a schema position that
+starts accepting nothing is Breaking, whatever the spelling was. -/
+theorem request_boolSchema_narrowing_breaking (p : Pointer) (a b : Val)
+    (hp : schemaPosition p = true) (hn : underNot p = false)
+    (ha : a.assertion ≠ .never) (hb : b.assertion = .never)
+    (he : boolSchemaEffect p a.assertion b.assertion = some .narrows) :
+    requestSeverity p (.changed a b) = .breaking := by
+  cases a <;> cases b <;>
+    by_cases hn : underNot p <;> by_cases hap : locate p = Loc.additionalProperties <;>
+      simp_all [requestSeverity, classRequest, classAt, classPair, boolClass, Val.assertion]
+
+/-- No schema position that stops accepting nothing is Breaking for a request,
+whatever it becomes. -/
+theorem request_boolSchema_widening_not_breaking (p : Pointer) (a b : Val)
+    (hp : schemaPosition p = true)
+    (ha : a.assertion = .never) (hb : b.assertion ≠ .never)
+    (he : boolSchemaEffect p a.assertion b.assertion = some .widens) :
+    requestSeverity p (.changed a b) ≠ .breaking := by
+  cases a <;> cases b <;>
+    by_cases hn : underNot p <;> by_cases hap : locate p = Loc.additionalProperties <;>
+      simp_all [requestSeverity, classRequest, classAt, classPair, boolClass, Val.assertion]
+
+/-- A response schema position that starts accepting nothing is Review, never
+Breaking: no narrowing is Breaking in the response column (#169). -/
+theorem response_boolSchema_narrowing_not_breaking (p : Pointer) (a b : Val)
+    (hp : schemaPosition p = true)
+    (ha : a.assertion ≠ .never) (hb : b.assertion = .never)
+    (he : boolSchemaEffect p a.assertion b.assertion = some .narrows) :
+    responseSeverity p (.changed a b) ≠ .breaking := by
+  cases a <;> cases b <;> by_cases hp0 : p = [] <;>
+    by_cases hn : underNot p <;> by_cases hap : locate p = Loc.additionalProperties <;>
+      simp_all [responseSeverity, classResponse, classAt, classPair, boolClass, Val.assertion,
+        bodyDropped]
+
+/-- A response schema position that stops accepting nothing is Review, never
+Non-breaking: no widening is silently accepted in the response column. -/
+theorem response_boolSchema_widening_not_nonBreaking (p : Pointer) (a b : Val)
+    (hp : schemaPosition p = true)
+    (ha : a.assertion = .never) (hb : b.assertion ≠ .never)
+    (he : boolSchemaEffect p a.assertion b.assertion = some .widens) :
+    responseSeverity p (.changed a b) ≠ .nonBreaking := by
+  cases a <;> cases b <;> by_cases hp0 : p = [] <;>
+    by_cases hn : underNot p <;> by_cases hap : locate p = Loc.additionalProperties <;>
+      simp_all [responseSeverity, classResponse, classAt, classPair, boolClass, Val.assertion,
+        bodyDropped]
+
+/-- The record-shape rule, stated: a `changed` record with both sides present
+and neither `never` is not a class pair, so the keyword rows decide it at every
+position; a one-sided record is a class pair only at `additionalProperties`,
+whose absent value *is* `any`. -/
+theorem boolSchema_class_pair_is_the_only_rated_one (p : Pointer) (a b v : Val)
+    (ha : a.assertion ≠ .never) (hb : b.assertion ≠ .never) :
+    classVerdicts p (.changed a b) = none ∧
+    (classVerdicts p (.added v) ≠ none →
+      schemaPosition p = true ∧ locate p = .additionalProperties) ∧
+    (schemaPosition p = true → locate p = .additionalProperties →
+      classVerdicts p (.added v) ≠ none) ∧
+    (classVerdicts p (.removed v) ≠ none →
+      schemaPosition p = true ∧ locate p = .additionalProperties) ∧
+    (schemaPosition p = true → locate p = .additionalProperties →
+      classVerdicts p (.removed v) ≠ none) := by
+  cases a <;> cases b <;> cases v <;>
+    by_cases hp : schemaPosition p <;> by_cases hap : locate p = Loc.additionalProperties <;>
+      simp_all [classVerdicts, classAt, classPair, boolClass, Val.assertion]
+
+/-- The `additionalProperties` rows, which have been class-shaped since #184:
+*became never* is Breaking in requests and Review in responses, *left never* is
+Review in both columns (the carve-out), a one-sided record at *any* is
+Non-breaking in both, and a one-sided record at a constraint is Review. -/
+theorem additionalProperties_class_rows (p : Pointer) (v : Val)
+    (hp : schemaPosition p = true) (hap : locate p = .additionalProperties)
+    (hn : underNot p = false) (hv : v.assertion ≠ .never) :
+    requestSeverity p (.changed v .neverSchema) = .breaking ∧
+    responseSeverity p (.changed v .neverSchema) = .review ∧
+    requestSeverity p (.changed .neverSchema v) = .review ∧
+    responseSeverity p (.changed .neverSchema v) = .review ∧
+    requestSeverity p (.added .tru) = .nonBreaking ∧
+    responseSeverity p (.added .tru) = .nonBreaking ∧
+    requestSeverity p (.removed .tru) = .nonBreaking ∧
+    responseSeverity p (.removed .tru) = .nonBreaking ∧
+    requestSeverity p (.added .other) = .review ∧
+    responseSeverity p (.added .other) = .review ∧
+    classVerdicts p (.changed .other .other) = none := by
+  cases v <;> by_cases hp0 : p = [] <;>
+    simp_all [requestSeverity, responseSeverity, classRequest, classResponse, classAt, classPair,
+      boolClass, classVerdicts, Val.assertion, bodyDropped, locate, locateGo]
+
+/-! ## Webhooks (#167)
+
+A webhook's `requestBody` and `parameters` are written by the API provider and
+must be accepted by the consumer, so they are rated by the **response** table;
+its `responses` are sent by the consumer, so they are rated by the **request**
+table. `severityOn .webhook` is the whole of that, and the rows below say what
+it does: the three schema tables, the two parameter requiredness rows, and the
+structural rows that do not move. -/
+
+/-- A webhook body and a webhook parameter schema are response-directional. -/
+theorem webhook_body_is_response (p : Pointer) (k : Kind) :
+    severityOn .webhook (.requestSchemaChanged p k) = responseSeverity p k ∧
+    severityOn .webhook (.parameterSchemaChanged p k) = responseSeverity p k :=
+  ⟨rfl, rfl⟩
+
+/-- A webhook response is request-directional: the consumer sends it. -/
+theorem webhook_response_is_request (p : Pointer) (k : Kind) :
+    severityOn .webhook (.responseSchemaChanged p k) = requestSeverity p k := rfl
+
+/-- A webhook parameter's requiredness rows are the response table's, which is
+what makes them invert: the provider always sending a field is a narrowing of
+provider output (Non-breaking), and the provider possibly stopping is a
+widening the consumer relied on (Breaking). -/
+theorem webhook_parameter_requiredness (now : Bool) (v : Val) :
+    severityOn .webhook (.parameterRequiredChanged now) =
+      responseRule .requiredElement (if now then .added v else .removed v) ∧
+    severityOn .webhook (.parameterAdded true) = .nonBreaking ∧
+    severityOn .webhook (.parameterAdded false) = .nonBreaking ∧
+    severityOn .webhook (.parameterRequiredChanged true) = .nonBreaking ∧
+    severityOn .webhook (.parameterRequiredChanged false) = .breaking ∧
+    severityOn .webhook .parameterRemoved = .breaking ∧
+    severityOn .webhook .parameterLocationChanged = .breaking := by
+  cases now <;> simp [severityOn, responseRule]
+
+/-- Every structural row that is not one of the two requiredness rows is the
+same on both surfaces: removing a webhook is Breaking and adding one is
+Non-breaking, exactly as for a path operation, and the media-type rows are
+identical in both columns. -/
+theorem webhook_structural_rows_unchanged (d o n : Bool) :
+    severityOn .webhook .endpointAdded = severity .endpointAdded ∧
+    severityOn .webhook (.endpointRemoved d) = severity (.endpointRemoved d) ∧
+    severityOn .webhook .endpointMoved = severity .endpointMoved ∧
+    severityOn .webhook .parameterRemoved = severity .parameterRemoved ∧
+    severityOn .webhook .parameterLocationChanged = severity .parameterLocationChanged ∧
+    severityOn .webhook .responseAdded = severity .responseAdded ∧
+    severityOn .webhook .responseRemoved = severity .responseRemoved ∧
+    severityOn .webhook (.operationIdChanged o n) = severity (.operationIdChanged o n) ∧
+    severityOn .webhook (.deprecatedChanged d) = severity (.deprecatedChanged d) ∧
+    severityOn .webhook .requestMediaTypeAdded = severity .requestMediaTypeAdded ∧
+    severityOn .webhook .requestMediaTypeRemoved = severity .requestMediaTypeRemoved ∧
+    severityOn .webhook .responseMediaTypeAdded = severity .responseMediaTypeAdded ∧
+    severityOn .webhook .responseMediaTypeRemoved = severity .responseMediaTypeRemoved := by
+  cases o <;> cases n <;> simp [severity, severityOn]
 
 /-! ## The structural rows -/
 
