@@ -4,10 +4,13 @@
 # longer matches its `read_digest` is flagged until the model is re-read and
 # bumped. See formal/README.md, "Keeping the models in step with the Rust".
 #
-# One [[model]] per .lean file under formal/VimanamProofs/ other than
-# Audit.lean, Direction.lean (the theorems over Severity.lean),
-# ProtobufCompat.lean (the theorems over Protobuf.lean) and History.lean,
-# which read no Rust of their own:
+# One [[model]] per .lean file under formal/VimanamProofs/ (recursively: a
+# model in a subdirectory needs an entry too) other than Audit.lean,
+# Direction.lean (the theorems over Severity.lean), ProtobufCompat.lean (the
+# theorems over Protobuf.lean) and History.lean, which read no Rust of their
+# own. A part that only imports the others (`RefDiff.lean`) or only holds
+# `#guard`s over them (`RefDiffGuards.lean`) is not exempt: it has an entry
+# with `rust = []`.
 #
 #   lean          the model file, from the repository root.
 #   read_against  set by --bump: a commit with the bumped refs, so a drift
@@ -88,12 +91,32 @@ rust = [
 # helpers are listed; `shared_media`, `media_body_pairs` and
 # `media_response_pairs` are not, because they feed only the v2 deprecation
 # facts in `contract::openapi`, which the model does not describe.
+#
+# The model is split into parts (#167 0.1) and each part has its own entry.
+# The six definition parts partition the ref list the umbrella carried before
+# the split; `RefDiff.lean` (imports only) and `RefDiffGuards.lean` (the
+# `#guard`s over the other parts) read no Rust of their own, so their `rust`
+# is empty. The union of the six lists is exactly that single list.
 [[model]]
 lean = "formal/VimanamProofs/RefDiff.lean"
-read_digest = "v1:sha256:5c99d2f062d19c1deac7bec9fe5cb428f133654173210e07b9670a5b2fc22339"
+read_against = "dcb6d9268868"
+read_digest = "v1:sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+rust = []
+
+[[model]]
+lean = "formal/VimanamProofs/RefDiffJson.lean"
+read_against = "dcb6d9268868"
+read_digest = "v1:sha256:555332e05a4f381b41c6426a2d561d8898abc4a3fd20a0c77fe53155f65aca50"
 rust = [
-  "src/resolve.rs#reference_name",
-  "src/resolve.rs#DocResolver",
+  "src/diff/value.rs#encode_json_pointer_token",
+  "src/models.rs#TYPE_UNION_SEPARATOR",
+]
+
+[[model]]
+lean = "formal/VimanamProofs/RefDiffSchema.lean"
+read_against = "dcb6d9268868"
+read_digest = "v1:sha256:d1b24d204830c3f023890f2dbfb4329f4ec3277d1e3a69297cf3512d8e422443"
+rust = [
   "src/utils.rs#ANNOTATION_KEYS",
   "src/utils.rs#SCHEMA_MAP_KEYS",
   "src/utils.rs#SCHEMA_KEYS",
@@ -101,6 +124,35 @@ rust = [
   "src/utils.rs#SET_KEYS",
   "src/utils.rs#canonicalize_schema",
   "src/utils.rs#canonicalize_type_union",
+  "src/models.rs#Schema",
+  "src/models.rs#deserialize_optional_type",
+  "src/resolve.rs#ANNOTATIONS",
+  "src/models.rs#AdditionalProperties",
+  "src/models.rs#UnparsedSchema",
+]
+
+[[model]]
+lean = "formal/VimanamProofs/RefDiffRefs.lean"
+read_against = "dcb6d9268868"
+read_digest = "v1:sha256:ae09932bfcdd727b5579097e7b0258cb77d8087096fd74f1feb497a1643be269"
+rust = [
+  "src/resolve.rs#reference_name",
+  "src/resolve.rs#DocResolver",
+  "src/resolve.rs#MAX_RESOLVE_DEPTH",
+  "src/resolve.rs#Role",
+  "src/resolve.rs#component_ref",
+  "src/resolve.rs#overlay_keys",
+  "src/parser.rs#extract_schemas",
+  "src/resolve.rs#RefEdge",
+  "src/resolve.rs#PairResolver",
+  "src/resolve.rs#EXPANSION_BUDGET",
+]
+
+[[model]]
+lean = "formal/VimanamProofs/RefDiffWalk.lean"
+read_against = "dcb6d9268868"
+read_digest = "v1:sha256:d3379b60b9ed705e504d24080596915e90c33f401d02a3373e966e00f336d821"
+rust = [
   "src/diff/mod.rs#value_changes",
   "src/diff/render.rs#required_member_pointer",
   "src/diff/value.rs#diff_values",
@@ -111,14 +163,25 @@ rust = [
   "src/diff/value.rs#diff_set_member",
   "src/diff/value.rs#set_element_segment",
   "src/diff/value.rs#set_member_rewritten",
-  "src/diff/value.rs#encode_json_pointer_token",
   "src/diff/value.rs#push_segment",
+  "src/diff/mod.rs#schema_changes",
+  "src/resolve.rs#contains_ref",
+  "src/resolve.rs#sorted_text",
+  "src/resolve.rs#LocalWalk",
+  "src/resolve.rs#Expansion",
+  "src/resolve.rs#ClosedRegions",
+]
+
+[[model]]
+lean = "formal/VimanamProofs/RefDiffUses.lean"
+read_against = "dcb6d9268868"
+read_digest = "v1:sha256:5302af6331814350005faffb66893691b40b0e3a61f0f075d4f02ecb00ebb176"
+rust = [
   "src/diff/mod.rs#diff_parameters",
   "src/diff/mod.rs#find_parameter",
   "src/diff/mod.rs#is_body",
   "src/diff/mod.rs#diff_parameter_pair",
   "src/diff/mod.rs#parameter_schema_json",
-  "src/diff/mod.rs#schema_changes",
   "src/diff/mod.rs#diff_request_body",
   "src/diff/mod.rs#diff_responses",
   "src/diff/mod.rs#media_key",
@@ -132,35 +195,29 @@ rust = [
   "src/diff/mod.rs#compare_body",
   "src/diff/mod.rs#compare_response",
   "src/diff/json.rs#with_media_type",
-  "src/diff/json.rs#json_kind_and_details",
-  "src/models.rs#Schema",
-  "src/models.rs#deserialize_optional_type",
-  "src/models.rs#TYPE_UNION_SEPARATOR",
   "src/parser.rs#extract_endpoints",
   "src/parser.rs#dedup_parameters",
   "src/markdown/schema.rs#response_schema",
-  "src/resolve.rs#MAX_RESOLVE_DEPTH",
-  "src/resolve.rs#ANNOTATIONS",
-  "src/resolve.rs#Role",
-  "src/resolve.rs#component_ref",
-  "src/resolve.rs#contains_ref",
-  "src/resolve.rs#sorted_text",
-  "src/resolve.rs#overlay_keys",
-  "src/parser.rs#extract_schemas",
-  "src/resolve.rs#RefEdge",
-  "src/resolve.rs#PairResolver",
-  "src/resolve.rs#LocalWalk",
-  "src/resolve.rs#Expansion",
-  "src/resolve.rs#EXPANSION_BUDGET",
-  "src/resolve.rs#ClosedRegions",
+]
+
+[[model]]
+lean = "formal/VimanamProofs/RefDiffViews.lean"
+read_against = "dcb6d9268868"
+read_digest = "v1:sha256:a5356f82883cc3ed78661b59b3c6897ac5b4f52f92913dac4fbdd5c122946aa7"
+rust = [
+  "src/diff/json.rs#json_kind_and_details",
   "src/diff/mod.rs#fail_closed",
   "src/diff/mod.rs#FailClosed",
-  "src/models.rs#AdditionalProperties",
-  "src/models.rs#UnparsedSchema",
   "src/diff/components.rs",
   "src/diff/json.rs#component_kind_and_details",
   "src/diff/json.rs#component_entries",
 ]
+
+[[model]]
+lean = "formal/VimanamProofs/RefDiffGuards.lean"
+read_against = "dcb6d9268868"
+read_digest = "v1:sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+rust = []
 
 # The protobuf rules: the adapter's classification, the native rule names,
 # the composite facts of `protobuf::diff`, and the `--breaking` gate. The
