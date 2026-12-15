@@ -546,15 +546,8 @@ impl PairResolver<'_> {
                                 }
                                 out
                             };
-                        let mut old_effective = effective(before, &self.old, &a);
-                        let mut new_effective = effective(after, &self.new, &b);
-                        if walk.mark_refs {
-                            // Same on both sides: the key keeps the object
-                            // asserting without ever reporting a change.
-                            let marker = Value::String(String::new());
-                            old_effective.insert("$ref".to_string(), marker.clone());
-                            new_effective.insert("$ref".to_string(), marker);
-                        }
+                        let old_effective = effective(before, &self.old, &a);
+                        let new_effective = effective(after, &self.new, &b);
                         let at = (walk.depth > 0).then(|| walk.top.clone()).flatten();
                         walk.edges.push(RefEdge {
                             names: (a, b),
@@ -562,7 +555,21 @@ impl PairResolver<'_> {
                             mask,
                             negated: walk.negated,
                         });
-                        self.local_maps(&old_effective, &new_effective, role, walk)
+                        let (mut left, mut right) =
+                            self.local_maps(&old_effective, &new_effective, role, walk);
+                        if walk.mark_refs {
+                            // Same on both sides: the key keeps the object
+                            // asserting without ever reporting a change. It is
+                            // added after the key walk, which cannot report it.
+                            let marker = Value::String(String::new());
+                            if let (Value::Object(left), Value::Object(right)) =
+                                (&mut left, &mut right)
+                            {
+                                left.insert("$ref".to_string(), marker.clone());
+                                right.insert("$ref".to_string(), marker);
+                            }
+                        }
+                        (left, right)
                     }
                     // Refused past the cap or the budget (`spend`): compared
                     // as written, and changes there fail closed. Expanding a
