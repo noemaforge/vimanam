@@ -175,8 +175,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffUses.lean"
-read_against = "dcb6d9268868"
-read_digest = "v1:sha256:5302af6331814350005faffb66893691b40b0e3a61f0f075d4f02ecb00ebb176"
+read_against = "5f20001ea678"
+read_digest = "v1:sha256:b8ee64e4c11e05c32e2d304cd9fb49b0662d312091a5112a497d283bb06167ea"
 rust = [
   "src/diff/mod.rs#diff_parameters",
   "src/diff/mod.rs#find_parameter",
