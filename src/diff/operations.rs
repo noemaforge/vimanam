@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
-use crate::models::{ApiDocumentation, Endpoint, Parameter};
+use crate::models::{ApiDocumentation, Endpoint, OperationSurface, Parameter};
 use crate::resolve::schema_json;
 
 use super::body::diff_request_body;
@@ -53,10 +53,28 @@ pub(crate) fn endpoint_moves(old: &ApiDocumentation, new: &ApiDocumentation) -> 
 
     let mut moves = Vec::new();
     type MoveKey = fn(&Endpoint) -> Option<String>;
+    // A webhook has no path to version-normalise, and pairing it by
+    // `operationId` across surfaces would pair a webhook with a path operation
+    // and compare a provider-initiated body against a consumer-supplied one. A
+    // renamed webhook is therefore a removal plus an addition (#167), so both
+    // rules skip webhook endpoints.
+    fn path_only(e: &Endpoint) -> bool {
+        e.surface == OperationSurface::Path
+    }
     let rules: [(MoveRule, MoveKey); 2] = [
-        (MoveRule::OperationId, |e| e.operation_id.clone()),
+        (MoveRule::OperationId, |e| {
+            if path_only(e) {
+                e.operation_id.clone()
+            } else {
+                None
+            }
+        }),
         (MoveRule::VersionSegment, |e| {
-            version_normalized_path(&e.path).map(|path| format!("{} {path}", e.method))
+            if path_only(e) {
+                version_normalized_path(&e.path).map(|path| format!("{} {path}", e.method))
+            } else {
+                None
+            }
         }),
     ];
     for (rule, key) in rules {

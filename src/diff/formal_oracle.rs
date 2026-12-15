@@ -166,6 +166,7 @@ fn structural(input: &Value) -> ChangeKind {
             from: EndpointRef {
                 method: "GET".into(),
                 path: "/old".into(),
+                surface: crate::models::OperationSurface::Path,
             },
             matched_by: MoveRule::OperationId,
             old_operation_id: Some("op".into()),

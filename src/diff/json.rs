@@ -959,6 +959,7 @@ mod tests {
             endpoint: EndpointRef {
                 method: "GET".to_string(),
                 path: "/widgets".to_string(),
+                surface: crate::models::OperationSurface::Path,
             },
             kind,
         })
@@ -1007,6 +1008,7 @@ mod tests {
             from: EndpointRef {
                 method: "GET".into(),
                 path: "/v1/widgets".into(),
+                surface: crate::models::OperationSurface::Path,
             },
             matched_by: crate::diff::MoveRule::VersionSegment,
             old_operation_id: Some(old.into()),

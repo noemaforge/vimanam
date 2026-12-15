@@ -155,6 +155,7 @@ fn severity_endpoint_moved_is_breaking() {
             from: EndpointRef {
                 method: "GET".into(),
                 path: "/v1/widgets".into(),
+                surface: crate::models::OperationSurface::Path,
             },
             matched_by: MoveRule::VersionSegment,
             old_operation_id: None,
@@ -839,7 +840,8 @@ mod component_tests {
             vec![Change {
                 endpoint: EndpointRef {
                     method: "GET".into(),
-                    path: "/p".into()
+                    path: "/p".into(),
+                    surface: crate::models::OperationSurface::Path,
                 },
                 kind: ChangeKind::ResponseSchemaChanged {
                     media_type: None,

@@ -142,7 +142,7 @@ use std::collections::{HashMap, HashSet};
 
 use indexmap::IndexSet;
 
-use crate::models::{ApiDocumentation, Endpoint};
+use crate::models::{ApiDocumentation, Endpoint, OperationSurface};
 pub use crate::report::EndpointRef;
 use crate::resolve::PairResolver;
 use components::Components;
@@ -468,11 +468,28 @@ pub enum UseLocation {
 }
 
 impl UseLocation {
-    /// Request for parameters and bodies, response for responses.
+    /// Request for parameters and bodies, response for responses. This is the
+    /// HTTP element's direction; [`SchemaUse::direction`] is the direction the
+    /// data actually travels, which a webhook swaps.
     pub fn direction(&self) -> Direction {
         match self {
             UseLocation::Parameter { .. } | UseLocation::RequestBody { .. } => Direction::Request,
             UseLocation::Response { .. } => Direction::Response,
+        }
+    }
+}
+
+impl SchemaUse {
+    /// The direction this use carries data, which selects the severity table:
+    /// parameters and bodies are requests and responses are responses — except
+    /// for a webhook, whose body and parameters are written by the API provider
+    /// and must be accepted by the consumer (a response), and whose responses
+    /// are sent by the consumer (a request) (#167).
+    pub fn direction(&self) -> Direction {
+        match (self.endpoint.surface, self.location.direction()) {
+            (OperationSurface::Webhook, Direction::Request) => Direction::Response,
+            (OperationSurface::Webhook, Direction::Response) => Direction::Request,
+            (OperationSurface::Path, direction) => direction,
         }
     }
 }

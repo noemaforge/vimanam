@@ -4,6 +4,7 @@ use serde_json::Value;
 
 use crate::diff::value::{Location, locate, under_not};
 use crate::diff::{Change, ChangeKind, Direction, Severity, ValueChange, ValueChangeKind};
+use crate::models::OperationSurface;
 
 /// Classifies a change. The rule table:
 ///
@@ -123,25 +124,42 @@ use crate::diff::{Change, ChangeKind, Direction, Severity, ValueChange, ValueCha
 /// whole-`enum` rows apply to component pointers exactly as above. A
 /// component declared on one side only is compared against the literal
 /// `{"$ref": ...}` the other side leaves unresolved, as before.
+/// The rule table applied to one surface (#167). `severity_on(Path, c)` is
+/// [`severity`] arm for arm, so no existing change's verdict moves. A webhook
+/// swaps the two schema tables — its body and parameters are produced by the
+/// API provider and must be accepted by the consumer, so they behave as a
+/// response, and its responses as a request — and inverts the two parameter
+/// requiredness rows. `ParameterRemoved` and `ParameterLocationChanged` stay
+/// Breaking on both surfaces, and the media-type rows are identical in both
+/// columns, so they need no surface.
 pub fn severity(change: &Change) -> Severity {
+    severity_on(change.endpoint.surface, change)
+}
+
+/// The rule table applied to one surface (#167). `severity_on(Path, c)` is
+/// [`severity`] arm for arm, so no existing change's verdict moves. A webhook
+/// swaps the two schema tables — its body and parameters are produced by the
+/// API provider and must be accepted by the consumer, so they behave as a
+/// response, and its responses as a request — and inverts the two parameter
+/// requiredness rows. `ParameterRemoved` and `ParameterLocationChanged` stay
+/// Breaking on both surfaces, and the media-type rows are identical in both
+/// columns, so they need no surface.
+pub(crate) fn severity_on(surface: OperationSurface, change: &Change) -> Severity {
     match &change.kind {
         ChangeKind::EndpointAdded => Severity::NonBreaking,
         ChangeKind::EndpointRemoved { .. } | ChangeKind::EndpointMoved { .. } => Severity::Breaking,
-        ChangeKind::ParameterAdded { required, .. } => {
-            if *required {
-                Severity::Breaking
-            } else {
-                Severity::NonBreaking
-            }
-        }
+        ChangeKind::ParameterAdded { required, .. } => match surface {
+            OperationSurface::Path if *required => Severity::Breaking,
+            OperationSurface::Path => Severity::NonBreaking,
+            OperationSurface::Webhook => Severity::NonBreaking,
+        },
         ChangeKind::ParameterRemoved { .. } => Severity::Breaking,
-        ChangeKind::ParameterRequiredChanged { now_required, .. } => {
-            if *now_required {
-                Severity::Breaking
-            } else {
-                Severity::NonBreaking
-            }
-        }
+        ChangeKind::ParameterRequiredChanged { now_required, .. } => match surface {
+            OperationSurface::Path if *now_required => Severity::Breaking,
+            OperationSurface::Path => Severity::NonBreaking,
+            OperationSurface::Webhook if *now_required => Severity::NonBreaking,
+            OperationSurface::Webhook => Severity::Breaking,
+        },
         ChangeKind::ParameterLocationChanged { .. } => Severity::Breaking,
         ChangeKind::ParameterSchemaChanged {
             change,
@@ -152,7 +170,13 @@ pub fn severity(change: &Change) -> Severity {
             change,
             fail_closed,
             ..
-        } => self::fail_closed(fail_closed.is_some(), request_schema_severity(change)),
+        } => self::fail_closed(
+            fail_closed.is_some(),
+            match surface {
+                OperationSurface::Path => request_schema_severity(change),
+                OperationSurface::Webhook => response_schema_severity(change),
+            },
+        ),
         ChangeKind::ResponseAdded { .. } => Severity::NonBreaking,
         ChangeKind::ResponseRemoved { .. } => Severity::Breaking,
         // A server that stops accepting a media type breaks the clients
@@ -173,7 +197,13 @@ pub fn severity(change: &Change) -> Severity {
             change,
             fail_closed,
             ..
-        } => self::fail_closed(fail_closed.is_some(), response_schema_severity(change)),
+        } => self::fail_closed(
+            fail_closed.is_some(),
+            match surface {
+                OperationSurface::Path => response_schema_severity(change),
+                OperationSurface::Webhook => request_schema_severity(change),
+            },
+        ),
         ChangeKind::ComponentSchemaChanged {
             direction,
             change,

@@ -222,7 +222,7 @@ impl<'r, 'a> Components<'r, 'a> {
                             .iter()
                             .filter(|(_, through_not)| *through_not == negated)
                             .map(|&(use_index, _)| &self.uses[use_index])
-                            .filter(|use_| use_.location.direction() == direction)
+                            .filter(|use_| use_.direction() == direction)
                             .cloned()
                             .collect();
                         if uses.is_empty() {

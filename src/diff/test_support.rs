@@ -6,6 +6,7 @@ fn endpoint() -> EndpointRef {
     EndpointRef {
         method: "GET".into(),
         path: "/widgets".into(),
+        surface: crate::models::OperationSurface::Path,
     }
 }
 
