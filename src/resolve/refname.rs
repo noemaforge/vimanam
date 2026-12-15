@@ -30,12 +30,14 @@ fn is_component_name(segments: &[std::borrow::Cow<'_, str>]) -> bool {
 /// and records one; `#/components/schemas/a/b` is the pointer
 /// `/components/schemas/a/b` and records none.
 pub(crate) fn component_name(reference: &str) -> Option<std::borrow::Cow<'_, str>> {
-    let segments = local_segments(reference)?;
-    match segments.as_slice() {
-        [a, b, token] if a == "components" && b == "schemas" => Some(token.clone()),
-        [a, token] if a == "definitions" => Some(token.clone()),
-        _ => None,
+    // Prefix first, so the hot path allocates nothing.
+    let rest = reference.strip_prefix("#/")?;
+    for prefix in ["components/schemas/", "definitions/"] {
+        if let Some(name) = rest.strip_prefix(prefix) {
+            return (!name.contains('/')).then(|| decode_json_pointer_token(name));
+        }
     }
+    None
 }
 
 /// The decoded tokens of a `$ref` that is a local pointer rather than a
@@ -71,13 +73,12 @@ pub(crate) fn reference_name(reference: &str) -> Option<String> {
 }
 
 /// Borrowed variant of [`reference_name`]: avoids allocating when the key is
-/// a component name or a pointer with no `~` escape (the common cases).
+/// a component name (the common case).
 pub(super) fn reference_name_cow(reference: &str) -> Option<std::borrow::Cow<'_, str>> {
     if let Some(name) = component_name(reference) {
         return Some(name);
     }
     let segments = local_segments(reference)?;
-    debug_assert!(!is_component_name(&segments));
     Some(std::borrow::Cow::Owned(pointer_text(&segments)))
 }
 
