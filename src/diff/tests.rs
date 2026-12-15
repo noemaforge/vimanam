@@ -1292,3 +1292,119 @@ mod component_tests {
         );
     }
 }
+
+/// `severity_on(Path, c)` is today's `severity` arm for arm (#167), so no
+/// existing change's verdict moves; a webhook is the only surface that differs,
+/// and only for the three schema tables and the two parameter requiredness
+/// rows.
+#[test]
+fn severity_on_path_is_severity_for_every_kind() {
+    use super::test_support::{added, change, removed};
+    use crate::models::OperationSurface;
+
+    let kinds = vec![
+        ChangeKind::EndpointAdded,
+        ChangeKind::EndpointRemoved {
+            was_deprecated: false,
+        },
+        ChangeKind::ParameterAdded {
+            name: "q".into(),
+            location: "query".into(),
+            required: true,
+        },
+        ChangeKind::ParameterAdded {
+            name: "q".into(),
+            location: "query".into(),
+            required: false,
+        },
+        ChangeKind::ParameterRemoved {
+            name: "q".into(),
+            location: "query".into(),
+        },
+        ChangeKind::ParameterRequiredChanged {
+            name: "q".into(),
+            location: "query".into(),
+            now_required: true,
+        },
+        ChangeKind::ParameterRequiredChanged {
+            name: "q".into(),
+            location: "query".into(),
+            now_required: false,
+        },
+        ChangeKind::ParameterLocationChanged {
+            name: "q".into(),
+            old_location: "query".into(),
+            new_location: "header".into(),
+        },
+        ChangeKind::ParameterSchemaChanged {
+            name: "q".into(),
+            location: "query".into(),
+            change: added("/required/id", json!("id")),
+            fail_closed: None,
+        },
+        ChangeKind::RequestSchemaChanged {
+            media_type: None,
+            change: added("/required/id", json!("id")),
+            fail_closed: None,
+        },
+        ChangeKind::ResponseSchemaChanged {
+            status: "200".into(),
+            media_type: None,
+            change: removed("/required/id", json!("id")),
+            fail_closed: None,
+        },
+        ChangeKind::RequestMediaTypeAdded {
+            media_type: "application/json".into(),
+        },
+        ChangeKind::ResponseMediaTypeRemoved {
+            status: "200".into(),
+            media_type: "application/json".into(),
+        },
+        ChangeKind::ResponseAdded {
+            status: "201".into(),
+        },
+        ChangeKind::ResponseRemoved {
+            status: "404".into(),
+        },
+        ChangeKind::OperationIdChanged {
+            old: None,
+            new: Some("op".into()),
+        },
+        ChangeKind::DeprecatedChanged { now: true },
+        ChangeKind::ComponentSchemaChanged {
+            component: ComponentRef {
+                old: "P".into(),
+                new: "P".into(),
+            },
+            direction: Direction::Response,
+            change: added("/type", json!("string")),
+            negated: false,
+            fail_closed: None,
+            uses: Vec::new(),
+        },
+    ];
+    for kind in kinds {
+        let change = change(kind.clone());
+        assert_eq!(
+            crate::diff::severity::severity_on(OperationSurface::Path, &change),
+            crate::diff::severity(&change),
+            "{kind:?}"
+        );
+        // A webhook differs exactly where the surface says so: the two
+        // requiredness rows and the three schema tables.
+        let webhook = crate::diff::severity::severity_on(OperationSurface::Webhook, &change);
+        let differs = matches!(
+            kind,
+            ChangeKind::ParameterRequiredChanged { .. }
+                | ChangeKind::ParameterAdded { required: true, .. }
+                | ChangeKind::ParameterSchemaChanged { .. }
+                | ChangeKind::RequestSchemaChanged { .. }
+                | ChangeKind::ResponseSchemaChanged { .. }
+        );
+        assert_eq!(
+            webhook != crate::diff::severity(&change),
+            differs,
+            "webhook verdict for {kind:?}"
+        );
+    }
+}

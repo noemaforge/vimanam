@@ -1,0 +1,105 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Boolean schemas",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/bools": {
+      "post": {
+        "operationId": "bools",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": true
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/components": {
+      "get": {
+        "operationId": "components",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/BoolComponent" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/everything": {
+      "get": {
+        "operationId": "everything",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Everything" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "BoolComponent": true,
+      "NeverComponent": false,
+      "Everything": {
+        "type": "object",
+        "properties": {
+          "a": true
+        },
+        "patternProperties": {
+          "^x": false
+        },
+        "items": true,
+        "prefixItems": [false],
+        "allOf": [true],
+        "oneOf": [false],
+        "anyOf": [true],
+        "not": false,
+        "if": true,
+        "then": false,
+        "else": true,
+        "additionalProperties": false,
+        "unevaluatedProperties": true,
+        "unevaluatedItems": false,
+        "contains": true,
+        "propertyNames": false,
+        "dependentSchemas": {
+          "a": true
+        },
+        "$defs": {
+          "d": false
+        },
+        "contentMediaType": "application/json",
+        "contentSchema": true
+      }
+    }
+  }
+}

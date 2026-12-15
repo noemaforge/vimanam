@@ -98,6 +98,45 @@ mod tests {
         json!({"$ref": format!("#/components/schemas/{name}")})
     }
 
+    /// The key a local `$ref` names (#167): a component's bare decoded name
+    /// when the remainder is one token, otherwise the decoded pointer text with
+    /// its leading `/`, and `None` for a non-local reference. An unescaped `/`
+    /// is a token separator, so `#/components/schemas/a/b` is a pointer and
+    /// `a~1b` is the only spelling of the component named `a/b`.
+    #[test]
+    fn reference_name_keys_components_and_local_pointers() {
+        use super::reference_name;
+        let key = |reference: &str| reference_name(reference);
+        assert_eq!(key("#/components/schemas/a").as_deref(), Some("a"));
+        assert_eq!(key("#/definitions/a").as_deref(), Some("a"));
+        // Escaped tokens decode; the escaped form is the component name.
+        assert_eq!(key("#/components/schemas/a~1b").as_deref(), Some("a/b"));
+        assert_eq!(key("#/definitions/a~01b").as_deref(), Some("a~1b"));
+        // One token with no slash is a name, even when empty.
+        assert_eq!(key("#/components/schemas/").as_deref(), Some(""));
+        // Anything else local is a decoded pointer with its leading `/`.
+        assert_eq!(
+            key("#/components/schemas/A/$defs/B").as_deref(),
+            Some("/components/schemas/A/$defs/B")
+        );
+        assert_eq!(key("#/$defs/X").as_deref(), Some("/$defs/X"));
+        assert_eq!(key("#/$defs//$defs/").as_deref(), Some("/$defs//$defs/"));
+        // The removed leniency: an unescaped slash is a separator.
+        assert_eq!(
+            key("#/components/schemas/a/b").as_deref(),
+            Some("/components/schemas/a/b")
+        );
+        assert_eq!(key("#/foo").as_deref(), Some("/foo"));
+        assert_eq!(
+            key("#/components/schemas").as_deref(),
+            Some("/components/schemas")
+        );
+        // A non-local reference names nothing.
+        assert_eq!(key("other.json#/X"), None);
+        assert_eq!(key("https://example.com/s.json#/X"), None);
+        assert_eq!(key(""), None);
+    }
+
     /// A -> B -> C, plus a self-referential Node and an unrelated Other.
     fn graph(c_type: &str) -> IndexMap<String, Schema> {
         schemas(&[

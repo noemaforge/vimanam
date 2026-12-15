@@ -438,3 +438,113 @@ pub(crate) fn value_changes(old: &Value, new: &Value) -> Vec<ValueChange> {
     });
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{endpoint_moves, version_normalized_path};
+    use crate::models::{ApiDocumentation, Endpoint, OperationSurface};
+    use indexmap::{IndexMap, IndexSet};
+
+    fn endpoint(method: &str, path: &str, surface: OperationSurface, id: Option<&str>) -> Endpoint {
+        Endpoint {
+            path: path.into(),
+            method: method.into(),
+            surface,
+            servers: Vec::new(),
+            services: vec!["API".into()],
+            summary: None,
+            description: None,
+            operation_id: id.map(str::to_owned),
+            parameters: Vec::new(),
+            responses: IndexMap::new(),
+            deprecated: false,
+            untagged: false,
+            extensions: IndexMap::new(),
+        }
+    }
+
+    fn doc(endpoints: Vec<Endpoint>) -> ApiDocumentation {
+        ApiDocumentation {
+            title: "t".into(),
+            version: "1".into(),
+            description: None,
+            summary: None,
+            license: None,
+            json_schema_dialect: None,
+            services: Vec::new(),
+            endpoints,
+            servers: Vec::new(),
+            security_schemes: IndexMap::new(),
+            schemas: IndexMap::new(),
+            unparsed_schemas: IndexMap::new(),
+            pointer_targets: IndexMap::new(),
+            examples: IndexMap::new(),
+            declared_services: IndexSet::new(),
+        }
+    }
+
+    #[test]
+    fn a_webhook_identity_has_no_version_segment_to_normalise() {
+        assert_eq!(version_normalized_path("webhooks/newPet"), None);
+        assert_eq!(
+            version_normalized_path("webhooks/v1").as_deref(),
+            Some("webhooks/v*")
+        );
+    }
+
+    #[test]
+    fn a_renamed_webhook_is_never_a_move() {
+        // `webhooks/v1` -> `webhooks/v2` would pair by version-normalised path
+        // if the rule were surface-blind.
+        let old = doc(vec![endpoint(
+            "POST",
+            "webhooks/v1",
+            OperationSurface::Webhook,
+            None,
+        )]);
+        let new = doc(vec![endpoint(
+            "POST",
+            "webhooks/v2",
+            OperationSurface::Webhook,
+            None,
+        )]);
+        assert!(endpoint_moves(&old, &new).is_empty());
+    }
+
+    #[test]
+    fn a_renamed_webhook_keeping_its_operation_id_is_never_a_move() {
+        // `operationId` is the first move rule and is surface-blind; the guard
+        // is what stops it pairing a webhook with the webhook it renamed.
+        let old = doc(vec![endpoint(
+            "POST",
+            "webhooks/v1",
+            OperationSurface::Webhook,
+            Some("event"),
+        )]);
+        let new = doc(vec![endpoint(
+            "POST",
+            "webhooks/v2",
+            OperationSurface::Webhook,
+            Some("event"),
+        )]);
+        assert!(endpoint_moves(&old, &new).is_empty());
+    }
+
+    #[test]
+    fn path_operations_still_pair_by_operation_id_and_version_segment() {
+        let old = doc(vec![
+            endpoint("GET", "/v1/items", OperationSurface::Path, None),
+            endpoint("POST", "/old", OperationSurface::Path, Some("create")),
+        ]);
+        let new = doc(vec![
+            endpoint("GET", "/v2/items", OperationSurface::Path, None),
+            endpoint("POST", "/new", OperationSurface::Path, Some("create")),
+        ]);
+        let moves = endpoint_moves(&old, &new);
+        assert_eq!(moves.len(), 2);
+        assert_eq!(moves[0].old, 0);
+        assert_eq!(moves[0].new, 0);
+        assert_eq!(moves[1].old, 1);
+        assert_eq!(moves[1].new, 1);
+    }
+}

@@ -2291,3 +2291,142 @@ fn openapi_diff_rejects_duplicate_entity_ids_identically_to_json_openapi() {
     );
     assert_eq!(direct_err, full_err);
 }
+
+/// #167: every entity's citation re-resolves to the same id, and every `uses`
+/// id of every change resolves in one of the two surfaces. Webhook operations,
+/// a webhook body component use and a moved path operation exercise the
+/// operation-rooted coordinates.
+#[test]
+fn every_citation_and_use_id_resolves_with_webhooks_and_moves() {
+    let old = json!({
+        "openapi": "3.1.0",
+        "info": {"title": "t", "version": "1"},
+        "paths": {
+            "/v1/items": {"get": {"operationId": "listItems", "responses": {"200": {"description": "ok",
+                "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Shared"}}}}}}}
+        },
+        "webhooks": {"itemCreated": {"post": {
+            "requestBody": {"content": {"application/json":
+                {"schema": {"$ref": "#/components/schemas/Shared"}}}},
+            "responses": {"200": {"description": "Acknowledged"}}
+        }}},
+        "components": {"schemas": {"Shared": {"type": "object",
+            "properties": {"id": {"type": "string"}}}}}
+    });
+    let mut new = old.clone();
+    new["paths"] = json!({
+        "/v2/items": {"get": {"operationId": "listItems", "responses": {"200": {"description": "ok",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Shared"}}}}}}}
+    });
+    new["components"]["schemas"]["Shared"]["properties"]["id"]["type"] = json!("integer");
+
+    let old_api = parse(&old);
+    let new_api = parse(&new);
+    let old_surface = contract::openapi::adapt(&old_api);
+    let new_surface = contract::openapi::adapt(&new_api);
+    let changes =
+        contract::openapi::diff_with(&old_api, &new_api, vimanam::diff::EndpointMatching::Moves)
+            .unwrap();
+
+    // Every entity's citation re-resolves to an entity with the same id.
+    for surface in [&old_surface, &new_surface] {
+        for entity in &surface.entities {
+            let citation = surface.cite(entity);
+            let resolved = surface
+                .entities
+                .iter()
+                .find(|other| other.id == citation.id)
+                .unwrap_or_else(|| panic!("{citation:?} does not resolve"));
+            assert_eq!(resolved.id, entity.id);
+        }
+    }
+    // A webhook's coordinate is `/webhooks/...`, never a path coordinate.
+    let webhook = new_surface
+        .entities
+        .iter()
+        .find(|e| {
+            e.kind == EntityKind::Operation
+                && matches!(&e.native, NativeLocation::Openapi { path: Some(path), .. }
+                    if path == "webhooks/itemCreated")
+        })
+        .unwrap();
+    assert!(
+        matches!(&webhook.native, NativeLocation::Openapi { path: Some(path), .. }
+            if path == "webhooks/itemCreated")
+    );
+    assert_eq!(
+        new_surface.cite(webhook).coordinate,
+        "/webhooks/itemCreated/post"
+    );
+
+    // Every `uses` id resolves in one of the two surfaces.
+    let ids: std::collections::HashSet<&str> = old_surface
+        .entities
+        .iter()
+        .chain(&new_surface.entities)
+        .map(|e| e.id.as_str())
+        .collect();
+    for change in &changes {
+        for id in &change.uses {
+            assert!(
+                ids.contains(id.as_str()),
+                "{id} does not resolve: {change:#?}"
+            );
+        }
+    }
+    // The webhook body and the moved path response are both uses of `Shared`.
+    let shared: Vec<&contract::Change> = changes
+        .iter()
+        .filter(|c| c.details.get("component") == Some(&json!("Shared")))
+        .collect();
+    assert_eq!(shared.len(), 1, "{shared:#?}");
+    assert_eq!(shared[0].uses.len(), 2, "{shared:#?}");
+    assert_eq!(shared[0].details["direction"], json!("response"));
+}
+
+/// #167: a declared component records a `references` edge; a local pointer
+/// target does not, and `#/components/schemas/a/b` stops being the component
+/// `a/b` (it is the pointer of that text).
+#[test]
+fn pointer_targets_have_no_reference_edges_and_escaped_names_do() {
+    let document = json!({
+        "openapi": "3.1.0",
+        "info": {"title": "t", "version": "1"},
+        "paths": {"/a": {"post": {"responses": {"200": {"description": "ok",
+            "content": {"application/json": {"schema": {"type": "object",
+                "properties": {
+                    "escaped": {"$ref": "#/components/schemas/a~1b"},
+                    "unescaped": {"$ref": "#/components/schemas/a/b"},
+                    "pointer": {"$ref": "#/$defs/X"}
+                }}}}}}}}},
+        "$defs": {"X": {"type": "string"}},
+        "components": {"schemas": {"a/b": {"type": "integer"}, "a": {"b": {"type": "boolean"}}}}
+    });
+    let surface = contract::openapi::adapt(&parse(&document));
+    let type_ids: std::collections::HashSet<&str> = surface
+        .entities
+        .iter()
+        .filter(|e| e.kind == EntityKind::Type)
+        .map(|e| e.id.as_str())
+        .collect();
+    let references = |pointer: &str| {
+        surface
+            .entities
+            .iter()
+            .find(
+                |e| matches!(&e.native, NativeLocation::Openapi { pointer: p, .. } if p == pointer),
+            )
+            .map(|e| {
+                e.references
+                    .iter()
+                    .filter(|id| type_ids.contains(id.as_str()))
+                    .count()
+            })
+    };
+    // The escaped form is the component `a/b`: one type edge.
+    assert_eq!(references("/properties/escaped"), Some(1));
+    // The unescaped form is a pointer: no type edge.
+    assert_eq!(references("/properties/unescaped"), Some(0));
+    // A `$defs` pointer target is not an entity either.
+    assert_eq!(references("/properties/pointer"), Some(0));
+}

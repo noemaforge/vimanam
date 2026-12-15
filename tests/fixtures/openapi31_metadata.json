@@ -1,0 +1,38 @@
+{
+  "openapi": "3.1.0",
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "info": {
+    "title": "Metadata",
+    "version": "2.0.0",
+    "summary": "Everything the Info Object can say",
+    "description": "A longer description of the API.",
+    "license": {
+      "name": "Apache License 2.0",
+      "identifier": "Apache-2.0"
+    }
+  },
+  "paths": {
+    "/pets": {
+      "servers": [
+        { "url": "https://pets.example.com/v2" }
+      ],
+      "get": {
+        "operationId": "listPets",
+        "responses": {
+          "200": { "description": "ok" }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "health",
+        "responses": {
+          "200": { "description": "ok" }
+        }
+      }
+    }
+  },
+  "servers": [
+    { "url": "https://api.example.com/v2" }
+  ]
+}
