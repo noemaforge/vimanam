@@ -46,6 +46,19 @@ fn written_bool_at(root: &Value, pointer: &str) -> Option<bool> {
 /// Restores the written boolean spelling in a presence envelope when the
 /// canonical comparison value is its assertion-equivalent object form.
 fn restore_written_bool(mut presence: Value, root: &Value, pointer: &str) -> Value {
+    if presence["present"] != true {
+        return presence;
+    }
+    let maybe_boolean = match presence.get("value") {
+        Some(Value::Object(map)) if map.is_empty() => true,
+        Some(Value::Object(map)) if map.len() == 1 => map
+            .get("not")
+            .is_some_and(|inner| matches!(inner, Value::Object(inner) if inner.is_empty())),
+        _ => false,
+    };
+    if !maybe_boolean {
+        return presence;
+    }
     let Some(written) = written_bool_at(root, pointer) else {
         return presence;
     };
@@ -54,7 +67,7 @@ fn restore_written_bool(mut presence: Value, root: &Value, pointer: &str) -> Val
     } else {
         json!({"not": {}})
     };
-    if presence["present"] == true && presence.get("value") == Some(&canonical) {
+    if presence.get("value") == Some(&canonical) {
         presence["value"] = json!(written);
     }
     presence
