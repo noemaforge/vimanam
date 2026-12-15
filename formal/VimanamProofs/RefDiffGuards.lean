@@ -30,25 +30,61 @@ private def oas3 (comps : List (String × J)) (resp : J) : J :=
 #guard !parsesAsSchema (.obj [("type", .str "object"), ("required", .str "a")])
 #guard !parsesAsSchema (.obj [("properties", .obj [("a", .obj [("nullable", .str "yes")])])])
 #guard !parsesAsSchema (.obj [("type", .num "1")])
-#guard !parsesAsSchema (.bool true)
+-- #167: a boolean is a schema, at a component root like anywhere else. This
+-- guard read `!parsesAsSchema (.bool true)` before #167.
+#guard parsesAsSchema (.bool true)
+#guard parsesAsSchema (.bool false)
 
 #guard (schemaNorm (.obj [("type", .arr [.str "string", .str "null"])])).render
   == "{\"type\":\"string\",\"nullable\":true}"
 #guard (schemaNorm (.obj [("type", .arr [.str "null"])])).render == "{\"type\":\"null\"}"
 #guard (schemaNorm (.obj [("not", .obj [("type", .arr [.str "string", .str "null"])])])).render
   == "{\"not\":{\"type\":[\"string\",\"null\"]}}"
+-- A boolean schema is not rewritten as `{}` (#167).
+#guard (schemaNorm (.bool true)).render == "true"
+#guard (schemaNorm (.bool false)).render == "false"
 
 /-! ## References -/
 
-#guard refName? "#/definitions/a~01b" == some "a~1b"
-#guard refName? "#/components/schemas/x~1y" == some "x/y"
-#guard refName? "other.json#/X" == none
+#guard refKey? "#/definitions/a~01b" == some (.name "a~1b")
+#guard refKey? "#/components/schemas/x~1y" == some (.name "x/y")
+#guard refKey? "other.json#/X" == none
+
+-- #167: a local pointer is a key of its own, its decoded text with the
+-- leading `/`, so it cannot be confused with a component name.
+#guard refKey? "#/$defs/X" == some (.pointer "/$defs/X")
+#guard refKey? "#/components/schemas/A/$defs/B"
+  == some (.pointer "/components/schemas/A/$defs/B")
+#guard refKey? "#/$defs//$defs/" == some (.pointer "/$defs//$defs/")
+-- An unescaped `/` is a token separator (RFC 6901), so this is a pointer and
+-- not the component named `a/b`; only `a~1b` names that component.
+#guard refKey? "#/components/schemas/a/b" == some (.pointer "/components/schemas/a/b")
+
+-- A pointer target is retained only when it resolves and deserialises as a
+-- schema; an unresolvable or malformed one leaves the reference literal.
+#guard
+  let doc := .obj [
+    ("paths", obj1 "/a" (obj1 "get" (obj1 "responses" (obj1 "200"
+      (obj1 "content" (obj1 "application/json" (obj1 "schema"
+        (obj1 "properties" (.obj [
+          ("a", .obj [("$ref", .str "#/$defs/Pet")]),
+          ("b", .obj [("$ref", .str "#/$defs/Missing")]),
+          ("c", .obj [("$ref", .str "#/$defs/NotASchema")])]))))))))),
+    ("$defs", .obj [("Pet", obj1 "type" (.str "string")),
+                    ("NotASchema", obj1 "type" (.num "1"))])]
+  ((side doc).pointers.map (·.1)) == ["/$defs/Pet"]
 
 /-! ## The local walk -/
 
 #guard
-  let s : Side := ⟨[("A", .obj [("type", .str "string")])], [("A", .obj [("type", .str "string")])], []⟩
-  let t : Side := ⟨[("A", .obj [("type", .str "integer")])], [("A", .obj [("type", .str "integer")])], []⟩
+  let s : Side :=
+    { comps := [("A", .obj [("type", .str "string")])]
+      raw := [("A", .obj [("type", .str "string")])]
+      unparsed := [] }
+  let t : Side :=
+    { comps := [("A", .obj [("type", .str "integer")])]
+      raw := [("A", .obj [("type", .str "integer")])]
+      unparsed := [] }
   let r := .obj [("$ref", .str "#/components/schemas/A"), ("nullable", .bool true)]
   let out := walk s t r r
   -- The sibling is compared at the use (unchanged); the target via a hop.
@@ -61,7 +97,10 @@ private def oas3 (comps : List (String × J)) (resp : J) : J :=
 #guard
   let b : J := .obj [("type", .str "object"), ("properties", .obj [
     ("data", .obj [("$ref", .str "#/components/schemas/B")]), ("x", .obj [("type", .str "string")])])]
-  let s : Side := ⟨[("B", b)], [("B", b)], []⟩
+  let s : Side :=
+    { comps := [("B", b)]
+      raw := [("B", b)]
+      unparsed := [] }
   let unrolled (inner : J) : J := .obj [("type", .str "object"), ("properties", .obj [
     ("data", .obj [("type", .str "object"), ("properties", .obj [
       ("data", inner), ("x", .obj [("type", .str "string")])])]),
@@ -82,6 +121,62 @@ private def oas3 (comps : List (String × J)) (resp : J) : J :=
     ("x-fake", .obj [("get", .obj [])]),
     ("x-owner", .str "team")])]
   (endpoints doc).map (fun e => (e.method, e.path)) == [("GET", "/health")]
+
+-- #167: a webhook is an operation whose identity is `webhooks/NAME`. The
+-- Webhooks Object has no Specification Extensions clause (§4.8.1 defines it as
+-- a map), so unlike `paths` an `x-…` key is a webhook, not metadata.
+#guard
+  let doc := .obj [("webhooks", .obj [
+    ("newPet", .obj [("post", .obj [])]),
+    ("x-newPet", .obj [("post", .obj [])])])]
+  (endpoints doc).map (fun e => (e.method, e.path))
+    == [("POST", "webhooks/newPet"), ("POST", "webhooks/x-newPet")]
+
+-- #167: a webhook body is a response-directional use — the provider writes it
+-- and the consumer must accept it — so a widening there breaks the consumer.
+#guard
+  let doc := .obj [("openapi", .str "3.1.0"),
+    ("webhooks", .obj [("newPet", .obj [("post", .obj [
+      ("requestBody", .obj [("content", .obj [("application/json",
+        .obj [("schema", obj1 "type" (.str "string"))])])]),
+      ("responses", .obj [("200", .obj [("description", .str "ok")])])])])])]
+  ((uses doc doc).map (fun u => (u.id, u.dir))) == [("POST webhooks/newPet body", .response)]
+
+-- … and a webhook's response is request-directional: the consumer sends it.
+#guard
+  let doc := .obj [("openapi", .str "3.1.0"),
+    ("webhooks", .obj [("newPet", .obj [("post", .obj [
+      ("responses", .obj [("200", .obj [("content", .obj [("application/json",
+        .obj [("schema", obj1 "type" (.str "string"))])])])])])])])]
+  ((uses doc doc).map (fun u => (u.id, u.dir)))
+    == [("POST webhooks/newPet response:200", .request)]
+
+-- A webhook parameter is provider-written too, so its schema is rated by the
+-- response table: an `enum` member added is Review there, Non-breaking inline.
+#guard
+  let doc (e : List String) : J := .obj [("openapi", .str "3.1.0"),
+    ("webhooks", .obj [("newPet", .obj [("post", .obj [
+      ("parameters", .arr [.obj [("name", .str "x"), ("in", .str "query"),
+        ("schema", obj1 "enum" (.arr (e.map .str)))]]),
+      ("responses", .obj [("200", .obj [("description", .str "ok")])])])])])]
+  let g := grouped (doc ["a"]) (doc ["a", "b"])
+  ((uses (doc ["a"]) (doc ["a", "b"])).map (fun u => (u.id, u.dir)))
+      == [("POST webhooks/newPet param:query:x", .response)]
+    && g.length == 1 && g[0]!.dir == .response && g[0]!.severity == .review
+
+-- A webhook and a path are distinct identities even when the names agree
+-- (§4.8.8: a path field name starts with `/`), so a webhook is never paired
+-- with a path operation — which would compare a provider-initiated body with
+-- a consumer-supplied one.
+#guard
+  let resp (t : String) : J := obj1 "responses" (obj1 "200" (obj1 "content"
+    (obj1 "application/json" (obj1 "schema" (obj1 "type" (.str t))))))
+  let doc := .obj [("paths", obj1 "/webhooks/newPet" (obj1 "post" (resp "string"))),
+    ("webhooks", .obj [("newPet", obj1 "post" (resp "integer"))])]
+  ((uses doc doc).map (fun u => (u.id, u.dir)))
+      == [("POST /webhooks/newPet response:200", .response),
+          ("POST webhooks/newPet response:200", .request)]
+    && ((grouped doc doc).map (fun r => (r.use, r.dir))) == []
 
 /-! ## The grouped view -/
 
@@ -135,6 +230,35 @@ private def oas3 (comps : List (String × J)) (resp : J) : J :=
     && check (obj1 "if" (ref "P")) ["if", "type"]
     && check (obj1 "prefixItems" (.arr [ref "P"])) ["prefixItems", "0", "type"]
     && check (obj1 "$defs" (obj1 "d" (obj1 "not" (ref "P")))) ["$defs", "d", "not", "type"]
+
+-- #167: a `#/$defs/X` use is a hop to a declared pointer target, so a change
+-- inside `X` is reported once at the pair, at relative pointers — not inlined
+-- at the use as it was before #167.
+#guard
+  let doc (t : String) : J := .obj [
+    ("openapi", .str "3.1.0"),
+    ("paths", obj1 "/a" (obj1 "get" (obj1 "responses" (obj1 "200"
+      (obj1 "content" (obj1 "application/json" (obj1 "schema"
+        (obj1 "properties" (obj1 "pet" (.obj [("$ref", .str "#/$defs/Pet")])))))))))),
+    ("$defs", obj1 "Pet" (props [("x", obj1 "type" (.str t))]))]
+  let g := grouped (doc "string") (doc "integer")
+  g.length == 1 && g[0]!.owner == .pair "/$defs/Pet" "/$defs/Pet"
+    && g[0]!.ptr == ["properties", "x", "type"] && g[0]!.severity == .breaking
+
+-- A nested pointer (`#/components/schemas/A/$defs/B`) is a key of its own: the
+-- component `A` is not what the use reaches.
+#guard
+  let doc (t : String) : J := .obj [
+    ("openapi", .str "3.1.0"),
+    ("paths", obj1 "/a" (obj1 "get" (obj1 "responses" (obj1 "200"
+      (obj1 "content" (obj1 "application/json" (obj1 "schema"
+        (.obj [("$ref", .str "#/components/schemas/A/$defs/B")])))))))),
+    ("components", obj1 "schemas" (obj1 "A"
+      (obj1 "$defs" (obj1 "B" (props [("x", obj1 "type" (.str t))])))))]
+  let g := grouped (doc "string") (doc "integer")
+  g.length == 1
+    && g[0]!.owner == .pair "/components/schemas/A/$defs/B" "/components/schemas/A/$defs/B"
+    && g[0]!.ptr == ["properties", "x", "type"]
 
 -- A set member holding a reference: membership by the written member, the
 -- component's change inside it, Review (not an enum member removed).

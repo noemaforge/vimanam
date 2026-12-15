@@ -1,32 +1,127 @@
 /-
-# References and components (#181)
+# References and components (#181, #167)
 
-How a `$ref` names a component (`refName?`), one document's components
-(`Side`, `side`), the overlay `merge`, and the one-sided expansion
-`Side.inline` with its `maxResolveDepth` and `expansionBudget` limits. Split
-out of `RefDiff.lean`; the module doc there states the whole specification.
+How a `$ref` names its target (`refKey?`: a declared component's name, or a
+local JSON Pointer), one document's components and pointer targets (`Side`,
+`side`), the overlay `merge`, and the one-sided expansion `Side.inline` with
+its `maxResolveDepth` and `expansionBudget` limits. Split out of
+`RefDiff.lean`; the module doc there states the whole specification.
 -/
 import VimanamProofs.RefDiffSchema
 
 namespace Vimanam.RefDiff
 
-/-! ## References -/
+/-! ## References
 
-/-- The component a `$ref` names (`resolve::reference_name`): the two local
-spellings are the same name. -/
-def refName? (r : String) : Option String :=
-  (afterPrefix? "#/components/schemas/" r <|> afterPrefix? "#/definitions/" r).map decodeToken
+A reference's target is either a declared component's name or a local JSON
+Pointer (#167: JSCORE §9.2.1 makes `#/…` a same-document pointer fragment, and
+OAS 3.1.1 §4.3.1 requires parsing the whole document before deeming a
+reference unresolvable). The two cannot be confused: a pointer key keeps its
+leading `/`, and only a component name that itself contains a `/` can shadow
+one — and components are looked up first, as `DocResolver` does. -/
 
-/-- One document's components: canonicalised (`comps`, what a hop
-compares) and as deserialised (`raw`, what a reference outside the schema
-grammar is replaced by: `DocResolver::component_value`). The same names. -/
+/-- A `$ref`'s target: a declared component name, or a local JSON Pointer. -/
+inductive RefKey where
+  /-- A component's bare decoded name: `#/components/schemas/a~1b` is `a/b`. -/
+  | name (n : String)
+  /-- A local pointer's decoded text, leading `/`: `#/$defs/X` is `/$defs/X`. -/
+  | pointer (p : String)
+  deriving BEq, Repr, Inhabited
+
+/-- The key as the string a `Side` is keyed by: the component name, or the
+pointer text. -/
+def RefKey.text : RefKey → String
+  | .name n => n
+  | .pointer p => p
+
+/-- The decoded tokens of a local JSON Pointer fragment (`#/a~1b/c` is
+`["a/b", "c"]`; `#/$defs//$defs/` keeps its empty tokens), `none` for a
+reference that is not same-document (`other.json#/X`). -/
+def pointerSegments? (r : String) : Option (List String) :=
+  (afterPrefix? "#/" r).map fun rest => (rest.splitOn "/").map decodeToken
+
+/-- The key a local `$ref` names (`resolve::reference_name`): a component's
+bare name when `#/components/schemas/` or `#/definitions/` is followed by
+exactly one token (`#/components/schemas/a~1b` is the name `a/b`); any other
+local pointer as its decoded text including the leading `/`
+(`#/components/schemas/A/$defs/B` is `/components/schemas/A/$defs/B`); `none`
+for a reference that is not local.
+
+`#/components/schemas/a/b` is a **pointer**, not the name `a/b`: RFC 6901
+makes an unescaped `/` a token separator, so the escaped `a~1b` is the only
+spelling of that component name. Before #167 the whole remainder was decoded
+and the unescaped form reached the component named `a/b` too. -/
+def refKey? (r : String) : Option RefKey :=
+  match pointerSegments? r with
+  | none => none
+  | some segs =>
+    match segs with
+    | ["components", "schemas", t] => some (.name t)
+    | ["definitions", t] => some (.name t)
+    | _ => some (.pointer ("/" ++ "/".intercalate segs))
+
+/-- The decoded tokens of a `$ref` that is a local pointer rather than a
+component name, `none` for a component name and for a non-local reference. -/
+def pointerTokens? (r : String) : Option (List String) :=
+  match refKey? r with
+  | some (.pointer _) => pointerSegments? r
+  | _ => none
+
+/-- The value a decoded pointer addresses (`utils::resolve_ref`): objects by
+key, arrays by index, `none` when the path leaves the document. -/
+def pointerValue? (doc : J) (segs : List String) : Option J :=
+  segs.foldl (fun acc seg =>
+    acc.bind fun cur =>
+      match cur with
+      | .obj kvs => kvs.lookup seg
+      | .arr xs => (seg.toNat?).bind fun i => xs[i]?
+      | _ => none) (some doc)
+
+/-- Every `$ref` string in `j`, in document order (`collect_pointer_targets`). -/
+partial def refStrings : J → List String
+  | .obj kvs => kvs.flatMap fun (k, v) =>
+      (match k, v with
+       | "$ref", .str r => [r]
+       | _, _ => []) ++ refStrings v
+  | .arr xs => xs.flatMap refStrings
+  | _ => []
+
+/-! ## A document's components and pointer targets -/
+
+/-- One document's components and local pointer targets: canonicalised
+(`comps`, `pointers`, what a hop compares) and as deserialised (`raw`,
+`rawPointers`, what a reference outside the schema grammar is replaced by:
+`DocResolver::component_value`). A key is the same in both. -/
 structure Side where
   comps : List (String × J)
   raw : List (String × J)
   /-- The `definitions` entries that do not deserialise as a schema (#188). -/
   unparsed : List String := []
+  /-- The local pointer targets the document references (#167), canonicalised:
+  `ApiDocumentation.pointer_targets`, by decoded pointer text. -/
+  pointers : List (String × J) := []
+  /-- The same targets, as deserialised. -/
+  rawPointers : List (String × J) := []
 
-def Side.target (s : Side) (name : String) : J := (s.comps.lookup name).getD .null
+/-- A component's or pointer target's canonical value (components first: only
+a component name containing a `/` can shadow a pointer key). -/
+def Side.target (s : Side) (key : String) : J :=
+  ((s.comps.lookup key <|> s.pointers.lookup key)).getD .null
+
+/-- A component's or pointer target's value as deserialised. -/
+def Side.rawTarget (s : Side) (key : String) : J :=
+  ((s.raw.lookup key <|> s.rawPointers.lookup key)).getD .null
+
+/-- Whether this side declares `k`: a name in `components.schemas` /
+`definitions`, or a retained pointer target (#167). This is
+`DocResolver::declares`, the gate of the walk's edge decision: an undeclared
+key is compared as written (rule 3). A pointer target that did not deserialise
+as a schema is not retained at all, so it stays literal rather than failing
+closed; `unparsed` stays a `definitions` question. -/
+def Side.declares (s : Side) (k : RefKey) : Bool :=
+  match k with
+  | .name n => (s.comps.lookup n).isSome
+  | .pointer p => (s.pointers.lookup p).isSome
 
 /-- `resolve::MAX_RESOLVE_DEPTH`. -/
 def maxResolveDepth : Nat := 64
@@ -40,25 +135,25 @@ always reports a `$ref` added or removed there, and everything at and beneath
 it fails closed (`closeAt`): a cut never hides a Breaking change. -/
 def expansionBudget : Nat := 4096
 
-/-- `j` as a reference to a component this side declares: the name and the
-siblings (every key but `$ref`). An undeclared or external reference is
-`none`: it stays a literal object. -/
+/-- `j` as a reference to a component or pointer target this side declares:
+the key and the siblings (every key but `$ref`). An undeclared or external
+reference is `none`: it stays a literal object. -/
 def Side.declRef? (s : Side) (j : J) : Option (String × List (String × J)) :=
   match j with
   | .obj kvs =>
     match kvs.lookup "$ref" with
     | some (.str r) =>
-      match refName? r with
-      | some n => if (s.comps.lookup n).isSome then some (n, kvs.filter (·.1 != "$ref")) else none
+      match refKey? r with
+      | some k => if s.declares k then some (k.text, kvs.filter (·.1 != "$ref")) else none
       | none => none
     | _ => none
   | _ => none
 
 /-- The value resolution gives `key` at the top of component `name`
 (`DocResolver::resolved_key`): its own key, else, while the component is a
-`$ref` to another declared component, that component's, hop by hop; `none`
-at a cycle, an undeclared target or after `maxResolveDepth` hops, where
-resolution leaves the reference literal. -/
+`$ref` to another declared component or pointer target, that target's, hop by
+hop; `none` at a cycle, an undeclared target or after `maxResolveDepth` hops,
+where resolution leaves the reference literal. -/
 partial def Side.resolvedKey (s : Side) (name key : String) : Option J :=
   let rec loop (seen : List String) (cur : J) : Option J :=
     match cur.field? key with
@@ -66,13 +161,13 @@ partial def Side.resolvedKey (s : Side) (name key : String) : Option J :=
     | none =>
       match cur.field? "$ref" with
       | some (.str r) =>
-        match refName? r with
-        | some nxt =>
-          if (s.comps.lookup nxt).isNone || seen.contains nxt || seen.length > maxResolveDepth then none
-          else loop (nxt :: seen) (s.target nxt)
+        match refKey? r with
+        | some k =>
+          if !s.declares k || seen.contains k.text || seen.length > maxResolveDepth then none
+          else loop (k.text :: seen) (s.target k.text)
         | none => none
       | _ => none
-  match s.comps.lookup name with
+  match s.comps.lookup name <|> s.pointers.lookup name with
   | some t => loop [name] t
   | none => none
 
@@ -88,16 +183,16 @@ def merge (t : J) (sibs : List (String × J)) : J :=
   | .obj tk => .obj ((tk.filter fun (k, _) => !(sibs.any (·.1 == k))) ++ sibs)
   | _ => .obj sibs
 
-/-- `j` with every component reference replaced by its target as
-deserialised (siblings merged over it), recursively, as
-`DocResolver::inline` does outside the schema grammar (#186): a component
-already on `stack` (by name), or past `maxResolveDepth` of them, stays the
-object as written. -/
+/-- `j` with every component or pointer-target reference replaced by its
+target as deserialised (siblings merged over it), recursively, as
+`DocResolver::inline` does outside the schema grammar (#186): a target already
+on `stack` (by key), or past `maxResolveDepth` of them, stays the object as
+written. -/
 partial def Side.inline (s : Side) (stack : List String) (j : J) : J :=
   match s.declRef? j with
   | some (x, sibs) =>
     if stack.length ≥ maxResolveDepth || stack.contains x then j
-    else s.inline (x :: stack) (merge ((s.raw.lookup x).getD .null) sibs)
+    else s.inline (x :: stack) (merge (s.rawTarget x) sibs)
   | none =>
     match j with
     | .obj kvs => .obj (kvs.map fun (k, v) => (k, s.inline stack v))
@@ -112,7 +207,15 @@ name is not taken, in either OpenAPI version; as deserialised,
 canonicalised. A `definitions` entry `models::Schema` cannot deserialise
 (`parsesAsSchema`, #188) is a component all the same, as written: nothing is
 normalised in it, and it is compared like any other (the report also names
-it). Before #188 the Rust dropped it, so a change inside it went unreported. -/
+it). Before #188 the Rust dropped it, so a change inside it went unreported.
+
+Then the local pointer targets the document references (#167,
+`parser::collect_pointer_targets`): every `#/…` reference that is not a
+component name, decoded, resolved against the document and retained when it
+deserialises as a schema, in first-reference order. A pointer whose target
+does not deserialise as a schema, or does not resolve, is not retained: its
+reference stays literal, compared as written (rule 3), which is the behaviour
+before #167. -/
 def side (doc : J) : Side :=
   let entries (j : Option J) : List (String × J) := match j with
     | some (.obj kvs) => kvs
@@ -121,7 +224,18 @@ def side (doc : J) : Side :=
     fun (k, v) => (k, schemaNorm v)
   let defs := (entries (doc.field? "definitions")).filter fun (k, _) => (comps.lookup k).isNone
   let all := comps ++ defs.map fun (k, v) => (k, if parsesAsSchema v then schemaNorm v else v)
+  let ptrs := (refStrings doc).foldl (fun (acc : List (String × J)) r =>
+    match pointerTokens? r with
+    | some segs =>
+      let p := "/" ++ "/".intercalate segs
+      if acc.any (·.1 == p) then acc
+      else
+        match pointerValue? doc segs with
+        | some t => if parsesAsSchema t then acc ++ [(p, t)] else acc
+        | none => acc
+    | none => acc) []
   ⟨all.map fun (k, v) => (k, canon v), all,
-    (defs.filter fun (_, v) => !parsesAsSchema v).map (·.1)⟩
+    (defs.filter fun (_, v) => !parsesAsSchema v).map (·.1),
+    ptrs.map fun (p, t) => (p, canon t), ptrs.map fun (p, t) => (p, schemaNorm t)⟩
 
 end Vimanam.RefDiff

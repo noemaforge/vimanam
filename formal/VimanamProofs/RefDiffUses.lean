@@ -1,11 +1,12 @@
 /-
-# Uses: endpoints, parameters, bodies and media types (#154, #181)
+# Uses: endpoints, parameters, bodies and media types (#154, #167, #181)
 
 Which schema positions of two documents are compared: endpoint matching on
-`(METHOD, path)`, parameter pairing, bodies and responses, and the media-type
-matching `mediaKey`/`perMedia`/`mediaUses` with their one-sided `MediaRec`s.
-Split out of `RefDiff.lean`; the module doc there states the whole
-specification.
+`(METHOD, path)` over the Paths Object and the Webhooks Object (#167),
+parameter pairing, bodies and responses, the direction inversion a webhook
+needs, and the media-type matching `mediaKey`/`perMedia`/`mediaUses` with
+their one-sided `MediaRec`s. Split out of `RefDiff.lean`; the module doc
+there states the whole specification.
 -/
 import VimanamProofs.RefDiffJson
 import VimanamProofs.RefDiffSchema
@@ -37,27 +38,55 @@ structure Use where
 
 def methods : List String := ["get", "put", "post", "delete", "options", "head", "patch", "trace"]
 
-/-- An endpoint: method (upper case), path, operation, path-level parameters. -/
+/-- The operation surface (#167): an operation of the Paths Object, or a
+webhook (OAS 3.1.1 §4.8.1: a request the API provider initiates, which the
+consumer implements). -/
+inductive Surface where
+  | path
+  | webhook
+  deriving DecidableEq, Repr, Inhabited
+
+/-- An endpoint: method (upper case), path, operation, path-level parameters,
+and the surface it came from. A webhook's `path` is its identity string
+`webhooks/NAME` (§4.8.8 makes a path field name start with `/`, so the two
+identities cannot collide), and it is not a URL template. -/
 structure Endpoint where
   method : String
   path : String
   op : J
   pathParams : List J
+  surface : Surface := .path
 
+/-- Every operation of the document: the Paths Object's, then the Webhooks
+Object's, each in spec order. `paths` filters `x-` keys, because §4.8.8 gives
+that object a Specification Extensions clause; §4.8.1 defines `webhooks` as a
+`Map[string, Path Item Object]` with none, so **every** key there is a
+webhook, `x-newPet` included (#167). -/
 def endpoints (doc : J) : List Endpoint :=
-  match doc.field? "paths" with
-  | some (.obj ps) =>
-    ps.filter (fun (path, _) => !path.startsWith "x-") |>.flatMap fun (path, item) =>
-      let pp := match item.field? "parameters" with
-        | some (.arr xs) => xs
-        | _ => []
-      methods.filterMap fun m =>
-        (item.field? m).map fun op => ⟨m.toUpper, path, op, pp⟩
-  | _ => []
+  let ofItem (surface : Surface) (path : String) (item : J) : List Endpoint :=
+    let pp := match item.field? "parameters" with
+      | some (.arr xs) => xs
+      | _ => []
+    methods.filterMap fun m =>
+      (item.field? m).map fun op => ⟨m.toUpper, path, op, pp, surface⟩
+  let paths :=
+    match doc.field? "paths" with
+    | some (.obj ps) =>
+      ps.filter (fun (path, _) => !path.startsWith "x-") |>.flatMap fun (path, item) =>
+        ofItem .path path item
+    | _ => []
+  let webhooks :=
+    match doc.field? "webhooks" with
+    | some (.obj ws) =>
+      ws.flatMap fun (name, item) => ofItem .webhook ("webhooks/" ++ name) item
+    | _ => []
+  paths ++ webhooks
 
 /-- Endpoint matching: exact `(METHOD, path)`. Move pairing (operationId,
 `v<digits>` segments) only renames the use in Markdown and v2 output; the v1
-records the harness compares never pair moves, so the model does not. -/
+records the harness compares never pair moves, so the model does not. A
+webhook's identity (`webhooks/NAME`) cannot equal a path (§4.8.8: a path field
+name starts with `/`), so the two surfaces never pair with each other. -/
 def matchEndpoints (old new : List Endpoint) : List (Endpoint × Endpoint) :=
   old.filterMap fun o => (new.find? fun n => n.method == o.method && n.path == o.path).map (o, ·)
 
@@ -219,7 +248,10 @@ structure MediaRec where
   added : Bool
   deriving BEq, Inhabited, Repr
 
-/-- `diff::severity` on the record (`Severity.lean`'s media-type rows). -/
+/-- `diff::severity` on the record (`Severity.lean`'s media-type rows). No
+surface is needed (#167): the four rows are identical for a path operation and
+for a webhook (added Non-breaking, removed Breaking), so only `dir` decides
+which pair of them applies. -/
 def MediaRec.severity (r : MediaRec) : Severity :=
   Severity.severity <| match r.dir, r.added with
     | .request, true => .requestMediaTypeAdded
@@ -259,24 +291,40 @@ def pairParams (old new : List J) : List (J × J) :=
   byKey ++ moved
 
 /-- Every schema use of one matched endpoint pair, as deserialised,
-canonicalised, and its one-sided media types (#154). -/
+canonicalised, and its one-sided media types (#154).
+
+**Direction (#167).** A webhook's `requestBody` and `parameters` are produced
+by the API provider and must be accepted by the consumer, so they behave as a
+**response**; its `responses` are sent by the consumer, so they behave as a
+**request** (formal/README.md, "Webhooks (#167)"). The direction is per use,
+and both endpoints of a pair agree on it because identity decides the surface:
+a path starts with `/` (§4.8.8) and `webhooks/` does not.
+
+`MediaRec` needs no surface: the four media-type rows of `Severity.lean` are
+identical in both columns (added Non-breaking, removed Breaking), so a webhook
+body's media types keep their verdicts and only the `dir` they are reported
+under changes. -/
 def endpointUses (eo en : Endpoint) : List Use × List MediaRec :=
   let ep := s!"{en.method} {en.path}"
+  -- The provider writes the body and the parameters; the consumer writes the
+  -- responses. A path operation is the other way round.
+  let bodyDir : Dir := if en.surface == .webhook then .response else .request
+  let respDir : Dir := if en.surface == .webhook then .request else .response
   let nonBody (e : Endpoint) := (params e).filter fun p => p.field? "in" != some (.str "body")
   let ps := (pairParams (nonBody eo) (nonBody en)).map fun (po, pn) =>
     let (so, sn) := paramPair po pn
     ({ id := s!"{ep} param:{(paramKey pn).2}:{(paramKey pn).1}"
-       dir := .request, old := canon so, new := canon sn } : Use)
+       dir := bodyDir, old := canon so, new := canon sn } : Use)
   let body : List Use × List MediaRec :=
     match bodies eo, bodies en with
-    | bo@(b :: _), bn@(c :: _) => mediaUses s!"{ep} body" .request bo bn (b.2, c.2)
+    | bo@(b :: _), bn@(c :: _) => mediaUses s!"{ep} body" bodyDir bo bn (b.2, c.2)
     | _, _ => ([], [])
   let resp : List (List Use × List MediaRec) :=
     match eo.op.field? "responses", en.op.field? "responses" with
     | some (.obj ro), some (.obj rn) =>
       ro.filterMap fun (status, r) =>
         (rn.lookup status).map fun r' =>
-          mediaUses s!"{ep} response:{status}" .response (responseMedia r) (responseMedia r')
+          mediaUses s!"{ep} response:{status}" respDir (responseMedia r) (responseMedia r')
             (responseSchema r, responseSchema r')
     | _, _ => []
   (((ps ++ body.1 ++ resp.flatMap (·.1))).filter fun u => !(u.old.isNull && u.new.isNull),

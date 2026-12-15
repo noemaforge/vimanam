@@ -21,7 +21,9 @@ changes two things the comparison sees: an OpenAPI 3.1 `type` array becomes a
 `"a | b"` string (members deduplicated in order) whose `"null"` member moves
 to `nullable: true`, and a typed key whose value is `null` disappears (it is
 an `Option` that serialises as absent). Every other key (`not`, `default`,
-`patternProperties`, ...) is kept as written, unnormalised. -/
+`patternProperties`, ...) is kept as written, unnormalised. A boolean is a
+schema (#167) and passes through both functions as written: `schemaNorm`'s
+rewrites are all in the object arm. -/
 
 /-- The typed keys of `models::Schema`; a `null` value of one is dropped. -/
 def typedKeys : List String :=
@@ -74,14 +76,17 @@ partial def schemaNorm : J → J
     .obj (normNull kvs)
   | j => j
 
-/-- Whether `models::Schema` deserialises `j` (#188): an object whose typed
-keys hold, when not `null`, the types the struct declares (`title`,
-`description`, `format`, `$ref` strings; `type` a string or an array of
-strings; `properties` an object of schemas; `items` a schema; `required` an
-array of strings; `allOf`/`oneOf`/`anyOf` arrays of schemas; `enum` an
-array; `nullable` a boolean; `additionalProperties` a boolean or a schema).
-Every other key is an extension and holds anything. -/
+/-- Whether `models::Schema` deserialises `j` (#188): a boolean (#167: JSON
+Schema 2020-12 §4.3.2 makes `true` and `false` schemas, at every schema
+position including a component root), or an object whose typed keys hold, when
+not `null`, the types the struct declares (`title`, `description`, `format`,
+`$ref` strings; `type` a string or an array of strings; `properties` an object
+of schemas; `items` a schema; `required` an array of strings;
+`allOf`/`oneOf`/`anyOf` arrays of schemas; `enum` an array; `nullable` a
+boolean; `additionalProperties` a boolean or a schema). Every other key is an
+extension and holds anything. -/
 partial def parsesAsSchema : J → Bool
+  | .bool _ => true
   | .obj kvs => kvs.all fun (k, v) =>
     let str : J → Bool := fun
       | .str _ => true

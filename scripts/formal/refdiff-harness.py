@@ -73,7 +73,10 @@ def enc(name: str) -> str:
 
 def parses_as_schema(v) -> bool:
     """RefDiff.lean's `parsesAsSchema`: whether `models::Schema` deserialises
-    `v` (typed keys hold their types, recursing through typed schema keys)."""
+    `v` (typed keys hold their types, recursing through typed schema keys).
+    A boolean is a schema (#167: JSON Schema 2020-12 §4.3.2)."""
+    if isinstance(v, bool):
+        return True
     if not isinstance(v, dict):
         return False
     def strs(x):
