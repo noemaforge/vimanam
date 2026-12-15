@@ -36,7 +36,14 @@ python3 -I scripts/formal/check-model-drift.py
 | `VimanamProofs/History.lean` | The pre-#175 tables and reporting, and the findings they violate. Reads no current Rust. |
 | `VimanamProofs/Protobuf.lean` | The protobuf rules (`src/contract/protobuf.rs`): the rule table, the composite diff on a fragment of protobuf, and the `--breaking` gate. Re-reading the Rust touches this file. |
 | `VimanamProofs/ProtobufCompat.lean` | The specification (wire and source hazards) and the theorems over `Protobuf.lean`. Reads no Rust of its own. |
-| `VimanamProofs/RefDiff.lean` | The `$ref`-aware schema diff reference model (#181): executable, no theorems. See "Reference semantics of `$ref` diffs". |
+| `VimanamProofs/RefDiff.lean` | The `$ref`-aware schema diff reference model (#181): executable, no theorems. Imports the seven parts below and defines nothing; its module doc is the specification. See "Reference semantics of `$ref` diffs". |
+| `VimanamProofs/RefDiffJson.lean` | The model's JSON value `J`, its compact rendering, and the JSON Pointer token codec. |
+| `VimanamProofs/RefDiffSchema.lean` | `schemaNorm`/`parsesAsSchema` (`models::Schema` as the Rust reads it, #188) and `canon` (`canonicalize_schema_value`). |
+| `VimanamProofs/RefDiffRefs.lean` | `refName?`, `Side`, `side`, `merge`, and the one-sided `Side.inline` with its depth and expansion-budget limits. |
+| `VimanamProofs/RefDiffWalk.lean` | `Ch`, `Hop`, `Out` and the three-rule comparison walk `go`, with `plain`, `setCmp`, `expand` and `suppress`. |
+| `VimanamProofs/RefDiffUses.lean` | Endpoint matching, parameter pairing, bodies, responses, and media-type matching (#154). |
+| `VimanamProofs/RefDiffViews.lean` | `Rec` and its verdict, the grouped and per-path views, and the removal overlay. |
+| `VimanamProofs/RefDiffGuards.lean` | Every `#guard` of the reference model, one block per topic. |
 | `VimanamProofs/Audit.lean` | `#print axioms` for every theorem. |
 | `OracleExport/` | `lake exe oracle`: writes `oracle/*.json` from the model definitions (`Severity.json`, `Protobuf.json`). `lake exe refdiff`: evaluates `RefDiff.lean` on spec pairs. |
 | `refdiff/cases/`, `refdiff/expected/` | Fixed spec pairs for the `$ref` model (#182's review-round repros `r1`–`r3`, #185's `r4`–`r5`, including 62- to 66-hop alias chains around the 64-hop cap) and the model's pinned grouped output on them. |
@@ -214,6 +221,12 @@ still rated Breaking (#167).
 `Direction.lean`, `ProtobufCompat.lean` and `History.lean`, the Rust items it reads (`src/diff/mod.rs#severity`, ...) and
 `read_digest`, a SHA-256 over those items with comments, `#[cfg(test)]` code
 and whitespace normalised away.
+One entry per `.lean` file, recursively: a model in a subdirectory needs an
+entry too, because the manifest check and the axiom audit both scan
+`VimanamProofs/` recursively. A part that only imports the others
+(`RefDiff.lean`) or only holds `#guard`s over them (`RefDiffGuards.lean`) is
+not exempt: it has an entry with `rust = []`, whose digest is the digest of
+no refs.
 `scripts/formal/check-model-drift.py` recomputes it; the `model-drift`
 workflow runs it on every change to `src/diff/`, `src/resolve.rs`,
 `src/utils.rs`, the protobuf adapter (`src/contract/protobuf.rs`,
