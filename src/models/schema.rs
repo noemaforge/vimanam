@@ -55,6 +55,17 @@ where
 /// [`Schema::schema_type`].
 pub(crate) const TYPE_UNION_SEPARATOR: &str = " | ";
 
+/// Deserialises a keyword whose value is *any* JSON value, `null` included,
+/// keeping the keyword's presence: [`Option`]'s own `Deserialize` turns a
+/// written `null` into `None`, which would drop `const: null` (JSVAL §6.1.3
+/// allows it, and the docs promise it round-trips).
+fn deserialize_present_value<'de, D>(deserializer: D) -> Result<Option<serde_json::Value>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Some(serde::Deserialize::deserialize(deserializer)?))
+}
+
 impl<'de> Deserialize<'de> for Schema {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
@@ -143,6 +154,21 @@ impl Schema {
             && self.enum_values.is_none()
             && self.nullable.is_none()
             && self.additional_properties.is_none()
+            && self.const_value.is_none()
+            && self.prefix_items.is_none()
+            && self.pattern_properties.is_none()
+            && self.dependent_required.is_none()
+            && self.not.is_none()
+            && self.if_schema.is_none()
+            && self.then_schema.is_none()
+            && self.else_schema.is_none()
+            && self.unevaluated_properties.is_none()
+            && self.unevaluated_items.is_none()
+            && self.content_encoding.is_none()
+            && self.content_media_type.is_none()
+            && self.examples.is_none()
+            && self.exclusive_minimum.is_none()
+            && self.exclusive_maximum.is_none()
             && self.extensions.is_empty()
     }
 }
@@ -229,6 +255,64 @@ pub struct Schema {
     )]
     /// Whether extra object properties are allowed, or their schema.
     pub additional_properties: Option<AdditionalProperties>,
+    /// `const` (#167): the one instance value this schema admits. Any JSON
+    /// value, `null` included, so it is not an `Option<Value>` deserialised
+    /// the ordinary way (see [`deserialize_present_value`]).
+    #[serde(
+        rename = "const",
+        default,
+        deserialize_with = "deserialize_present_value",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub const_value: Option<serde_json::Value>,
+    /// `prefixItems` (#167): the positional schemas of a tuple.
+    #[serde(rename = "prefixItems", skip_serializing_if = "Option::is_none")]
+    pub prefix_items: Option<Vec<Schema>>,
+    /// `patternProperties` (#167): pattern → schema, in declaration order.
+    #[serde(rename = "patternProperties", skip_serializing_if = "Option::is_none")]
+    pub pattern_properties: Option<IndexMap<String, Schema>>,
+    /// `dependentRequired` (#167): property → names required with it.
+    #[serde(rename = "dependentRequired", skip_serializing_if = "Option::is_none")]
+    pub dependent_required: Option<IndexMap<String, Vec<String>>>,
+    /// `not` (#167): the schema an instance must not validate against.
+    #[serde(rename = "not", skip_serializing_if = "Option::is_none")]
+    pub not: Option<Box<Schema>>,
+    /// `if` (#167): the condition of a conditional application.
+    #[serde(rename = "if", skip_serializing_if = "Option::is_none")]
+    pub if_schema: Option<Box<Schema>>,
+    /// `then` (#167): applied when `if` passes.
+    #[serde(rename = "then", skip_serializing_if = "Option::is_none")]
+    pub then_schema: Option<Box<Schema>>,
+    /// `else` (#167): applied when `if` fails.
+    #[serde(rename = "else", skip_serializing_if = "Option::is_none")]
+    pub else_schema: Option<Box<Schema>>,
+    /// `unevaluatedProperties` (#167): extra properties no other keyword
+    /// evaluated, including through in-place applicators.
+    #[serde(
+        rename = "unevaluatedProperties",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub unevaluated_properties: Option<AdditionalProperties>,
+    /// `unevaluatedItems` (#167): array items no other keyword evaluated.
+    #[serde(rename = "unevaluatedItems", skip_serializing_if = "Option::is_none")]
+    pub unevaluated_items: Option<AdditionalProperties>,
+    /// `contentEncoding` (#167): how a string's content is encoded.
+    #[serde(rename = "contentEncoding", skip_serializing_if = "Option::is_none")]
+    pub content_encoding: Option<String>,
+    /// `contentMediaType` (#167): the media type of a string's content.
+    #[serde(rename = "contentMediaType", skip_serializing_if = "Option::is_none")]
+    pub content_media_type: Option<String>,
+    /// `examples` (#167): sample instances. A semantic key, so it is kept
+    /// (`example` is the deprecated 3.0 spelling and stays an annotation).
+    #[serde(rename = "examples", skip_serializing_if = "Option::is_none")]
+    pub examples: Option<Vec<serde_json::Value>>,
+    /// `exclusiveMinimum` (#167): a number in 3.1, a boolean modifier of
+    /// `minimum` in 2.0/3.0. Kept as written, so both shapes survive.
+    #[serde(rename = "exclusiveMinimum", skip_serializing_if = "Option::is_none")]
+    pub exclusive_minimum: Option<serde_json::Value>,
+    /// `exclusiveMaximum` (#167): see [`Self::exclusive_minimum`].
+    #[serde(rename = "exclusiveMaximum", skip_serializing_if = "Option::is_none")]
+    pub exclusive_maximum: Option<serde_json::Value>,
     /// Unrecognized source fields preserved as JSON values.
     #[serde(flatten, serialize_with = "sorted_extensions")]
     pub extensions: HashMap<String, serde_json::Value>,
@@ -238,4 +322,54 @@ pub struct Schema {
     /// so a `true`/`false` spelling survives parse, render and diff (#167).
     #[serde(skip)]
     pub bool_schema: Option<bool>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// The 3.1 keywords are typed fields (#167), so they leave `extensions`
+    /// and must round-trip through `spec_json` exactly as written.
+    #[test]
+    fn typed_keywords_round_trip_as_written() {
+        let value = json!({
+            "const": "x",
+            "prefixItems": [{"type": "string"}, false],
+            "patternProperties": {"^x": {"type": "integer"}},
+            "dependentRequired": {"a": ["b"]},
+            "not": {"type": "null"},
+            "if": {"type": "object"},
+            "then": {"required": ["a"]},
+            "else": true,
+            "unevaluatedProperties": false,
+            "unevaluatedItems": {"type": "string"},
+            "contentEncoding": "base64",
+            "contentMediaType": "application/json",
+            "examples": [1, {"a": 2}],
+            "exclusiveMinimum": 1.5,
+            "exclusiveMaximum": 3
+        });
+        let schema: Schema = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&schema).unwrap(), value);
+        // A boolean schema is written as the boolean, not as an empty object.
+        let never: Schema = serde_json::from_value(json!(false)).unwrap();
+        assert_eq!(never.bool_schema, Some(false));
+        assert_eq!(serde_json::to_value(&never).unwrap(), json!(false));
+    }
+
+    /// JSVAL §6.1.3 allows any value, `null` included, and the docs promise it
+    /// survives: `Option`'s own `Deserialize` would read `null` as absent.
+    #[test]
+    fn const_null_is_present_not_absent() {
+        let schema: Schema = serde_json::from_value(json!({"const": null})).unwrap();
+        assert_eq!(schema.const_value, Some(serde_json::Value::Null));
+        assert_eq!(
+            serde_json::to_value(&schema).unwrap(),
+            json!({"const": null})
+        );
+        assert!(!schema.is_bare_reference());
+        let absent: Schema = serde_json::from_value(json!({})).unwrap();
+        assert_eq!(absent.const_value, None);
+    }
 }

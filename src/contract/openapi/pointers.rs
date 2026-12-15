@@ -77,6 +77,21 @@ pub(super) fn schema_has_deprecated_key(schema: &Schema) -> bool {
         enum_values: _,
         nullable: _,
         additional_properties,
+        const_value: _,
+        prefix_items,
+        pattern_properties,
+        dependent_required: _,
+        not,
+        if_schema,
+        then_schema,
+        else_schema,
+        unevaluated_properties,
+        unevaluated_items,
+        content_encoding: _,
+        content_media_type: _,
+        examples: _,
+        exclusive_minimum: _,
+        exclusive_maximum: _,
         extensions,
         bool_schema: _,
     } = schema;
@@ -101,6 +116,26 @@ pub(super) fn schema_has_deprecated_key(schema: &Schema) -> bool {
             additional_properties,
             Some(AdditionalProperties::Schema(extra)) if schema_has_deprecated_key(extra)
         )
+        // The typed schema-valued keywords (#167) used to ride `extensions`,
+        // where the generic walk above found a `deprecated` inside them.
+        || not.as_deref().is_some_and(schema_has_deprecated_key)
+        || if_schema.as_deref().is_some_and(schema_has_deprecated_key)
+        || then_schema.as_deref().is_some_and(schema_has_deprecated_key)
+        || else_schema.as_deref().is_some_and(schema_has_deprecated_key)
+        || prefix_items
+            .as_ref()
+            .is_some_and(|list| list.iter().any(schema_has_deprecated_key))
+        || pattern_properties
+            .as_ref()
+            .is_some_and(|map| map.values().any(schema_has_deprecated_key))
+        || [unevaluated_properties, unevaluated_items]
+            .into_iter()
+            .any(|extra| {
+                matches!(
+                    extra,
+                    Some(AdditionalProperties::Schema(child)) if schema_has_deprecated_key(child)
+                )
+            })
 }
 
 pub(super) fn collect_ref_target_names(value: &Value, out: &mut Vec<String>) {

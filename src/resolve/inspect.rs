@@ -36,6 +36,21 @@ pub(crate) fn schemas_identical(a: &Schema, b: &Schema) -> bool {
         enum_values: a_enum,
         nullable: a_null,
         additional_properties: a_add,
+        const_value: a_const,
+        prefix_items: a_prefix,
+        pattern_properties: a_pattern,
+        dependent_required: a_dependent,
+        not: a_not,
+        if_schema: a_if,
+        then_schema: a_then,
+        else_schema: a_else,
+        unevaluated_properties: a_unevaluated_props,
+        unevaluated_items: a_unevaluated_items,
+        content_encoding: a_content_encoding,
+        content_media_type: a_content_media_type,
+        examples: a_examples,
+        exclusive_minimum: a_exclusive_min,
+        exclusive_maximum: a_exclusive_max,
         extensions: a_ext,
         bool_schema: a_bool,
     } = a;
@@ -54,6 +69,21 @@ pub(crate) fn schemas_identical(a: &Schema, b: &Schema) -> bool {
         enum_values: b_enum,
         nullable: b_null,
         additional_properties: b_add,
+        const_value: b_const,
+        prefix_items: b_prefix,
+        pattern_properties: b_pattern,
+        dependent_required: b_dependent,
+        not: b_not,
+        if_schema: b_if,
+        then_schema: b_then,
+        else_schema: b_else,
+        unevaluated_properties: b_unevaluated_props,
+        unevaluated_items: b_unevaluated_items,
+        content_encoding: b_content_encoding,
+        content_media_type: b_content_media_type,
+        examples: b_examples,
+        exclusive_minimum: b_exclusive_min,
+        exclusive_maximum: b_exclusive_max,
         extensions: b_ext,
         bool_schema: b_bool,
     } = b;
@@ -68,23 +98,99 @@ pub(crate) fn schemas_identical(a: &Schema, b: &Schema) -> bool {
         && a_req == b_req
         && a_enum == b_enum
         && a_ext == b_ext
+        && a_const == b_const
+        && a_dependent == b_dependent
+        && a_content_encoding == b_content_encoding
+        && a_content_media_type == b_content_media_type
+        && a_examples == b_examples
+        && a_exclusive_min == b_exclusive_min
+        && a_exclusive_max == b_exclusive_max
+        && opt_schema_identical(a_not.as_deref(), b_not.as_deref())
+        && opt_schema_identical(a_if.as_deref(), b_if.as_deref())
+        && opt_schema_identical(a_then.as_deref(), b_then.as_deref())
+        && opt_schema_identical(a_else.as_deref(), b_else.as_deref())
         && match (a_items, b_items) {
             (None, None) => true,
             (Some(x), Some(y)) => schemas_identical(x, y),
             _ => false,
         }
-        && match (a_add, b_add) {
-            (None, None) => true,
-            (Some(AdditionalProperties::Bool(x)), Some(AdditionalProperties::Bool(y))) => x == y,
-            (Some(AdditionalProperties::Schema(x)), Some(AdditionalProperties::Schema(y))) => {
-                schemas_identical(x, y)
-            }
-            _ => false,
-        }
+        && additional_properties_identical(a_add.as_ref(), b_add.as_ref())
+        && additional_properties_identical(
+            a_unevaluated_props.as_ref(),
+            b_unevaluated_props.as_ref(),
+        )
+        && additional_properties_identical(
+            a_unevaluated_items.as_ref(),
+            b_unevaluated_items.as_ref(),
+        )
         && schema_slices_identical(a_all.as_deref(), b_all.as_deref())
         && schema_slices_identical(a_one.as_deref(), b_one.as_deref())
         && schema_slices_identical(a_any.as_deref(), b_any.as_deref())
+        && schema_slices_identical(a_prefix.as_deref(), b_prefix.as_deref())
         && schema_maps_identical(a_props.as_ref(), b_props.as_ref())
+        && schema_maps_identical(a_pattern.as_ref(), b_pattern.as_ref())
+}
+
+fn opt_schema_identical(a: Option<&Schema>, b: Option<&Schema>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(x), Some(y)) => schemas_identical(x, y),
+        _ => false,
+    }
+}
+
+fn additional_properties_identical(
+    a: Option<&AdditionalProperties>,
+    b: Option<&AdditionalProperties>,
+) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(AdditionalProperties::Bool(x)), Some(AdditionalProperties::Bool(y))) => x == y,
+        (Some(AdditionalProperties::Schema(x)), Some(AdditionalProperties::Schema(y))) => {
+            schemas_identical(x, y)
+        }
+        _ => false,
+    }
+}
+
+/// The schema-valued children the schema grammar's *typed* fields hold (#167).
+/// They used to ride `extensions`, so every generic walk over a schema reached
+/// them through the value walkers; a typed field must be visited explicitly or
+/// the walk silently loses it.
+fn typed_children(schema: &Schema) -> impl Iterator<Item = &Schema> + '_ {
+    schema
+        .not
+        .as_deref()
+        .into_iter()
+        .chain(schema.if_schema.as_deref())
+        .chain(schema.then_schema.as_deref())
+        .chain(schema.else_schema.as_deref())
+        .chain(schema.prefix_items.iter().flatten())
+        .chain(
+            schema
+                .pattern_properties
+                .iter()
+                .flat_map(|map| map.values()),
+        )
+        .chain(
+            [&schema.unevaluated_properties, &schema.unevaluated_items]
+                .into_iter()
+                .filter_map(|extra| match extra {
+                    Some(AdditionalProperties::Schema(child)) => Some(&**child),
+                    _ => None,
+                }),
+        )
+}
+
+/// The *value*-valued typed fields (#167): data that used to ride
+/// `extensions`, where the generic value walkers reached it.
+fn typed_values(schema: &Schema) -> impl Iterator<Item = &Value> + '_ {
+    schema
+        .const_value
+        .iter()
+        .chain(schema.examples.iter().flatten())
+        .chain(schema.exclusive_minimum.iter())
+        .chain(schema.exclusive_maximum.iter())
 }
 
 fn schema_slices_identical(a: Option<&[Schema]>, b: Option<&[Schema]>) -> bool {
@@ -148,6 +254,21 @@ pub(crate) fn schema_contains_ref(schema: &Schema) -> bool {
         enum_values,
         nullable: _,
         additional_properties,
+        const_value: _,
+        prefix_items: _,
+        pattern_properties: _,
+        dependent_required: _,
+        not: _,
+        if_schema: _,
+        then_schema: _,
+        else_schema: _,
+        unevaluated_properties: _,
+        unevaluated_items: _,
+        content_encoding: _,
+        content_media_type: _,
+        examples: _,
+        exclusive_minimum: _,
+        exclusive_maximum: _,
         extensions,
         bool_schema: _,
     } = schema;
@@ -173,6 +294,8 @@ pub(crate) fn schema_contains_ref(schema: &Schema) -> bool {
         || enum_values
             .as_deref()
             .is_some_and(|items| items.iter().any(contains_ref))
+        || typed_children(schema).any(schema_contains_ref)
+        || typed_values(schema).any(contains_ref)
         || extensions
             .iter()
             .any(|(key, value)| key == "$ref" || contains_ref(value))
@@ -195,6 +318,21 @@ pub(super) fn collect_schema_refs<'s>(schema: &'s Schema, out: &mut Vec<&'s str>
         enum_values,
         nullable: _,
         additional_properties,
+        const_value: _,
+        prefix_items: _,
+        pattern_properties: _,
+        dependent_required: _,
+        not: _,
+        if_schema: _,
+        then_schema: _,
+        else_schema: _,
+        unevaluated_properties: _,
+        unevaluated_items: _,
+        content_encoding: _,
+        content_media_type: _,
+        examples: _,
+        exclusive_minimum: _,
+        exclusive_maximum: _,
         extensions,
         bool_schema: _,
     } = schema;
@@ -218,10 +356,16 @@ pub(super) fn collect_schema_refs<'s>(schema: &'s Schema, out: &mut Vec<&'s str>
     if let Some(AdditionalProperties::Schema(extra)) = additional_properties {
         collect_schema_refs(extra, out);
     }
+    for child in typed_children(schema) {
+        collect_schema_refs(child, out);
+    }
     if let Some(values) = enum_values {
         for value in values {
             collect_refs(value, out);
         }
+    }
+    for value in typed_values(schema) {
+        collect_refs(value, out);
     }
     for (key, value) in extensions {
         if key == "$ref"
@@ -251,6 +395,21 @@ pub(super) fn schema_refs_all_stable(schema: &Schema, unstable: &HashSet<String>
         enum_values,
         nullable: _,
         additional_properties,
+        const_value: _,
+        prefix_items: _,
+        pattern_properties: _,
+        dependent_required: _,
+        not: _,
+        if_schema: _,
+        then_schema: _,
+        else_schema: _,
+        unevaluated_properties: _,
+        unevaluated_items: _,
+        content_encoding: _,
+        content_media_type: _,
+        examples: _,
+        exclusive_minimum: _,
+        exclusive_maximum: _,
         extensions,
         bool_schema: _,
     } = schema;
@@ -286,11 +445,17 @@ pub(super) fn schema_refs_all_stable(schema: &Schema, unstable: &HashSet<String>
     {
         return false;
     }
+    if !typed_children(schema).all(|child| schema_refs_all_stable(child, unstable)) {
+        return false;
+    }
     if let Some(values) = enum_values
         && !values
             .iter()
             .all(|value| value_refs_all_stable(value, unstable))
     {
+        return false;
+    }
+    if !typed_values(schema).all(|value| value_refs_all_stable(value, unstable)) {
         return false;
     }
     for (key, value) in extensions {
