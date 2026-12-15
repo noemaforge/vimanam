@@ -255,7 +255,7 @@ def ref_code(ref: str, commit: str | None = None) -> str:
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
         raise ManifestError(f"{ref}: an item ref names one identifier")
     pattern = re.compile(
-        rf"\b{ITEM_KINDS}\s+{name}\b|\bimpl\b(?:\s*<[^{{;]*?>)?\s+(?:[\w:<>, ]+\s+for\s+)?{name}\b"
+        rf"\b{ITEM_KINDS}\s+{name}\b|\bimpl\b(?:\s*<[^{{;]*?>)?\s+(?:[\w:<>, '&?.\[\]]+\s+for\s+)?{name}\b"
     )
     pieces = []
     for m in pattern.finditer(code):
@@ -475,6 +475,14 @@ def self_test_bump() -> None:
             rs.write_text("fn one() { 9 }\nfn two() { 3 }\n")
             changed, why = changed_refs(load_manifest()[0])
             assert changed == ["src/a.rs#one"], (changed, why)
+            # A lifetime on a trait path must not hide the impl: the item ref
+            # covers `impl<'de> Trait<'de> for Thing` too, not just the type.
+            impl_rs = ROOT / "src" / "b.rs"
+            impl_rs.write_text("impl<'de> Trait<'de> for Thing { fn x() { 1 } }\n")
+            first = ref_code("src/b.rs#Thing")
+            assert "fn x" in first, first
+            impl_rs.write_text("impl<'de> Trait<'de> for Thing { fn x() { 2 } }\n")
+            assert ref_code("src/b.rs#Thing") != first
             # A model in a subdirectory is not invisible: the scan is
             # recursive, so one with no entry is a broken manifest. With a
             # non-recursive scan this passes silently.
