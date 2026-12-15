@@ -14,7 +14,7 @@ a shrunk repro per disagreement class.
 Inputs: the fixed cases in formal/refdiff/cases/ (repros from #182's review
 rounds) and `--seeds` generated pairs (cycles, siblings over refs, retargets,
 aliases, one-sided components, mixed ref spellings, refs under `not`, refs
-outside the schema grammar such as `default`, `if` and `prefixItems`, and
+outside the schema grammar such as `default`, `if` and `$defs`, and
 `definitions` entries the Rust cannot deserialise).
 
 Comparisons (see formal/README.md, "Reference semantics of `$ref` diffs"):
@@ -84,25 +84,30 @@ def parses_as_schema(v) -> bool:
     for k, x in v.items():
         if x is None:
             continue
-        if k in ("title", "description", "format", "$ref"):
+        if k in ("title", "description", "format", "$ref",
+                 "contentEncoding", "contentMediaType"):
             ok = isinstance(x, str)
         elif k == "type":
             ok = isinstance(x, str) or strs(x)
-        elif k == "properties":
+        elif k in ("properties", "patternProperties"):
             ok = isinstance(x, dict) and all(parses_as_schema(c) for c in x.values())
-        elif k == "items":
+        elif k in ("items", "not", "if", "then", "else"):
             ok = parses_as_schema(x)
         elif k == "required":
             ok = strs(x)
-        elif k in ("allOf", "oneOf", "anyOf"):
+        elif k in ("allOf", "oneOf", "anyOf", "prefixItems"):
             ok = isinstance(x, list) and all(parses_as_schema(c) for c in x)
         elif k == "enum":
             ok = isinstance(x, list)
         elif k == "nullable":
             ok = isinstance(x, bool)
-        elif k == "additionalProperties":
+        elif k in ("additionalProperties", "unevaluatedProperties", "unevaluatedItems"):
             ok = isinstance(x, bool) or parses_as_schema(x)
+        elif k == "dependentRequired":
+            ok = isinstance(x, dict) and all(strs(y) for y in x.values())
         else:
+            # `const`, `examples`, `exclusiveMinimum`/`exclusiveMaximum` and any
+            # extension hold any JSON value.
             ok = True
         if not ok:
             return False
@@ -135,9 +140,9 @@ class Gen:
         self.rmt = random.Random(seed * 15485863 + 7)
         self.mt = not self.oas2 and self.rmt.random() < 0.3
 
-    # Keywords the schema grammar does not know, each holding a reference:
-    # values (`default`, `const`, an `enum` member) and applicators whose
-    # effect the severity table does not rate.
+    # Keywords used to place a reference: mostly outside the schema grammar
+    # (`default`, `const`, an `enum` member, `if`, `$defs`), plus the grammar
+    # applicator `prefixItems`, whose effect the severity table does not rate.
     OUTSIDE = ["default", "const", "enum", "if", "then", "prefixItems", "$defs",
                "dependentSchemas", "propertyNames", "contains"]
 
@@ -753,7 +758,7 @@ def node_child(node: str, key: str) -> str:
     if node == "schema":
         if key in ("properties", "patternProperties"):
             return "pmap"
-        if key in ("allOf", "oneOf", "anyOf"):
+        if key in ("allOf", "oneOf", "anyOf", "prefixItems"):
             return "slist"
         if key in ("items", "additionalProperties", "not"):
             return "schema"
@@ -765,7 +770,7 @@ def node_child(node: str, key: str) -> str:
     return "opaq"
 
 
-ANNOTATIONS = ("description", "title", "example", "examples", "deprecated")
+ANNOTATIONS = ("description", "title", "example", "deprecated", "$schema")
 
 
 def schema_refs(v, node: str = "schema"):
