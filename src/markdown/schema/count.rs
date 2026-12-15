@@ -46,13 +46,13 @@ pub(crate) fn reachable_component_count<'a>(
         if let Some(properties) = &schema.properties {
             stack.extend(properties.values());
         }
-        if let Some(patterns) = &schema.pattern_properties {
+        if let Some(patterns) = schema.pattern_properties() {
             stack.extend(patterns.values());
         }
         if let Some(items) = schema.items.as_deref() {
             stack.push(items);
         }
-        if let Some(prefix_items) = &schema.prefix_items {
+        if let Some(prefix_items) = schema.prefix_items() {
             stack.extend(prefix_items);
         }
         if let Some(AdditionalProperties::Schema(child)) = &schema.additional_properties {
@@ -141,7 +141,7 @@ impl<'a> InlineRowCounter<'a> {
                 self.walk(child, depth + 1);
             }
         }
-        if let Some(patterns) = &schema.pattern_properties {
+        if let Some(patterns) = schema.pattern_properties() {
             for child in patterns.values() {
                 self.walk(child, depth + 1);
             }
@@ -149,7 +149,7 @@ impl<'a> InlineRowCounter<'a> {
         if let Some(items) = schema.items.as_deref() {
             self.walk(items, depth + 1);
         }
-        for child in schema.prefix_items.iter().flatten() {
+        for child in schema.prefix_items().into_iter().flatten() {
             self.walk(child, depth + 1);
         }
         match &schema.additional_properties {

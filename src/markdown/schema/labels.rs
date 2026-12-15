@@ -84,16 +84,16 @@ pub(super) fn append_keyword_details(description: &mut String, schema: &Schema) 
         }
     }
 
-    if let Some(value) = &schema.const_value {
+    if let Some(value) = schema.const_value() {
         push_detail(description, &format!("Always `{value}`"));
     }
-    if let Some(examples) = &schema.examples {
+    if let Some(examples) = schema.examples() {
         let rendered = serde_json::to_string(examples).unwrap_or_else(|_| "[]".into());
         push_detail(description, &format!("Examples: {rendered}"));
     } else if let Some(example) = schema.extensions.get("example") {
         push_detail(description, &format!("Example: {example}"));
     }
-    match (&schema.content_encoding, &schema.content_media_type) {
+    match (schema.content_encoding(), schema.content_media_type()) {
         (Some(encoding), Some(media)) => {
             push_detail(description, &format!("Content: {encoding} of {media}"));
         }
@@ -101,19 +101,19 @@ pub(super) fn append_keyword_details(description: &mut String, schema: &Schema) 
         (None, Some(media)) => push_detail(description, &format!("Content: {media}")),
         (None, None) => {}
     }
-    if let Some(value) = &schema.exclusive_minimum
+    if let Some(value) = schema.exclusive_minimum()
         && value.is_number()
     {
         push_detail(description, &format!("> {value}"));
     }
-    if let Some(value) = &schema.exclusive_maximum
+    if let Some(value) = schema.exclusive_maximum()
         && value.is_number()
     {
         push_detail(description, &format!("< {value}"));
     }
     for (extra, noun) in [
-        (&schema.unevaluated_properties, "properties"),
-        (&schema.unevaluated_items, "items"),
+        (schema.unevaluated_properties(), "properties"),
+        (schema.unevaluated_items(), "items"),
     ] {
         match extra {
             Some(AdditionalProperties::Bool(false)) => {
@@ -131,7 +131,7 @@ pub(super) fn append_keyword_details(description: &mut String, schema: &Schema) 
             }
         }
     }
-    if let Some(dependencies) = &schema.dependent_required {
+    if let Some(dependencies) = schema.dependent_required() {
         for (property, required) in dependencies {
             if required.is_empty() {
                 continue;
@@ -148,20 +148,23 @@ pub(super) fn append_keyword_details(description: &mut String, schema: &Schema) 
             );
         }
     }
-    if schema.if_schema.is_some() || schema.then_schema.is_some() || schema.else_schema.is_some() {
+    if schema.if_schema().is_some()
+        || schema.then_schema().is_some()
+        || schema.else_schema().is_some()
+    {
         let mut parts = Vec::new();
-        if let Some(condition) = &schema.if_schema {
+        if let Some(condition) = schema.if_schema() {
             parts.push(format!("if {}", keyword_schema_name(condition)));
         }
-        if let Some(then) = &schema.then_schema {
+        if let Some(then) = schema.then_schema() {
             parts.push(format!("then {}", keyword_schema_name(then)));
         }
-        if let Some(otherwise) = &schema.else_schema {
+        if let Some(otherwise) = schema.else_schema() {
             parts.push(format!("else {}", keyword_schema_name(otherwise)));
         }
         push_detail(description, &format!("Conditional: {}", parts.join(", ")));
     }
-    if let Some(not) = &schema.not {
+    if let Some(not) = schema.not() {
         push_detail(
             description,
             &format!("Must not match {}", keyword_schema_name(not)),
@@ -188,11 +191,7 @@ pub(super) fn schema_type_label(schema: &Schema) -> impl fmt::Display + '_ {
                 f.write_str("array<")?;
                 if let Some(items) = schema.items.as_deref() {
                     write!(f, "{}", schema_type_hint(items))?;
-                } else if schema
-                    .prefix_items
-                    .as_ref()
-                    .is_some_and(|items| !items.is_empty())
-                {
+                } else if schema.prefix_items().is_some_and(|items| !items.is_empty()) {
                     f.write_str("tuple")?;
                 } else {
                     f.write_str("unknown")?;

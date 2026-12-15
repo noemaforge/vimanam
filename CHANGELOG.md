@@ -57,11 +57,15 @@ intentional fact-construction ID moves). Code that builds these types as struct
 literals or matches all their fields without `..` must be updated; code that
 only reads fields or matches with `..` is unaffected.
 
-- `Schema` gained 15 public fields — `const_value`, `prefix_items`,
-  `pattern_properties`, `dependent_required`, `not`, `if_schema`,
-  `then_schema`, `else_schema`, `unevaluated_properties`,
-  `unevaluated_items`, `content_encoding`, `content_media_type`, `examples`,
-  `exclusive_minimum`, `exclusive_maximum` — plus `bool_schema`. The struct is
+- `Schema` gained `k31: Schema31Field`, a boxed `Schema31` holding the 15
+  typed fields — `const_value`, `prefix_items`, `pattern_properties`,
+  `dependent_required`, `not`, `if_schema`, `then_schema`, `else_schema`,
+  `unevaluated_properties`, `unevaluated_items`, `content_encoding`,
+  `content_media_type`, `examples`, `exclusive_minimum`, `exclusive_maximum`
+  — plus `bool_schema`. Read the typed keywords through `Schema::k31()` (or
+  `Schema31` directly), mutate them through `Schema::k31_mut()` or
+  `Schema::k31_or_insert()`, and inspect the wrapper with
+  `Schema31Field::{as_ref, as_mut, get_or_insert, is_empty}`. The struct is
   not `#[non_exhaustive]`; update literals and exhaustive patterns (or use
   `..Schema::default()`).
 - `Endpoint` gained `surface` and `servers`; `ApiDocumentation` gained
@@ -71,10 +75,11 @@ only reads fields or matches with `..` is unaffected.
 - `EndpointRef` (re-exported as `diff::EndpointRef` and used by
   `Change.endpoint` and `SchemaUse.endpoint`) gained `surface`; update its
   literals and patterns.
-- New public types `License` (`name`, `identifier`, `url`) and `OperationSurface`
-  (`Path`, `Webhook`) are re-exported from the crate root, and
-  `Endpoint::webhook_name` is a new public method. Exhaustive matches on
-  `OperationSurface` must cover both variants.
+- New public types `Schema31`, `Schema31Field`, `License` (`name`,
+  `identifier`, `url`) and `OperationSurface` (`Path`, `Webhook`) are
+  re-exported from the crate root, and `Endpoint::webhook_name` is a new
+  public method. Exhaustive matches on `OperationSurface` must cover both
+  variants.
 
 ### Changed
 

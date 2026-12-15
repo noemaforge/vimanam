@@ -64,7 +64,8 @@ pub mod cli;
 pub use models::{
     AdditionalProperties, ApiDocumentation, DetailLevel, DocConfig, Encoding, Endpoint, Example,
     GroupBy, Header, License, MediaType, OperationRef, OperationSelector, OperationSurface,
-    Parameter, Response, Schema, Service, SortMethod, TokenEstimator, UnparsedSchema,
+    Parameter, Response, Schema, Schema31, Schema31Field, Service, SortMethod, TokenEstimator,
+    UnparsedSchema,
 };
 #[cfg(feature = "openapi")]
 pub use parser::{parse_openapi, parse_openapi_bytes};

@@ -1386,18 +1386,23 @@ Stated so that silence is not read as a guarantee.
   library users** shipping in a minor release; the impact and migration note are
   stated in `CHANGELOG.md`. The new public surface, none of it
   `#[non_exhaustive]`, is:
-  - `Schema` gained 15 typed fields — `const_value`, `prefix_items`,
-    `pattern_properties`, `dependent_required`, `not`, `if_schema`,
-    `then_schema`, `else_schema`, `unevaluated_properties`,
-    `unevaluated_items`, `content_encoding`, `content_media_type`, `examples`,
-    `exclusive_minimum`, `exclusive_maximum` — plus `bool_schema`.
+  - `Schema` gained `k31: Schema31Field`, a boxed `Schema31` holding the 15
+    typed fields — `const_value`, `prefix_items`, `pattern_properties`,
+    `dependent_required`, `not`, `if_schema`, `then_schema`, `else_schema`,
+    `unevaluated_properties`, `unevaluated_items`, `content_encoding`,
+    `content_media_type`, `examples`, `exclusive_minimum`,
+    `exclusive_maximum` — plus `bool_schema`. Read the typed keywords through
+    `Schema::k31()` (or `Schema31` directly), mutate them through
+    `Schema::k31_mut()`/`Schema::k31_or_insert()`, and inspect the wrapper
+    with `Schema31Field::{as_ref, as_mut, get_or_insert, is_empty}`.
   - `Endpoint` gained `surface` and `servers`; `ApiDocumentation` gained
     `pointer_targets`, `summary`, `license` and `json_schema_dialect`;
     `Parameter` and `Response` gained `summary`.
   - `EndpointRef` (in `src/report.rs`, re-exported as `diff::EndpointRef` and
     used by `Change.endpoint` and `SchemaUse.endpoint`) gained `surface`.
-  - New public types `License` and `OperationSurface` are re-exported from the
-    crate root, and `Endpoint::webhook_name` is a new public method.
+  - New public types `Schema31`, `Schema31Field`, `License` and
+    `OperationSurface` are re-exported from the crate root, and
+    `Endpoint::webhook_name` is a new public method.
   Downstream code that builds any of these structs as literals or matches all
   their fields without `..` must be updated; exhaustive matches on
   `OperationSurface` must cover `Path` and `Webhook`. The alternative — a new

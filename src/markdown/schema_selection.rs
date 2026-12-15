@@ -124,9 +124,11 @@ fn prune(
     }
     let mut selected = schema.clone();
     selected.properties = None;
-    selected.pattern_properties = None;
+    if let Some(k31) = selected.k31_mut() {
+        k31.pattern_properties = None;
+        k31.prefix_items = None;
+    }
     selected.items = None;
-    selected.prefix_items = None;
     selected.all_of = None;
     selected.one_of = None;
     selected.any_of = None;
@@ -152,13 +154,12 @@ fn prune(
                 });
             } else {
                 let child = schema
-                    .pattern_properties
-                    .as_ref()
+                    .pattern_properties()
                     .and_then(|props| props.get(name))
                     .with_context(|| format!("No schema pattern property '{name}'"))?;
                 let mut patterns = IndexMap::new();
                 patterns.insert(name.clone(), prune(child, &tokens[2..], doc, stack)?);
-                selected.pattern_properties = Some(patterns);
+                selected.k31_or_insert().pattern_properties = Some(patterns);
             }
         }
         "items" => {
@@ -184,13 +185,12 @@ fn prune(
                 bail!("Composition array index must be canonical decimal");
             }
             let variants = match tokens[0].as_str() {
-                "allOf" => &schema.all_of,
-                "oneOf" => &schema.one_of,
-                "anyOf" => &schema.any_of,
-                _ => &schema.prefix_items,
+                "allOf" => schema.all_of.as_ref(),
+                "oneOf" => schema.one_of.as_ref(),
+                "anyOf" => schema.any_of.as_ref(),
+                _ => schema.prefix_items(),
             };
             let child = variants
-                .as_ref()
                 .and_then(|v| v.get(index))
                 .context("Composition index is out of range")?;
             // Keep only the selected variant, with its source index in an internal annotation.
@@ -203,7 +203,7 @@ fn prune(
                 "allOf" => selected.all_of = selected_variants,
                 "oneOf" => selected.one_of = selected_variants,
                 "anyOf" => selected.any_of = selected_variants,
-                _ => selected.prefix_items = selected_variants,
+                _ => selected.k31_or_insert().prefix_items = selected_variants,
             }
         }
         // A pointer may end at a scalar schema keyword of the selected

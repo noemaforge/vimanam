@@ -309,7 +309,7 @@ fn collect_child_refs(schema: &Schema, refs: &mut Vec<String>) {
             collect_child_refs(child, refs);
         }
     }
-    if let Some(patterns) = &schema.pattern_properties {
+    if let Some(patterns) = schema.pattern_properties() {
         for child in patterns.values() {
             collect_child_refs(child, refs);
         }
@@ -317,7 +317,7 @@ fn collect_child_refs(schema: &Schema, refs: &mut Vec<String>) {
     if let Some(items) = &schema.items {
         collect_child_refs(items, refs);
     }
-    for item in schema.prefix_items.iter().flatten() {
+    for item in schema.prefix_items().into_iter().flatten() {
         collect_child_refs(item, refs);
     }
     if let Some(AdditionalProperties::Schema(child)) = &schema.additional_properties {

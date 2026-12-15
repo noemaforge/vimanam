@@ -210,12 +210,9 @@ pub(super) fn push_cutoff_row(
     append_keyword_details(&mut description, metadata);
     let expandable = schema.reference.is_some()
         || schema.properties.as_ref().is_some_and(|v| !v.is_empty())
-        || schema
-            .pattern_properties
-            .as_ref()
-            .is_some_and(|v| !v.is_empty())
+        || schema.pattern_properties().is_some_and(|v| !v.is_empty())
         || schema.items.is_some()
-        || schema.prefix_items.as_ref().is_some_and(|v| !v.is_empty())
+        || schema.prefix_items().is_some_and(|v| !v.is_empty())
         || matches!(
             schema.additional_properties,
             Some(AdditionalProperties::Schema(_))
@@ -488,7 +485,7 @@ pub(super) fn collect_schema_rows(
         }
     }
 
-    if let Some(patterns) = &schema.pattern_properties {
+    if let Some(patterns) = schema.pattern_properties() {
         for (pattern, child_schema) in patterns {
             let child_field = format_field(field, "*");
             let start = rows.len();
@@ -511,7 +508,7 @@ pub(super) fn collect_schema_rows(
         }
     }
 
-    if let Some(prefix_items) = &schema.prefix_items {
+    if let Some(prefix_items) = schema.prefix_items() {
         for (index, child_schema) in prefix_items.iter().enumerate() {
             let source_index = composition_source_index(child_schema, index, ctx.selected);
             let child_field = format!("{field}[{source_index}]");
@@ -528,7 +525,7 @@ pub(super) fn collect_schema_rows(
     }
 
     if let Some(items) = &schema.items {
-        let item_field = match &schema.prefix_items {
+        let item_field = match schema.prefix_items() {
             Some(prefix_items) => format!("{field}[{}+]", prefix_items.len()),
             None => format!("{}[]", field),
         };

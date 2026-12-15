@@ -15,6 +15,6 @@ pub use ir::{
 };
 pub(crate) use ir::{GRAPHQL_OPERATION_METHODS, SplitMode};
 pub(crate) use schema::TYPE_UNION_SEPARATOR;
-pub use schema::{AdditionalProperties, Schema};
+pub use schema::{AdditionalProperties, Schema, Schema31, Schema31Field};
 pub use spec::{Encoding, Example, Header, License, MediaType, Parameter, Response};
 pub(crate) use spec::{OpenApiSpec, PathItem, RequestBody};

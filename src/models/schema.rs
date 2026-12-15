@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use indexmap::IndexMap;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, ser::SerializeStruct};
 
 use super::spec::sorted_extensions;
 
@@ -64,6 +64,151 @@ where
     D: serde::Deserializer<'de>,
 {
     Ok(Some(serde::Deserialize::deserialize(deserializer)?))
+}
+
+/// The typed OpenAPI 3.1 / JSON Schema 2020-12 keywords (#167). Boxed behind
+/// [`Schema31Field`] on [`Schema`] so an ordinary schema pays one pointer
+/// instead of fifteen inline `Option`s; every field is `None` when the document
+/// writes none of these keywords.
+#[derive(Debug, Default, Deserialize, Serialize, Clone)]
+pub struct Schema31 {
+    /// `const` (#167): the one instance value this schema admits. Any JSON
+    /// value, `null` included, so it is not an `Option<Value>` deserialised
+    /// the ordinary way (see [`deserialize_present_value`]).
+    #[serde(
+        rename = "const",
+        default,
+        deserialize_with = "deserialize_present_value",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub const_value: Option<serde_json::Value>,
+    /// `prefixItems` (#167): the positional schemas of a tuple.
+    #[serde(rename = "prefixItems", skip_serializing_if = "Option::is_none")]
+    pub prefix_items: Option<Vec<Schema>>,
+    /// `patternProperties` (#167): pattern → schema, in declaration order.
+    #[serde(rename = "patternProperties", skip_serializing_if = "Option::is_none")]
+    pub pattern_properties: Option<IndexMap<String, Schema>>,
+    /// `dependentRequired` (#167): property → names required with it.
+    #[serde(rename = "dependentRequired", skip_serializing_if = "Option::is_none")]
+    pub dependent_required: Option<IndexMap<String, Vec<String>>>,
+    /// `not` (#167): the schema an instance must not validate against.
+    #[serde(rename = "not", skip_serializing_if = "Option::is_none")]
+    pub not: Option<Box<Schema>>,
+    /// `if` (#167): the condition of a conditional application.
+    #[serde(rename = "if", skip_serializing_if = "Option::is_none")]
+    pub if_schema: Option<Box<Schema>>,
+    /// `then` (#167): applied when `if` passes.
+    #[serde(rename = "then", skip_serializing_if = "Option::is_none")]
+    pub then_schema: Option<Box<Schema>>,
+    /// `else` (#167): applied when `if` fails.
+    #[serde(rename = "else", skip_serializing_if = "Option::is_none")]
+    pub else_schema: Option<Box<Schema>>,
+    /// `unevaluatedProperties` (#167): extra properties no other keyword
+    /// evaluated, including through in-place applicators.
+    #[serde(
+        rename = "unevaluatedProperties",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub unevaluated_properties: Option<AdditionalProperties>,
+    /// `unevaluatedItems` (#167): array items no other keyword evaluated.
+    #[serde(rename = "unevaluatedItems", skip_serializing_if = "Option::is_none")]
+    pub unevaluated_items: Option<AdditionalProperties>,
+    /// `contentEncoding` (#167): how a string's content is encoded.
+    #[serde(rename = "contentEncoding", skip_serializing_if = "Option::is_none")]
+    pub content_encoding: Option<String>,
+    /// `contentMediaType` (#167): the media type of a string's content.
+    #[serde(rename = "contentMediaType", skip_serializing_if = "Option::is_none")]
+    pub content_media_type: Option<String>,
+    /// `examples` (#167): sample instances. A semantic key, so it is kept
+    /// (`example` is the deprecated 3.0 spelling and stays an annotation).
+    /// Kept as any JSON value rather than a `Vec`: a real-world document writes
+    /// an object here, and rejecting it would regress the corpus (B-1).
+    #[serde(rename = "examples", skip_serializing_if = "Option::is_none")]
+    pub examples: Option<serde_json::Value>,
+    /// `exclusiveMinimum` (#167): a number in 3.1, a boolean modifier of
+    /// `minimum` in 2.0/3.0. Kept as written, so both shapes survive.
+    #[serde(rename = "exclusiveMinimum", skip_serializing_if = "Option::is_none")]
+    pub exclusive_minimum: Option<serde_json::Value>,
+    /// `exclusiveMaximum` (#167): see [`Self::exclusive_minimum`].
+    #[serde(rename = "exclusiveMaximum", skip_serializing_if = "Option::is_none")]
+    pub exclusive_maximum: Option<serde_json::Value>,
+}
+
+impl Schema31 {
+    /// Whether every typed 3.1 keyword is unset.
+    pub fn is_empty(&self) -> bool {
+        self.const_value.is_none()
+            && self.prefix_items.is_none()
+            && self.pattern_properties.is_none()
+            && self.dependent_required.is_none()
+            && self.not.is_none()
+            && self.if_schema.is_none()
+            && self.then_schema.is_none()
+            && self.else_schema.is_none()
+            && self.unevaluated_properties.is_none()
+            && self.unevaluated_items.is_none()
+            && self.content_encoding.is_none()
+            && self.content_media_type.is_none()
+            && self.examples.is_none()
+            && self.exclusive_minimum.is_none()
+            && self.exclusive_maximum.is_none()
+    }
+}
+
+/// Boxed [`Schema31`] storage on [`Schema`]: `None` costs no allocation and
+/// serialises as an empty object under `#[serde(flatten)]`; any present
+/// keyword allocates one box. The custom `Deserialize` hands the flattened map
+/// to [`Schema31`]'s struct deserializer so serde consumes the recognised
+/// typed keys and leaves every other key for [`Schema::extensions`].
+#[derive(Debug, Default, Clone)]
+pub struct Schema31Field(Option<Box<Schema31>>);
+
+impl Schema31Field {
+    /// The boxed typed keywords, or `None` when none is set.
+    pub fn as_ref(&self) -> Option<&Schema31> {
+        self.0.as_deref()
+    }
+
+    /// Mutable access to the boxed typed keywords, when present.
+    pub fn as_mut(&mut self) -> Option<&mut Schema31> {
+        self.0.as_deref_mut()
+    }
+
+    /// Mutable access to the typed keywords, allocating the box on first use.
+    pub fn get_or_insert(&mut self) -> &mut Schema31 {
+        self.0.get_or_insert_with(|| Box::new(Schema31::default()))
+    }
+
+    /// Whether no typed keyword is stored.
+    pub fn is_empty(&self) -> bool {
+        self.0.as_ref().is_none_or(|k31| k31.is_empty())
+    }
+}
+
+impl<'de> Deserialize<'de> for Schema31Field {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let k31 = Schema31::deserialize(deserializer)?;
+        Ok(Schema31Field(if k31.is_empty() {
+            None
+        } else {
+            Some(Box::new(k31))
+        }))
+    }
+}
+
+impl Serialize for Schema31Field {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        match &self.0 {
+            Some(k31) => k31.serialize(serializer),
+            None => serializer.serialize_struct("Schema31", 0)?.end(),
+        }
+    }
 }
 
 impl<'de> Deserialize<'de> for Schema {
@@ -153,22 +298,84 @@ impl Schema {
             && self.enum_values.is_none()
             && self.nullable.is_none()
             && self.additional_properties.is_none()
-            && self.const_value.is_none()
-            && self.prefix_items.is_none()
-            && self.pattern_properties.is_none()
-            && self.dependent_required.is_none()
-            && self.not.is_none()
-            && self.if_schema.is_none()
-            && self.then_schema.is_none()
-            && self.else_schema.is_none()
-            && self.unevaluated_properties.is_none()
-            && self.unevaluated_items.is_none()
-            && self.content_encoding.is_none()
-            && self.content_media_type.is_none()
-            && self.examples.is_none()
-            && self.exclusive_minimum.is_none()
-            && self.exclusive_maximum.is_none()
+            && self.k31.is_empty()
             && self.extensions.is_empty()
+    }
+
+    /// The boxed 3.1 typed keywords, or `None` when none is set.
+    pub fn k31(&self) -> Option<&Schema31> {
+        self.k31.as_ref()
+    }
+
+    /// Mutable access to the 3.1 typed keywords, when present.
+    pub fn k31_mut(&mut self) -> Option<&mut Schema31> {
+        self.k31.as_mut()
+    }
+
+    /// Mutable access to the 3.1 typed keywords, allocating on first use.
+    pub fn k31_or_insert(&mut self) -> &mut Schema31 {
+        self.k31.get_or_insert()
+    }
+
+    pub(crate) fn const_value(&self) -> Option<&serde_json::Value> {
+        self.k31().and_then(|k31| k31.const_value.as_ref())
+    }
+
+    pub(crate) fn prefix_items(&self) -> Option<&Vec<Schema>> {
+        self.k31().and_then(|k31| k31.prefix_items.as_ref())
+    }
+
+    pub(crate) fn pattern_properties(&self) -> Option<&IndexMap<String, Schema>> {
+        self.k31().and_then(|k31| k31.pattern_properties.as_ref())
+    }
+
+    pub(crate) fn dependent_required(&self) -> Option<&IndexMap<String, Vec<String>>> {
+        self.k31().and_then(|k31| k31.dependent_required.as_ref())
+    }
+
+    pub(crate) fn not(&self) -> Option<&Schema> {
+        self.k31().and_then(|k31| k31.not.as_deref())
+    }
+
+    pub(crate) fn if_schema(&self) -> Option<&Schema> {
+        self.k31().and_then(|k31| k31.if_schema.as_deref())
+    }
+
+    pub(crate) fn then_schema(&self) -> Option<&Schema> {
+        self.k31().and_then(|k31| k31.then_schema.as_deref())
+    }
+
+    pub(crate) fn else_schema(&self) -> Option<&Schema> {
+        self.k31().and_then(|k31| k31.else_schema.as_deref())
+    }
+
+    pub(crate) fn unevaluated_properties(&self) -> Option<&AdditionalProperties> {
+        self.k31()
+            .and_then(|k31| k31.unevaluated_properties.as_ref())
+    }
+
+    pub(crate) fn unevaluated_items(&self) -> Option<&AdditionalProperties> {
+        self.k31().and_then(|k31| k31.unevaluated_items.as_ref())
+    }
+
+    pub(crate) fn content_encoding(&self) -> Option<&str> {
+        self.k31().and_then(|k31| k31.content_encoding.as_deref())
+    }
+
+    pub(crate) fn content_media_type(&self) -> Option<&str> {
+        self.k31().and_then(|k31| k31.content_media_type.as_deref())
+    }
+
+    pub(crate) fn examples(&self) -> Option<&serde_json::Value> {
+        self.k31().and_then(|k31| k31.examples.as_ref())
+    }
+
+    pub(crate) fn exclusive_minimum(&self) -> Option<&serde_json::Value> {
+        self.k31().and_then(|k31| k31.exclusive_minimum.as_ref())
+    }
+
+    pub(crate) fn exclusive_maximum(&self) -> Option<&serde_json::Value> {
+        self.k31().and_then(|k31| k31.exclusive_maximum.as_ref())
     }
 }
 
@@ -254,66 +461,11 @@ pub struct Schema {
     )]
     /// Whether extra object properties are allowed, or their schema.
     pub additional_properties: Option<AdditionalProperties>,
-    /// `const` (#167): the one instance value this schema admits. Any JSON
-    /// value, `null` included, so it is not an `Option<Value>` deserialised
-    /// the ordinary way (see [`deserialize_present_value`]).
-    #[serde(
-        rename = "const",
-        default,
-        deserialize_with = "deserialize_present_value",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub const_value: Option<serde_json::Value>,
-    /// `prefixItems` (#167): the positional schemas of a tuple.
-    #[serde(rename = "prefixItems", skip_serializing_if = "Option::is_none")]
-    pub prefix_items: Option<Vec<Schema>>,
-    /// `patternProperties` (#167): pattern → schema, in declaration order.
-    #[serde(rename = "patternProperties", skip_serializing_if = "Option::is_none")]
-    pub pattern_properties: Option<IndexMap<String, Schema>>,
-    /// `dependentRequired` (#167): property → names required with it.
-    #[serde(rename = "dependentRequired", skip_serializing_if = "Option::is_none")]
-    pub dependent_required: Option<IndexMap<String, Vec<String>>>,
-    /// `not` (#167): the schema an instance must not validate against.
-    #[serde(rename = "not", skip_serializing_if = "Option::is_none")]
-    pub not: Option<Box<Schema>>,
-    /// `if` (#167): the condition of a conditional application.
-    #[serde(rename = "if", skip_serializing_if = "Option::is_none")]
-    pub if_schema: Option<Box<Schema>>,
-    /// `then` (#167): applied when `if` passes.
-    #[serde(rename = "then", skip_serializing_if = "Option::is_none")]
-    pub then_schema: Option<Box<Schema>>,
-    /// `else` (#167): applied when `if` fails.
-    #[serde(rename = "else", skip_serializing_if = "Option::is_none")]
-    pub else_schema: Option<Box<Schema>>,
-    /// `unevaluatedProperties` (#167): extra properties no other keyword
-    /// evaluated, including through in-place applicators.
-    #[serde(
-        rename = "unevaluatedProperties",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub unevaluated_properties: Option<AdditionalProperties>,
-    /// `unevaluatedItems` (#167): array items no other keyword evaluated.
-    #[serde(rename = "unevaluatedItems", skip_serializing_if = "Option::is_none")]
-    pub unevaluated_items: Option<AdditionalProperties>,
-    /// `contentEncoding` (#167): how a string's content is encoded.
-    #[serde(rename = "contentEncoding", skip_serializing_if = "Option::is_none")]
-    pub content_encoding: Option<String>,
-    /// `contentMediaType` (#167): the media type of a string's content.
-    #[serde(rename = "contentMediaType", skip_serializing_if = "Option::is_none")]
-    pub content_media_type: Option<String>,
-    /// `examples` (#167): sample instances. A semantic key, so it is kept
-    /// (`example` is the deprecated 3.0 spelling and stays an annotation).
-    /// Kept as any JSON value rather than a `Vec`: a real-world document writes
-    /// an object here, and rejecting it would regress the corpus (B-1).
-    #[serde(rename = "examples", skip_serializing_if = "Option::is_none")]
-    pub examples: Option<serde_json::Value>,
-    /// `exclusiveMinimum` (#167): a number in 3.1, a boolean modifier of
-    /// `minimum` in 2.0/3.0. Kept as written, so both shapes survive.
-    #[serde(rename = "exclusiveMinimum", skip_serializing_if = "Option::is_none")]
-    pub exclusive_minimum: Option<serde_json::Value>,
-    /// `exclusiveMaximum` (#167): see [`Self::exclusive_minimum`].
-    #[serde(rename = "exclusiveMaximum", skip_serializing_if = "Option::is_none")]
-    pub exclusive_maximum: Option<serde_json::Value>,
+    /// Typed OpenAPI 3.1 / JSON Schema 2020-12 keywords (#167), boxed so a
+    /// schema without them pays one pointer rather than fifteen inline
+    /// `Option`s. See [`Schema31`].
+    #[serde(flatten)]
+    pub k31: Schema31Field,
     /// Unrecognized source fields preserved as JSON values.
     #[serde(flatten, serialize_with = "sorted_extensions")]
     pub extensions: HashMap<String, serde_json::Value>,
@@ -359,6 +511,20 @@ mod tests {
         assert_eq!(serde_json::to_value(&never).unwrap(), json!(false));
     }
 
+    /// The flattened typed-keyword group serialises in the same order as the
+    /// fields did directly, ahead of the sorted extension keys.
+    #[test]
+    fn typed_keywords_serialize_in_declaration_order() {
+        let schema: Schema = serde_json::from_str(
+            r#"{"zeta":1,"exclusiveMinimum":1.5,"title":"T","examples":[1],"contentEncoding":"base64","const":"x","prefixItems":[],"patternProperties":{},"alpha":2}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_string(&schema).unwrap(),
+            r#"{"title":"T","const":"x","prefixItems":[],"patternProperties":{},"contentEncoding":"base64","examples":[1],"exclusiveMinimum":1.5,"alpha":2,"zeta":1}"#
+        );
+    }
+
     /// B-1: `examples` is typed but lenient, so an object (or any JSON shape)
     /// still parses and round-trips as written.
     #[test]
@@ -370,7 +536,7 @@ mod tests {
         ] {
             let schema: Schema =
                 serde_json::from_value(serde_json::json!({"examples": value.clone()})).unwrap();
-            assert_eq!(schema.examples, Some(value.clone()));
+            assert_eq!(schema.examples(), Some(&value));
             assert_eq!(
                 serde_json::to_value(&schema).unwrap(),
                 serde_json::json!({"examples": value})
@@ -383,13 +549,14 @@ mod tests {
     #[test]
     fn const_null_is_present_not_absent() {
         let schema: Schema = serde_json::from_value(json!({"const": null})).unwrap();
-        assert_eq!(schema.const_value, Some(serde_json::Value::Null));
+        assert_eq!(schema.const_value(), Some(&serde_json::Value::Null));
         assert_eq!(
             serde_json::to_value(&schema).unwrap(),
             json!({"const": null})
         );
         assert!(!schema.is_bare_reference());
         let absent: Schema = serde_json::from_value(json!({})).unwrap();
-        assert_eq!(absent.const_value, None);
+        assert_eq!(absent.const_value(), None);
+        assert!(absent.k31().is_none());
     }
 }

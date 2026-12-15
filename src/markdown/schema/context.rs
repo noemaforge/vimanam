@@ -258,7 +258,7 @@ impl<'a> SchemaContext<'a> {
                 self.discover(child, depth + 1);
             }
         }
-        if let Some(patterns) = &schema.pattern_properties {
+        if let Some(patterns) = schema.pattern_properties() {
             for child in patterns.values() {
                 self.discover(child, depth + 1);
             }
@@ -266,7 +266,7 @@ impl<'a> SchemaContext<'a> {
         if let Some(items) = &schema.items {
             self.discover(items, depth + 1);
         }
-        for child in schema.prefix_items.iter().flatten() {
+        for child in schema.prefix_items().into_iter().flatten() {
             self.discover(child, depth + 1);
         }
         if let Some(AdditionalProperties::Schema(child)) = &schema.additional_properties {
