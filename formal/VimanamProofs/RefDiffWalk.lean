@@ -11,7 +11,7 @@ import VimanamProofs.RefDiffRefs
 
 namespace Vimanam.RefDiff
 
-open Vimanam.Severity (Pointer Kind Node Loc locate)
+open Vimanam.Severity (Pointer Kind Node Loc locate Val classVerdicts)
 
 /-! ## Changes and the local walk -/
 
@@ -32,12 +32,32 @@ instance : BEq Ch where
     | .retargeted a b, .retargeted c d => a == c && b == d
     | _, _ => false
 
-/-- The severity table's view of a change. -/
-def Ch.kind : Ch → Kind
-  | .added v => .added v.val
-  | .removed v => .removed v.val
-  | .changed a b => .changed a.val b.val
+/-- The severity table's view of a change at `p`. At a schema position a value
+is its assertion class, so `true` and `{}` are one value and `false` and
+`{"not": {}}` are one value (#167); at a data position it is the value itself.
+A retarget is a change of `$ref`, which no keyword names. -/
+def Ch.kindAt (p : Pointer) : Ch → Kind
+  | .added v => .added (v.valAt p)
+  | .removed v => .removed (v.valAt p)
+  | .changed a b => .changed (a.valAt p) (b.valAt p)
   | .retargeted _ _ => .changed .other .other
+
+/-- A boolean side as the object it is assertion-equivalent to, for the key walk
+only (`true` is `{}`, `false` is `{"not": {}}`); anything else unchanged. This
+is not the canonical form: it exists so that a `Bool` ↔ object pair still
+reaches the keyword rows, which is what makes `true` → `{"type": "string"}` the
+`type` row at `additionalProperties` as `{}` → `{"type": "string"}` is. -/
+def objectForm : J → J
+  | .bool true => .obj []
+  | .bool false => .obj [("not", .obj [])]
+  | j => j
+
+/-- Whether a value can be walked as a schema object: an object, or a boolean
+(which is assertion-equivalent to one). -/
+def schemaShaped : J → Bool
+  | .obj _ => true
+  | .bool _ => true
+  | _ => false
 
 /-- A hop found by a local walk: where (in the walk's owner), the component
 pair, and the keys siblings set there. -/
@@ -271,9 +291,41 @@ partial def goOpt (os ns : Side) (chain : List (Pointer × J × J)) (node : Node
     | none => emit p (.added b)
   | none, none => pure ()
 
+/-- `diff_nodes` at a schema position, with the assertion-class rows (#167).
+
+Three steps, in this order, and the first two are the whole of the class layer:
+
+1. **No fact when nothing changed.** Two values whose canonical forms are equal
+   (`true` ↔ `{}`, `false` ↔ `{"not": {}}`) are one assertion, and two values
+   that both accept nothing admit the same instances. A respelling is the
+   ordinary equality case, not a suppression rule.
+2. **One record when no keyword can name the change.** `classVerdicts` is the
+   same function the severity tables read, so the walk and the tables cannot
+   disagree about the shape, the position or the verdict: a pair one side of
+   which accepts nothing is one record at the pointer, and a one-sided
+   `additionalProperties` record is one record at the keyword.
+3. **The keyword rows otherwise.** A pair with both sides present and neither
+   `never` is compared key by key, `additionalProperties` included. A boolean
+   side is replaced by its object form here and *only* here, so the pair
+   reaches the key walk; every record still carries the value as written,
+   because the recursion is on the original children and the fall-through
+   payloads are `o`/`n`. -/
+partial def plain (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (p : Pointer)
+    (o n : J) : W Unit := do
+  match node with
+  | .schema =>
+    if (o.isBool || n.isBool) && canonAssertion o == canonAssertion n then return
+    if assertion o == .never && assertion n == .never then return
+    if (classVerdicts p (.changed (o.valAt p) (n.valAt p))).isSome then
+      emit p (.changed o n)
+    else if schemaShaped o && schemaShaped n then
+      plainCore os ns chain node p (objectForm o) (objectForm n)
+    else emit p (.changed o n)
+  | _ => plainCore os ns chain node p o n
+
 /-- `diff_nodes` without references: objects key-wise, sets as sets, other
 arrays by index, scalars by equality. -/
-partial def plain (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (p : Pointer)
+partial def plainCore (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (p : Pointer)
     (o n : J) : W Unit := do
   match o, n with
   | .obj ok, .obj nk =>

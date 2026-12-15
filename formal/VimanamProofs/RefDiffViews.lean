@@ -62,8 +62,8 @@ def Rec.severity (r : Rec) : Severity :=
     failClosed r.closed <|
     if r.neg then .review else
     match r.dir with
-    | .request => requestSeverity r.ptr c.kind
-    | .response => responseSeverity r.ptr c.kind
+    | .request => requestSeverity r.ptr (c.kindAt r.ptr)
+    | .response => responseSeverity r.ptr (c.kindAt r.ptr)
 
 /-- Visible at a state: not under a masked top-level key. -/
 def visible (mask : List String) (p : Pointer) : Bool :=

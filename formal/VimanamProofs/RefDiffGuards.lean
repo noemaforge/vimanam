@@ -125,6 +125,51 @@ private def oas3 (comps : List (String × J)) (resp : J) : J :=
   && !schemaPosition ["allOf"] && !schemaPosition ["enum", "0"]
 #guard schemaPosition ["prefixItems", "0"] && !schemaPosition ["prefixItems"]
 
+/-! ## The assertion-class rows (#167) -/
+
+-- A request body schema: `true` → `false` is one Breaking class record at the
+-- pointer, `true` ↔ `{}` is nothing (one assertion, two spellings), and
+-- `true` → `{"type": "string"}` is the `type` row, exactly as
+-- `{}` → `{"type": "string"}` is.
+#guard
+  let req (t : J) : J := .obj [("openapi", .str "3.1.0"),
+    ("paths", obj1 "/a" (obj1 "post" (obj1 "requestBody" (obj1 "content"
+      (obj1 "application/json" (obj1 "schema" t))))))]
+  let g (o n : J) := grouped (req o) (req n)
+  let a := g (.bool true) (.bool false)
+  let b := g (.bool true) (.obj [])
+  let c := g (.bool true) (obj1 "type" (.str "string"))
+  a.length == 1 && a[0]!.severity == .breaking && a[0]!.ptr == []
+    && b.isEmpty
+    && c.length == 1 && c[0]!.severity == .breaking && c[0]!.ptr == ["type"]
+
+-- The record shape decides which rule applies. A one-sided record at
+-- `additionalProperties` is a class pair (its absent value is *any*); a
+-- two-sided `Changed` is one only when a side accepts nothing, so the keyword
+-- rows rate it and the pointer moves into the keyword.
+#guard
+  let req (ap : J) : J := .obj [("openapi", .str "3.1.0"),
+    ("paths", obj1 "/a" (obj1 "post" (obj1 "requestBody" (obj1 "content"
+      (obj1 "application/json" (obj1 "schema"
+        (obj1 "properties" (obj1 "a" (obj1 "additionalProperties" ap)))))))))]
+  let g (o n : J) := grouped (req o) (req n)
+  let anyAny := g (.bool true) (.obj [])            -- respelling: nothing
+  let becameNever := g (.obj []) (obj1 "not" (.obj []))
+  let leftNever := g (.bool false) (.bool true)
+  let toType := g (.bool true) (obj1 "type" (.str "string"))
+  let fromType := g (obj1 "type" (.str "string")) (.obj [])
+  let toFormat := g (.bool true) (obj1 "format" (.str "date"))
+  let addedNever := g .null (.bool false)
+  anyAny.isEmpty
+    && becameNever.length == 1 && becameNever[0]!.severity == .breaking
+    && leftNever.length == 1 && leftNever[0]!.severity == .review
+    && toType.length == 1 && toType[0]!.severity == .breaking
+      && toType[0]!.ptr == ["properties", "a", "additionalProperties", "type"]
+    && fromType.length == 1 && fromType[0]!.severity == .breaking
+    && toFormat.length == 1 && toFormat[0]!.severity == .review
+      && toFormat[0]!.ptr == ["properties", "a", "additionalProperties", "format"]
+    && addedNever.length == 1 && addedNever[0]!.severity == .breaking
+
 /-! ## Endpoints -/
 
 -- Paths Object extensions are metadata, even when their values resemble

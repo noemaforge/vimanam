@@ -110,6 +110,12 @@ def Val.assertion : Val → Assertion
   | .fls | .neverSchema => .never
   | .null | .other => .constraint
 
+/-- The table's view of an assertion class (#167). -/
+def Val.ofAssertion : Assertion → Val
+  | .any => .anySchema
+  | .never => .neverSchema
+  | .constraint => .other
+
 /-- The boolean a value is, if it is one (`Value::Bool`). -/
 def Val.bool? : Val → Option Bool
   | .tru => some true
@@ -233,9 +239,8 @@ def isIndex (s : String) : Bool :=
 /-- The loop of `schemaPosition`: `true` while every segment under a
 `schemaList` is an array index, then whether the node reached is a schema. -/
 def schemaPosGo : Node → Pointer → Bool
-  | .schemaList, [] => false
-  | .schemaList, s :: ss => isIndex s && schemaPosGo .schema ss
   | n, [] => n == .schema
+  | .schemaList, s :: ss => isIndex s && schemaPosGo .schema ss
   | n, s :: ss => schemaPosGo (n.child s) ss
 
 /-- `diff::value::is_schema_position`. A pointer is a schema position when the
@@ -277,6 +282,83 @@ def atDefault (k : Kind) (dflt : Bool) : Bool :=
   | .added v | .removed v => v.bool? == some dflt
   | .changed _ _ => false
 
+/-! ## The assertion-class rows (#167)
+
+A schema-position value asserts something, and its class says whether that
+something is *everything*, *nothing*, or a constraint (`Assertion`). Two of the
+three changes the class can make are changes no keyword names, because the
+keywords involved are the ones that were *not* written: a value that *becomes*
+`never` and one that *leaves* `never`. Those are one record at the pointer.
+
+**The record shape decides whether a class row may apply; the class decides
+which row.** A `changed` record is a class pair only when one of its two sides
+accepts nothing. A pair with both sides present and neither `never` has
+keywords to compare at every position, `additionalProperties` included, so the
+comparison reports those keys and the keyword rows rate them — which is what
+keeps `{"type": "string"} → {}` the `type` row (Breaking in requests) rather
+than a class "widening", and `{}` → `{"default": 5}` Review at `/default`. A
+one-sided record is a class pair only at `additionalProperties`, whose absent
+value *is* `any` (#184's carve-out); everywhere else it is the keyword's own
+row, so `items` gaining `true` is the `items` row. -/
+
+/-- The class pair a record stands for, or `none` when the keyword rows decide.
+`ap` says whether the pointer is `additionalProperties`, the only keyword whose
+absent value is *any*. -/
+def classPair (ap : Bool) : Kind → Option (Assertion × Assertion)
+  | .changed a b =>
+    if a.assertion = .never || b.assertion = .never then some (a.assertion, b.assertion)
+    else none
+  | .added v => if ap then some (.any, v.assertion) else none
+  | .removed v => if ap then some (v.assertion, .any) else none
+
+/-- The class rows, as `(request, response)`: one function for both columns, so
+a record cannot be a class pair to one table and a keyword to the other.
+
+* became `never`: Breaking for a request, Review for a response.
+* left `never`: Review at `additionalProperties` (its #184 carve-out) and
+  Non-breaking elsewhere; Review for a response.
+* a one-sided record at `additionalProperties`: *any* → *any* is Non-breaking in
+  both columns (the row writing or dropping `true` has had since #184), and any
+  other pair is Review (the carve-out).
+
+The last two arms are reachable only for a one-sided record, because
+`classPair` never returns a two-sided pair with neither side `never`. -/
+def boolClass (ap : Bool) (was now : Assertion) : Option (Severity × Severity) :=
+  if now = .never && was ≠ .never then some (.breaking, .review)
+  else if was = .never && now ≠ .never then
+    some (if ap then (.review, .review) else (.nonBreaking, .review))
+  else if ap then
+    if was = .any && now = .any then some (.nonBreaking, .nonBreaking)
+    else if was ≠ now then some (.review, .review)
+    else none
+  else none
+
+/-- The class rows for one record: `pos` is whether the pointer is a schema
+position (`schemaPosition`) and `ap` whether it is `additionalProperties`. Both
+readers call this — the comparison walk, to decide whether to report one record
+at the pointer, and the two severity tables, to rate the record they were
+handed — so they cannot disagree about the shape, the position or the verdict.
+The position guard is here rather than at a call site, so a class verdict
+cannot be applied where the walk would not have applied it: `/default`,
+`/const` and `/enum/<member>` are data to both readers. -/
+def classAt (pos ap : Bool) : Kind → Option (Severity × Severity)
+  | k =>
+    if pos then
+      match classPair ap k with
+      | some (was, now) => boolClass ap was now
+      | none => none
+    else none
+
+/-- The request column of `classAt`. -/
+def classRequest (pos ap : Bool) (k : Kind) : Option Severity := (classAt pos ap k).map (·.1)
+
+/-- The response column of `classAt`. -/
+def classResponse (pos ap : Bool) (k : Kind) : Option Severity := (classAt pos ap k).map (·.2)
+
+/-- The class rows for a record at `p`, or `none` when the keyword rows decide. -/
+def classVerdicts (p : Pointer) (k : Kind) : Option (Severity × Severity) :=
+  classAt (schemaPosition p) (decide (locate p = .additionalProperties)) k
+
 /-- The match of `request_schema_severity`, after its `under_not` check. -/
 def requestRule : Loc → Kind → Severity
   | .requiredElement, .added _ => .breaking
@@ -302,9 +384,12 @@ def requestRule : Loc → Kind → Severity
     else .review
   | _, _ => .review
 
-/-- `request_schema_severity`. -/
+/-- `request_schema_severity`. `under_not` comes first (a class change beneath
+a `not` is Review too), then the class rows, then the keyword rows. -/
 def requestSeverity (p : Pointer) (k : Kind) : Severity :=
-  if underNot p then .review else requestRule (locate p) k
+  if underNot p then .review
+  else (classRequest (schemaPosition p) (decide (locate p = .additionalProperties)) k).getD
+    (requestRule (locate p) k)
 
 /-- The match of `response_schema_severity`, after its root and `under_not`
 checks. -/
@@ -336,11 +421,13 @@ def bodyDropped (p : Pointer) (k : Kind) : Bool :=
   | [], .changed _ .null => true
   | _, _ => false
 
-/-- `response_schema_severity`. -/
+/-- `response_schema_severity`. The root rule, `under_not`, then the class rows,
+then the keyword rows. -/
 def responseSeverity (p : Pointer) (k : Kind) : Severity :=
   if bodyDropped p k then .breaking
   else if underNot p then .review
-  else responseRule (locate p) k
+  else (classResponse (schemaPosition p) (decide (locate p = .additionalProperties)) k).getD
+    (responseRule (locate p) k)
 
 /-- `diff::Direction`: whether a shared component's uses send it (request)
 or receive it (response). -/

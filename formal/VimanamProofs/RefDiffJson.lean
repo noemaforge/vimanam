@@ -84,6 +84,10 @@ def isNull : J → Bool
   | .null => true
   | _ => false
 
+def isBool : J → Bool
+  | .bool _ => true
+  | _ => false
+
 def keys : J → List String
   | .obj kvs => kvs.map (·.1)
   | _ => []

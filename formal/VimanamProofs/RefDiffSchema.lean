@@ -11,6 +11,8 @@ import VimanamProofs.RefDiffJson
 
 namespace Vimanam.RefDiff
 
+open Vimanam.Severity (Pointer Val Node Assertion schemaPosition)
+
 /-! ## Deserialisation (`models::Schema`)
 
 The Rust reads every schema at a typed position (a component, a parameter,
@@ -173,5 +175,82 @@ partial def canon : J → J
             | v => v)
         else (k, v)
   | j => j
+
+/-! ## Assertion classes (#167) -/
+
+/-- The keys that assert nothing: the ones canonicalisation drops
+(`annotationKeys`), plus `default`, `readOnly`, `writeOnly`, `format`,
+`$comment` and every `x-*`. One list, so a key cannot be assertion-free in
+canonicalisation and asserting here. `format` is assertion-free because
+Vimanam switches no vocabularies and reads no format-assertion vocabulary, but
+it is still *compared* (a `/format` edit is Review): "can this make an instance
+invalid" and "is this prose" are different questions. The `content*`
+annotations are deliberately not here — they are compared as Review anyway, and
+calling them *any* would let the `additionalProperties` written-at-*any* row
+report `{}` → `{"contentEncoding": "base64"}` Non-breaking instead of Review.
+Reporting more is the safe direction. -/
+def assertionFreeKeys : List String :=
+  annotationKeys ++ ["default", "readOnly", "writeOnly", "format", "$comment"]
+
+/-- Whether a key asserts nothing. -/
+def isAssertionFree (k : String) : Bool :=
+  k.startsWith "x-" || assertionFreeKeys.contains k
+
+/-- Whether a value accepts everything, read one level deep: `true`, or an
+object none of whose keys asserts. -/
+def assertionAny : J → Bool
+  | .bool true => true
+  | .obj kvs => kvs.all fun (k, _) => isAssertionFree k
+  | _ => false
+
+/-- The assertion class of a schema-position value (JSON Schema 2020-12
+§4.3.2). *any*: `true`, or an object none of whose keys asserts. *never*:
+`false`, or an object whose only asserting key is `not` with an *any* value —
+`{"not": {}}`, `{"not": true}`, `{"not": {"default": 5}}`. Anything else is a
+constraint, and an unrecognised key counts as asserting, so the classification
+reports more, never less. It is **one level deep**: `{"not": {"not": {}}}` and
+`{"not": false}` accept everything too, but recognising that would mean
+evaluating the schema rather than reading one key, so they are constraints. -/
+def assertion : J → Assertion
+  | .bool true => .any
+  | .bool false => .never
+  | .obj kvs =>
+    if kvs.all (fun (k, _) => isAssertionFree k) then .any
+    else match kvs.filter (fun (k, _) => !isAssertionFree k) with
+      | [("not", v)] => if assertionAny v then .never else .constraint
+      | _ => .constraint
+  | _ => .constraint
+
+/-- What the severity table observes of a value at a pointer: its assertion
+class at a schema position, the value itself at a data position. So `true`,
+`{}` and `{"default": 5}` are one value where a schema is compared, and a
+boolean at `/default`, `/const` or an `enum` member is data. `null` stays
+`null` everywhere: it is an absent schema (a media type without one), which the
+response table's root rule reads. -/
+def J.valAt (p : Pointer) (j : J) : Val :=
+  match j with
+  | .null => .null
+  | _ => if schemaPosition p then Val.ofAssertion (assertion j) else j.val
+
+/-! ## The canonical comparison form (#167) -/
+
+/-- The canonical comparison form of a schema-position value (JSON Schema
+2020-12 §4.3.2): `true` is `{}` and `false` is `{"not": {}}`. The recursion
+follows `Node.child`, so it descends exactly where the comparison walk descends,
+and a boolean at a *value* position (`default: true`, an `enum` member, a
+`const`, a `required` name) is left alone. Each rewrite removes one boolean
+literal and introduces none (`{"not": {}}` holds no boolean), so it terminates
+and `{"not": {"not": {}}}` is a fixed point. Comparison only: the model and the
+report keep what the document wrote. -/
+partial def canonAt : Node → J → J
+  | .schema, .bool true => .obj []
+  | .schema, .bool false => .obj [("not", .obj [])]
+  | .schema, .obj kvs => .obj (kvs.map fun (k, v) => (k, canonAt (Node.child .schema k) v))
+  | .propertyMap, .obj kvs => .obj (kvs.map fun (k, v) => (k, canonAt .schema v))
+  | .schemaList, .arr vs => .arr (vs.map (canonAt .schema))
+  | _, v => v
+
+/-- The canonical form of a schema-position value. -/
+def canonAssertion (j : J) : J := canonAt .schema j
 
 end Vimanam.RefDiff
