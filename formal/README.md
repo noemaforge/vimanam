@@ -42,7 +42,7 @@ python3 -I scripts/formal/check-model-drift.py
 | `VimanamProofs/RefDiffRefs.lean` | `refKey?` (a component name, or a local pointer) and `pointerSegments?`, `Side`, `side` (components and the pointer targets a document references, #167), `merge`, and the one-sided `Side.inline` with its depth and expansion-budget limits. |
 | `VimanamProofs/RefDiffWalk.lean` | `Ch`, `Hop`, `Out` and the three-rule comparison walk `go`, with `plain`, `setCmp`, `expand` and `suppress`. |
 | `VimanamProofs/RefDiffUses.lean` | Endpoint matching over the Paths Object and the Webhooks Object (#167), parameter pairing, bodies, responses, the direction inversion a webhook needs, and media-type matching (#154). |
-| `VimanamProofs/RefDiffViews.lean` | `Rec` and its verdict, the grouped and per-path views, and the removal overlay. |
+| `VimanamProofs/RefDiffViews.lean` | `Rec` and its verdict, the grouped and per-path views, the removal overlay, and `pointer_matches_inline` (the `$ref` pointer analogue of `component_matches_inline`, which is why it imports `Direction.lean`). |
 | `VimanamProofs/RefDiffGuards.lean` | Every `#guard` of the reference model, one block per topic. |
 | `VimanamProofs/Audit.lean` | `#print axioms` for every theorem. |
 | `OracleExport/` | `lake exe oracle`: writes `oracle/*.json` from the model definitions (`Severity.json`, `Protobuf.json`). `lake exe refdiff`: evaluates `RefDiff.lean` on spec pairs. |
@@ -93,8 +93,20 @@ to pointers through `locate` and `under_not`; nothing uses `native_decide`.
 
 ## What is proved
 
+**191 theorems, and they are not one kind of guarantee.** A reader deciding
+whether the model covers their concern needs to know which is which, so the
+count is always split:
+
+| Kind | Count | What it is |
+| --- | --- | --- |
+| Specification theorems | 110 | A property stated from *outside* the code: the direction guarantees over `effect` and `boolSchemaEffect` (requests are contravariant, responses covariant, no narrowing silently accepted), `EnumReport`'s reporting of an `enum` keyword, the protobuf wire and source hazards, the removal overlay, and the pointer analogue of `component_matches_inline`. These can be false, and that is the point: they are written from JSON Schema or protobuf semantics, not from the table. |
+| Table pins | 11 | A `decide`-proved restatement of a row of a rule table: `removal_breaking_addition_not`, `parameter_schema_is_request`, `parameter_required_like_schema_required`, `operation_id`, the four media-type rows and their swap, `named_type_issue204`, `doc_rows`. A pin fails when the row moves, which is worth having, but it cannot disagree with the table, because it *is* the table. |
+| Findings | 9 | `History.lean`: statements about a superseded table that the current one violates (#169, #175, #184). They are the evidence that the guarantees above are not vacuous. |
+| Proof lemmas | 61 | The machinery: membership over the finite tables (`forall_of_check`, `forall_of_check_at`), the pointer-grammar append lemmas, the class-table facts the direction theorems split on, and the protobuf fragment's well-formedness. |
+| **Total** | **191** | |
+
 `Direction.lean`, over the table in `Severity.lean` (`diff::severity`, `request_schema_severity`,
-`response_schema_severity`, `locate`, `under_not`):
+`response_schema_severity`, `locate`, `under_not`, `schema_position`):
 
 | Theorem | Rust behaviour |
 | --- | --- |
@@ -108,6 +120,13 @@ to pointers through `locate` and `under_not`; nothing uses `native_decide`.
 | `not_is_review` | Every change at or beneath a `not` keyword is Review in both tables. |
 | `property_named_like_a_keyword` | A property called `type`, `enum`, `not`, `required`, ... is classified as a property, and does not count as `not` (the #45 review bug). |
 | `enum_keyword_added` | A whole `enum` keyword appearing: request Breaking, response Non-breaking. |
+| `request_boolSchema_narrowing_breaking`, `request_boolSchema_widening_not_breaking` | The assertion-class rows are contravariant too: a schema position that starts accepting nothing is Breaking, and one that stops accepting nothing is never Breaking, whatever the spelling. |
+| `response_boolSchema_narrowing_not_breaking`, `response_boolSchema_widening_not_nonBreaking` | A response class change is never Breaking and never silently Non-breaking (#169 at the class layer). |
+| `boolSchema_class_pair_is_the_only_rated_one` | The record shape decides which rule applies: a `changed` record with both sides present and neither `never` is never a class pair (the keyword rows decide it at every position), and a one-sided record is a class pair only at `additionalProperties`. |
+| `additionalProperties_class_rows` | The five `additionalProperties` rows of `docs/openapi-31.md`: became *never* Breaking/Review, left *never* Review in both columns, a one-sided record at *any* Non-breaking in both, at a constraint Review, and a two-sided pair not a class pair. |
+| `webhook_body_is_response`, `webhook_response_is_request` | A webhook's body and parameter schemas are rated by the response table and its responses by the request table (#167). |
+| `webhook_parameter_requiredness` | A webhook parameter's requiredness rows invert: newly required is Non-breaking, newly optional Breaking, and removing one or moving its location stay Breaking. |
+| `webhook_structural_rows_unchanged` | Every structural row that is not one of those two is the same on both surfaces, media types included. |
 | `enum_keyword_removed` | A whole `enum` keyword disappearing: request Non-breaking, response Review. |
 | `request_review_only_when_undirected` | Every (location, change) pair with a direction has a Breaking or Non-breaking request verdict, except relaxing `additionalProperties` (Review). |
 | `response_review_only_when_undirected` | The response table falls through to Review only under `not`, without a direction, on a widening, or on `additionalProperties` (no row). |
@@ -126,6 +145,8 @@ to pointers through `locate` and `under_not`; nothing uses `native_decide`.
 | `failClosed_never_review`, `failClosed_plain`, `failClosed_keeps_classified` | A change that fails closed (`diff::FailClosed`: inside a `definitions` entry that does not deserialise, #188, or at or beneath a one-sided `$ref` refused past the expansion budget or chain cap, #187) is never Review (`failClosed` makes Review Breaking); without the flag nothing changes, and a Breaking or Non-breaking verdict always stands. |
 | `component_matches_inline` | Reporting a component change once gives each occurrence's verdict: for a `$ref` in schema position at `pre` (not under `not`), the change at component pointer `p ≠ []` gets the verdict the inlined change at `pre ++ p` gets. |
 | `component_negated_matches_inline` | A reach through `not` agrees with inlining: the inlined change under `not` is Review, as the `negated` component change is. |
+| `pointer_matches_inline` | The same for a local JSON Pointer (#167): a `$ref` in schema position at `pre`, not under `not`, is compared as a pointer **pair**, and the verdict that pair's record gets is the verdict the same change inlined at `pre ++ p` gets. Stated over the pair, so the owner is the pointer key and not the component containing it. |
+| `retarget_matches_inline` | A retarget record is Review, and its inlined form at a schema position is Review too: a `$ref` pointed at another component changes a reference, which no keyword names. |
 | `request_noop_breaking`, `request_noop_breaking_witness` | Finding (open), see below. |
 | `response_noop_breaking`, `response_noop_breaking_witness` | Finding (open), see below. |
 
@@ -177,6 +198,31 @@ old Rust violates:
 Other no-ops are outside `noop`: `type: "string"` to `type: ["string"]` is
 still rated Breaking (#167).
 
+### Assertion classes (#167)
+
+A schema-position value asserts something, and its **assertion class** says
+whether that something is everything (*any*: `true`, `{}`, `{"default": 5}`),
+nothing (*never*: `false`, `{"not": {}}`, `{"not": true}`) or a constraint. The
+class is what the table can observe of a value at a schema position, and `Val`
+carries it (`anySchema`, `neverSchema`), because `.other` alone could not tell
+`{}` from `{"type": "string"}` and the rule was inexpressible.
+
+Two things follow, and the model states both. The comparison **canonicalises**
+at a schema position (`true` is `{}`, `false` is `{"not": {}}`), so a respelling
+produces no fact at all — that is the ordinary equality case, not a suppression
+list. And the class rows rate the one change no keyword can name, a value that
+becomes or leaves *never*; `boolSchemaEffect` is that specification, and the
+record shape decides whether it applies (see
+`boolSchema_class_pair_is_the_only_rated_one`). `schemaPosition` is the single
+position predicate both halves of the model use, index rule included, and the
+oracle pins it (`schemaPosition` on every `locate` vector).
+
+A webhook (#167) is an operation whose identity is `webhooks/NAME` and whose
+direction is inverted: `severityOn .webhook` swaps the three schema tables and
+inverts the two parameter requiredness rows, and `severityOn .path` is the old
+table arm for arm. `webhook_structural_rows_unchanged` says the rest does not
+move.
+
 ## What the model does not cover
 
 * How `diff_values` produces changes, beyond one `enum` keyword at the root
@@ -202,14 +248,17 @@ still rated Breaking (#167).
 * Shared components (#181): how `diff::components` and
   `resolve::PairResolver::localize` find components, their uses, directions
   and `negated` reaches. The model takes a `ComponentSchemaChanged` as given.
-  The component's root (`p = []`) is excluded from
-  `component_matches_inline` for two reasons. The response root rule fires
-  there when the component's schema becomes `null`, but not at the inlined
-  position. And `locate []` is `other` while the inlined position can be a
-  keyword location, so a change at the component's root takes the fall-through
-  (Review) while the same value inlined at a keyword position takes that
-  keyword's row. A boolean component root (#167) makes the second a real
-  case, and the difference it leaves is narrow:
+  `component_matches_inline` and `pointer_matches_inline` carry three
+  hypotheses, each a fact about the model rather than a convenience.
+  `schemaPosition pre`: the assertion-class rows (#167) are gated by the
+  position predicate, so a `$ref` at a non-schema position (`allOf/not`) has
+  its pair-relative pointers rated by rows the inlined position does not have.
+  `underNot pre = false`: `under_not` is pointer-local, so it composes across
+  the hop. `p ≠ []`: the component's (or pointer target's) root is the
+  exception, because the response root rule fires there when the schema becomes
+  `null` but not at the inlined position, and `locate []` is `other` while the
+  inlined position can be a keyword location. A boolean component root (#167)
+  makes the second a real case, and the difference it leaves is narrow:
   `docs/openapi-31.md`, "Boolean component roots", gives the table, in which
   `true → false`, `true → {"type": "string"}` and `true → {"format": "date"}`
   agree at both positions, `false → true` (*left never*) is Review at
@@ -217,10 +266,9 @@ still rated Breaking (#167).
   dropped has no component-root analogue, because a root always exists. The
   reason is #184's carve-out for the *one-sided* record
   (`additionalProperties` written or dropped, whose absent value is *any*): a
-  record with **two** sides takes the keyword rows at every position. Until
-  the record-shape rule that says so lands (the Rust half of #167), the two
-  positions also differ on a two-sided pair, which is what the hypothesis
-  covers. `response_swap` keeps its `p ≠ []` hypothesis (it is about
+  record with **two** sides takes the keyword rows at every position, which is
+  what `boolSchema_class_pair_is_the_only_rated_one` proves.
+  `response_swap` keeps its `p ≠ []` hypothesis (it is about
   `response_schema_severity`, whichever change kind calls it).
 * Endpoint matching and moves, the GraphQL rule table
   (`src/contract/graphql.rs`), the v2 JSON verdicts, and rendering. The

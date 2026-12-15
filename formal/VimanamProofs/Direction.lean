@@ -1080,25 +1080,33 @@ theorem component_negated_review (d : Direction) (p : Pointer) (k : Kind) :
 /-- Reporting a component change once gives each occurrence's verdict: for a
 `$ref` sitting in schema position at `pre` in an operation's schema (not
 under `not`), the component change at `p` gets the verdict the inlined change
-at `pre ++ p` gets. The component's root (`p = []`) is the exception, for two
-reasons. First, the response root rule applies there (`bodyDropped` fires when
-the component's schema becomes `null`) but not at the inlined `pre`. Second,
-`locate []` is `other` while `locate pre` can be a keyword location, so a
-change at the component's root is rated by the fall-through (Review) while the
-same value inlined at a keyword position takes that keyword's row.
+at `pre ++ p` gets.
 
-The second is a real case now that a boolean is a schema at a component root
-too (#167). The difference it leaves is narrow: `docs/openapi-31.md`,
-"Boolean component roots", gives the table, in which `true → false`,
+Three hypotheses carry it, and each is a fact about the model:
+
+* `schemaPosition pre` — the assertion-class rows (#167) are gated by the
+  position predicate, so a `$ref` at a non-schema position (`allOf/not`) has
+  its pair-relative pointers rated by rows the inlined position does not have.
+* `underNot pre = false` — `under_not` is pointer-local, so it composes across
+  the hop: `underNot (pre ++ p) = underNot pre || underNot p`.
+* `p ≠ []` — the component's root is the exception, for two reasons. The
+  response root rule applies there (`bodyDropped` fires when the component's
+  schema becomes `null`) but not at the inlined `pre`; and `locate []` is
+  `other` while `locate pre` can be a keyword location, so a change at the
+  component's root is rated by the fall-through (Review) while the same value
+  inlined at a keyword position takes that keyword's row.
+
+The last is a real case now that a boolean is a schema at a component root too
+(#167). The difference it leaves is narrow: `docs/openapi-31.md`, "Boolean
+component roots", gives the table, in which `true → false`,
 `true → {"type": "string"}` and `true → {"format": "date"}` agree at both
 positions, `false → true` (*left never*) is Review at `additionalProperties`
 rather than Non-breaking, and a keyword written or dropped has no
 component-root analogue, because a root always exists. The reason is #184's
 carve-out for the *one-sided* record (`additionalProperties` written or
 dropped, whose absent value is *any*): a record with **two** sides takes the
-keyword rows at every position. Until the record-shape rule that says so
-lands (the Rust half of #167), the two positions also differ on a two-sided
-pair, which is what the hypothesis covers. -/
+keyword rows at every position, which is what the record-shape rule says and
+what `boolSchema_class_pair_is_the_only_rated_one` proves. -/
 theorem component_matches_inline (d : Direction) (pre p : Pointer) (k : Kind)
     (hs : schemaPosition pre = true) (h : walk .schema pre = .schema)
     (hn : underNot pre = false) (hp : p ≠ []) :
