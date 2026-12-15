@@ -126,7 +126,7 @@ rust = [
   "src/utils.rs#canonicalize_type_union",
   "src/models/schema.rs#Schema",
   "src/models/schema.rs#deserialize_optional_type",
-  "src/resolve.rs#ANNOTATIONS",
+  "src/resolve/refname.rs#ANNOTATIONS",
   "src/models/schema.rs#AdditionalProperties",
   "src/models/ir.rs#UnparsedSchema",
 ]
@@ -136,16 +136,17 @@ lean = "formal/VimanamProofs/RefDiffRefs.lean"
 read_against = "dcb6d9268868"
 read_digest = "v1:sha256:ae09932bfcdd727b5579097e7b0258cb77d8087096fd74f1feb497a1643be269"
 rust = [
-  "src/resolve.rs#reference_name",
-  "src/resolve.rs#DocResolver",
-  "src/resolve.rs#MAX_RESOLVE_DEPTH",
-  "src/resolve.rs#Role",
-  "src/resolve.rs#component_ref",
-  "src/resolve.rs#overlay_keys",
+  "src/resolve/refname.rs#reference_name",
+  "src/resolve/doc.rs#DocResolver",
+  "src/resolve/pagination.rs#DocResolver",
+  "src/resolve/mod.rs#MAX_RESOLVE_DEPTH",
+  "src/resolve/refname.rs#Role",
+  "src/resolve/refname.rs#component_ref",
+  "src/resolve/refname.rs#overlay_keys",
   "src/parser.rs#extract_schemas",
-  "src/resolve.rs#RefEdge",
-  "src/resolve.rs#PairResolver",
-  "src/resolve.rs#EXPANSION_BUDGET",
+  "src/resolve/pair.rs#RefEdge",
+  "src/resolve/pair.rs#PairResolver",
+  "src/resolve/mod.rs#EXPANSION_BUDGET",
 ]
 
 [[model]]
@@ -165,11 +166,11 @@ rust = [
   "src/diff/value.rs#set_member_rewritten",
   "src/diff/value.rs#push_segment",
   "src/diff/mod.rs#schema_changes",
-  "src/resolve.rs#contains_ref",
-  "src/resolve.rs#sorted_text",
-  "src/resolve.rs#LocalWalk",
-  "src/resolve.rs#Expansion",
-  "src/resolve.rs#ClosedRegions",
+  "src/resolve/inspect.rs#contains_ref",
+  "src/resolve/inspect.rs#sorted_text",
+  "src/resolve/walk.rs#LocalWalk",
+  "src/resolve/walk.rs#Expansion",
+  "src/resolve/walk.rs#ClosedRegions",
 ]
 
 [[model]]
