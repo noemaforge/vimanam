@@ -41,6 +41,7 @@ def locName : Loc → String
   | .property => "property"
   | .additionalProperties => "additional_properties"
   | .nullable => "nullable"
+  | .constValue => "const"
   | .other => "other"
 
 def valName : Val → String

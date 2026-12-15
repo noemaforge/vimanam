@@ -107,7 +107,7 @@ def allKinds : List Kind :=
 
 def allLocs : List Loc :=
   [.type, .requiredElement, .enumElement, .enum, .property,
-   .additionalProperties, .nullable, .other]
+   .additionalProperties, .nullable, .constValue, .other]
 
 theorem mem_allKinds (k : Kind) : k ∈ allKinds := by
   cases k with

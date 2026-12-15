@@ -146,6 +146,7 @@ inductive Loc
   | property
   | additionalProperties
   | nullable
+  | constValue
   | other
   deriving DecidableEq, Repr
 
@@ -186,6 +187,7 @@ def Node.locate : Node → String → Loc
     | "nullable" => .nullable
     | "enum" => .enum
     | "additionalProperties" => .additionalProperties
+    | "const" => .constValue
     | _ => .other
   | .propertyMap, _ => .property
   | .set element, _ => element
@@ -280,6 +282,9 @@ def requestRule : Loc → Kind → Severity
   | .requiredElement, .added _ => .breaking
   | .requiredElement, .removed _ => .nonBreaking
   | .type, _ => .breaking
+  | .constValue, .added _ => .breaking
+  | .constValue, .removed _ => .nonBreaking
+  | .constValue, .changed _ _ => .breaking
   | .property, .removed _ => .breaking
   | .property, .added _ => .nonBreaking
   | .enumElement, .removed _ => .breaking
@@ -307,6 +312,9 @@ def responseRule : Loc → Kind → Severity
   | .property, .removed _ => .breaking
   | .property, .added _ => .nonBreaking
   | .type, _ => .breaking
+  | .constValue, .added _ => .nonBreaking
+  | .constValue, .removed _ => .review
+  | .constValue, .changed _ _ => .review
   | .enumElement, .removed _ => .nonBreaking
   | .enumElement, .added _ => .review
   | .enum, .removed _ => .review
