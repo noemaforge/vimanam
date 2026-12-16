@@ -232,6 +232,10 @@ Pagination changes emit a `pagination_changed` fact carrying structured evidence
 - **Protobuf** *(always `review`)*: matches AIP-158 RPCs with `page_size` and `page_token` request fields and a `next_page_token` response field.
 - **GraphQL** *(`breaking` when switching between list and connection; `review` for control edits)*: matches Relay `edges { node }` or `nodes` connections with `pageInfo` and `first`/`after` or `last`/`before`.
 
+## History timeline envelope (`vimanam history`)
+
+`vimanam history` emits its own `schema_version: 1` JSON envelope (distinct from diff contract v2), documented on the [History timeline](../history/) page. It embeds each step's exact diff v2 `changes` array (`vc2_` IDs, `same_edit_as`, `uses`, `native`, details) so a step's facts can be compared byte-for-byte with `vimanam diff --format json`; the envelope adds step metadata (ref, commit SHA, UTC committer date, historical path, spec SHA-256, endpoint count, estimated tokens), `first_seen` by `vc2_` ID, and a de-duplicated `summary` over #241 `same_edit_as` links (step `changes` retains every fact). History requires `--contract 2` and never reads accept files.
+
 ## Legacy OpenAPI v1 contract (`--contract 1`)
 
 Pass `--contract 1` when an existing OpenAPI script expects the v1 schema (`schema_version: 1`, `vc1_` IDs, and exact path matching without move pairing). v1 compares media types the same way: a media type one side lacks is a `request_media_type_removed`/`_added` or `response_media_type_removed`/`_added` record (details `media_type`, plus `status` for responses), and a schema record of a body or response compared per media type has `media_type` in its details (so its `vc1_` ID differs from the single-media one):

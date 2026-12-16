@@ -72,7 +72,11 @@ impl Input {
         })
     }
 
-    fn committed(snapshot: MaterializedSpec, reference: &str, repo: &Repository) -> Self {
+    pub(super) fn committed(
+        snapshot: MaterializedSpec,
+        reference: &str,
+        repo: &Repository,
+    ) -> Self {
         let source = format!(
             "OpenAPI spec at Git ref {reference:?}, path {:?}",
             snapshot.path
@@ -359,7 +363,7 @@ fn unique_candidate(repo: &Repository, reference: &str) -> Result<PathBuf> {
     }
 }
 
-fn normalize_relative_path(path: &Path) -> Result<PathBuf> {
+pub(super) fn normalize_relative_path(path: &Path) -> Result<PathBuf> {
     let mut normalized = PathBuf::new();
     for component in path.components() {
         match component {

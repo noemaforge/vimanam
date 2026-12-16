@@ -440,16 +440,14 @@ pub(crate) fn openapi_from_without_surfaces_with_legacy_map(
     ))
 }
 
-/// Build a v2 envelope for any adapter-created surfaces and classified facts.
-/// Operation counts follow subject ancestry; named-type facts remain independent.
-pub fn to_json(
-    old: Contract,
-    new: Contract,
-    changes: Vec<Change>,
-    old_sha: &str,
-    new_sha: &str,
-    deltas: Option<JsonDeltas>,
-) -> JsonDiff {
+/// Count neutral summary fields over a change subset using the pair surfaces.
+/// This is the same computation as [`to_json`] uses for its summary.
+pub(crate) fn summarize_changes<'a>(
+    old: &Contract,
+    new: &Contract,
+    changes: impl IntoIterator<Item = &'a Change>,
+) -> Summary {
+    let changes: Vec<&Change> = changes.into_iter().collect();
     let entities: std::collections::HashMap<_, _> = old
         .entities
         .iter()
@@ -502,7 +500,7 @@ pub fn to_json(
         .filter_map(|id| operation_of(&entities, &surviving, id))
         .collect::<BTreeSet<_>>()
         .len();
-    let summary = Summary {
+    Summary {
         operations_added: changes
             .iter()
             .filter(|c| c.kind == super::ChangeKind::OperationAdded)
@@ -525,7 +523,20 @@ pub fn to_json(
             .filter(|c| c.severity == Severity::Review)
             .count(),
         accepted: AcceptedSummary::default(),
-    };
+    }
+}
+
+/// Build a v2 envelope for any adapter-created surfaces and classified facts.
+/// Operation counts follow subject ancestry; named-type facts remain independent.
+pub fn to_json(
+    old: Contract,
+    new: Contract,
+    changes: Vec<Change>,
+    old_sha: &str,
+    new_sha: &str,
+    deltas: Option<JsonDeltas>,
+) -> JsonDiff {
+    let summary = summarize_changes(&old, &new, changes.iter());
     JsonDiff {
         schema_version: 2,
         generator: JsonGenerator {

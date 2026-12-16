@@ -57,6 +57,8 @@ vimanam diff --from-ref v1.0.0 --to-ref HEAD \
   --report
 ```
 
+To walk a whole range of refs and get one dated JSON timeline (first-seen refs, `vc2_` IDs, endpoint/token series, and per-step changes matching `diff --format json`), use [`vimanam history`](../history/).
+
 Key Git-ref guarantees:
 
 - Reads committed blobs only; uncommitted edits and untracked worktree files never affect the diff.

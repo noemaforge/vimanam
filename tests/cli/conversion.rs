@@ -974,6 +974,7 @@ fn man_generates_stdout_and_subcommand_pages() {
         "vimanam-completions.1",
         "vimanam-man.1",
         "vimanam-surface.1",
+        "vimanam-history.1",
     ] {
         let content = std::fs::read_to_string(out_dir.join(file))
             .unwrap_or_else(|e| panic!("missing {file}: {e}"));
