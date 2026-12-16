@@ -882,3 +882,125 @@ fn schema_depth_split_does_not_emit_non_2xx_only_schemas() {
         "must not invent a link to an unemitted schema: {detail}"
     );
 }
+
+#[test]
+fn skill_hub_costs_reflect_suppressed_bytes() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().canonicalize().unwrap();
+    let spec = "tests/fixtures/schema_selection_oas3.json";
+    let run = |name: &str, extra: &[&str]| {
+        let directory = root.join(name);
+        let mut command = Command::cargo_bin("vimanam").unwrap();
+        command
+            .arg(spec)
+            .args([
+                "--output-mode",
+                "skill",
+                "--operation-id",
+                "GetRoot",
+                "--detail",
+                "full",
+                "--include-schemas",
+                "--schema-depth",
+                "3",
+                "--no-report",
+            ])
+            .args(extra)
+            .arg("-o")
+            .arg(&directory)
+            .assert()
+            .success();
+        let files = tree(&directory);
+        assert_links(&directory, &files);
+        assert_read_costs(&directory, &files);
+        files
+    };
+    let with_hints = run("hints", &[]);
+    let without_hints = run("no-hints", &["--no-retrieval-hints"]);
+
+    // Hint-bearing pages are strictly smaller without commands.
+    let endpoint_path = with_hints
+        .keys()
+        .find(|path| {
+            path.starts_with("endpoints") && path.file_name().is_some_and(|name| name != "index.md")
+        })
+        .expect("endpoint page")
+        .clone();
+    assert!(
+        with_hints[&endpoint_path].contains("vimanam 'tests/fixtures/schema_selection_oas3.json'")
+    );
+    assert!(!without_hints[&endpoint_path].contains("vimanam "));
+    assert!(without_hints[&endpoint_path].len() < with_hints[&endpoint_path].len());
+
+    // Hub costs are recomputed from the finalized (suppressed) bytes.
+    let cost_of = |files: &BTreeMap<PathBuf, String>, hub: &str, target: &str| -> usize {
+        files[Path::new(hub)]
+            .lines()
+            .find(|line| line.contains(&format!("]({target})")))
+            .unwrap_or_else(|| panic!("{hub} missing entry for {target}"))
+            .rsplit('~')
+            .next()
+            .unwrap()
+            .split_whitespace()
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap()
+    };
+    let endpoint_name = endpoint_path.file_name().unwrap().to_str().unwrap();
+    let on_cost = cost_of(&with_hints, "endpoints/index.md", endpoint_name);
+    let off_cost = cost_of(&without_hints, "endpoints/index.md", endpoint_name);
+    assert_eq!(
+        off_cost,
+        without_hints[&endpoint_path].chars().count().div_ceil(4)
+    );
+    assert_eq!(
+        on_cost,
+        with_hints[&endpoint_path].chars().count().div_ceil(4)
+    );
+    assert!(off_cost < on_cost);
+    assert!(
+        without_hints[Path::new("SKILL.md")].contains("Reduced-detail pages explain omissions.")
+    );
+    assert!(!without_hints[Path::new("SKILL.md")].contains("give a command to retrieve"));
+}
+
+#[test]
+fn no_hints_split_index_filter_notice_keeps_first_sentence() {
+    let temporary = tempfile::tempdir().unwrap();
+    let directory = temporary.path().canonicalize().unwrap().join("docs");
+    Command::cargo_bin("vimanam")
+        .unwrap()
+        .arg(REFS)
+        .args([
+            "--split",
+            "service",
+            "--operation-id",
+            "Pets_CreatePet",
+            "--detail",
+            "summary",
+            "--no-retrieval-hints",
+            "--no-report",
+            "-o",
+        ])
+        .arg(&directory)
+        .assert()
+        .success();
+    let files = tree(&directory);
+    let index = &files[Path::new("index.md")];
+    assert!(
+        index.contains(
+            "> Filters/selectors omitted 1 operations from this tree; they are still present in the spec.\n\n"
+        ),
+        "{index}"
+    );
+    assert!(!index.contains("Retrieve the complete tree without filters"));
+    assert!(!index.contains("```sh"));
+    assert!(!index.contains("vimanam "));
+    for (path, text) in &files {
+        if path.extension().is_some_and(|ext| ext == "md") {
+            assert!(!text.contains("vimanam "), "{}", path.display());
+            assert!(!text.contains("```sh"), "{}", path.display());
+        }
+    }
+}

@@ -1,0 +1,2 @@
+vimanam: omitted nested schema expansion at depth 0 for 2 fields across 2 operations ((request body)); retrieve full detail: vimanam 'tests/fixtures/protobuf/health-v1.20.0.proto' -I 'tests/fixtures/protobuf' --schema 'grpc.health.v1.HealthCheckRequest' --schema-depth 1 --no-report
+vimanam: omitted nested schema expansion at depth 0 for 2 fields across 2 operations ((response body)); retrieve full detail: vimanam 'tests/fixtures/protobuf/health-v1.20.0.proto' -I 'tests/fixtures/protobuf' --schema 'grpc.health.v1.HealthCheckResponse' --schema-depth 1 --no-report
