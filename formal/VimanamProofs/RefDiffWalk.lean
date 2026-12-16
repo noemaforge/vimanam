@@ -314,7 +314,7 @@ Three steps, in this order, and the first two are the whole of the class layer:
 
 1. **No fact when nothing changed.** Two values whose canonical forms are equal
    (`true` ↔ `{}`, `false` ↔ `{"not": {}}`) are one assertion, and two values
-   that both accept nothing admit the same instances. A respelling is the
+   that both accept nothing allow the same instances. A respelling is the
    ordinary equality case, not a suppression rule.
 2. **One record when no keyword can name the change.** `classVerdicts` is the
    same function the severity tables read, so the walk and the tables cannot

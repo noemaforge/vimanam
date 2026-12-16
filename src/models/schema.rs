@@ -76,7 +76,7 @@ where
 pub struct Schema31 {
     /// `const` (#167): the one instance value this schema admits. Any JSON
     /// value, `null` included, so it is not an `Option<Value>` deserialised
-    /// the ordinary way (see [`deserialize_present_value`]).
+    /// the ordinary way (see `deserialize_present_value`).
     #[serde(
         rename = "const",
         default,
