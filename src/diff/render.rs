@@ -179,6 +179,7 @@ fn write_deltas<W: Write>(writer: &mut W, deltas: Option<&Deltas>) -> Result<()>
 /// Escapes a Markdown table cell so user-authored text cannot create links,
 /// markup, HTML or table cells. Entities are decoded after Markdown parsing,
 /// preserving literal text.
+#[cfg_attr(not(any(feature = "protobuf", feature = "graphql")), allow(dead_code))]
 pub(crate) fn escape_markdown_cell(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     for ch in text.chars() {
@@ -207,6 +208,7 @@ pub(crate) fn escape_markdown_cell(text: &str) -> String {
     escaped
 }
 
+#[cfg_attr(not(any(feature = "protobuf", feature = "graphql")), allow(dead_code))]
 pub(crate) fn accepted_severity_label(severity: crate::contract::Severity) -> &'static str {
     match severity {
         crate::contract::Severity::Breaking => "Breaking",
@@ -217,6 +219,7 @@ pub(crate) fn accepted_severity_label(severity: crate::contract::Severity) -> &'
 
 /// Writes the deterministic `## Accepted changes (N)` table for accepted v2
 /// changes in `changes` order. Emits nothing when no change is accepted.
+#[cfg_attr(not(any(feature = "protobuf", feature = "graphql")), allow(dead_code))]
 pub(crate) fn write_accepted_changes<W: Write>(
     writer: &mut W,
     changes: &[crate::contract::Change],
@@ -384,6 +387,7 @@ pub(crate) fn write_diff_v2<W: Write>(
     Ok(())
 }
 
+#[cfg(feature = "cli")]
 fn openapi_accepted_location(change: &crate::contract::Change) -> String {
     use crate::contract::NativeLocation;
     match &change.native {

@@ -124,6 +124,10 @@ pub(crate) use operations::value_changes;
 // `openapi` feature.
 #[cfg(any(feature = "cli", test))]
 pub(crate) use operations::version_normalized_path;
+#[cfg_attr(
+    not(any(feature = "protobuf", feature = "graphql")),
+    allow(unused_imports)
+)]
 pub(crate) use render::write_accepted_changes;
 pub use render::write_diff;
 #[cfg(feature = "cli")]
