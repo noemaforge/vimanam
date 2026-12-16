@@ -104,7 +104,9 @@ IDs are unchanged (**Change ID impact: None** for that change).
   mode exits 1 after writing/flushing the full report. Accepted changes stay
   visible in JSON (`accepted`, `accept_reason`, `summary.accepted`) and
   Markdown (`(accepted)` markers and `## Accepted changes (N)`), are excluded
-  from `--fail-on-breaking`, and do not change IDs. The optional `toml`
+  from `--fail-on-breaking`, and do not change IDs. Default OpenAPI Markdown
+  keeps its legacy gate; a skipped deprecation-pointer row with no corresponding
+  v2 fact does not gate. The optional `toml`
   dependency is enabled only by the `cli` feature; `--evaluation-date` is now
   allowed standalone for accept expiry without enabling removal policy.
 

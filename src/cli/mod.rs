@@ -132,10 +132,13 @@ fn legacy_gate_breaking(
             return false;
         }
         let cleared = legacy_map.get(index).is_some_and(|indices| {
-            indices.is_empty()
-                || indices
+            if indices.is_empty() {
+                crate::contract::openapi::is_skipped_deprecation_row(change)
+            } else {
+                indices
                     .iter()
                     .all(|&idx| changes.get(idx).is_some_and(|change| change.accepted))
+            }
         });
         !cleared
     })

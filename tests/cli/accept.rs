@@ -1730,6 +1730,39 @@ fn expired_entry_stops_applying_and_warns() {
 }
 
 #[test]
+fn accept_expiry_without_evaluation_date_uses_current_utc_clock() {
+    let dir = tempfile::tempdir().unwrap();
+    let (old, new) = removed_param_specs(dir.path());
+    let id = breaking_ids(&old, &new, &[])[0].clone();
+    // Far future: active under the default UTC clock.
+    let future = accept_file(
+        dir.path(),
+        "future.toml",
+        &[entry(&id, "future", Some("2999-01-01"), None, None)],
+    );
+    let out = diff_out(&[&old, &new, "--accept", &future, "--fail-on-breaking"]);
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    // Far past: expired under the default UTC clock.
+    let past = accept_file(
+        dir.path(),
+        "past.toml",
+        &[entry(&id, "past", Some("1970-01-01"), None, None)],
+    );
+    let out = diff_out(&[
+        &old,
+        &new,
+        "--accept",
+        &past,
+        "--fail-on-breaking",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(code(&out), 3, "{}", text(&out.stderr));
+    let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(doc["warnings"][0]["code"], "accept_expired");
+}
+
+#[test]
 fn evaluation_date_works_standalone_without_deprecation_notice_days() {
     let old = fixture(DIFF_OLD);
     let new = fixture(DIFF_NEW);

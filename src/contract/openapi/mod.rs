@@ -23,6 +23,19 @@ use crate::{ApiDocumentation, Endpoint};
 use components::DEPRECATION_COMPARISONS;
 use extensions::attach_change_extensions;
 pub(crate) use facts::LegacyFactMap;
+
+/// Whether this legacy row is a deprecation-pointer row that the fact pass
+/// skips (its deprecation is reported by independent deprecation/type facts).
+pub(crate) fn is_skipped_deprecation_row(change: &diff::Change) -> bool {
+    use diff::ChangeKind as K;
+    match &change.kind {
+        K::ComponentSchemaChanged { change, .. }
+        | K::ParameterSchemaChanged { change, .. }
+        | K::RequestSchemaChanged { change, .. }
+        | K::ResponseSchemaChanged { change, .. } => is_schema_deprecation_pointer(&change.pointer),
+        _ => false,
+    }
+}
 use facts::{compare_aligned, schema_kind};
 #[cfg(test)]
 use pagination::{PAGINATION_LEVELS, pagination_with};
