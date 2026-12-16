@@ -83,8 +83,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/EnumReport.lean"
-read_against = "d557cb4d95fb"
-read_digest = "v1:sha256:d84d87b8a10180c16d171e7885eb961de0f63169f837ab38fa2c2b2acd8fc523"
+read_against = "73d4022317c0"
+read_digest = "v1:sha256:fa150197ea81a31f596746e5941690a18f70aedb22feaabfb66403fed5b89710"
 rust = [
   "src/diff/value.rs#diff_values",
   "src/diff/value.rs#diff_nodes",
@@ -102,8 +102,8 @@ rust = [
 # keywords and replayed through `diff_values` by `lake exe oracle`.
 [[model]]
 lean = "formal/VimanamProofs/EnumConst.lean"
-read_against = "d557cb4d95fb"
-read_digest = "v1:sha256:206a3c5466996e75369773ef692f0af3399d07b78cd0b014f2e0d73d88fce631"
+read_against = "73d4022317c0"
+read_digest = "v1:sha256:e1dfd0cb835cf43016c25e1c27ca3c6effb6683897ea9cf11026edb0f3bd775d"
 rust = [
   "src/diff/value.rs#diff_nodes",
   "src/diff/value.rs#diff_members",
@@ -115,8 +115,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/NullBranch.lean"
-read_against = "d557cb4d95fb"
-read_digest = "v1:sha256:26d3dda04ecb6c32cf55a99fe5812d82332fd564cf1e73a02d2a3d6e4d8e1d05"
+read_against = "73d4022317c0"
+read_digest = "v1:sha256:7c5af46c35d0a5e801c1f9bca2bab610a45d7d75d7506ad0b8c0849ee6180444"
 rust = [
   "src/diff/value.rs#diff_nodes",
   "src/diff/value.rs#Respelled",
@@ -226,8 +226,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffWalk.lean"
-read_against = "d557cb4d95fb"
-read_digest = "v1:sha256:4b5bf91dff4502978a4d90c4a07162e1e783afee409fd07ce73ee2c911b00911"
+read_against = "73d4022317c0"
+read_digest = "v1:sha256:bb6320df079a186cd30ce917102cf504884369d8a2058c1095e74b87f0928173"
 rust = [
   "src/diff/operations.rs#value_changes",
   "src/diff/render.rs#required_member_pointer",
@@ -305,8 +305,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffViews.lean"
-read_against = "2fb058d18211"
-read_digest = "v1:sha256:a6bbfa716acc25b2862bcfca86ed84ecdcdea6495932609b24982e11b6b39e1d"
+read_against = "73d4022317c0"
+read_digest = "v1:sha256:6518777743e1958bdd77d81430011aadd6f9b2634243d56b37eebf88ea8787b8"
 rust = [
   "src/diff/json.rs#json_kind_and_details",
   "src/diff/severity.rs#fail_closed",
@@ -329,8 +329,8 @@ rust = []
 # `adapt` decide which attributes a fragment change touches.
 [[model]]
 lean = "formal/VimanamProofs/Protobuf.lean"
-read_against = "d557cb4d95fb"
-read_digest = "v1:sha256:403f6f5eeb41d2ce509bb1f1d2dac09ff00168abadb308156ba64dfdeda31765"
+read_against = "73d4022317c0"
+read_digest = "v1:sha256:a83a0cc0fae274a45526b18899dec6d6a301c4503c2cd672c950b1df8f063e91"
 rust = [
   "src/cli/removal_policy.rs#NumberedRemoval",
   "src/cli/removal_policy.rs#protobuf_removal",
