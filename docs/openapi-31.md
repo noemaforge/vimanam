@@ -1166,7 +1166,9 @@ returns a coordinate that names the entity it was given, for webhooks too. [D]
 
 **Change IDs.** A `vc2_` ID hashes `{v, subject, kind, details}`. Severity is
 excluded, so **a verdict change never moves an ID**: `const` facts that exist
-today keep their IDs and gain new severities. A change of neutral `kind` or of
+today keep their IDs and gain new severities. `same_edit_as` is a top-level
+context field like `uses` and is likewise excluded from the `vc2_` hash, so the
+link field moves no existing ID. A change of neutral `kind` or of
 `details` *does* move an ID, so a fact whose `kind` follows the pointer's
 location (for example a `type` change inside `prefixItems`, which moves from
 `constraint_changed` to `type_kind_changed`) is an intentional fact-construction
@@ -1283,6 +1285,12 @@ no entity and produce no diff fact; security schemes are not entities.
 `attributes` remains the full serialized schema, so a construct Vimanam does not
 model is still present there and still inspectable; what it does not get is a
 `kind` of its own.
+
+Pointer-target per-use facts are not linked by `same_edit_as`; only the parent
+named-type fact can link to its same-name `component_schema_changed` fact.
+Boolean child keywords (`unevaluatedProperties`, `unevaluatedItems`, `contains`,
+`propertyNames`, `contentSchema`, `if`/`then`/`else`) canonicalized to `/kw/not`
+and `$ref` pointer own-edits are also not linked.
 
 # Known limitations
 

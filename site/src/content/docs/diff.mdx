@@ -165,7 +165,7 @@ The policy applies to Markdown and v2 JSON, and is rejected for v1 JSON. With it
 
 ## OpenAPI Markdown and v2 findings
 
-OpenAPI Markdown includes the legacy report plus a separately labeled v2 summary and independent named-type and pagination findings. The summaries can differ because v2 includes additional facts and verdicts. Named-type edits inherit the strictest matching request or response use verdict; unmatched edits remain review. Pagination inference remains review-only, although underlying schema or argument changes can independently break.
+OpenAPI Markdown includes the legacy report plus a separately labeled v2 summary and independent named-type and pagination findings. The summaries can differ because v2 includes additional facts and verdicts. Named-type edits inherit the strictest matching request or response use verdict; unmatched edits remain review. Pagination inference remains review-only, although underlying schema or argument changes can independently break. Independent named-type facts that describe the same own-schema edit as a `component_schema_changed` fact also carry `same_edit_as` with that component fact's `vc2_` ID (sorted ascending and deduplicated; omitted when empty) in v2 JSON.
 
 ## Include hygiene and token deltas with `--report`
 
