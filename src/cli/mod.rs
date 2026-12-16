@@ -1131,13 +1131,25 @@ mod tests {
                     path: "/items".into(),
                     surface: crate::models::OperationSurface::Path,
                 },
-                kind: diff::ChangeKind::ParameterRemoved {
+                kind: diff::ChangeKind::ParameterSchemaChanged {
                     name: "q".into(),
                     location: "query".into(),
+                    change: diff::ValueChange {
+                        pointer: "/schema/deprecated".into(),
+                        kind: diff::ValueChangeKind::Changed {
+                            old: serde_json::json!(false),
+                            new: serde_json::json!(true),
+                        },
+                    },
+                    fail_closed: Some(diff::FailClosed::UnparsedDefinition),
                 },
             }],
             unparsed_definitions: Vec::new(),
         };
+        assert_eq!(
+            diff::severity(&spec_diff.changes[0]),
+            diff::Severity::Breaking
+        );
         assert!(!legacy_gate_breaking(&spec_diff, &[vec![]], &[]));
         assert!(legacy_gate_breaking(
             &spec_diff,
