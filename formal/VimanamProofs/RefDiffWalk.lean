@@ -230,24 +230,32 @@ def isNullType : J → Bool
   | .obj [("type", .str "null")] => true
   | _ => false
 
-/-- `value::admits_null`: the object says outright that `null` is admitted,
-by `nullable: true` or by a `{"type": "null"}` branch of `anyOf`/`oneOf`. -/
+/-- `value::NULL_REJECTING`: keywords that can reject `null` whatever else the
+object says. -/
+def nullRejecting : List String :=
+  ["type", "enum", "const", "allOf", "oneOf", "not", "$ref", "if", "$dynamicRef",
+   "$recursiveRef"]
+
+/-- `value::admits_null` (`NullBranch.positive`): the object writes
+`nullable: true`, or an `anyOf` with a branch that is exactly
+`{"type": "null"}` and no keyword that could still reject `null`. -/
 def admitsNull (kvs : List (String × J)) : Bool :=
   (match kvs.lookup "nullable" with
    | some (.bool true) => true
    | _ => false) ||
-  ["anyOf", "oneOf"].any fun k =>
-    match kvs.lookup k with
+  ((match kvs.lookup "anyOf" with
     | some (.arr bs) => bs.any isNullType
-    | _ => false
+    | _ => false) &&
+   !(nullRejecting.any fun k => (kvs.lookup k).isSome))
 
 /-- `value::Respelled::of`. `valueSets` is set when the two sides spell their
 value set with different keywords (`enum: [v]` ↔ `const: v`), or when a side
 writes a `const` beside an `enum` (the two narrow each other): `const: v` is
 `enum: [v]`, so the sets are compared as an `enum` and the two keywords are
 not walked. One and the same keyword on both sides keeps its own row. `nullability` is set when both
-sides admit `null`, so a `nullable` that moved into a `{"type": "null"}`
-branch (the OpenAPI 3.0 → 3.1 migration of a nullable wrapper) is no change. -/
+sides positively admit `null`, so a `nullable` that moved into a
+`{"type": "null"}` branch of `anyOf` (the OpenAPI 3.0 → 3.1 migration of a
+nullable wrapper) is no change; `NullBranch.lean` proves the rule sound. -/
 structure Respelled where
   valueSets : Option (List J × List J) := none
   nullability : Bool := false
@@ -326,8 +334,10 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
     -- order, so both implementations must walk alike.
     -- The effective objects the Rust compares (`local_maps` over
     -- `old_effective`/`new_effective`), for the rules that read two keywords.
+    -- The reference itself stays a keyword of the object (the Rust keeps a
+    -- `$ref` marker on both sides): it can reject `null`.
     let eff (s : Side) (name : String) (sib : List (String × J)) : List (String × J) :=
-      sib ++ (sortDedup mask).filterMap fun k =>
+      ("$ref", .str "") :: sib ++ (sortDedup mask).filterMap fun k =>
         if (sib.lookup k).isSome then none else (s.resolvedKey name k).map (k, ·)
     let r := respelled os ns (eff os x so) (eff ns y sn)
     r.emitSets p

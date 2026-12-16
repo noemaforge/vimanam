@@ -112,6 +112,34 @@ import VimanamProofs
 #print axioms Vimanam.EnumReport.request_narrowing_breaking
 #print axioms Vimanam.EnumReport.request_widening_not_breaking
 
+#print axioms Vimanam.EnumConst.admitted_spec
+#print axioms Vimanam.EnumConst.admitted_none
+#print axioms Vimanam.EnumConst.valueSets_some
+#print axioms Vimanam.EnumConst.mem_members_removed
+#print axioms Vimanam.EnumConst.mem_members_added
+#print axioms Vimanam.EnumConst.members_cases
+#print axioms Vimanam.EnumConst.members_nil_iff
+#print axioms Vimanam.EnumConst.sets_silent_iff
+#print axioms Vimanam.EnumConst.sets_request_widening_not_breaking
+#print axioms Vimanam.EnumConst.sets_response_narrowing_nonBreaking
+#print axioms Vimanam.EnumConst.request_narrowing_breaking
+#print axioms Vimanam.EnumConst.response_widening_flagged
+#print axioms Vimanam.EnumConst.enum_to_const_silent
+#print axioms Vimanam.EnumConst.const_to_enum_silent
+#print axioms Vimanam.EnumConst.redundant_const_silent
+
+#print axioms Vimanam.NullBranch.positive_admits
+#print axioms Vimanam.NullBranch.skip_sound
+#print axioms Vimanam.NullBranch.null_change_keeps_the_row
+#print axioms Vimanam.NullBranch.report_unskipped
+#print axioms Vimanam.NullBranch.migration_silent
+#print axioms Vimanam.NullBranch.migration_back_silent
+#print axioms Vimanam.NullBranch.migration_was_breaking
+#print axioms Vimanam.NullBranch.dropped_nullable_still_breaking
+#print axioms Vimanam.NullBranch.firstRule_unsound
+#print axioms Vimanam.NullBranch.firstRule_counterexample_reported
+#print axioms Vimanam.NullBranch.strict_difference_is_visible
+
 #print axioms Vimanam.History.pre184_request_noop_breaking
 #print axioms Vimanam.History.pre184_response_noop_breaking
 #print axioms Vimanam.History.pre184_witnesses

@@ -788,9 +788,11 @@ struct Respelled<'a> {
     /// change. The sets are the members to
     /// compare; equal sets report nothing.
     value_sets: Option<(Vec<&'a Value>, Vec<&'a Value>)>,
-    /// Both sides admit `null`, one through `nullable: true` and the other
-    /// through a `{"type": "null"}` branch of `anyOf`/`oneOf` (the usual
-    /// OpenAPI 3.0 → 3.1 migration of a nullable wrapper).
+    /// Both sides positively admit `null` ([`admits_null`]): the usual case
+    /// is `nullable: true` on one side and a `{"type": "null"}` branch of
+    /// `anyOf` on the other, the OpenAPI 3.0 → 3.1 migration of a nullable
+    /// wrapper. `NullBranch.lean` proves the dropped record could only have
+    /// said that `null` came or went (`skip_sound`).
     nullability: bool,
 }
 
@@ -857,19 +859,36 @@ fn holds_ref(value: &Value) -> bool {
     }
 }
 
-/// Whether one schema object says outright that `null` is admitted:
-/// `nullable: true`, or an `anyOf`/`oneOf` branch that is exactly
-/// `{"type": "null"}`.
+/// Keywords that can reject `null` whatever else the object says. Every other
+/// keyword constrains one instance type (`minLength`, `properties`, ...) or is
+/// an annotation, so it lets `null` through.
+const NULL_REJECTING: [&str; 10] = [
+    "type",
+    "enum",
+    "const",
+    "allOf",
+    "oneOf",
+    "not",
+    "$ref",
+    "if",
+    "$dynamicRef",
+    "$recursiveRef",
+];
+
+/// Whether one schema object positively admits `null`
+/// (`NullBranch.lean`'s `positive`): it writes `nullable: true`, or it writes
+/// an `anyOf` with a branch that is exactly `{"type": "null"}` and no keyword
+/// that could still reject `null`. A `oneOf` branch is no witness: `oneOf`
+/// rejects `null` when another branch admits it too.
 fn admits_null(schema: &Map<String, Value>) -> bool {
     if schema.get("nullable") == Some(&Value::Bool(true)) {
         return true;
     }
-    ["anyOf", "oneOf"].iter().any(|key| {
-        schema
-            .get(*key)
-            .and_then(Value::as_array)
-            .is_some_and(|branches| branches.iter().any(is_null_type))
-    })
+    schema
+        .get("anyOf")
+        .and_then(Value::as_array)
+        .is_some_and(|branches| branches.iter().any(is_null_type))
+        && !NULL_REJECTING.iter().any(|key| schema.contains_key(*key))
 }
 
 fn is_null_type(branch: &Value) -> bool {
@@ -1092,17 +1111,47 @@ mod tests {
     #[test]
     fn nullable_moved_into_a_null_branch_is_not_a_nullability_change() {
         let wrapper = json!({"nullable": true, "allOf": [{"type": "string"}]});
-        for key in ["anyOf", "oneOf"] {
-            let branches = json!({key: [{"type": "string"}, {"type": "null"}]});
-            for (old, new) in [(&wrapper, &branches), (&branches, &wrapper)] {
-                let changes = value_changes(old, new);
-                assert!(
-                    changes.iter().all(|change| change.pointer != "/nullable"),
-                    "{old} -> {new}: {changes:?}"
-                );
-                assert_eq!(changes.len(), 2, "the composition rewrite stays for review");
-            }
+        let branches = json!({"anyOf": [{"type": "string"}, {"type": "null"}]});
+        for (old, new) in [(&wrapper, &branches), (&branches, &wrapper)] {
+            let changes = value_changes(old, new);
+            assert!(
+                changes.iter().all(|change| change.pointer != "/nullable"),
+                "{old} -> {new}: {changes:?}"
+            );
+            assert_eq!(changes.len(), 2, "the composition rewrite stays for review");
         }
+    }
+
+    /// A sibling keyword that can still reject `null` voids the branch as a
+    /// witness (`NullBranch.firstRule_unsound`): `type: string` beside the
+    /// `anyOf` refuses `null`, so the removal is real and stays Breaking.
+    #[test]
+    fn a_null_branch_beside_a_rejecting_keyword_is_no_witness() {
+        let removed_nullable = removed("/nullable", json!(true));
+        let old = json!({"type": "string", "nullable": true});
+        for sibling in [
+            json!({"type": "string"}),
+            json!({"enum": ["a"]}),
+            json!({"const": "a"}),
+            json!({"allOf": [{"type": "string"}]}),
+            json!({"oneOf": [{"type": "string"}]}),
+            json!({"not": {"type": "null"}}),
+            json!({"$ref": ""}),
+            json!({"if": {"type": "null"}}),
+        ] {
+            let mut new = json!({"anyOf": [{"minLength": 1}, {"type": "null"}]});
+            new.as_object_mut()
+                .unwrap()
+                .extend(sibling.as_object().unwrap().clone());
+            let changes = value_changes(&old, &new);
+            assert!(changes.contains(&removed_nullable), "{new}: {changes:?}");
+        }
+        // `oneOf` rejects `null` when another branch admits it as well.
+        let one_of = json!({"oneOf": [{}, {"type": "null"}]});
+        assert!(value_changes(&old, &one_of).contains(&removed_nullable));
+        // A keyword that only constrains another type lets `null` through.
+        let harmless = json!({"minLength": 1, "anyOf": [{"type": "string"}, {"type": "null"}]});
+        assert!(!value_changes(&old, &harmless).contains(&removed_nullable));
     }
 
     /// Without a branch that admits `null`, or with `nullable: false`, the

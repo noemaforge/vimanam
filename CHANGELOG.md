@@ -24,9 +24,17 @@ IDs; every other fact keeps its ID.
   reported per member at `/enum/<member>`; a pair that uses the same single
   keyword on both sides keeps that keyword's own facts.
 - `diff` no longer reports a `nullable` change when `nullable: true` moves into
-  a `{"type": "null"}` branch of `anyOf`/`oneOf`, the OpenAPI 3.0 → 3.1 rewrite
-  of a nullable `allOf` wrapper (#266). The request side was rated Breaking.
-  The composition rewrite is still reported for review.
+  a `{"type": "null"}` branch of `anyOf`, the OpenAPI 3.0 → 3.1 rewrite of a
+  nullable `allOf` wrapper (#266). The request side was rated Breaking. The
+  composition rewrite is still reported for review. The rule applies only when
+  no keyword beside the `anyOf` could still reject `null`; with one, or with a
+  `oneOf` branch, the `nullable` change is reported as before.
+
+### Added
+
+- Formal models `EnumConst.lean` and `NullBranch.lean` prove the two rules
+  above against the meaning of the keywords, and 1,872 vectors generated from
+  them are replayed through the Rust in `cargo test`.
 - `--split` and `--output-mode skill` accept an output directory below a
   symlinked directory, such as `/tmp` or `/var` on macOS (#264). A symlinked
   output directory, and a symlink inside the tree Vimanam manages, are still

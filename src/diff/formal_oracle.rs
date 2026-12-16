@@ -336,6 +336,44 @@ fn replay(rust: &str, cases: &[Value], seen: &mut BTreeSet<&'static str>) -> Vec
                         .collect(),
                 )
             }
+            "diff::value::diff_values on enum and const"
+            | "diff::value::diff_values on the nullable keyword" => {
+                let nullable_only = rust.ends_with("nullable keyword");
+                let mut out = Vec::new();
+                diff_values(&input[0], &input[1], &mut String::new(), &mut out);
+                Value::Array(
+                    out.into_iter()
+                        .filter(|value_change| {
+                            !nullable_only || value_change.pointer == "/nullable"
+                        })
+                        .map(|value_change| {
+                            let request = rate(
+                                ChangeKind::RequestSchemaChanged {
+                                    media_type: None,
+                                    change: value_change.clone(),
+                                    fail_closed: None,
+                                },
+                                seen,
+                            );
+                            let response = rate(
+                                ChangeKind::ResponseSchemaChanged {
+                                    media_type: None,
+                                    status: "200".into(),
+                                    change: value_change.clone(),
+                                    fail_closed: None,
+                                },
+                                seen,
+                            );
+                            json!([
+                                value_change.pointer,
+                                kind_tag(&value_change.kind),
+                                severity_name(request),
+                                severity_name(response)
+                            ])
+                        })
+                        .collect(),
+                )
+            }
             "diff::severity(ComponentSchemaChanged)" => {
                 let direction = match input[0].as_str().expect("direction") {
                     "request" => Direction::Request,
