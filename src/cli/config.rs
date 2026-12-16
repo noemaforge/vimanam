@@ -637,6 +637,9 @@ pub(crate) fn completion_command() -> Command {
         if sub.get_name() != "surface" {
             return sub;
         }
+        // Rebuild with only visible args: clap_complete's AOT generators do not
+        // filter hidden args (clap_mangen and --help do). Copy every command-level
+        // setting surface uses; a future setting must be copied here too.
         let mut visible = Command::new("surface");
         if let Some(about) = sub.get_about() {
             visible = visible.about(about.clone());

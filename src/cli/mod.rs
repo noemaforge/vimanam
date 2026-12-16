@@ -649,10 +649,7 @@ fn run_surface<W: Write>(
 
     let surface = JsonSurface::new(contract, sha, warnings);
     for warning in &surface.warnings {
-        match warning.code.as_str() {
-            "duplicate_graphql_member" => notice(&format!("vimanam: {}", warning.message)),
-            _ => notice(&format!("vimanam: warning: {}", warning.message)),
-        }
+        notice(&warning.stderr_line());
     }
     match &args.output {
         Some(path) => {

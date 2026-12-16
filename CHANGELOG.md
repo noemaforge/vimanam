@@ -65,8 +65,9 @@ changes no `vc2_` IDs (**Change ID impact: None** for that change).
   files/directories and introspection JSON. `contract` matches `.new.contract`
   of `vimanam diff FILE FILE --format json` for the same input and flags;
   supports `-o`, `--include-extensions` and `--exclude-extension` (OpenAPI
-  only); rejects Markdown-only conversion flags with status 1 before creating
-  output; rejects `--contract 1` with status 1; accepts `--no-report` as a
+  only); rejects Markdown-only conversion flags passed on `surface` with status
+  1 before creating output (flags placed before the `surface` subcommand remain
+  clap usage errors, exit 2); rejects `--contract 1` with status 1; accepts `--no-report` as a
   no-op; warnings cover OpenAPI `unparsed_definition` and GraphQL
   `duplicate_graphql_member` with `spec: "input"` and are also printed to
   stderr.

@@ -74,6 +74,18 @@ pub struct JsonWarning {
     pub message: String,
 }
 
+impl JsonWarning {
+    /// The stderr line for this warning: the legacy `vimanam: warning: ` prefix
+    /// for OpenAPI warnings, and the plain `vimanam: ` prefix for GraphQL
+    /// warnings (whose `message` matches the conversion warning text).
+    pub(crate) fn stderr_line(&self) -> String {
+        match self.code.as_str() {
+            "duplicate_graphql_member" => format!("vimanam: {}", self.message),
+            _ => format!("vimanam: warning: {}", self.message),
+        }
+    }
+}
+
 /// Standalone single-spec Contract v2 envelope (`vimanam surface`).
 ///
 /// Top-level key order is `schema_version`, `generator`, `file_sha256`,

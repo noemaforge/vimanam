@@ -143,4 +143,4 @@ vimanam man --out-dir <DIR>
 | `2` | Usage error (unknown flag, missing required argument, invalid flag value) |
 | `3` | `diff --fail-on-breaking` detected one or more breaking changes (full output written) |
 
-`vimanam surface` exits `0` or `1` only (it never emits exit `3`).
+`vimanam surface` exits `0` on success, `1` for input/adaptation errors and rejected Markdown-only flags, and `2` for CLI usage errors (missing `<FILE>`, unknown or `diff`-only flags, invalid values, or Markdown-only flags placed before `surface`); it never emits exit `3`.
