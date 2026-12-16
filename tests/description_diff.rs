@@ -73,7 +73,17 @@ fn assert_before_after(change: &Change, before: Value, after: Value) {
     assert_eq!(change.details["after"], after, "{change:#?}");
 }
 
-fn openapi_location(change: &Change) -> (&Option<String>, &Option<String>, &Option<String>, &Option<String>, &str, bool) {
+#[allow(clippy::type_complexity)]
+fn openapi_location(
+    change: &Change,
+) -> (
+    &Option<String>,
+    &Option<String>,
+    &Option<String>,
+    &Option<String>,
+    &str,
+    bool,
+) {
     match &change.native {
         NativeLocation::Openapi {
             method,
@@ -151,7 +161,9 @@ fn openapi_issue_247_reproduction_reports_field_and_per_value_enum_descriptions(
     assert!(openapi_all(&old, &new, DiffOptions::default()).is_empty());
     let old_doc = parse(&old);
     let new_doc = parse(&new);
-    let facts = openapi::diff_with_options(&old_doc, &new_doc, EndpointMatching::Exact, &[], opts()).unwrap();
+    let facts =
+        openapi::diff_with_options(&old_doc, &new_doc, EndpointMatching::Exact, &[], opts())
+            .unwrap();
     assert_eq!(facts.len(), 4, "{facts:#?}");
     assert!(facts.iter().all(|change| {
         change.severity == Severity::Review
@@ -209,7 +221,7 @@ fn openapi_issue_247_reproduction_reports_field_and_per_value_enum_descriptions(
         assert_eq!(path, &None);
         assert_eq!(parameter_in, &None);
         assert_eq!(status, &None);
-        assert_eq!(resolved, false);
+        assert!(!resolved);
         assert_eq!(
             pointer,
             &format!("/types/v1SpecVersion/enum/\"{name}\"/description")
@@ -229,7 +241,7 @@ fn openapi_issue_247_reproduction_reports_field_and_per_value_enum_descriptions(
     assert_eq!(path, &None);
     assert_eq!(parameter_in, &None);
     assert_eq!(status, &None);
-    assert_eq!(resolved, false);
+    assert!(!resolved);
     assert_eq!(
         pointer,
         "/types/v1ExportRequest/properties/spec_version/description"
@@ -301,12 +313,7 @@ fn assert_single_blob(facts: &[Change], old_raw: Option<&str>, new_raw: Option<&
     assert_before_after(change, before, after);
 }
 
-fn assert_per_value(
-    facts: &[Change],
-    key: &str,
-    before: Option<&str>,
-    after: Option<&str>,
-) {
+fn assert_per_value(facts: &[Change], key: &str, before: Option<&str>, after: Option<&str>) {
     let subject = contract::entity_id(
         Format::Openapi,
         EntityKind::Value,
@@ -413,12 +420,7 @@ fn openapi_enum_description_parser_matrix() {
         &ab,
     );
     assert!(facts.is_empty(), "{facts:#?}");
-    let facts = enum_pair(
-        Some(" - A: one\n - B: two"),
-        Some(" - A: one"),
-        &ab,
-        &ab,
-    );
+    let facts = enum_pair(Some(" - A: one\n - B: two"), Some(" - A: one"), &ab, &ab);
     assert_eq!(facts.len(), 1, "{facts:#?}");
     assert_per_value(&facts, "\"B\"", Some("two"), None);
 
@@ -446,8 +448,10 @@ fn openapi_enum_description_parser_matrix() {
         json!({"a": 1, "b": 2}),
         json!([1, "x"]),
     ];
-    let old = " - 1: old\n - true: yes\n - null: none\n - {\"a\":1,\"b\":2}: obj\n - [1,\"x\"]: arr";
-    let new = " - 1: new\n - true: yes\n - null: none\n - {\"a\":1,\"b\":2}: obj\n - [1,\"x\"]: arr";
+    let old =
+        " - 1: old\n - true: yes\n - null: none\n - {\"a\":1,\"b\":2}: obj\n - [1,\"x\"]: arr";
+    let new =
+        " - 1: new\n - true: yes\n - null: none\n - {\"a\":1,\"b\":2}: obj\n - [1,\"x\"]: arr";
     let facts = enum_pair(Some(old), Some(new), &values, &values);
     assert_eq!(facts.len(), 1, "{facts:#?}");
     assert_per_value(&facts, "1", Some("old"), Some("new"));
@@ -499,7 +503,11 @@ fn openapi_enum_description_parser_matrix() {
         &[json!("A")],
         &[json!("A")],
     );
-    assert_single_blob(&facts, Some(" - A: old\n - B: x"), Some(" - A: new\n - B: x"));
+    assert_single_blob(
+        &facts,
+        Some(" - A: old\n - B: x"),
+        Some(" - A: new\n - B: x"),
+    );
     let facts = enum_pair(
         Some(" - A: old\n - A: again"),
         Some(" - A: new\n - A: again"),
@@ -594,22 +602,34 @@ fn openapi_description_scope_service_operation_argument_result_and_components() 
     new["paths"]["/items"]["post"]["summary"] = json!("new summary");
     new["paths"]["/items"]["post"]["description"] = json!("new op");
     new["paths"]["/items"]["post"]["parameters"][0]["description"] = json!("new param");
-    new["paths"]["/items"]["post"]["parameters"][0]["schema"]["description"] = json!("new param schema");
-    new["paths"]["/items"]["post"]["responses"]["200"]["description"] = json!("new response object");
-    new["paths"]["/items"]["post"]["responses"]["200"]["content"]["application/json"]["schema"]["description"] = json!("new result schema");
+    new["paths"]["/items"]["post"]["parameters"][0]["schema"]["description"] =
+        json!("new param schema");
+    new["paths"]["/items"]["post"]["responses"]["200"]["description"] =
+        json!("new response object");
+    new["paths"]["/items"]["post"]["responses"]["200"]["content"]["application/json"]["schema"]["description"] =
+        json!("new result schema");
     new["components"]["schemas"]["Thing"]["description"] = json!("new thing");
     new["components"]["schemas"]["Thing"]["properties"]["list"]["description"] = json!("new list");
-    new["components"]["schemas"]["Thing"]["properties"]["list"]["items"]["description"] = json!("new item");
-    new["components"]["schemas"]["Thing"]["properties"]["neg"]["not"]["description"] = json!("new neg");
+    new["components"]["schemas"]["Thing"]["properties"]["list"]["items"]["description"] =
+        json!("new item");
+    new["components"]["schemas"]["Thing"]["properties"]["neg"]["not"]["description"] =
+        json!("new neg");
     new["components"]["schemas"]["Unionish"]["allOf"][0]["description"] = json!("new allof");
-    new["components"]["schemas"]["Holder"]["properties"]["version"]["description"] = json!("new sibling");
+    new["components"]["schemas"]["Holder"]["properties"]["version"]["description"] =
+        json!("new sibling");
 
     let old_doc = parse(&old);
     let new_doc = parse(&new);
-    let facts = openapi::diff_with_options(&old_doc, &new_doc, EndpointMatching::Exact, &[], opts()).unwrap();
+    let facts =
+        openapi::diff_with_options(&old_doc, &new_doc, EndpointMatching::Exact, &[], opts())
+            .unwrap();
     assert_eq!(facts.len(), 11, "{facts:#?}");
     assert!(facts.iter().all(|change| description_kind(change.kind)));
-    assert!(facts.iter().all(|change| change.severity == Severity::Review));
+    assert!(
+        facts
+            .iter()
+            .all(|change| change.severity == Severity::Review)
+    );
 
     let old_ids: std::collections::HashSet<_> = openapi::adapt(&old_doc)
         .entities
@@ -632,7 +652,10 @@ fn openapi_description_scope_service_operation_argument_result_and_components() 
     let service = find_fact(&facts, &service_id, "/description");
     assert_before_after(service, presence("old service"), presence("new service"));
     let (method, path, parameter_in, status, pointer, resolved) = openapi_location(service);
-    assert_eq!((method, path, parameter_in, status, resolved), (&None, &None, &None, &None, false));
+    assert_eq!(
+        (method, path, parameter_in, status, resolved),
+        (&None, &None, &None, &None, false)
+    );
     assert_eq!(pointer, "/services/S/description");
 
     let op_root = "/paths/~1items/post";
@@ -645,7 +668,7 @@ fn openapi_description_scope_service_operation_argument_result_and_components() 
     assert_eq!(parameter_in, &None);
     assert_eq!(status, &None);
     assert_eq!(pointer, "/description");
-    assert_eq!(resolved, false);
+    assert!(!resolved);
     assert!(
         facts.iter().all(|change| {
             change.details["before"] != json!({"present": true, "value": "old summary"})
@@ -667,17 +690,21 @@ fn openapi_description_scope_service_operation_argument_result_and_components() 
     assert_eq!(parameter_in.as_deref(), Some("query"));
     assert_eq!(status, &None);
     assert_eq!(pointer, "/description");
-    assert_eq!(resolved, false);
+    assert!(!resolved);
 
     let arg_schema = find_fact(&facts, &arg_id, "/schema/description");
-    assert_before_after(arg_schema, presence("old param schema"), presence("new param schema"));
+    assert_before_after(
+        arg_schema,
+        presence("old param schema"),
+        presence("new param schema"),
+    );
     let (method, path, parameter_in, status, pointer, resolved) = openapi_location(arg_schema);
     assert_eq!(method.as_deref(), Some("POST"));
     assert_eq!(path.as_deref(), Some("/items"));
     assert_eq!(parameter_in.as_deref(), Some("query"));
     assert_eq!(status, &None);
     assert_eq!(pointer, "/schema/description");
-    assert_eq!(resolved, false);
+    assert!(!resolved);
 
     let result_id = contract::entity_id(
         Format::Openapi,
@@ -685,20 +712,27 @@ fn openapi_description_scope_service_operation_argument_result_and_components() 
         "/paths/~1items/post/results/200",
     );
     let result = find_fact(&facts, &result_id, "/description");
-    assert_before_after(result, presence("old result schema"), presence("new result schema"));
+    assert_before_after(
+        result,
+        presence("old result schema"),
+        presence("new result schema"),
+    );
     let (method, path, parameter_in, status, pointer, resolved) = openapi_location(result);
     assert_eq!(method.as_deref(), Some("POST"));
     assert_eq!(path.as_deref(), Some("/items"));
     assert_eq!(parameter_in, &None);
     assert_eq!(status.as_deref(), Some("200"));
     assert_eq!(pointer, "/description");
-    assert_eq!(resolved, false);
+    assert!(!resolved);
 
     let thing_id = contract::entity_id(Format::Openapi, EntityKind::Type, "/types/Thing");
     let thing = find_fact(&facts, &thing_id, "/description");
     assert_before_after(thing, presence("old thing"), presence("new thing"));
     let (method, path, parameter_in, status, pointer, resolved) = openapi_location(thing);
-    assert_eq!((method, path, parameter_in, status, resolved), (&None, &None, &None, &None, false));
+    assert_eq!(
+        (method, path, parameter_in, status, resolved),
+        (&None, &None, &None, &None, false)
+    );
     assert_eq!(pointer, "/types/Thing/description");
 
     let list_id = contract::entity_id(
@@ -709,17 +743,24 @@ fn openapi_description_scope_service_operation_argument_result_and_components() 
     let list = find_fact(&facts, &list_id, "/description");
     assert_before_after(list, presence("old list"), presence("new list"));
     let (method, path, parameter_in, status, pointer, resolved) = openapi_location(list);
-    assert_eq!((method, path, parameter_in, status, resolved), (&None, &None, &None, &None, false));
+    assert_eq!(
+        (method, path, parameter_in, status, resolved),
+        (&None, &None, &None, &None, false)
+    );
     assert_eq!(pointer, "/types/Thing/properties/list/description");
     let list_items = find_fact(&facts, &list_id, "/items/description");
     assert_before_after(list_items, presence("old item"), presence("new item"));
     let (method, path, parameter_in, status, pointer, resolved) = openapi_location(list_items);
-    assert_eq!((method, path, parameter_in, status, resolved), (&None, &None, &None, &None, false));
+    assert_eq!(
+        (method, path, parameter_in, status, resolved),
+        (&None, &None, &None, &None, false)
+    );
     assert_eq!(pointer, "/types/Thing/properties/list/items/description");
     assert!(
         facts
             .iter()
-            .all(|change| !(change.subject == thing_id && change.details["pointer"] != "/description")),
+            .all(|change| !(change.subject == thing_id
+                && change.details["pointer"] != "/description")),
         "component property description must not duplicate onto the Type subject"
     );
 
@@ -732,14 +773,14 @@ fn openapi_description_scope_service_operation_argument_result_and_components() 
     assert_before_after(neg, presence("old neg"), presence("new neg"));
     let (_, _, _, _, pointer, resolved) = openapi_location(neg);
     assert_eq!(pointer, "/types/Thing/properties/neg/not/description");
-    assert_eq!(resolved, false);
+    assert!(!resolved);
 
     let union_id = contract::entity_id(Format::Openapi, EntityKind::Type, "/types/Unionish");
     let allof = find_fact(&facts, &union_id, "/allOf/0/description");
     assert_before_after(allof, presence("old allof"), presence("new allof"));
     let (_, _, _, _, pointer, resolved) = openapi_location(allof);
     assert_eq!(pointer, "/types/Unionish/allOf/0/description");
-    assert_eq!(resolved, false);
+    assert!(!resolved);
 
     let sibling_id = contract::entity_id(
         Format::Openapi,
@@ -750,7 +791,7 @@ fn openapi_description_scope_service_operation_argument_result_and_components() 
     assert_before_after(sibling, presence("old sibling"), presence("new sibling"));
     let (_, _, _, _, pointer, resolved) = openapi_location(sibling);
     assert_eq!(pointer, "/types/Holder/properties/version/description");
-    assert_eq!(resolved, false);
+    assert!(!resolved);
 }
 
 #[test]
@@ -798,10 +839,14 @@ fn openapi_description_operation_local_fields_values_and_multimedia_request_body
         }
     });
     let mut new = old.clone();
-    new["paths"]["/items"]["post"]["parameters"][0]["schema"]["properties"]["label"]["description"] = json!("new label");
-    new["paths"]["/items"]["post"]["parameters"][0]["schema"]["properties"]["filter"]["description"] = json!(" - X: new x\n - Y: same");
-    new["paths"]["/items"]["post"]["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["state"]["description"] = json!(" - ON: new on\n - OFF: same");
-    new["paths"]["/items"]["post"]["responses"]["200"]["content"]["application/json"]["schema"]["properties"]["note"]["description"] = json!("new note");
+    new["paths"]["/items"]["post"]["parameters"][0]["schema"]["properties"]["label"]["description"] =
+        json!("new label");
+    new["paths"]["/items"]["post"]["parameters"][0]["schema"]["properties"]["filter"]["description"] =
+        json!(" - X: new x\n - Y: same");
+    new["paths"]["/items"]["post"]["responses"]["200"]["content"]["application/json"]["schema"]["properties"]
+        ["state"]["description"] = json!(" - ON: new on\n - OFF: same");
+    new["paths"]["/items"]["post"]["responses"]["200"]["content"]["application/json"]["schema"]["properties"]
+        ["note"]["description"] = json!("new note");
     new["paths"]["/multi"]["post"]["requestBody"]["description"] = json!("new body");
 
     let facts = openapi_desc(&old, &new);
@@ -821,7 +866,7 @@ fn openapi_description_operation_local_fields_values_and_multimedia_request_body
     assert_eq!(parameter_in, &None);
     assert_eq!(status, &None);
     assert_eq!(pointer, "/properties/label/description");
-    assert_eq!(resolved, false);
+    assert!(!resolved);
 
     let value_id = contract::entity_id(
         Format::Openapi,
@@ -837,7 +882,7 @@ fn openapi_description_operation_local_fields_values_and_multimedia_request_body
     assert_eq!(parameter_in, &None);
     assert_eq!(status, &None);
     assert_eq!(pointer, "/properties/filter/enum/\"X\"/description");
-    assert_eq!(resolved, false);
+    assert!(!resolved);
 
     let result_value_id = contract::entity_id(
         Format::Openapi,
@@ -853,7 +898,7 @@ fn openapi_description_operation_local_fields_values_and_multimedia_request_body
     assert_eq!(parameter_in, &None);
     assert_eq!(status, &None);
     assert_eq!(pointer, "/properties/state/enum/\"ON\"/description");
-    assert_eq!(resolved, false);
+    assert!(!resolved);
 
     let note_id = contract::entity_id(
         Format::Openapi,
@@ -868,7 +913,7 @@ fn openapi_description_operation_local_fields_values_and_multimedia_request_body
     assert_eq!(parameter_in, &None);
     assert_eq!(status, &None);
     assert_eq!(pointer, "/properties/note/description");
-    assert_eq!(resolved, false);
+    assert!(!resolved);
 
     let body_facts: Vec<_> = facts
         .iter()
@@ -888,7 +933,7 @@ fn openapi_description_operation_local_fields_values_and_multimedia_request_body
         assert_eq!(parameter_in.as_deref(), Some("body"));
         assert_eq!(status, &None);
         assert_eq!(pointer, "/description");
-        assert_eq!(resolved, false);
+        assert!(!resolved);
         subjects.insert(change.subject.clone());
     }
     assert_eq!(subjects.len(), 2);
@@ -986,9 +1031,13 @@ fn openapi_description_non_surface_keywords_subjects_and_extension_rules() {
         "non-surface nodes never split enums per value: {facts:#?}"
     );
     assert!(
-        facts
-            .iter()
-            .all(|change| !matches!(change.native, NativeLocation::Openapi { method: Some(_), .. })),
+        facts.iter().all(|change| !matches!(
+            change.native,
+            NativeLocation::Openapi {
+                method: Some(_),
+                ..
+            }
+        )),
         "component schema walk stays component-scoped"
     );
 
@@ -1010,14 +1059,20 @@ fn openapi_description_non_surface_keywords_subjects_and_extension_rules() {
     }
 
     let neg_id = contract::entity_id(Format::Openapi, EntityKind::Type, "/types/Neg");
-    let neg_facts: Vec<_> = facts.iter().filter(|change| change.subject == neg_id).collect();
+    let neg_facts: Vec<_> = facts
+        .iter()
+        .filter(|change| change.subject == neg_id)
+        .collect();
     assert_eq!(neg_facts.len(), 3, "{neg_facts:#?}");
     let not = find_fact(&facts, &neg_id, "/not/description");
     assert_before_after(not, presence("old not"), presence("new not"));
     assert_eq!(openapi_location(not).4, "/types/Neg/not/description");
     let inner = find_fact(&facts, &neg_id, "/not/properties/inner/description");
     assert_before_after(inner, presence("old inner"), presence("new inner"));
-    assert_eq!(openapi_location(inner).4, "/types/Neg/not/properties/inner/description");
+    assert_eq!(
+        openapi_location(inner).4,
+        "/types/Neg/not/properties/inner/description"
+    );
     let enum_blob = find_fact(&facts, &neg_id, "/not/properties/e/description");
     assert_before_after(
         enum_blob,
@@ -1030,7 +1085,10 @@ fn openapi_description_non_surface_keywords_subjects_and_extension_rules() {
     );
 
     let pat_id = contract::entity_id(Format::Openapi, EntityKind::Type, "/types/Pat");
-    let pat_facts: Vec<_> = facts.iter().filter(|change| change.subject == pat_id).collect();
+    let pat_facts: Vec<_> = facts
+        .iter()
+        .filter(|change| change.subject == pat_id)
+        .collect();
     assert_eq!(pat_facts.len(), 2, "{pat_facts:#?}");
     let pat = find_fact(&facts, &pat_id, "/patternProperties/^x/description");
     assert_before_after(pat, presence("old pat"), presence("new pat"));
@@ -1038,7 +1096,11 @@ fn openapi_description_non_surface_keywords_subjects_and_extension_rules() {
         openapi_location(pat).4,
         "/types/Pat/patternProperties/^x/description"
     );
-    let pat_nested = find_fact(&facts, &pat_id, "/patternProperties/^x/properties/p/description");
+    let pat_nested = find_fact(
+        &facts,
+        &pat_id,
+        "/patternProperties/^x/properties/p/description",
+    );
     assert_before_after(pat_nested, presence("old p"), presence("new p"));
     assert_eq!(
         openapi_location(pat_nested).4,
@@ -1046,7 +1108,10 @@ fn openapi_description_non_surface_keywords_subjects_and_extension_rules() {
     );
 
     let tuple_id = contract::entity_id(Format::Openapi, EntityKind::Type, "/types/Tuple");
-    let tuple_facts: Vec<_> = facts.iter().filter(|change| change.subject == tuple_id).collect();
+    let tuple_facts: Vec<_> = facts
+        .iter()
+        .filter(|change| change.subject == tuple_id)
+        .collect();
     assert_eq!(tuple_facts.len(), 2, "{tuple_facts:#?}");
     let pre = find_fact(&facts, &tuple_id, "/prefixItems/0/description");
     assert_before_after(pre, presence(" - Z: old pre"), presence(" - Z: new pre"));
@@ -1094,22 +1159,21 @@ fn openapi_description_non_surface_keywords_subjects_and_extension_rules() {
     assert_before_after(root, presence("old type"), presence("new type"));
     assert!(
         facts.iter().all(|change| {
-            change.details["pointer"]
-                .as_str()
-                .is_none_or(|pointer| !pointer.contains("/default")
+            change.details["pointer"].as_str().is_none_or(|pointer| {
+                !pointer.contains("/default")
                     && !pointer.contains("/const")
                     && !pointer.contains("/example")
                     && !pointer.contains("/examples")
                     && !pointer.contains("/enum/")
-                    && !pointer.contains("x-extra"))
+                    && !pointer.contains("x-extra")
+            })
         }),
         "opaque keywords/extensions must not be walked: {facts:#?}"
     );
     // The description inside `default` remains an existing semantic constraint fact.
     assert!(
         all.iter().any(|change| {
-            !description_kind(change.kind)
-                && change.details["pointer"] == "/default/description"
+            !description_kind(change.kind) && change.details["pointer"] == "/default/description"
         }),
         "default description should remain a semantic constraint fact"
     );
@@ -1158,7 +1222,9 @@ fn openapi_description_facts_are_review_and_summary_invariants() {
         "components": {"schemas": {"Thing": {"type": "string", "description": "old type"}}}
     });
     let new_op = {
-        let text = serde_json::to_string(&old_op).unwrap().replace("old ", "new ");
+        let text = serde_json::to_string(&old_op)
+            .unwrap()
+            .replace("old ", "new ");
         serde_json::from_str::<Value>(&text).unwrap()
     };
     let document = json_contract::openapi_with_options(
@@ -1281,7 +1347,7 @@ message ExportRequest {
 #[test]
 fn protobuf_issue_247_reproduction_reports_enum_value_and_field_comments() {
     let (old, new) = issue_proto_pair();
-    let old_doc = proto_doc(&old);
+    let old_doc = proto_doc(old);
     let new_doc = proto_doc(new);
     assert!(protobuf::diff(&old_doc, &new_doc).unwrap().is_empty());
     assert!(
@@ -1343,13 +1409,9 @@ fn protobuf_issue_247_reproduction_reports_enum_value_and_field_comments() {
     );
 }
 
-fn descriptor_file(
-    path: &Path,
-    keep_source_info: bool,
-) -> prost_types::FileDescriptorProto {
+fn descriptor_file(path: &Path, keep_source_info: bool) -> prost_types::FileDescriptorProto {
     let source = protobuf::Document::read(path, &[]).unwrap();
-    let set =
-        prost_types::FileDescriptorSet::decode(source.descriptor_bytes.as_slice()).unwrap();
+    let set = prost_types::FileDescriptorSet::decode(source.descriptor_bytes.as_slice()).unwrap();
     let mut file = set.file.into_iter().next().unwrap();
     if !keep_source_info {
         file.source_code_info = None;
@@ -1358,10 +1420,8 @@ fn descriptor_file(
 }
 
 fn decode_files(files: Vec<prost_types::FileDescriptorProto>) -> protobuf::Document {
-    protobuf::Document::decode(
-        &prost_types::FileDescriptorSet { file: files }.encode_to_vec(),
-    )
-    .unwrap()
+    protobuf::Document::decode(&prost_types::FileDescriptorSet { file: files }.encode_to_vec())
+        .unwrap()
 }
 
 fn write_temp(dir: &Path, name: &str, text: &str) -> std::path::PathBuf {
@@ -1408,7 +1468,11 @@ extend Req {{
     )
 }
 
-fn proto_summary(old: &protobuf::Document, new: &protobuf::Document, changes: Vec<Change>) -> json_contract::Summary {
+fn proto_summary(
+    old: &protobuf::Document,
+    new: &protobuf::Document,
+    changes: Vec<Change>,
+) -> json_contract::Summary {
     json_contract::to_json(
         protobuf::adapt(old),
         protobuf::adapt(new),
@@ -1745,7 +1809,11 @@ fn gql_coordinate(change: &Change) -> &str {
     }
 }
 
-fn gql_summary(old: &graphql::Document, new: &graphql::Document, changes: Vec<Change>) -> json_contract::Summary {
+fn gql_summary(
+    old: &graphql::Document,
+    new: &graphql::Document,
+    changes: Vec<Change>,
+) -> json_contract::Summary {
     json_contract::to_json(
         graphql::adapt(old),
         graphql::adapt(new),
@@ -1852,10 +1920,7 @@ directive @tag(
     assert_eq!(summary.breaking, 0);
     assert_eq!(summary.non_breaking, 0);
     assert_eq!(summary.operations_changed, 1);
-    assert_eq!(
-        summary.breaking + summary.non_breaking + summary.review,
-        11
-    );
+    assert_eq!(summary.breaking + summary.non_breaking + summary.review, 11);
 
     // Focused ancestry checks.
     let focused = |old: &str, new: &str| {
@@ -1963,10 +2028,8 @@ directive @tag(
             }]
         }
     });
-    let intro = graphql::Document::from_introspection(
-        &serde_json::to_vec(&introspection).unwrap(),
-    )
-    .unwrap();
+    let intro = graphql::Document::from_introspection(&serde_json::to_vec(&introspection).unwrap())
+        .unwrap();
     let sdl = gql_doc(
         r#""""old query docs"""
 type Query {
@@ -2058,11 +2121,15 @@ fn description_facts_keep_existing_ids_and_default_output_identical() {
     .unwrap();
     assert_eq!(default, default_opts);
     assert!(!default.is_empty());
-    let with_desc = openapi::diff_with_options(&old_doc, &new_doc, EndpointMatching::Exact, &[], opts()).unwrap();
+    let with_desc =
+        openapi::diff_with_options(&old_doc, &new_doc, EndpointMatching::Exact, &[], opts())
+            .unwrap();
     assert_eq!(&with_desc[..default.len()], default.as_slice());
     let new_facts: Vec<_> = with_desc[default.len()..].to_vec();
     assert_eq!(new_facts.len(), 4);
-    let again = openapi::diff_with_options(&old_doc, &new_doc, EndpointMatching::Exact, &[], opts()).unwrap();
+    let again =
+        openapi::diff_with_options(&old_doc, &new_doc, EndpointMatching::Exact, &[], opts())
+            .unwrap();
     assert_eq!(with_desc, again);
     assert_eq!(openapi::adapt(&old_doc), openapi::adapt(&parse(&old)));
     let _ = &mut old;
@@ -2096,11 +2163,7 @@ message M {
             .expect("existing fact ID preserved");
         assert_eq!(same, existing);
     }
-    assert_eq!(
-        with_desc.len(),
-        default.len() + 1,
-        "{with_desc:#?}"
-    );
+    assert_eq!(with_desc.len(), default.len() + 1, "{with_desc:#?}");
     assert_eq!(
         with_desc,
         protobuf::diff_with_options(&old_doc, &new_doc, opts()).unwrap()
@@ -2157,13 +2220,19 @@ fn description_facts_full_and_without_surfaces_parity() {
         breaking: full.summary.breaking,
         non_breaking: full.summary.non_breaking,
         review: full.summary.review,
-        accepted: full.summary.accepted.clone(),
+        accepted: full.summary.accepted,
     };
     let without = full.without_surfaces();
     assert_eq!(without.changes, full_changes);
     assert_eq!(without.summary.review, full_summary.review);
-    assert_eq!(without.summary.operations_changed, full_summary.operations_changed);
-    assert_eq!(without.changes.iter().map(|c| &c.id).collect::<Vec<_>>(), full_changes.iter().map(|c| &c.id).collect::<Vec<_>>());
+    assert_eq!(
+        without.summary.operations_changed,
+        full_summary.operations_changed
+    );
+    assert_eq!(
+        without.changes.iter().map(|c| &c.id).collect::<Vec<_>>(),
+        full_changes.iter().map(|c| &c.id).collect::<Vec<_>>()
+    );
     assert_eq!(old_contract, openapi::adapt(&old_doc));
     assert_eq!(new_contract, openapi::adapt(&new_doc));
 
@@ -2212,25 +2281,99 @@ fn description_facts_full_and_without_surfaces_parity() {
 
 #[test]
 fn description_options_api_defaults_off() {
-    assert_eq!(DiffOptions::default(), DiffOptions { report_descriptions: false });
+    assert_eq!(
+        DiffOptions::default(),
+        DiffOptions {
+            report_descriptions: false
+        }
+    );
 
     let (old, new) = issue_openapi_pair();
     let old_doc = parse(&old);
     let new_doc = parse(&new);
     assert!(openapi::diff(&old_doc, &new_doc).unwrap().is_empty());
-    assert!(openapi::diff_with(&old_doc, &new_doc, EndpointMatching::Exact).unwrap().is_empty());
-    assert!(openapi::diff_with_extensions(&old_doc, &new_doc, EndpointMatching::Exact, &[]).unwrap().is_empty());
-    assert!(openapi::diff_with_options(&old_doc, &new_doc, EndpointMatching::Exact, &[], DiffOptions::default()).unwrap().is_empty());
+    assert!(
+        openapi::diff_with(&old_doc, &new_doc, EndpointMatching::Exact)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        openapi::diff_with_extensions(&old_doc, &new_doc, EndpointMatching::Exact, &[])
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        openapi::diff_with_options(
+            &old_doc,
+            &new_doc,
+            EndpointMatching::Exact,
+            &[],
+            DiffOptions::default()
+        )
+        .unwrap()
+        .is_empty()
+    );
     assert_eq!(
-        openapi::diff_with_options(&old_doc, &new_doc, EndpointMatching::Exact, &[], opts()).unwrap().len(),
+        openapi::diff_with_options(&old_doc, &new_doc, EndpointMatching::Exact, &[], opts())
+            .unwrap()
+            .len(),
         4
     );
-    assert!(json_contract::openapi(&old_doc, &new_doc, None, "a", "b").unwrap().changes.is_empty());
-    assert!(json_contract::openapi_with(&old_doc, &new_doc, None, "a", "b", EndpointMatching::Exact).unwrap().changes.is_empty());
-    assert!(json_contract::openapi_with_extensions(&old_doc, &new_doc, None, "a", "b", EndpointMatching::Exact, &[]).unwrap().changes.is_empty());
-    assert!(json_contract::openapi_with_options(&old_doc, &new_doc, None, "a", "b", EndpointMatching::Exact, &[], DiffOptions::default()).unwrap().changes.is_empty());
+    assert!(
+        json_contract::openapi(&old_doc, &new_doc, None, "a", "b")
+            .unwrap()
+            .changes
+            .is_empty()
+    );
+    assert!(
+        json_contract::openapi_with(&old_doc, &new_doc, None, "a", "b", EndpointMatching::Exact)
+            .unwrap()
+            .changes
+            .is_empty()
+    );
+    assert!(
+        json_contract::openapi_with_extensions(
+            &old_doc,
+            &new_doc,
+            None,
+            "a",
+            "b",
+            EndpointMatching::Exact,
+            &[]
+        )
+        .unwrap()
+        .changes
+        .is_empty()
+    );
+    assert!(
+        json_contract::openapi_with_options(
+            &old_doc,
+            &new_doc,
+            None,
+            "a",
+            "b",
+            EndpointMatching::Exact,
+            &[],
+            DiffOptions::default()
+        )
+        .unwrap()
+        .changes
+        .is_empty()
+    );
     assert_eq!(
-        json_contract::openapi_with_options(&old_doc, &new_doc, None, "a", "b", EndpointMatching::Exact, &[], opts()).unwrap().changes.len(),
+        json_contract::openapi_with_options(
+            &old_doc,
+            &new_doc,
+            None,
+            "a",
+            "b",
+            EndpointMatching::Exact,
+            &[],
+            opts()
+        )
+        .unwrap()
+        .changes
+        .len(),
         4
     );
 
@@ -2238,12 +2381,30 @@ fn description_options_api_defaults_off() {
     let old_proto = proto_doc(old_proto_text);
     let new_proto = proto_doc(new_proto_text);
     assert!(protobuf::diff(&old_proto, &new_proto).unwrap().is_empty());
-    assert!(protobuf::diff_with_options(&old_proto, &new_proto, DiffOptions::default()).unwrap().is_empty());
-    assert_eq!(protobuf::diff_with_options(&old_proto, &new_proto, opts()).unwrap().len(), 4);
+    assert!(
+        protobuf::diff_with_options(&old_proto, &new_proto, DiffOptions::default())
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        protobuf::diff_with_options(&old_proto, &new_proto, opts())
+            .unwrap()
+            .len(),
+        4
+    );
 
     let old_gql = gql_doc(r#"type Query { """old field""" ok: Boolean }"#);
     let new_gql = gql_doc(r#"type Query { """new field""" ok: Boolean }"#);
     assert!(graphql::diff(&old_gql, &new_gql).unwrap().is_empty());
-    assert!(graphql::diff_with_options(&old_gql, &new_gql, DiffOptions::default()).unwrap().is_empty());
-    assert_eq!(graphql::diff_with_options(&old_gql, &new_gql, opts()).unwrap().len(), 1);
+    assert!(
+        graphql::diff_with_options(&old_gql, &new_gql, DiffOptions::default())
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        graphql::diff_with_options(&old_gql, &new_gql, opts())
+            .unwrap()
+            .len(),
+        1
+    );
 }

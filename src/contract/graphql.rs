@@ -2516,7 +2516,12 @@ impl Facts<'_> {
                 );
                 continue;
             };
-            self.description(entity_kind, &c, o.description.as_deref(), n.description.as_deref());
+            self.description(
+                entity_kind,
+                &c,
+                o.description.as_deref(),
+                n.description.as_deref(),
+            );
             if o.ty != n.ty {
                 let compat = input_compat(&o.ty, &n.ty, n.default.is_some());
                 let same_named_shape = o.ty.strip_non_null() == n.ty.strip_non_null();
@@ -2603,7 +2608,12 @@ impl Facts<'_> {
                 );
                 continue;
             };
-            self.description(entity_kind, &c, o.description.as_deref(), n.description.as_deref());
+            self.description(
+                entity_kind,
+                &c,
+                o.description.as_deref(),
+                n.description.as_deref(),
+            );
             if o.ty != n.ty {
                 let compat = output_compat(&o.ty, &n.ty);
                 let only_nullability = o.ty.strip_non_null() == n.ty.strip_non_null();

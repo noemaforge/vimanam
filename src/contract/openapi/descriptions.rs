@@ -161,10 +161,8 @@ fn parse_enum_value_descriptions(
         let after_colon = &rest[token.len() + 1..];
         let text = if after_colon.is_empty() {
             ""
-        } else if let Some(text) = after_colon.strip_prefix(' ') {
-            text
         } else {
-            return None;
+            after_colon.strip_prefix(' ')?
         };
         if parsed.contains_key(key) {
             return None;
@@ -335,14 +333,7 @@ fn compare_schema_pair(
             }
         }
     } else if old_desc != new_desc {
-        emit_description_changed(
-            facts,
-            subject,
-            schema_pointer,
-            node_rel,
-            old_desc,
-            new_desc,
-        );
+        emit_description_changed(facts, subject, schema_pointer, node_rel, old_desc, new_desc);
     }
 
     let (Some(old_obj), Some(new_obj)) = (old_node.as_object(), new_node.as_object()) else {
@@ -360,10 +351,10 @@ fn compare_schema_pair(
                 continue;
             };
             let escaped = escape(name);
-            let child_schema_pointer = child_pointer(schema_pointer, &format!("properties/{escaped}"));
+            let child_schema_pointer =
+                child_pointer(schema_pointer, &format!("properties/{escaped}"));
             if surface_created {
-                let child_coordinate =
-                    format!("{root_coordinate}{child_schema_pointer}");
+                let child_coordinate = format!("{root_coordinate}{child_schema_pointer}");
                 let field_id = entity_id(Format::Openapi, EntityKind::Field, &child_coordinate);
                 let field = Subject {
                     kind: SubjectKind::Field,
@@ -458,7 +449,12 @@ fn compare_schema_pair(
     // Non-surface schema maps: known JSON Schema keywords (typed or stored in
     // `Schema.extensions`), always walked under the current owning subject and
     // never surface-created.
-    for key in ["patternProperties", "definitions", "$defs", "dependentSchemas"] {
+    for key in [
+        "patternProperties",
+        "definitions",
+        "$defs",
+        "dependentSchemas",
+    ] {
         if let (Some(old_map), Some(new_map)) = (
             old_obj.get(key).and_then(Value::as_object),
             new_obj.get(key).and_then(Value::as_object),
@@ -579,13 +575,7 @@ pub(super) fn description_facts(
             subject_id,
             service.description.as_deref(),
             next.description.as_deref(),
-            openapi_native(
-                None,
-                None,
-                None,
-                None,
-                &format!("{coordinate}/description"),
-            ),
+            openapi_native(None, None, None, None, &format!("{coordinate}/description")),
         );
     }
 
@@ -672,14 +662,7 @@ pub(super) fn description_facts(
                 status: None,
             };
             compare_schema_pair(
-                &mut facts,
-                &old_value,
-                &new_value,
-                &arg_path,
-                "",
-                "",
-                &subject,
-                true,
+                &mut facts, &old_value, &new_value, &arg_path, "", "", &subject, true,
             );
         }
 

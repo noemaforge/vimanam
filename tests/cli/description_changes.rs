@@ -31,7 +31,10 @@ fn write_value(dir: &Path, name: &str, value: &Value) -> String {
 }
 
 fn description_kind(kind: &str) -> bool {
-    matches!(kind, "description_changed" | "enum_value_description_changed")
+    matches!(
+        kind,
+        "description_changed" | "enum_value_description_changed"
+    )
 }
 
 fn issue_openapi_pair() -> (Value, Value) {
@@ -196,9 +199,18 @@ fn diff_report_descriptions_openapi_reproduction_json_markdown_omit_surfaces() {
     let md = run_diff(&[&old, &new, "--report-descriptions"]);
     assert_eq!(code(&md), 0, "{}", text(&md.stderr));
     let md = text(&md.stdout);
-    assert!(md.contains("### Independent type, pagination, and description facts"), "{md}");
-    assert!(!md.contains("### Independent type and pagination facts"), "{md}");
-    assert!(md.contains("Operation-, service-, and enum-value description facts"), "{md}");
+    assert!(
+        md.contains("### Independent type, pagination, and description facts"),
+        "{md}"
+    );
+    assert!(
+        !md.contains("### Independent type and pagination facts"),
+        "{md}"
+    );
+    assert!(
+        md.contains("Operation-, service-, and enum-value description facts"),
+        "{md}"
+    );
     assert!(md.contains("**v2 summary:** 0 operations added, 0 removed, 0 changed; 0 breaking, 0 non-breaking, 4 to review"), "{md}");
     assert!(md.contains("enum value description changed"), "{md}");
     assert!(md.contains("description changed"), "{md}");
@@ -327,15 +339,13 @@ directive @tag("""old tag name docs""" name: String) on FIELD_DEFINITION
     assert!(md.contains("DESCRIPTION_CHANGED"), "{md}");
     assert!(md.contains("Query.item"), "{md}");
     assert!(md.contains("enum_value_description_changed"), "{md}");
-    let context = run_diff(&[
-        &old_gql,
-        &new_gql,
-        "--report-descriptions",
-        "--context",
-    ]);
+    let context = run_diff(&[&old_gql, &new_gql, "--report-descriptions", "--context"]);
     assert_eq!(code(&context), 0, "{}", text(&context.stderr));
     let context_text = text(&context.stdout);
-    assert!(context_text.contains("## Focused context"), "{context_text}");
+    assert!(
+        context_text.contains("## Focused context"),
+        "{context_text}"
+    );
     assert!(context_text.contains("Query.item"), "{context_text}");
 
     // Non-vacuous GraphQL SDL vs introspection description diff.
@@ -526,7 +536,11 @@ fn diff_report_descriptions_requires_contract_2_before_output() {
         output.to_str().unwrap(),
     ]);
     assert_eq!(code(&out), 0, "{}", text(&out.stderr));
-    assert!(fs::read_to_string(&output).unwrap().contains("description changed"));
+    assert!(
+        fs::read_to_string(&output)
+            .unwrap()
+            .contains("description changed")
+    );
 
     // v1 output without the flag remains the legacy contract.
     let v1_md = run_diff(&[&old, &new, "--contract", "1"]);
@@ -601,18 +615,13 @@ fn diff_report_descriptions_accept_report_extension_and_gitref_flags() {
             .count(),
         2
     );
-    assert!(
-        accepted_doc.get("warnings").is_none(),
-        "{accepted_doc:#?}"
-    );
+    assert!(accepted_doc.get("warnings").is_none(), "{accepted_doc:#?}");
 
     let stale_id = format!("vc2_{}", "0".repeat(64));
     let stale_accept = write_text(
         dir.path(),
         "stale.toml",
-        &format!(
-            "[[accept]]\nid = \"{stale_id}\"\nreason = \"stale\"\n"
-        ),
+        &format!("[[accept]]\nid = \"{stale_id}\"\nreason = \"stale\"\n"),
     );
     let stale = run_diff(&[
         &old,
@@ -723,7 +732,10 @@ fn diff_report_descriptions_accept_report_extension_and_gitref_flags() {
     ]);
     assert_eq!(code(&policy), 0, "{}", text(&policy.stderr));
     let policy_text = text(&policy.stdout);
-    assert!(policy_text.contains("Deprecation removal policy enabled"), "{policy_text}");
+    assert!(
+        policy_text.contains("Deprecation removal policy enabled"),
+        "{policy_text}"
+    );
     assert!(policy_text.contains("## Needs review (4)"), "{policy_text}");
     assert!(policy_text.contains("surface changed"), "{policy_text}");
 
@@ -835,7 +847,10 @@ fn diff_report_descriptions_surface_rejected_and_help_man_completions() {
         "{diff_man}"
     );
     let surface_man = fs::read_to_string(man_dir.path().join("vimanam-surface.1")).unwrap();
-    assert!(!surface_man.contains("report-descriptions"), "{surface_man}");
+    assert!(
+        !surface_man.contains("report-descriptions"),
+        "{surface_man}"
+    );
     let surface_help = vimanam().args(["surface", "--help"]).output().unwrap();
     assert!(!text(&surface_help.stdout).contains("--report-descriptions"));
 
@@ -877,20 +892,12 @@ fn diff_report_descriptions_default_byte_identity() {
         text(&description_only.stdout),
         "# API Diff: Demo 1.0 → 1.0\n\n**Summary:** No changes.\n"
     );
-    let json = parse_stdout(&run_diff(&[
-        &old,
-        &new,
-        "--format",
-        "json",
-    ]));
+    let json = parse_stdout(&run_diff(&[&old, &new, "--format", "json"]));
     assert_eq!(json["changes"], json!([]));
     assert_eq!(json["summary"]["review"], 0);
     assert_eq!(json["summary"]["operations_changed"], 0);
     // Surfaces match the standalone `surface` subcommand.
-    let surface_old = vimanam()
-        .args(["surface", &old])
-        .output()
-        .unwrap();
+    let surface_old = vimanam().args(["surface", &old]).output().unwrap();
     assert_eq!(code(&surface_old), 0);
     let surface_doc = parse_stdout(&surface_old);
     assert_eq!(json["old"]["contract"], surface_doc["contract"]);
