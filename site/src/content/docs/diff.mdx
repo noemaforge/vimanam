@@ -163,6 +163,27 @@ The old snapshot must carry the native deprecation marker. OpenAPI supports oper
 
 The policy applies to Markdown and v2 JSON, and is rejected for v1 JSON. With it enabled, OpenAPI Markdown uses v2 verdicts for its breaking gate; otherwise Markdown and v1 JSON use legacy verdicts. IDs and impact dimensions remain unchanged. Move ambiguity and unsupported or unproven removals retain their original verdicts. See the [full policy and coverage](https://github.com/noemaforge/vimanam/blob/main/docs/deprecation-removal-policy.md).
 
+## Accepting known breaking changes
+
+Use `--accept FILE` (repeatable) to accept known changes by exact change ID. If no `--accept` is passed, Vimanam probes `.vimanam/accept.toml` relative to the process current working directory only; an absent file is silent. Explicit `--accept` files replace default discovery and merge in command-line order. Accept-file read, parse, and validation errors exit `1` before any input or output file is created.
+
+```toml
+# .vimanam/accept.toml
+[[accept]]
+id = "vc2_6cfe1d7e93fe..." # required: vc1_ or vc2_ + 64 lowercase hex
+reason = "GET /v1/items removal, announced 2026-09-01; clients migrated" # required
+expires = "2027-03-01" # optional quoted YYYY-MM-DD string, inclusive through this UTC date
+path = "GET /v1/items" # optional exact OpenAPI operation identity (webhooks: "POST webhooks/NAME")
+coordinate = "/properties/id/type" # optional exact native coordinate
+```
+
+- **Exact IDs and namespaces.** Matching is byte-for-byte on the change ID. `vc1_` entries apply only to OpenAPI `--format json --contract 1`; `vc2_` entries apply to every other diff output (OpenAPI v2 JSON, all Markdown, Protobuf, GraphQL). Entries from the other namespace are silently ignored for that run — not matched, not expired-checked, not warned, and not counted by `--strict-accept` — so one file can serve v1 and v2 runs. A `vc1_` typo in a v2 run produces no signal.
+- **Narrowing only.** `path` and `coordinate` never broaden a match; when both are present both must match the same change. `path` is `"METHOD path"` for OpenAPI path operations or `"METHOD webhooks/NAME"` for webhooks, and never matches component/type/service facts (which have no method/path). `coordinate` matches a non-empty OpenAPI `native.pointer` (a relative schema/surface pointer such as `/properties/x/type`, not a document JSON pointer), a GraphQL schema coordinate, or a Protobuf fully qualified symbol; OpenAPI operation facts with an empty pointer never match `coordinate` (use `path`), and v1 records never match it. An ID match whose path/coordinate does not match is reported as a scope-mismatch warning and is not applied.
+- **Expiry, stale, and strict.** `expires` is inclusive through that UTC calendar date. `--evaluation-date` works standalone for accept expiry (defaulting to the current UTC date only when an active entry has `expires`); standalone it does not enable removal policy or change removal-policy verdicts. Expired entries stop applying and warn; IDs matching no change warn stale; scope mismatches warn. Warnings go to stderr and v2 JSON `warnings` (`spec: "accept"`, `pointer` is the accept entry ID), and appear as `> **Warning:**` blocks in Markdown; v1 JSON keeps its frozen envelope (stderr only). `--strict-accept` fails with exit `1` when any active entry is expired, stale, or scope-mismatched, **after the complete report has been written and flushed** — do not delete `-o` output on exit `1`. Strict failure takes precedence over `--fail-on-breaking` exit `3`.
+- **Visibility and gates.** Accepted changes are never dropped: v2 and v1 JSON records gain `accepted: true` and `accept_reason` (omitted when absent and excluded from `vc1_`/`vc2_` hashes), `summary.accepted` counts accepted changes by severity while severity totals still include them, Markdown marks accepted rows `(accepted)` and adds an `## Accepted changes (N)` table, and `--fail-on-breaking` ignores accepted breaking changes. Acceptance applies to any severity; only accepted Breaking affects gates. Removal policy runs first, then acceptance, so an accepted change that policy downgraded counts as accepted review.
+- **Default discovery is process cwd only.** Vimanam does not search upward, discover a Git worktree root, or fall back to the input directory. Git-ref input resolution can find a spec from the repository root even when invoked in a subdirectory, while `.vimanam/accept.toml` discovery still uses that subdirectory's cwd; pass explicit `--accept` (the CI action runs at the repository root, so default pickup works there).
+- **Legacy Markdown vs v2 gate divergence.** OpenAPI default Markdown keeps the legacy gate basis, excluding a legacy row when every v2 fact mapped to it is accepted; v2 JSON and removal-policy Markdown gate on `summary.breaking > summary.accepted.breaking`. For a shared-component own edit, a normal `component_schema_changed` fact `vc2_C` and an independent named-type fact `vc2_T` (with `same_edit_as: ["vc2_C"]`) are both breaking. Accepting only `vc2_C` clears default Markdown's legacy row while v2 JSON/removal-policy Markdown still exit `3` on `vc2_T`; accepting only `vc2_T` leaves both gates failing because `vc2_C` remains unaccepted; accept **both** IDs to clear both outputs. A skipped deprecation-pointer legacy row with no corresponding v2 fact is treated as non-gating in default Markdown.
+
 ## OpenAPI Markdown and v2 findings
 
 OpenAPI Markdown includes the legacy report plus a separately labeled v2 summary and independent named-type and pagination findings. The summaries can differ because v2 includes additional facts and verdicts. Named-type edits inherit the strictest matching request or response use verdict; unmatched edits remain review. Pagination inference remains review-only, although underlying schema or argument changes can independently break. Independent named-type facts that describe the same own-schema edit as a `component_schema_changed` fact also carry `same_edit_as` with that component fact's `vc2_` ID (sorted ascending and deduplicated; omitted when empty) in v2 JSON.
@@ -178,9 +199,10 @@ Pass `--report` to append a `Deltas` section comparing both versions:
 
 | Exit code | Meaning |
 |---:|---|
-| `0` | Diff completed cleanly, or `--fail-on-breaking` was not set, or only non-breaking/review changes exist |
-| `1` | Input, parse, Git-ref, or flag validation error (no output file created) |
-| `3` | Breaking changes found when `--fail-on-breaking` is enabled (complete report is written before exiting) |
+| `0` | Diff completed cleanly, or `--fail-on-breaking` was not set, or only non-breaking/review/accepted changes exist |
+| `1` | Input, parse, Git-ref, flag validation, or accept-file read/parse/validation error (no output file created); or `--strict-accept` failed on an expired, stale, or scope-mismatched entry **after the report was written and flushed** (do not delete `-o` output on this exit) |
+| `2` | Usage error (unknown flag, missing required argument, invalid flag value) |
+| `3` | Non-accepted breaking changes found when `--fail-on-breaking` is enabled (complete report is written before exiting) |
 
 <Aside type="note" title="Review changes never fail CI">
   Changes classified as `review` — such as OpenAPI pagination changes, default-value changes, or GraphQL output enum additions — appear in the report and JSON output but never trigger exit code `3`.

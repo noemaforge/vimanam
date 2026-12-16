@@ -57,6 +57,38 @@ On a pull request, the action defaults to the PR base SHA and compares it with t
 
 The action writes JSON and Markdown reports, adds the Markdown to the job summary, and exposes `breaking`, `non_breaking`, and `review` counts. Breaking changes fail the step with exit code 3 after the reports are written. Set `fail-on-breaking: false` for a warning-only check. Optional PR comments use `comment: true` and require `pull-requests: write`. On fork PRs with a read-only token, the action skips the comment and still runs the gate.
 
+### Accept known breaking changes in CI
+
+Commit `.vimanam/accept.toml` at the repository root so the action (which runs at the repository root) picks it up by default; explicit `--accept FILE` files replace default discovery. The action passes CLI flags through `extra-args`, one argument per line:
+
+```toml
+# .vimanam/accept.toml
+[[accept]]
+id = "vc2_6cfe1d7e93fe..." # required: vc1_ or vc2_ + 64 lowercase hex
+reason = "GET /v1/items removal, announced 2026-09-01; clients migrated" # required
+expires = "2027-03-01" # optional quoted YYYY-MM-DD string, inclusive through this UTC date
+path = "GET /v1/items" # optional exact OpenAPI operation identity
+coordinate = "/properties/id/type" # optional exact native coordinate
+```
+
+```yaml
+- uses: noemaforge/vimanam-action@2f1bd08566347dff7484e4606884a349736d07fe # v2
+  with:
+    version: v2.6.0
+    mode: breaking-check
+    spec: api/openapi.yaml
+    report: true
+    extra-args: |
+      --accept .vimanam/accept.toml
+      --strict-accept
+```
+
+- `vc1_` entries are active only for OpenAPI `--format json --contract 1`; `vc2_` entries are active for every other output (OpenAPI v2 JSON, all Markdown, Protobuf and GraphQL). Entries of the other namespace are silently ignored, including by `--strict-accept`, so one accept file can serve v1 and v2 runs. Matching is exact by ID; optional `path`/`coordinate` only narrow.
+- Accepted changes stay visible in JSON (`accepted: true`, `accept_reason`, `summary.accepted` by severity; severity totals still include them) and Markdown (rows marked `(accepted)` plus an `## Accepted changes (N)` table), and are excluded from `--fail-on-breaking`. Accepted fields are excluded from `vc1_`/`vc2_` IDs. Expired, stale, and scope-mismatched entries warn (stderr, v2 JSON `warnings`, Markdown warning blocks; v1 JSON stderr only).
+- `--strict-accept` fails with exit `1` if any active entry is expired, stale, or scope-mismatched. The complete report is written and flushed **before** the strict exit `1`, so do not delete `-o` output on exit `1`. Strict failure takes precedence over `--fail-on-breaking` exit `3`.
+- Default `.vimanam/accept.toml` discovery uses the process current working directory only — no upward search or Git worktree discovery. A Git-ref diff run from a subdirectory can resolve its spec from the repository root while missing `<repo>/.vimanam/accept.toml`; pass an explicit `--accept` path there (the action runs at the repository root).
+- OpenAPI default Markdown and v2 JSON/removal-policy Markdown can diverge on `same_edit_as`-linked shared-component facts: accept both the component fact and the linked independent type fact to clear both outputs.
+
 ### Keep committed Markdown fresh
 
 ```yaml
@@ -105,7 +137,7 @@ Vimanam splits optional format and transport adapters into opt-in Cargo features
 | `protobuf` | Pure-Rust `.proto` compiler (`protox`) and `FileDescriptorSet` decoder/differ |
 | `graphql` | GraphQL SDL (`apollo-parser`) and introspection JSON parser/differ |
 | `gitrefs` | Git-ref blob loading and rename-following history resolver |
-| `cli` | Binary CLI (`clap`, shell completions, man pages, `env_logger`) plus all adapters above |
+| `cli` | Binary CLI (`clap`, shell completions, man pages, `env_logger`, `toml` for accept files) plus all adapters above |
 
 Add Vimanam with default features off and enable only the adapters you need (omitting `clap`, shell completion generators, `env_logger`, and unused parsers from your dependency graph):
 
@@ -131,6 +163,8 @@ cargo check --target wasm32-unknown-unknown --no-default-features --features ope
 Cargo records the current release with a caret requirement, which accepts later minor releases. A minor release can change the library API: check the changelog's `### Library API breaks` notes before upgrading. If your code builds Vimanam's types as struct literals or matches their fields without `..`, pin the minor version you use with a tilde requirement (`version = "~MAJOR.MINOR"` in the `vimanam` entry of `Cargo.toml`).
 
 Core library modules never write to stdout or stderr; diagnostics return as structured values so callers control output and logging.
+
+Accept-file loading (`--accept`, `.vimanam/accept.toml`) is CLI-only and is not part of the core library. This release adds `accepted`/`accept_reason` fields to `contract::Change` and `diff::json::JsonChange`, adds `accepted: AcceptedSummary` to `contract::json::Summary` and `diff::json::JsonSummary`, and adds `Summary::has_breaking`/`JsonDiff::has_breaking`; update struct literals and exhaustive matches (see the changelog's Library API breaks). Accepted fields are context, excluded from IDs, and omitted when absent, so existing JSON remains valid and default output bytes are unchanged.
 
 ### Parse, adapt, and diff OpenAPI in Rust
 

@@ -58,6 +58,11 @@ changes no `vc2_` IDs (**Change ID impact: None** for that change).
 
 This retrieval-hint change does not touch the neutral contract (**Change ID impact: none for this change**).
 
+Accept files (#209) add `accepted`/`accept_reason` context fields to v1 and v2
+change records and `accepted` counts to summaries, all excluded from `vc1_`
+and `vc2_` hashes and omitted when absent; default output bytes and all pinned
+IDs are unchanged (**Change ID impact: None** for that change).
+
 ### Added
 
 - **Standalone Contract v2 JSON surface** `vimanam surface <FILE>` (#238): a
@@ -88,6 +93,20 @@ This retrieval-hint change does not touch the neutral contract (**Change ID impa
   duplicate-member warning and parse/read error labels follow the
   label/no-hints display rules, and Skill hub read estimates reflect the
   finalized bytes after suppression.
+- **Accept known breaking changes** (`diff --accept FILE`, `--strict-accept`,
+  #209): exact-ID matching from a TOML accept file (repeatable; default
+  `.vimanam/accept.toml` from the process cwd only when no `--accept` is given)
+  across OpenAPI (v1 and v2, Markdown and JSON), Protobuf, and GraphQL. `vc1_`
+  entries apply only to OpenAPI `--format json --contract 1`; `vc2_` entries
+  apply to all other outputs, and the other namespace is silently ignored.
+  Optional `path`/`coordinate` narrow only; `expires` is an inclusive UTC date;
+  expired, stale, and scope-mismatched entries warn and do not apply; strict
+  mode exits 1 after writing/flushing the full report. Accepted changes stay
+  visible in JSON (`accepted`, `accept_reason`, `summary.accepted`) and
+  Markdown (`(accepted)` markers and `## Accepted changes (N)`), are excluded
+  from `--fail-on-breaking`, and do not change IDs. The optional `toml`
+  dependency is enabled only by the `cli` feature; `--evaluation-date` is now
+  allowed standalone for accept expiry without enabling removal policy.
 
 ### Library API breaks
 
@@ -135,6 +154,19 @@ introduce no library API break.
   ignored) while `source_is_proto: None` keeps the old input-path extension
   test for `-I`. `Cli` also gained public fields `no_retrieval_hints` and
   `source_label` (listed even though `cli` is `#[doc(hidden)]`) — #239.
+- `contract::Change` gained `accepted: bool` and
+  `accept_reason: Option<String>` (both context, excluded from `change_id`,
+  omitted from JSON when false/absent). Update literals and exhaustive matches
+  — #209.
+- `contract::json::Summary` gained `accepted: AcceptedSummary` (new public type
+  `diff::json::AcceptedSummary` with `breaking`, `non_breaking`, `review` and
+  `is_zero`; `Summary::has_breaking` is additive and now gates on
+  `breaking > accepted.breaking`; `JsonDiff::has_breaking` and
+  `JsonDiffWithoutSurfaces::has_breaking` follow it). Update `Summary` literals
+  — #209.
+- `diff::json::JsonChange` gained `accepted` and `accept_reason`;
+  `diff::json::JsonSummary` gained `accepted`; `JsonDiff::has_breaking` is a new
+  additive method. Update literals and exhaustive matches — #209.
 
 ### Changed
 

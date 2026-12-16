@@ -103,9 +103,30 @@ Conversion flags cannot be combined with subcommands (`diff`, `surface`, `comple
 | `--report` | `false` | Append hygiene/count and token deltas |
 | `--deprecation-notice-days <DAYS>` | — | Opt in to review verdicts for eligible deprecated removals after a positive notice period; rejects JSON contract 1 |
 | `--old-snapshot-date <YYYY-MM-DD>` | — | Date by which the old snapshot and deprecation were available to clients; requires `--deprecation-notice-days` |
-| `--evaluation-date <YYYY-MM-DD>` | — | Date on which the removal is evaluated; requires `--deprecation-notice-days` |
-| `--fail-on-breaking` | `false` | Exit with status `3` after writing the full report if breaking changes exist |
+| `--evaluation-date <YYYY-MM-DD>` | current UTC date (accept expiry only) | Date (UTC) used to evaluate removals when `--deprecation-notice-days` is set, and accept-entry expiry. No longer requires `--deprecation-notice-days`; standalone it leaves removal-policy verdicts unchanged |
+| `--accept <FILE>` | `.vimanam/accept.toml` (cwd) when no `--accept` | Accept known changes by exact ID from a TOML accept file (repeatable). Explicit `--accept` files replace default discovery and merge in command-line order; default discovery probes the process current working directory only |
+| `--strict-accept` | `false` | Exit with status `1` after writing and flushing the report if any active-namespace accept entry is expired, stale, or scope-mismatched |
+| `--fail-on-breaking` | `false` | Exit with status `3` after writing the full report if any non-accepted breaking change exists |
 | `-o, --output <FILE>` | stdout | Write diff report to `<FILE>` |
+
+### Accept files (`--accept`)
+
+An accept file records known, accepted changes so they stay visible but do not fail the breaking gate:
+
+```toml
+[[accept]]
+id = "vc2_6cfe1d7e93fe..." # required: vc1_ or vc2_ + 64 lowercase hex
+reason = "GET /v1/items removal, announced 2026-09-01; clients migrated" # required, non-empty
+expires = "2027-03-01" # optional quoted YYYY-MM-DD string, active through this UTC date
+path = "GET /v1/items" # optional exact OpenAPI operation identity (webhooks: "POST webhooks/NAME")
+coordinate = "/properties/id/type" # optional exact native coordinate
+```
+
+- Unknown keys, duplicate IDs across all loaded files, blank reasons, malformed IDs and invalid dates are exit `1` before any output is created. An empty file or `accept = []` is valid. `expires` must be a quoted string; an unquoted native TOML date such as `expires = 2027-03-01` is a parse/type error.
+- Matching is exact by change ID, never fuzzy or prefix/glob. `vc1_` entries are active only for OpenAPI `--format json --contract 1`; `vc2_` entries are active for every other output (OpenAPI v2 JSON, all Markdown, Protobuf and GraphQL). Entries of the other namespace are silently ignored — not matched, not expired-checked, not warned, and not counted by `--strict-accept` — so one file can serve both v1 and v2 runs (a prefix typo in a v2 run produces no signal).
+- Optional `path` and `coordinate` only narrow an ID match and are ANDed when both are present. `path` matches OpenAPI operation-scoped facts only (`METHOD path`, or `METHOD webhooks/NAME`); component/type facts never match it. `coordinate` matches a non-empty OpenAPI `native.pointer` (a relative schema/surface pointer, not a document pointer; operation facts with an empty pointer never match — use `path`), GraphQL `native.coordinate`, or Protobuf `native.full_name`; it never matches v1 records. Scope mismatch is reported as a warning and the entry does not apply.
+- `expires` is inclusive through that UTC calendar date; a later evaluation date (from `--evaluation-date` or the current UTC date) expires the entry, which stops applying and warns. IDs that match no change warn stale. Warnings go to stderr (`vimanam: warning: ...`) and, for v2 JSON, to top-level `warnings` with `spec: "accept"` and `pointer` equal to the accept entry ID; Markdown includes `> **Warning:**` blocks; v1 JSON has no `warnings` array. `--strict-accept` fails when any active entry is expired, stale, or scope-mismatched: the full report is written and flushed first, then the command exits `1` (taking precedence over `--fail-on-breaking` exit `3`).
+- Accepted changes remain in every output: v2/v1 JSON records carry `accepted: true` and `accept_reason`, `summary.accepted` counts them by severity (totals still include them), and Markdown marks rows `(accepted)` and lists them in an `## Accepted changes (N)` table. Accepted IDs are excluded from both `vc1_` and `vc2_` hashes. Removal policy runs before acceptance; accepted counts use the effective post-policy severity.
 
 ## Subcommand: `vimanam surface`
 
@@ -122,7 +143,7 @@ Emit the standalone neutral Contract v2 JSON envelope for one OpenAPI, Protobuf 
 `--no-report` is accepted as a no-op (JSON surface output never includes the hygiene report). `--contract` is accepted only as `2`; `--contract 1` fails with status `1` before output is created. Standalone output is always Contract v2. Warnings are embedded in the envelope's `warnings` array and also printed to stderr.
 
 <Aside type="caution" title="Markdown-only flags are rejected">
-  Markdown-only conversion flags passed **on the `surface` subcommand (after `surface`)** — `--split`, `--output-mode`, `--overview-max-tokens`, `--method`, `--group-by`, `--flat`, `--service-filter`, `--path-filter`, `--method-filter`, `--operation`, `--operation-id`, `--exclude-deprecated`, `--required-only`, `--detail`, `--include-schemas`, `--inline-schemas`, `--schema-depth`, `--schema`, `--schema-field`, `--include-examples`, `--include-auth`, `--toc`, `--no-toc`, `--sort`, `--max-tokens`, `--token-estimator`, `--chars-per-token`, `--stats`, `--costs`, `--no-retrieval-hints`, `--source-label` — are rejected with status `1` before any `-o` file is created, even when passed with their default values. Placing a conversion flag before `surface` (e.g. `vimanam --detail summary surface FILE`) keeps the existing clap conflict status `2`. Quote `--operation` values containing a space (`--operation "GET /x"`); an extra unquoted token is a usage error (status `2`). All other `diff`-only flags — `--format`, `--report`, `--fail-on-breaking`, `--breaking`, `--exact-paths`, `--context`, `--omit-surfaces`, `--old-proto-path`, `--new-proto-path`, `--deprecation-notice-days`, `--old-snapshot-date`, `--evaluation-date`, and Git-ref flags `--from-ref`, `--to-ref`, `--spec`, `--from-spec`, `--to-spec` — are usage errors (status `2`) on `surface`.
+  Markdown-only conversion flags passed **on the `surface` subcommand (after `surface`)** — `--split`, `--output-mode`, `--overview-max-tokens`, `--method`, `--group-by`, `--flat`, `--service-filter`, `--path-filter`, `--method-filter`, `--operation`, `--operation-id`, `--exclude-deprecated`, `--required-only`, `--detail`, `--include-schemas`, `--inline-schemas`, `--schema-depth`, `--schema`, `--schema-field`, `--include-examples`, `--include-auth`, `--toc`, `--no-toc`, `--sort`, `--max-tokens`, `--token-estimator`, `--chars-per-token`, `--stats`, `--costs`, `--no-retrieval-hints`, `--source-label` — are rejected with status `1` before any `-o` file is created, even when passed with their default values. Placing a conversion flag before `surface` (e.g. `vimanam --detail summary surface FILE`) keeps the existing clap conflict status `2`. Quote `--operation` values containing a space (`--operation "GET /x"`); an extra unquoted token is a usage error (status `2`). All other `diff`-only flags — `--format`, `--report`, `--fail-on-breaking`, `--breaking`, `--exact-paths`, `--context`, `--omit-surfaces`, `--old-proto-path`, `--new-proto-path`, `--deprecation-notice-days`, `--old-snapshot-date`, `--evaluation-date`, `--accept`, `--strict-accept`, and Git-ref flags `--from-ref`, `--to-ref`, `--spec`, `--from-spec`, `--to-spec` — are usage errors (status `2`) on `surface`.
 </Aside>
 
 ## Subcommands: `completions` and `man`
@@ -140,9 +161,9 @@ vimanam man --out-dir <DIR>
 
 | Code | Meaning |
 |---:|---|
-| `0` | Success (or `diff --fail-on-breaking` with no breaking changes) |
-| `1` | CLI error, invalid spec, missing selector/file, manifest collision, unsupported syntax, conflicting surface flags, invalid extension flags, or surface `--contract 1` |
+| `0` | Success (or `diff --fail-on-breaking` with no non-accepted breaking changes) |
+| `1` | CLI error, invalid spec, missing selector/file, manifest collision, unsupported syntax, conflicting surface flags, invalid extension flags, surface `--contract 1`, accept-file read/parse/validation error (no output created), or `--strict-accept` failure after the report is written and flushed (do not delete `-o` output on this exit) |
 | `2` | Usage error (unknown flag, missing required argument, invalid flag value) |
-| `3` | `diff --fail-on-breaking` detected one or more breaking changes (full output written) |
+| `3` | `diff --fail-on-breaking` detected one or more non-accepted breaking changes (full output written) |
 
 `vimanam surface` exits `0` on success, `1` for input/adaptation errors and rejected Markdown-only flags, and `2` for CLI usage errors (missing `<FILE>`, unknown or `diff`-only flags, invalid values, or Markdown-only flags placed before `surface`); it never emits exit `3`.
