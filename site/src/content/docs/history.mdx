@@ -154,8 +154,9 @@ Step `summary` and the top-level `summary` are history-only views over the
   at endpoint commits are represented by the endpoint labels.
 - **`--refs commits`:** commits in the range touching the spec lineage anchored
   at `--spec` in `--to-ref`, using the same rename-aware edge engine as
-  `materialize_follow` (including merge-aware traversal and an ambiguity error
-  when paths diverge). A deletion/restoration is selected, including the
+  `materialize_follow` (including merge-aware traversal; ambiguous path
+  lineage in commits mode fails ref selection with status 1 rather than
+  guessing). A deletion/restoration is selected, including the
   deletion commit and the earlier lifetime when the same path is restored; a
   restored spec starts a new lineage baseline so diffs never cross the deletion
   gap. A spec restored under a different name before later being renamed to
