@@ -1,7 +1,6 @@
 //! Field rows: collecting one schema's rows, and writing them as a table.
 
 use std::collections::HashSet;
-use std::fmt;
 use std::io::Write;
 
 use anyhow::Result;
@@ -118,7 +117,7 @@ pub(crate) fn summarize_omissions(omissions: Vec<Omission>, hints: bool) -> Vec<
 pub(super) struct SchemaRow {
     pub(super) field: String,
     pub(super) type_name: String,
-    pub(super) required: String,
+    pub(super) required: &'static str,
     pub(super) description: String,
 }
 
@@ -160,13 +159,18 @@ pub(super) fn write_rows<W: Write>(
         return Ok(());
     }
 
-    writeln!(writer, "| Field | Type | Required | Description |")?;
-    writeln!(writer, "|------|------|---------:|-------------|")?;
+    // The table is assembled in one buffer and written once: a row is a
+    // handful of byte copies rather than a formatted write per cell, and an
+    // unbuffered writer sees one write per table.
+    let mut table = Vec::with_capacity(96 * (rows.len() + 1));
+    table.extend_from_slice(
+        b"| Field | Type | Required | Description |\n|------|------|---------:|-------------|\n",
+    );
     for row in rows {
-        // Split navigation supports arbitrary component/property names. Use a
-        // sufficiently long code delimiter and escape table pipes/newlines.
-        // Preserve existing single-document bytes.
-        let field = if external {
+        table.extend_from_slice(b"| ");
+        if external {
+            // Split navigation supports arbitrary component/property names. Use a
+            // sufficiently long code delimiter and escape table pipes/newlines.
             let longest_run = row
                 .field
                 .split(|ch| ch != '`')
@@ -174,19 +178,26 @@ pub(super) fn write_rows<W: Write>(
                 .max()
                 .unwrap_or(0);
             let delimiter = "`".repeat(longest_run + 1);
-            format!("{delimiter} {} {delimiter}", escape_table_cell(&row.field))
+            table.extend_from_slice(delimiter.as_bytes());
+            table.push(b' ');
+            push_escaped_table_cell(&mut table, &row.field);
+            table.push(b' ');
+            table.extend_from_slice(delimiter.as_bytes());
         } else {
-            format!("`{}`", row.field)
-        };
-        writeln!(
-            writer,
-            "| {} | {} | {} | {} |",
-            field,
-            escape_table_cell(&row.type_name),
-            row.required,
-            escape_table_cell(&row.description)
-        )?;
+            // Preserve existing single-document bytes: the field is not escaped.
+            table.push(b'`');
+            table.extend_from_slice(row.field.as_bytes());
+            table.push(b'`');
+        }
+        table.extend_from_slice(b" | ");
+        push_escaped_table_cell(&mut table, &row.type_name);
+        table.extend_from_slice(b" | ");
+        table.extend_from_slice(row.required.as_bytes());
+        table.extend_from_slice(b" | ");
+        push_escaped_table_cell(&mut table, &row.description);
+        table.extend_from_slice(b" |\n");
     }
+    writer.write_all(&table)?;
 
     Ok(())
 }
@@ -251,7 +262,7 @@ pub(super) fn push_cutoff_row(
     rows.push(SchemaRow {
         field: field.to_string(),
         type_name: ctx.cutoff_type_name(schema, depth),
-        required: required_to_string(required).to_string(),
+        required: required_to_string(required),
         description,
     });
 }
@@ -279,12 +290,13 @@ fn collect_inlined_reference_rows(
         .replace(short_schema_reference(reference));
     // The inlined target's own row sits one edge below the ref.
     let prior_root = std::mem::replace(&mut ctx.root_depth, depth + 1);
+    // A bare `$ref` renders its target as it is, with no copy.
     let mut merged = resolve_schema_reference_merged(reference, schema, ctx.doc)
-        .unwrap_or_else(|| target.clone());
+        .unwrap_or(std::borrow::Cow::Borrowed(target));
     if prefer_ref_description(schema)
         && let Some(combined) = inlined_ref_description(schema, target)
     {
-        merged.description = Some(combined);
+        merged.to_mut().description = Some(combined);
     }
     collect_schema_rows(&merged, field, required, rows, ref_stack, depth + 1, ctx);
     ctx.root_depth = prior_root;
@@ -319,7 +331,7 @@ pub(super) fn collect_schema_rows(
         rows.push(SchemaRow {
             field: field.to_string(),
             type_name: "truncated".to_string(),
-            required: required_to_string(required).to_string(),
+            required: required_to_string(required),
             description: "Maximum schema depth reached; nested expansion stopped".to_string(),
         });
         return;
@@ -331,7 +343,7 @@ pub(super) fn collect_schema_rows(
         rows.push(SchemaRow {
             field: field.to_string(),
             type_name: schema_type_label(schema).to_string(),
-            required: required_to_string(required).to_string(),
+            required: required_to_string(required),
             description: schema.description.as_deref().unwrap_or("-").to_string(),
         });
         return;
@@ -350,7 +362,7 @@ pub(super) fn collect_schema_rows(
             rows.push(SchemaRow {
                 field: field.to_string(),
                 type_name: format!("ref {}", short_schema_reference(reference)),
-                required: required_to_string(required).to_string(),
+                required: required_to_string(required),
                 description,
             });
             return;
@@ -367,7 +379,7 @@ pub(super) fn collect_schema_rows(
                 rows.push(SchemaRow {
                     field: field.to_string(),
                     type_name: format!("ref {}", short_schema_reference(reference)),
-                    required: required_to_string(required).to_string(),
+                    required: required_to_string(required),
                     description: format!("Unresolved schema reference: {reference}"),
                 });
             }
@@ -383,7 +395,7 @@ pub(super) fn collect_schema_rows(
                 rows.push(SchemaRow {
                     field: field.to_string(),
                     type_name: format!("ref {}", short_schema_reference(reference)),
-                    required: required_to_string(required).to_string(),
+                    required: required_to_string(required),
                     description: "Cycle detected while expanding schema reference".to_string(),
                 });
                 return;
@@ -396,7 +408,7 @@ pub(super) fn collect_schema_rows(
                 rows.push(SchemaRow {
                     field: field.to_string(),
                     type_name: format!("ref {}", short_schema_reference(reference)),
-                    required: required_to_string(required).to_string(),
+                    required: required_to_string(required),
                     description: format!("Unresolved schema reference: {reference}"),
                 });
             }
@@ -412,7 +424,7 @@ pub(super) fn collect_schema_rows(
                 rows.push(SchemaRow {
                     field: field.to_string(),
                     type_name: format!("ref {}", short_schema_reference(reference)),
-                    required: required_to_string(required).to_string(),
+                    required: required_to_string(required),
                     description: format!("Unresolved schema reference: {reference}"),
                 });
                 return;
@@ -423,20 +435,24 @@ pub(super) fn collect_schema_rows(
                 );
                 return;
             }
-            let merged = resolve_schema_reference_merged(reference, schema, ctx.doc)
-                .unwrap_or_else(|| resolved.clone());
+            // Only annotation siblings reach here, so the overlay's effective
+            // description is the sibling's own, else the target's. Read it
+            // directly: building the merged schema would clone (or serialise
+            // and re-parse) the whole target for every link row. A `false`
+            // target stays `false`, which carries no description.
             let name = short_schema_reference(reference);
-            let description = if ctx.selected || prefer_ref_description(schema) {
+            let description = if resolved.bool_schema == Some(false) {
+                None
+            } else {
                 schema
                     .description
-                    .clone()
-                    .or_else(|| merged.description.clone())
-            } else {
-                merged.description.clone()
+                    .as_deref()
+                    .or(resolved.description.as_deref())
             }
-            .unwrap_or_else(|| "-".to_string());
-            if ctx.max_depth.is_none() {
-                ctx.depths.entry(reference.clone()).or_insert(0);
+            .unwrap_or("-")
+            .to_string();
+            if ctx.max_depth.is_none() && !ctx.depths.contains_key(reference) {
+                ctx.depths.insert(reference.clone(), 0);
             }
             let anchor = ctx.register(reference);
             ctx.record_use(reference, depth);
@@ -447,7 +463,7 @@ pub(super) fn collect_schema_rows(
                 } else {
                     format!("[{name}](#{anchor})")
                 },
-                required: required_to_string(required).to_string(),
+                required: required_to_string(required),
                 description,
             });
             return;
@@ -461,7 +477,7 @@ pub(super) fn collect_schema_rows(
     rows.push(SchemaRow {
         field: field.to_string(),
         type_name: schema_type_label(schema).to_string(),
-        required: required_to_string(required).to_string(),
+        required: required_to_string(required),
         description: {
             let mut description = description.to_string();
             append_enum(&mut description, schema, ctx.selected);
@@ -476,18 +492,23 @@ pub(super) fn collect_schema_rows(
     });
 
     if let Some(properties) = &schema.properties {
-        let required_fields: HashSet<&str> = schema
-            .required
-            .as_ref()
-            .map(|items| items.iter().map(String::as_str).collect())
-            .unwrap_or_default();
+        // A short `required` list is scanned in place; hashing every name of
+        // every object costs more than the comparisons it saves.
+        const REQUIRED_SCAN_LIMIT: usize = 16;
+        let required_fields = schema.required.as_deref().unwrap_or_default();
+        let required_set: Option<HashSet<&str>> = (required_fields.len() > REQUIRED_SCAN_LIMIT)
+            .then(|| required_fields.iter().map(String::as_str).collect());
+        let is_required = |name: &str| match &required_set {
+            Some(set) => set.contains(name),
+            None => required_fields.iter().any(|required| required == name),
+        };
 
         for (name, child_schema) in properties {
             let child_field = format_field(field, name);
             collect_schema_rows(
                 child_schema,
                 &child_field,
-                Some(required_fields.contains(name.as_str())),
+                Some(is_required(name)),
                 rows,
                 ref_stack,
                 depth + 1,
@@ -551,7 +572,7 @@ pub(super) fn collect_schema_rows(
             rows.push(SchemaRow {
                 field: format_field(field, "*"),
                 type_name: if *allowed { "any" } else { "never" }.to_string(),
-                required: "-".to_string(),
+                required: "-",
                 description: if *allowed {
                     "Additional properties: any".to_string()
                 } else {
@@ -612,25 +633,31 @@ pub(super) fn required_to_string(required: Option<bool>) -> &'static str {
     }
 }
 
-/// Returns a `Display` adapter that escapes Markdown table-cell special
-/// characters, writing directly into the formatter without an intermediate
-/// `String` allocation (#74).
+/// Appends `value` to `out` with the Markdown table-cell specials escaped:
+/// `|` becomes `\|` and a newline becomes `<br/>`.
 ///
-/// Writes contiguous clean slices in bulk and only breaks out for the rare `|`
-/// and `\n` characters, keeping the common (no-special-chars) path fast.
-pub(super) fn escape_table_cell(value: &str) -> impl fmt::Display + '_ {
-    fmt::from_fn(move |f| {
-        let mut start = 0;
-        for (i, c) in value.char_indices() {
-            let replacement = match c {
-                '|' => "\\|",
-                '\n' => "<br/>",
-                _ => continue,
-            };
-            f.write_str(&value[start..i])?;
-            f.write_str(replacement)?;
-            start = i + c.len_utf8();
-        }
-        f.write_str(&value[start..])
-    })
+/// Both specials are ASCII, so a byte scan finds them; clean runs are copied
+/// in bulk.
+fn push_escaped_table_cell(out: &mut Vec<u8>, value: &str) {
+    let bytes = value.as_bytes();
+    let mut start = 0;
+    for (i, byte) in bytes.iter().enumerate() {
+        let replacement: &[u8] = match byte {
+            b'|' => b"\\|",
+            b'\n' => b"<br/>",
+            _ => continue,
+        };
+        out.extend_from_slice(&bytes[start..i]);
+        out.extend_from_slice(replacement);
+        start = i + 1;
+    }
+    out.extend_from_slice(&bytes[start..]);
+}
+
+/// [`push_escaped_table_cell`] as a string, for the unit tests.
+#[cfg(test)]
+pub(super) fn escape_table_cell(value: &str) -> String {
+    let mut out = Vec::new();
+    push_escaped_table_cell(&mut out, value);
+    String::from_utf8(out).expect("escaping keeps UTF-8 valid")
 }

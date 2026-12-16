@@ -38,6 +38,16 @@ impl PathsObject {
             PathEntry::Extension(_) => None,
         })
     }
+
+    /// The routes by value, in declaration order, dropping extension entries.
+    pub(crate) fn into_routes(self) -> impl Iterator<Item = (String, PathItem)> {
+        self.entries
+            .into_iter()
+            .filter_map(|(name, entry)| match entry {
+                PathEntry::Route(item) => Some((name, *item)),
+                PathEntry::Extension(_) => None,
+            })
+    }
 }
 
 impl<'de> Deserialize<'de> for PathsObject {
@@ -95,6 +105,11 @@ impl WebhooksObject {
         self.entries
             .iter()
             .map(|(name, item)| (name.as_str(), item))
+    }
+
+    /// Every webhook by value, in declaration order.
+    pub(crate) fn into_entries(self) -> impl Iterator<Item = (String, PathItem)> {
+        self.entries.into_iter()
     }
 }
 
@@ -246,6 +261,21 @@ impl PathItem {
             ("head", self.head.as_deref()),
             ("patch", self.patch.as_deref()),
             ("trace", self.trace.as_deref()),
+        ]
+    }
+
+    /// Takes the eight operations out of the path item, in the same order as
+    /// [`Self::operations`].
+    pub(crate) fn take_operations(&mut self) -> [(&'static str, Option<Box<Operation>>); 8] {
+        [
+            ("get", self.get.take()),
+            ("post", self.post.take()),
+            ("put", self.put.take()),
+            ("delete", self.delete.take()),
+            ("options", self.options.take()),
+            ("head", self.head.take()),
+            ("patch", self.patch.take()),
+            ("trace", self.trace.take()),
         ]
     }
 }

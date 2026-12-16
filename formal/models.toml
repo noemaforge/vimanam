@@ -29,8 +29,7 @@
 
 [[model]]
 lean = "formal/VimanamProofs/Severity.lean"
-read_against = "fdb44cf4a9e6"
-read_digest = "v1:sha256:0a4a3620f01330b3553c21dd0f2a6f58405428f2aabefe423fa4707d5bc16711"
+read_digest = "v1:sha256:4066e5323bce940c8f66bd82622f5b5277d4390f2e92baac66e51f70da163524"
 rust = [
   "src/cli/removal_policy.rs#CalendarDate",
   "src/cli/removal_policy.rs#Notice",
@@ -133,8 +132,7 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffSchema.lean"
-read_against = "54f1c22a25b2"
-read_digest = "v1:sha256:7dbf116c9b61b27cc8518c37f6de99f87d1513346b769a19a7c708d087c3056f"
+read_digest = "v1:sha256:2b43630eb24f77e552798eea796f50fbb7b1bd8169773f50c4862ddb84d41a7e"
 rust = [
   "src/utils.rs#ANNOTATION_KEYS",
   "src/utils.rs#SCHEMA_MAP_KEYS",
@@ -161,8 +159,7 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffRefs.lean"
-read_against = "e2595dd2f77d"
-read_digest = "v1:sha256:32ebf775461ee2cef97d5ba20ed7a814714ed4ec87fb295660e9fdb9e00b3f47"
+read_digest = "v1:sha256:2fdeca7e3086904caab5c6b80c53e031b6bb0045ad1c9a54b9605b1891eae4b1"
 rust = [
   "src/resolve/refname.rs#reference_name",
   "src/resolve/refname.rs#reference_name_cow",
@@ -229,8 +226,7 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffUses.lean"
-read_against = "54f1c22a25b2"
-read_digest = "v1:sha256:65f8be4d835dd2b45f1cee87d5ea58905c8d1d878b3fd04bb612cb5de2d8e7ad"
+read_digest = "v1:sha256:aef1c45f5ec855bf74bb77ea822704498a0c11678541174dec512df7f2087a62"
 rust = [
   "src/diff/operations.rs#diff_parameters",
   "src/diff/operations.rs#find_parameter",
@@ -259,8 +255,7 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffViews.lean"
-read_against = "c07be972ec30"
-read_digest = "v1:sha256:b41e07b5c9ff6ad951e4065e6f7808413ed4c60fa56646b1b2e91cf67f852b36"
+read_digest = "v1:sha256:a6bbfa716acc25b2862bcfca86ed84ecdcdea6495932609b24982e11b6b39e1d"
 rust = [
   "src/diff/json.rs#json_kind_and_details",
   "src/diff/severity.rs#fail_closed",
@@ -283,8 +278,7 @@ rust = []
 # `adapt` decide which attributes a fragment change touches.
 [[model]]
 lean = "formal/VimanamProofs/Protobuf.lean"
-read_against = "1bed708d27a6"
-read_digest = "v1:sha256:82c1a89127cac06f0d3dfca23d7140e6b8fd0a7cfe09ce8069ebb527f9985793"
+read_digest = "v1:sha256:035c8285678166cf5f33416f74dcbf7b9b7c25c852ea1971777f184ad2ce5cac"
 rust = [
   "src/cli/removal_policy.rs#NumberedRemoval",
   "src/cli/removal_policy.rs#protobuf_removal",

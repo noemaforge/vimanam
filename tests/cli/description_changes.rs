@@ -169,7 +169,7 @@ fn diff_report_descriptions_openapi_reproduction_json_markdown_omit_surfaces() {
     assert_eq!(code(&full), 0, "{}", text(&full.stderr));
     let full_doc = parse_stdout(&full);
     assert_eq!(full_doc["changes"].as_array().unwrap().len(), 4);
-    assert_eq!(full_doc["summary"]["operations_changed"], 0);
+    assert_eq!(full_doc["summary"]["operations_changed"], 1);
     assert_eq!(full_doc["summary"]["breaking"], 0);
     assert_eq!(full_doc["summary"]["non_breaking"], 0);
     assert_eq!(full_doc["summary"]["review"], 4);
@@ -180,6 +180,18 @@ fn diff_report_descriptions_openapi_reproduction_json_markdown_omit_surfaces() {
         assert_eq!(change["severity"], "review");
         assert_eq!(change["impacts"], json!(["source"]));
         assert_eq!(change["native_kind"], "surface_changed");
+        let uses = change["uses"].as_array().unwrap();
+        assert_eq!(uses.len(), 2);
+        for id in uses {
+            let entity = full_doc["new"]["contract"]["entities"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|entity| entity["id"] == *id)
+                .unwrap();
+            assert_eq!(entity["native"]["method"], "POST");
+            assert_eq!(entity["native"]["path"], "/v1/exports");
+        }
     }
 
     let omit = run_diff(&[
@@ -211,7 +223,7 @@ fn diff_report_descriptions_openapi_reproduction_json_markdown_omit_surfaces() {
         md.contains("Operation-, service-, and enum-value description facts"),
         "{md}"
     );
-    assert!(md.contains("**v2 summary:** 0 operations added, 0 removed, 0 changed; 0 breaking, 0 non-breaking, 4 to review"), "{md}");
+    assert!(md.contains("**v2 summary:** 0 operations added, 0 removed, 1 changed; 0 breaking, 0 non-breaking, 4 to review"), "{md}");
     assert!(md.contains("enum value description changed"), "{md}");
     assert!(md.contains("description changed"), "{md}");
     assert!(

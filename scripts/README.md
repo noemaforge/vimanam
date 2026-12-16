@@ -198,6 +198,72 @@ Both binaries read the same files in the rerun. The script checks equality of
 their contexts and prompts with stored routing selections and follow-up
 requests, then reproduces answer coverage and assertions with the stored answers.
 
+### v2.7.0 benchmarks
+
+The v2.7.0 candidate was built from the uncommitted working tree on
+`codex/release-2.7.0`; its binary SHA-256,
+the baseline binary SHA-256, tool versions, pinned revisions, and raw timing
+samples are recorded in the result files below. The public corpus benchmark
+uses the same macOS ARM64 machine, Rust 1.96.1, and Hyperfine 2.0.0 as the v2.6
+capture; it uses libprotoc 37.0. Run the captures in sequence on an otherwise
+idle machine:
+
+The refreshed candidate includes the 25 package updates compatible with Rust
+1.96. The original captures are retained as `*-v27-predeps-results.json`.
+The captures were then re-run after the parse and render performance work
+(the `$ref` description read, the typed sibling overlay, moving instead of
+cloning during extraction, and single-pass introspection parsing); the
+captures from before that work are retained as `*-v27-preperf-results.json`.
+Candidate output is byte-identical between the two, and the diff accuracy
+findings are unchanged. The re-run uses oasdiff 1.45.0 (1.44.0 before); the other
+comparison tools were already at their latest releases.
+`serde` 1.0.230 and `serde_json` 1.0.157 were already the latest versions Cargo
+selected for the Rust 1.96 compatibility floor, so they remain unchanged.
+
+```bash
+uv run --with 'tiktoken==0.14.0' python3 scripts/benchmark-public.py \
+  --baseline "$BASELINE" --candidate "$CANDIDATE" --corpus "$CORPUS" --runs 10 \
+  --output scripts/benchmark-v27-results.json
+python3 scripts/benchmark-diff-refs.py --baseline "$BASELINE" --binary "$CANDIDATE" \
+  --allow-different --corpus "$CORPUS" --runs 5 \
+  --output scripts/benchmark-diff-refs-v27-results.json
+python3 scripts/benchmark-diff-accuracy.py --binary "$CANDIDATE" --corpus "$CORPUS" \
+  --output scripts/benchmark-diff-accuracy-v27-results.json
+for format in graphql protobuf; do
+  python3 scripts/benchmark-diff-accuracy-formats.py "$format" \
+    --binary "$CANDIDATE" --corpus "$CORPUS" \
+    --output "scripts/benchmark-diff-accuracy-$format-v27-results.json"
+done
+```
+
+The local OpenAPI benchmark also runs the repository's ignored `swagger.json`,
+`openapi.json`, and `openapiv2.swagger.json` files with full detail, schemas,
+schema depth 2, and the report disabled. It uses two warmups and ten timed runs
+per binary and writes the raw samples, input hashes, binary hashes, output hashes,
+and byte-equality results to `scripts/benchmark-local-openapi-v27-results.json`.
+Those local spec files may not exist in a fresh clone. To repeat the timing runs:
+
+```bash
+for spec in swagger.json openapi.json openapiv2.swagger.json; do
+  hyperfine --warmup 2 --runs 10 \
+    -n 2.6.0 "$BASELINE --detail full --include-schemas --schema-depth 2 --no-report $spec -o /dev/null" \
+    -n 2.7.0 "$CANDIDATE --detail full --include-schemas --schema-depth 2 --no-report $spec -o /dev/null"
+done
+```
+
+The refreshed local medians were 8.54→7.72 ms for `swagger.json`,
+43.77→22.57 ms for `openapi.json`, and 42.87→30.35 ms for
+`openapiv2.swagger.json`. The first and third outputs differ byte-for-byte; the
+OpenAPI JSON output is identical. On the public corpus, Stripe JSON was
+113.68→46.06 ms, Stripe YAML 206.40→161.79 ms, OpenAI YAML 46.93→38.78 ms, and
+GitHub GraphQL SDL/introspection were 68.17→54.01 ms and 97.99→49.59 ms; all
+five comparisons have disjoint IQRs. The full public
+capture includes larger OpenAI and Stripe OpenAPI specs, plus GraphQL conversion
+and diff cases. Its separate accuracy artifacts cover OpenAPI, GraphQL, and
+Protobuf diffs. The strict v2.4 offline context replay was not comparable for
+this release: it stopped at an OpenAI context mismatch because v2.7.0 renders
+metadata and schema fields absent from v2.6.0.
+
 ## `compare-baseline.sh`
 
 Runs a released vimanam binary and a fresh build of the working tree over the same matrix of CLI invocations, then compares stdout, stderr, exit code and any files or directories written, byte for byte. Use it to prove a refactor changes no behaviour, or to see exactly which outputs an intentional change affects.

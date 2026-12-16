@@ -171,21 +171,17 @@ pub(crate) fn resolve_schema_reference<'a>(
 /// its one-row link; one with overlay siblings renders the effective merged
 /// schema in both linked and inline modes (Q-1).
 pub(crate) fn schema_has_overlay_siblings(schema: &Schema) -> bool {
-    if schema.reference.is_none() {
+    // Read off the model rather than its serialized keys: every typed keyword
+    // but `title`/`description` is structural, and the remaining keys sit in
+    // `extensions`. Rendering asks this once per `$ref` row.
+    if schema.reference.is_none() || schema.bool_schema.is_some() {
         return false;
     }
-    serde_json::to_value(schema)
-        .ok()
-        .and_then(|value| {
-            value.as_object().map(|map| {
-                map.keys().any(|key| {
-                    key != "$ref"
-                        && !key.starts_with("x-")
-                        && !ANNOTATION_KEYS.contains(&key.as_str())
-                })
-            })
-        })
-        .unwrap_or(false)
+    schema.has_structural_keywords()
+        || schema
+            .extensions
+            .keys()
+            .any(|key| !key.starts_with("x-") && !ANNOTATION_KEYS.contains(&key.as_str()))
 }
 
 /// The effective schema a `$ref` names, with the referencing schema's sibling
@@ -197,40 +193,36 @@ pub(crate) fn schema_has_overlay_siblings(schema: &Schema) -> bool {
 /// target itself. A `true` target leaves the sibling alone (with no `$ref`),
 /// and a `false` target stays `false` (the conjunction with false accepts
 /// nothing).
-pub(crate) fn resolve_schema_reference_merged(
+pub(crate) fn resolve_schema_reference_merged<'a>(
     reference: &str,
     sibling: &Schema,
-    doc: &ApiDocumentation,
-) -> Option<Schema> {
+    doc: &'a ApiDocumentation,
+) -> Option<std::borrow::Cow<'a, Schema>> {
+    use std::borrow::Cow;
+
     let target = resolve_schema_reference(reference, doc)?;
     if sibling.is_bare_reference() {
-        return Some(target.clone());
+        return Some(Cow::Borrowed(target));
     }
-    let mut merged = match serde_json::to_value(target).ok()? {
-        Value::Object(map) => map,
-        Value::Bool(true) => {
+    match target.bool_schema {
+        Some(true) => {
             let mut overlaid = sibling.clone();
             overlaid.reference = None;
             overlaid.bool_schema = None;
-            return Some(overlaid);
+            Some(Cow::Owned(overlaid))
         }
         // Conjunction with `false` accepts nothing; never carry the sibling's
         // `$ref` into the inline loop (B-4).
-        Value::Bool(false) => {
-            return Some(Schema {
-                bool_schema: Some(false),
-                ..Schema::default()
-            });
-        }
-        _ => return Some(sibling.clone()),
-    };
-    let sibling_value = serde_json::to_value(sibling).ok()?;
-    for (key, value) in sibling_value.as_object()? {
-        if key != "$ref" {
-            merged.insert(key.clone(), value.clone());
+        Some(false) => Some(Cow::Owned(Schema {
+            bool_schema: Some(false),
+            ..Schema::default()
+        })),
+        None => {
+            let mut merged = target.clone();
+            merged.overlay(sibling);
+            Some(Cow::Owned(merged))
         }
     }
-    serde_json::from_value(Value::Object(merged)).ok()
 }
 
 /// Keys that document a schema without changing the shape it accepts. They are
@@ -894,6 +886,92 @@ mod tests {
 
     fn assert_eq_schema(schema: &Schema, expected: Value) {
         assert_eq!(serde_json::to_value(schema).unwrap(), expected);
+    }
+
+    /// The overlay as #181 defines it, computed the long way: merge the two
+    /// serialized objects key by key (siblings win, `$ref` excepted) and parse
+    /// the result. The typed [`Schema::overlay`] must agree with it.
+    fn overlay_via_json(target: &Schema, sibling: &Schema) -> Value {
+        let Value::Object(mut merged) = serde_json::to_value(target).unwrap() else {
+            panic!("an object target");
+        };
+        let sibling = serde_json::to_value(sibling).unwrap();
+        for (key, value) in sibling.as_object().unwrap() {
+            if key != "$ref" {
+                merged.insert(key.clone(), value.clone());
+            }
+        }
+        let parsed: Schema = serde_json::from_value(Value::Object(merged)).unwrap();
+        serde_json::to_value(parsed).unwrap()
+    }
+
+    #[test]
+    fn typed_overlay_matches_the_serialized_merge() {
+        use super::{resolve_schema_reference_merged, schema_has_overlay_siblings};
+
+        let targets = [
+            json!({}),
+            json!({"type": "object", "description": "target", "title": "T",
+                   "properties": {"id": {"type": "integer"}}, "required": ["id"],
+                   "additionalProperties": false, "x-kept": 1, "example": {"id": 1}}),
+            json!({"type": ["string", "null"], "format": "date", "enum": ["a", null],
+                   "const": null, "examples": ["a"], "exclusiveMinimum": 1,
+                   "contentEncoding": "base64", "deprecated": true}),
+            json!({"$ref": "#/components/schemas/Other", "description": "alias",
+                   "nullable": true, "unevaluatedProperties": false}),
+            json!({"allOf": [{"type": "string"}], "oneOf": [{"type": "integer"}],
+                   "anyOf": [true], "not": {"type": "null"}, "if": {"type": "string"},
+                   "then": {"minLength": 1}, "else": false,
+                   "prefixItems": [{"type": "string"}], "items": {"type": "integer"},
+                   "patternProperties": {"^x": {"type": "string"}},
+                   "dependentRequired": {"a": ["b"]}, "unevaluatedItems": {"type": "null"},
+                   "contentMediaType": "image/png", "exclusiveMaximum": true}),
+        ];
+        let siblings = [
+            json!({"description": "sibling"}),
+            json!({"title": "S", "x-extra": {"a": 1}, "deprecated": false}),
+            json!({"type": "object", "nullable": false, "readOnly": true}),
+            json!({"type": ["integer", "null"], "format": "int64", "enum": [1],
+                   "const": 1, "examples": {"a": 1}, "exclusiveMinimum": true}),
+            json!({"properties": {"name": {"type": "string"}}, "required": [],
+                   "additionalProperties": {"type": "string"}, "example": null}),
+            json!({"allOf": [], "oneOf": [false], "anyOf": [{"$ref": "#/components/schemas/Other"}],
+                   "not": true, "if": false, "then": {"type": "string"}, "else": {"type": "null"},
+                   "prefixItems": [], "items": false, "patternProperties": {},
+                   "dependentRequired": {}, "unevaluatedProperties": {"type": "string"},
+                   "unevaluatedItems": false, "contentEncoding": "7bit",
+                   "contentMediaType": "text/plain", "exclusiveMaximum": 9}),
+        ];
+        for target in &targets {
+            let doc = doc_with_schemas(&[("Target", target.clone()), ("Other", json!({}))]);
+            for sibling in &siblings {
+                let mut sibling = sibling.clone();
+                sibling["$ref"] = json!("#/components/schemas/Target");
+                let sibling = schema(sibling);
+                let merged =
+                    resolve_schema_reference_merged("#/components/schemas/Target", &sibling, &doc)
+                        .unwrap();
+                assert_eq!(
+                    serde_json::to_value(&*merged).unwrap(),
+                    overlay_via_json(&doc.schemas["Target"], &sibling),
+                    "target {target} under sibling {}",
+                    serde_json::to_value(&sibling).unwrap()
+                );
+
+                // The structural sibling test agrees with the serialized keys.
+                let serialized = serde_json::to_value(&sibling).unwrap();
+                let by_keys = serialized.as_object().unwrap().keys().any(|key| {
+                    key != "$ref"
+                        && !key.starts_with("x-")
+                        && !super::ANNOTATION_KEYS.contains(&key.as_str())
+                });
+                assert_eq!(
+                    schema_has_overlay_siblings(&sibling),
+                    by_keys,
+                    "{serialized}"
+                );
+            }
+        }
     }
 
     #[test]

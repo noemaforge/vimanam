@@ -62,33 +62,9 @@ pub(super) fn component_fact<'u>(
         json!(diff::json::json_schema_change(change)),
     );
     for use_ in uses {
-        use_id_cache.entry(use_).or_insert_with(|| {
-            let root = operation_root(&use_.endpoint.path, &use_.endpoint.method);
-            let id = match &use_.location {
-                diff::UseLocation::Parameter { name, location } => entity_id(
-                    Format::Openapi,
-                    EntityKind::Argument,
-                    &format!("{root}/arguments/{}/{}", escape(location), escape(name)),
-                ),
-                diff::UseLocation::RequestBody { name, .. } => entity_id(
-                    Format::Openapi,
-                    EntityKind::Argument,
-                    &format!("{root}/arguments/body/{}", escape(name)),
-                ),
-                diff::UseLocation::Response { status, .. } => entity_id(
-                    Format::Openapi,
-                    EntityKind::Result,
-                    &format!("{root}/results/{}", escape(status)),
-                ),
-            };
-            use_ops.entry(id.clone()).or_insert_with(|| {
-                (
-                    use_.endpoint.path.clone(),
-                    method_lower(&use_.endpoint.method).into_owned(),
-                )
-            });
-            id
-        });
+        use_id_cache
+            .entry(use_)
+            .or_insert_with(|| component_use_id(use_, use_ops));
     }
     let mut ids: Vec<String> = Vec::with_capacity(uses.len());
     let mut seen: HashSet<&str> = HashSet::with_capacity(uses.len());
@@ -159,6 +135,39 @@ pub(super) fn component_fact<'u>(
     };
     fact.refresh_id();
     vec![fact]
+}
+
+/// The use's argument or result ID, with its operation recorded for summary
+/// counts when contract surfaces are omitted.
+pub(super) fn component_use_id(
+    use_: &diff::SchemaUse,
+    use_ops: &mut super::facts::UseOperationMap,
+) -> String {
+    let root = operation_root(&use_.endpoint.path, &use_.endpoint.method);
+    let id = match &use_.location {
+        diff::UseLocation::Parameter { name, location } => entity_id(
+            Format::Openapi,
+            EntityKind::Argument,
+            &format!("{root}/arguments/{}/{}", escape(location), escape(name)),
+        ),
+        diff::UseLocation::RequestBody { name, .. } => entity_id(
+            Format::Openapi,
+            EntityKind::Argument,
+            &format!("{root}/arguments/body/{}", escape(name)),
+        ),
+        diff::UseLocation::Response { status, .. } => entity_id(
+            Format::Openapi,
+            EntityKind::Result,
+            &format!("{root}/results/{}", escape(status)),
+        ),
+    };
+    use_ops.entry(id.clone()).or_insert_with(|| {
+        (
+            use_.endpoint.path.clone(),
+            method_lower(&use_.endpoint.method).into_owned(),
+        )
+    });
+    id
 }
 
 /// Deprecation changes inside the component pairs the uses reach (#181

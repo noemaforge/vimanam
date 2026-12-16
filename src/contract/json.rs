@@ -301,16 +301,23 @@ pub fn openapi_with_options(
     options: super::DiffOptions,
 ) -> anyhow::Result<JsonDiff> {
     let resolver = crate::resolve::PairResolver::for_docs(old, new);
+    let (legacy, reach) = crate::diff::diff_with_component_reach(
+        old,
+        new,
+        matching,
+        &resolver,
+        options.report_descriptions,
+    );
     openapi_from(
         old,
         new,
         deltas,
         old_sha,
         new_sha,
-        &crate::diff::diff_with_resolver(old, new, matching, &resolver),
+        &legacy,
         &resolver,
         include_extensions,
-        options,
+        reach.as_ref(),
     )
 }
 
@@ -341,7 +348,7 @@ pub(crate) fn openapi_from(
     legacy: &crate::diff::SpecDiff,
     resolver: &crate::resolve::PairResolver,
     include_extensions: &[String],
-    options: super::DiffOptions,
+    reach: Option<&crate::diff::ComponentReach>,
 ) -> anyhow::Result<JsonDiff> {
     let (changes, old_surface, new_surface) = super::openapi::diff_from_surfaces_with_extensions(
         old,
@@ -349,7 +356,7 @@ pub(crate) fn openapi_from(
         legacy,
         resolver,
         include_extensions,
-        options,
+        reach,
     )?;
     let mut document = to_json(
         old_surface,
@@ -377,7 +384,7 @@ pub(crate) fn openapi_from_without_surfaces(
     legacy: &crate::diff::SpecDiff,
     resolver: &crate::resolve::PairResolver,
     include_extensions: &[String],
-    options: super::DiffOptions,
+    reach: Option<&crate::diff::ComponentReach>,
 ) -> anyhow::Result<JsonDiffWithoutSurfaces> {
     let (document, _) = openapi_from_without_surfaces_with_legacy_map(
         old,
@@ -388,7 +395,7 @@ pub(crate) fn openapi_from_without_surfaces(
         legacy,
         resolver,
         include_extensions,
-        options,
+        reach,
     )?;
     Ok(document)
 }
@@ -406,7 +413,7 @@ pub(crate) fn openapi_from_without_surfaces_with_legacy_map(
     legacy: &crate::diff::SpecDiff,
     resolver: &crate::resolve::PairResolver,
     include_extensions: &[String],
-    options: super::DiffOptions,
+    reach: Option<&crate::diff::ComponentReach>,
 ) -> anyhow::Result<(JsonDiffWithoutSurfaces, super::openapi::LegacyFactMap)> {
     let (changes, summary, legacy_fact_map) =
         super::openapi::diff_from_without_surfaces_with_extensions_with_legacy_map(
@@ -415,7 +422,7 @@ pub(crate) fn openapi_from_without_surfaces_with_legacy_map(
             legacy,
             resolver,
             include_extensions,
-            options,
+            reach,
         )?;
     Ok((
         JsonDiffWithoutSurfaces {
@@ -587,7 +594,7 @@ mod tests {
             &crate::diff::diff_with_resolver(old, new, matching, &resolver),
             &resolver,
             include_extensions,
-            crate::contract::DiffOptions::default(),
+            None,
         )
     }
 

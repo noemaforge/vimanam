@@ -276,7 +276,13 @@ fn pair_diff(
                 diff::EndpointMatching::Moves
             };
             let resolver = PairResolver::for_docs(old_filtered, new_filtered);
-            let legacy = diff::diff_with_resolver(old_filtered, new_filtered, matching, &resolver);
+            let (legacy, reach) = diff::diff_with_component_reach(
+                old_filtered,
+                new_filtered,
+                matching,
+                &resolver,
+                options.report_descriptions,
+            );
             let mut document = contract::json::openapi_from(
                 old_filtered,
                 new_filtered,
@@ -286,7 +292,7 @@ fn pair_diff(
                 &legacy,
                 &resolver,
                 include_extensions,
-                options,
+                reach.as_ref(),
             )?;
             if let Some(notice) = notice
                 && notice.mature()
@@ -314,9 +320,8 @@ fn pair_diff(
             })
         }
         (ParsedSpec::Protobuf(old_doc), ParsedSpec::Protobuf(new_doc)) => {
-            let mut changes = contract::protobuf::diff_with_options(old_doc, new_doc, options)?;
-            let old_surface = contract::protobuf::adapt(old_doc);
-            let new_surface = contract::protobuf::adapt(new_doc);
+            let (mut changes, old_surface, new_surface) =
+                contract::protobuf::diff_with_surfaces(old_doc, new_doc, options)?;
             if let Some(notice) = notice {
                 notice.apply_native(&mut changes, &old_surface, &new_surface);
             }
