@@ -452,6 +452,7 @@ fn removal_notice(args: &DiffArgs) -> Option<removal_policy::Notice> {
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn write_openapi_diff<W: Write>(
     output: &mut W,
     spec_diff: &diff::SpecDiff,
@@ -568,6 +569,7 @@ fn write_neutral_diff<W: Write>(
 
 /// GraphQL SDL/introspection diff through the neutral v2 model. Every
 /// argument is validated and both schemas parsed before output is created.
+#[allow(clippy::too_many_arguments)]
 fn run_graphql_diff<W: Write>(
     args: &DiffArgs,
     accept: &accept::AcceptSet,

@@ -1309,40 +1309,6 @@ pub(super) fn compare_aligned(
     Ok((changes, use_ops, legacy_fact_map))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::diff::{Change as LegacyChange, ChangeKind as LegacyKind};
-    use crate::models::OperationSurface;
-    use crate::report::EndpointRef;
-
-    #[test]
-    fn skipped_deprecation_row_without_v2_fact_maps_empty() {
-        let legacy = vec![LegacyChange {
-            endpoint: EndpointRef {
-                method: "GET".into(),
-                path: "/items".into(),
-                surface: OperationSurface::Path,
-            },
-            kind: LegacyKind::ParameterSchemaChanged {
-                name: "q".into(),
-                location: "query".into(),
-                change: ValueChange {
-                    pointer: "/properties/a/deprecated".into(),
-                    kind: ValueChangeKind::Changed {
-                        old: json!(false),
-                        new: json!(true),
-                    },
-                },
-                fail_closed: None,
-            },
-        }];
-        let mut map: LegacyFactMap = vec![Vec::new()];
-        resolve_skipped_deprecation_rows(&legacy, &mut map, &[]);
-        assert_eq!(map, vec![Vec::<usize>::new()]);
-    }
-}
-
 /// Resolves legacy rows skipped by `is_schema_deprecation_pointer` to the v2
 /// `DeprecatedChanged` facts emitted for the same edit. A skipped row with no
 /// matching fact keeps an empty list, which the legacy gate treats as
@@ -1554,5 +1520,39 @@ fn resolve_skipped_deprecation_rows(
         matched.sort_unstable();
         matched.dedup();
         legacy_fact_map[index] = matched;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::diff::{Change as LegacyChange, ChangeKind as LegacyKind};
+    use crate::models::OperationSurface;
+    use crate::report::EndpointRef;
+
+    #[test]
+    fn skipped_deprecation_row_without_v2_fact_maps_empty() {
+        let legacy = vec![LegacyChange {
+            endpoint: EndpointRef {
+                method: "GET".into(),
+                path: "/items".into(),
+                surface: OperationSurface::Path,
+            },
+            kind: LegacyKind::ParameterSchemaChanged {
+                name: "q".into(),
+                location: "query".into(),
+                change: ValueChange {
+                    pointer: "/properties/a/deprecated".into(),
+                    kind: ValueChangeKind::Changed {
+                        old: json!(false),
+                        new: json!(true),
+                    },
+                },
+                fail_closed: None,
+            },
+        }];
+        let mut map: LegacyFactMap = vec![Vec::new()];
+        resolve_skipped_deprecation_rows(&legacy, &mut map, &[]);
+        assert_eq!(map, vec![Vec::<usize>::new()]);
     }
 }
