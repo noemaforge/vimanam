@@ -327,3 +327,227 @@ fn dropped_request_enum_json_shape_in_v1_and_v2() {
     assert_eq!(v1["details"]["schema_change"]["operation"], "removed");
     assert_eq!(v1["details"]["schema_change"]["member"], Value::Null);
 }
+
+// --- #241: `same_edit_as` links type facts to component facts (CLI) ---
+
+#[test]
+fn v2_json_links_type_fact_to_component_fact_for_same_edit() {
+    let old = serde_json::json!({
+        "swagger": "2.0",
+        "info": {"title": "Widgets", "version": "1"},
+        "paths": {
+            "/v1/widgets": {
+                "post": {
+                    "operationId": "createWidget",
+                    "parameters": [{
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {"$ref": "#/definitions/v1Widget"}
+                    }],
+                    "responses": {"200": {"description": "ok"}}
+                }
+            }
+        },
+        "definitions": {
+            "v1Widget": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string"},
+                    "color": {"type": "string"}
+                }
+            }
+        }
+    });
+    let mut new = old.clone();
+    new["definitions"]["v1Widget"]["properties"]
+        .as_object_mut()
+        .unwrap()
+        .remove("color");
+    let dir = tempfile::tempdir().unwrap();
+    let old_path = crate::common::write_spec(&dir, "a.json", &old);
+    let new_path = crate::common::write_spec(&dir, "b.json", &new);
+
+    let run = |extra: &[&str]| {
+        vimanam()
+            .args(["diff", &old_path, &new_path, "--format", "json"])
+            .args(extra)
+            .output()
+            .unwrap()
+    };
+    let gated = run(&["--fail-on-breaking"]);
+    assert_eq!(gated.status.code(), Some(3));
+    let full = run(&[]);
+    assert_eq!(full.stdout, gated.stdout);
+    let document: Value = serde_json::from_slice(&full.stdout).unwrap();
+    assert_eq!(document["summary"]["operations_changed"], 1);
+    assert_eq!(document["summary"]["breaking"], 2);
+    assert_eq!(document["summary"]["non_breaking"], 0);
+    assert_eq!(document["summary"]["review"], 0);
+    let changes = document["changes"].as_array().unwrap();
+    let component = changes
+        .iter()
+        .find(|c| c["native_kind"] == "component_schema_changed")
+        .unwrap();
+    let surface = changes
+        .iter()
+        .find(|c| c["native_kind"] == "surface_changed")
+        .unwrap();
+    let component_id = component["id"].as_str().unwrap();
+    assert_eq!(surface["same_edit_as"], serde_json::json!([component_id]));
+    assert!(component.get("same_edit_as").is_none());
+    assert!(
+        surface["same_edit_as"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|id| id.as_str().unwrap().starts_with("vc2_"))
+    );
+
+    // v1 output has no `same_edit_as`.
+    let v1 = run(&["--contract", "1"]);
+    assert_ne!(v1.status.code(), Some(1));
+    let v1_text = String::from_utf8(v1.stdout).unwrap();
+    assert!(!v1_text.contains("same_edit_as"));
+    let v1_document: Value = serde_json::from_str(&v1_text).unwrap();
+    assert_eq!(v1_document["schema_version"], 1);
+
+    // `--omit-surfaces` preserves the same `changes`, including the link.
+    let omitted = run(&["--omit-surfaces"]);
+    assert_eq!(omitted.status.code(), full.status.code());
+    let omitted_document: Value = serde_json::from_slice(&omitted.stdout).unwrap();
+    assert_eq!(omitted_document["surfaces_omitted"], Value::Bool(true));
+    assert_eq!(omitted_document["changes"], document["changes"]);
+    assert_eq!(
+        omitted_document["changes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["native_kind"] == "surface_changed")
+            .unwrap()["same_edit_as"],
+        serde_json::json!([component_id])
+    );
+}
+
+#[test]
+fn v2_json_fail_closed_and_multi_edit_links() {
+    // Fail-closed fixture: no change carries a link and no link targets an
+    // unparsed/expansion-cut fact.
+    let fixture = |name: &str| {
+        format!(
+            "{}/formal/refdiff/cases/r8-bad-def-oneside-resp.{name}.json",
+            env!("CARGO_MANIFEST_DIR")
+        )
+    };
+    let old_path = fixture("old");
+    let new_path = fixture("new");
+    let output = vimanam()
+        .args(["diff", &old_path, &new_path, "--format", "json"])
+        .output()
+        .unwrap();
+    let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let changes = document["changes"].as_array().unwrap();
+    assert!(
+        changes
+            .iter()
+            .any(|c| c["native_kind"] == "unparsed_definition_changed")
+    );
+    assert!(changes.iter().all(|c| c.get("same_edit_as").is_none()));
+    assert!(
+        !serde_json::to_string(&document)
+            .unwrap()
+            .contains("same_edit_as")
+    );
+    assert_eq!(document["summary"]["breaking"], 2);
+    assert_eq!(document["summary"]["review"], 1);
+    let known: std::collections::BTreeMap<&str, &Value> = changes
+        .iter()
+        .map(|c| (c["id"].as_str().unwrap(), c))
+        .collect();
+    for change in changes {
+        for target in change
+            .get("same_edit_as")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let target = known[target.as_str().unwrap()];
+            assert_ne!(target["native_kind"], "unparsed_definition_changed");
+            assert_ne!(target["native_kind"], "expansion_cut");
+        }
+    }
+
+    // 94-property synthetic shape: every surface fact links one-to-one to the
+    // component fact with the same pointer; summary and exit gate unchanged.
+    let properties: serde_json::Map<String, Value> = (0..94)
+        .map(|i| (format!("p{i}"), serde_json::json!({"type": "string"})))
+        .collect();
+    let old = serde_json::json!({
+        "swagger": "2.0",
+        "info": {"title": "W", "version": "1"},
+        "paths": {
+            "/v1/widgets": {
+                "post": {
+                    "parameters": [{
+                        "name": "body",
+                        "in": "body",
+                        "schema": {"$ref": "#/definitions/v1Widget"}
+                    }],
+                    "responses": {"200": {"description": "ok"}}
+                }
+            }
+        },
+        "definitions": {"v1Widget": {"type": "object", "properties": properties}}
+    });
+    let mut new = old.clone();
+    new["definitions"]["v1Widget"]["properties"] = serde_json::json!({});
+    let dir = tempfile::tempdir().unwrap();
+    let old_path = crate::common::write_spec(&dir, "old94.json", &old);
+    let new_path = crate::common::write_spec(&dir, "new94.json", &new);
+    let output = vimanam()
+        .args([
+            "diff",
+            &old_path,
+            &new_path,
+            "--format",
+            "json",
+            "--fail-on-breaking",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(3));
+    let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(document["summary"]["operations_changed"], 1);
+    assert_eq!(document["summary"]["breaking"], 188);
+    assert_eq!(document["summary"]["non_breaking"], 0);
+    assert_eq!(document["summary"]["review"], 0);
+    let changes = document["changes"].as_array().unwrap();
+    let components: std::collections::BTreeMap<&str, &Value> = changes
+        .iter()
+        .filter(|c| c["native_kind"] == "component_schema_changed")
+        .map(|c| (c["id"].as_str().unwrap(), c))
+        .collect();
+    let surfaces: Vec<_> = changes
+        .iter()
+        .filter(|c| c["native_kind"] == "surface_changed")
+        .collect();
+    assert_eq!(components.len(), 94);
+    assert_eq!(surfaces.len(), 94);
+    let mut linked_targets = std::collections::BTreeSet::new();
+    for surface in &surfaces {
+        let links = surface["same_edit_as"].as_array().unwrap();
+        assert_eq!(links.len(), 1, "{surface}");
+        let target_id = links[0].as_str().unwrap();
+        assert_ne!(target_id, surface["id"].as_str().unwrap());
+        assert!(linked_targets.insert(target_id.to_string()));
+        let target = components[target_id];
+        assert_eq!(target["subject"], surface["subject"]);
+        assert_eq!(target["kind"], surface["kind"]);
+        assert_eq!(target["native"]["pointer"], surface["native"]["pointer"]);
+        assert_eq!(
+            target["details"]["schema_change"]["pointer"],
+            surface["details"]["pointer"]
+        );
+    }
+    assert_eq!(linked_targets.len(), 94);
+}

@@ -49,6 +49,10 @@ the new ones:
   Review; its fact ID is unchanged); writing or dropping `true` was already
   Non-breaking.
 
+Separately, `same_edit_as` (#241) is a new optional top-level context field on
+`contract::Change`, excluded from the `vc2_` hash; adding it moves no existing
+`vc2_` or `vc1_` ID (**Change ID impact: None** for that change).
+
 ### Library API breaks
 
 This release breaks the Rust library API in a minor version; the CLI and
@@ -80,9 +84,22 @@ only reads fields or matches with `..` is unaffected.
   re-exported from the crate root, and `Endpoint::webhook_name` is a new
   public method. Exhaustive matches on `OperationSurface` must cover both
   variants.
+- `contract::Change` gained `same_edit_as: Vec<String>`, empty and omitted from
+  JSON for every fact without a link (the OpenAPI independent named-type facts
+  linked to component facts). Code that builds `Change` struct literals or
+  matches all its fields without `..` must set or include it. Like `uses`, it
+  is excluded from `change_id` and does not alter any existing `vc2_` ID.
 
 ### Changed
 
+- **Linked OpenAPI type facts** (#241): an independent named-type
+  `surface_changed` fact for the same own-schema edit carries `same_edit_as`
+  with the sorted, deduplicated IDs of the normal `component_schema_changed`
+  fact(s) for that edit (same component, same schema-relative pointer,
+  compatible before/after). Retarget (`old_component`), pointer-target per-use,
+  fail-closed, deprecation, structural, 3.1 boolean-child-keyword
+  pointer-mismatch and `$ref` pointer own-edit facts are never linked. Summary
+  totals remain per-fact and unchanged; no existing `vc2_`/`ve2_` ID moves.
 - **YAML booleans**: a quoted `"true"`/`"false"` is a string under YAML 1.2
   and is now rejected in typed boolean fields (`deprecated`, `nullable`, …)
   instead of being coerced (serde-saphyr 3.0).
