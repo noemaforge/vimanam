@@ -71,6 +71,8 @@ variants!(
     DeprecatedChanged,
     DefaultChanged,
     PaginationChanged,
+    DescriptionChanged,
+    EnumValueDescriptionChanged,
     WireIdentityChanged,
     ResultAdded,
     ResultRemoved,

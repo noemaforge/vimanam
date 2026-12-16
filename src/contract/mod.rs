@@ -206,6 +206,10 @@ pub enum ChangeKind {
     DefaultChanged,
     /// Pagination shape/controls changed.
     PaginationChanged,
+    /// A description or comment changed (opt-in `--report-descriptions`).
+    DescriptionChanged,
+    /// A per-value enum description changed (opt-in `--report-descriptions`).
+    EnumValueDescriptionChanged,
     /// Wire or transport identity changed.
     WireIdentityChanged,
     /// A result variant appeared.
@@ -243,6 +247,8 @@ impl ChangeKind {
             ChangeKind::DeprecatedChanged => "deprecated_changed",
             ChangeKind::DefaultChanged => "default_changed",
             ChangeKind::PaginationChanged => "pagination_changed",
+            ChangeKind::DescriptionChanged => "description_changed",
+            ChangeKind::EnumValueDescriptionChanged => "enum_value_description_changed",
             ChangeKind::WireIdentityChanged => "wire_identity_changed",
             ChangeKind::ResultAdded => "result_added",
             ChangeKind::ResultRemoved => "result_removed",
@@ -274,6 +280,14 @@ pub(crate) fn named_type_severity(uses: impl IntoIterator<Item = Severity>) -> S
             _ => Severity::NonBreaking,
         })
         .unwrap_or(Severity::Review)
+}
+
+/// Opt-in comparison facts that are off by default.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DiffOptions {
+    /// Report description/comment changes as review facts
+    /// (`diff --report-descriptions`).
+    pub report_descriptions: bool,
 }
 
 /// Opt-in before/after operation vendor-extension metadata attached to a
@@ -998,6 +1012,8 @@ mod tests {
             ChangeKind::DeprecatedChanged,
             ChangeKind::DefaultChanged,
             ChangeKind::PaginationChanged,
+            ChangeKind::DescriptionChanged,
+            ChangeKind::EnumValueDescriptionChanged,
             ChangeKind::WireIdentityChanged,
             ChangeKind::ResultAdded,
             ChangeKind::ResultRemoved,

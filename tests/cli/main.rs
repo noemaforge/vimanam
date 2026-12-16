@@ -12,6 +12,7 @@ mod diff_moves;
 mod diff_recursive;
 mod diff_refs;
 mod diff_verdicts;
+mod description_changes;
 mod inline_schemas;
 mod neutral_json;
 mod openapi31;
