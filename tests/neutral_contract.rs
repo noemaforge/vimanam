@@ -939,6 +939,66 @@ fn without_surfaces_keeps_everything_else() {
     assert_eq!(serde_json::to_value(parsed).unwrap(), value);
 }
 
+/// Standalone single-spec `JsonSurface` envelope (#238): key order, optional
+/// warnings, `spec: "input"` warning shape, and serde round-trip.
+#[test]
+fn json_surface_envelope_serializes_key_order_and_roundtrips() {
+    use vimanam::contract::json::{JsonSurface, JsonWarning};
+    use vimanam::contract::{Contract, Format};
+
+    let contract = Contract {
+        format: Format::Openapi,
+        title: "Standalone".into(),
+        version: "1.0.0".into(),
+        entities: Vec::new(),
+    };
+    let surface = JsonSurface::new(contract.clone(), "abc123", Vec::new());
+    assert_eq!(surface.schema_version, 2);
+    assert_eq!(surface.generator.name, "vimanam");
+    assert_eq!(surface.generator.version, env!("CARGO_PKG_VERSION"));
+    assert_eq!(surface.file_sha256, "abc123");
+    assert_eq!(surface.contract, contract);
+    let value = serde_json::to_value(&surface).unwrap();
+    let keys: Vec<_> = value.as_object().unwrap().keys().cloned().collect();
+    assert_eq!(
+        keys,
+        ["schema_version", "generator", "file_sha256", "contract"]
+    );
+    let parsed: JsonSurface = serde_json::from_value(value.clone()).unwrap();
+    assert_eq!(serde_json::to_value(&parsed).unwrap(), value);
+
+    let warning = JsonWarning {
+        code: "unparsed_definition".into(),
+        spec: "input".into(),
+        pointer: "/definitions/Bad".into(),
+        message: "message".into(),
+    };
+    let surface = JsonSurface::new(contract, "abc123", vec![warning.clone()]);
+    let value = serde_json::to_value(&surface).unwrap();
+    let keys: Vec<_> = value.as_object().unwrap().keys().cloned().collect();
+    assert_eq!(
+        keys,
+        [
+            "schema_version",
+            "generator",
+            "file_sha256",
+            "contract",
+            "warnings"
+        ]
+    );
+    assert_eq!(
+        value["warnings"][0],
+        serde_json::json!({
+            "code": "unparsed_definition",
+            "spec": "input",
+            "pointer": "/definitions/Bad",
+            "message": "message"
+        })
+    );
+    let parsed: JsonSurface = serde_json::from_value(value).unwrap();
+    assert_eq!(parsed.warnings, vec![warning]);
+}
+
 // --- media types (#154) ---
 
 fn media_doc(request: Value, response: Value) -> Value {

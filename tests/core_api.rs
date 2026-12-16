@@ -166,3 +166,24 @@ fn exclude_extensions_preserves_descriptions_for_manual_docs_with_empty_declared
         .unwrap();
     assert_eq!(health.services, vec!["Users"]);
 }
+
+#[test]
+fn json_surface_is_ungated_and_roundtrips() {
+    use vimanam::contract::json::JsonSurface;
+    use vimanam::contract::{Contract, Format};
+
+    let contract = Contract {
+        format: Format::Openapi,
+        title: "Core".into(),
+        version: "1.0.0".into(),
+        entities: Vec::new(),
+    };
+    let surface = JsonSurface::new(contract.clone(), "abc123", Vec::new());
+    let bytes = serde_json::to_vec(&surface).unwrap();
+    let parsed: JsonSurface = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(parsed.schema_version, 2);
+    assert_eq!(parsed.generator.name, "vimanam");
+    assert_eq!(parsed.file_sha256, "abc123");
+    assert_eq!(parsed.contract, contract);
+    assert!(parsed.warnings.is_empty());
+}

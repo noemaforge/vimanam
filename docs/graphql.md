@@ -20,8 +20,10 @@ Vimanam reads GraphQL schemas as:
   giving the count (`diff` labels it `old:`/`new:`). Introspection JSON follows
   the same rule.
 - **Introspection JSON**: the result of an introspection query, either
-  `{"data": {"__schema": …}}` or `{"__schema": …}`. A `.json` input is GraphQL
-  only when it contains a `__schema` object, so OpenAPI JSON is unaffected.
+  `{"data": {"__schema": …}}` or `{"__schema": …}`. Top-level conversion treats
+  a `.json` input as GraphQL only when it contains a `__schema` object, so
+  OpenAPI JSON is unaffected. `diff` and `surface` sniff introspection bytes
+  regardless of file extension (matching each other).
 
 Built-in scalars, built-in directives (`@skip`, `@include`, `@deprecated`,
 `@specifiedBy`, `@oneOf`), and `__` introspection types are excluded from both
@@ -49,6 +51,9 @@ vimanam diff old.graphql new.graphql --report --fail-on-breaking
 vimanam diff old.graphql new.graphql --format json
 vimanam diff old.graphql new.graphql --context --max-tokens 2000
 vimanam diff --from-ref v1 --to-ref v2 --spec api/schema.graphql
+vimanam surface schema.graphql
+vimanam surface schema/
+vimanam surface introspection.json
 ```
 
 ## Mapping
@@ -137,6 +142,16 @@ page-size limits, so limits are not inferred.
 entity, type, directive and root-field counts. `--format json` is contract v2;
 `--contract 1` and `--breaking wire|source` are rejected before output is
 created. `--fail-on-breaking` exits 3 when any breaking fact exists.
+
+`vimanam surface <FILE>` emits the standalone Contract v2 JSON envelope for one
+GraphQL input: a single SDL file, an SDL directory (hashed as the NUL-separated
+`relative_path\0text\0` stream in sorted merge order), or introspection JSON
+(sniffed from bytes regardless of extension, matching `diff`). Identical
+duplicate members appear in `warnings` as
+`{code: "duplicate_graphql_member", spec: "input", pointer: "<owner-member coordinate>", message: ...}`
+(for example `pointer: "Query.x"` or `"@tag.FIELD"`; the pointer is the
+warning's owner-member coordinate, not a canonical schema coordinate) and on
+stderr; conflicting duplicates fail before output is created.
 
 `--context` (Markdown only) appends focused context for the new schema's root
 fields affected by the changes: a fact on a root field or its arguments, or on

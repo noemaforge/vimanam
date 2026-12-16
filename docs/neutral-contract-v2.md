@@ -178,7 +178,7 @@ The confidence scale is `declared` (the contract language declares paging, as Gr
 
 ## JSON and public use
 
-The v2 envelope has `schema_version`, `generator`, `old`, `new`, `summary`, `changes`, optional `deltas`, and optional `warnings` (omitted when empty: each `{code, spec, pointer, message}`; today only `unparsed_definition`, a `definitions` entry that is not a valid schema and was compared as written, #188, whose changes have native kind `unparsed_definition_changed` and are Breaking unless the rule table classifies them). A change at or beneath a one-sided `$ref` the comparison refused to expand (past its expansion budget or chain cap) likewise fails closed, with native kind `expansion_cut`; both carry `fail_closed` in `details`. Each side contains raw `file_sha256` and the full `contract` surface. Hashes refer to exact parsed bytes. Deltas retain the OpenAPI hygiene/render profile. The v2 schema round-trips through serde; no CLI feature is required.
+The v2 envelope has `schema_version`, `generator`, `old`, `new`, `summary`, `changes`, optional `deltas`, and optional `warnings` (omitted when empty: each `{code, spec, pointer, message}`; `spec` is `old`/`new` in a diff and `input` in a standalone surface; codes are `unparsed_definition`, a `definitions` entry that is not a valid schema and was compared as written, #188, whose changes have native kind `unparsed_definition_changed` and are Breaking unless the rule table classifies them, and `duplicate_graphql_member`, an identical duplicate GraphQL member dropped with a warning). The standalone single-spec envelope `JsonSurface` (`vimanam surface`) carries `schema_version`, `generator`, `file_sha256`, `contract` and optional `warnings`. A change at or beneath a one-sided `$ref` the comparison refused to expand (past its expansion budget or chain cap) likewise fails closed, with native kind `expansion_cut`; both carry `fail_closed` in `details`. Each side contains raw `file_sha256` and the full `contract` surface. Hashes refer to exact parsed bytes. Deltas retain the OpenAPI hygiene/render profile. The v2 schema round-trips through serde; no CLI feature is required.
 
 ### Omitting the surfaces (`--omit-surfaces`)
 
@@ -216,6 +216,32 @@ let changes_only = json.without_surfaces(); // the --omit-surfaces shape
 
 `openapi::parse` and `parse_bytes` return surfaces directly. Generic consumers implement `Adapter` and use `compare` on their own contracts. Neutral model kinds support renames, nullability, enum values, defaults, pagination and wire identity without forcing new parsers to use the HTTP-shaped v1 `Change` model.
 
+### Standalone surface
+
+`vimanam surface <FILE>` emits one spec's Contract v2 surface without comparing it to anything. The public envelope type is `vimanam::contract::json::JsonSurface` (module path only; no crate-root re-export, consistent with `JsonDiff`), ungated and round-tripping through serde. Its fields, in serialization order, are:
+
+- `schema_version`: always `2`.
+- `generator`: `{name, version}`, identical to the diff envelope.
+- `file_sha256`: raw input bytes for single files (including YAML and `.proto` source), raw descriptor bytes for `.pb`/descriptor sets, and the NUL-separated `relative_path\0text\0` stream in sorted merge order for GraphQL SDL directories.
+- `contract`: the adapted surface, identical (same JSON value and canonical serialization) to `.new.contract` of `vimanam diff <FILE> <FILE> --format json` for the same input and flags.
+- `warnings`: omitted when empty. Each entry has `code`, `spec` (`"input"`), `pointer`, `message`:
+  - OpenAPI `unparsed_definition`: pointer is `/definitions/<name>`, message uses single-input wording; these entries are derived directly from parsed `unparsed_schemas` and are not contract entities.
+  - GraphQL `duplicate_graphql_member`: pointer is the warning's owner-member coordinate (`Query.x`, `Query.user.arg`, `@tag.name`, `@tag.FIELD`), not a canonical GraphQL schema coordinate; message is the warning text without the `vimanam: ` prefix.
+  - Warnings are also printed to stderr (`vimanam: warning: ...` for OpenAPI, `vimanam: <message>` for GraphQL). Diff JSON behavior is unchanged: OpenAPI warnings keep `old`/`new`, and GraphQL duplicate warnings remain stderr-only in diff JSON. Protobuf emits no warnings.
+
+Format detection matches `diff` (directory => GraphQL SDL; `.graphql`/`.graphqls` => SDL; introspection bytes containing a `__schema` object sniffed regardless of extension; protobuf extensions; otherwise OpenAPI JSON/YAML with fallback). Flags are `-I`/`--proto-path` for `.proto` imports, `-o`/`--output` (a file path, not a directory; `-o -` is a literal file), OpenAPI-only `--include-extensions` and `--exclude-extension` (exclusion applied before adapting; inclusion attaches extensions to operation entities without changing `ve2_` IDs), `--no-report` as a no-op, and `--contract` accepted only as `2` (`--contract 1` exits 1). Markdown-only conversion flags passed on `surface` (after the subcommand) exit 1 before any output file is created; flags before `surface` and other diff-only flags are clap usage errors (exit 2). Success exits 0 and never 3.
+
+```rust
+let bytes = std::fs::read("spec.json")?;
+let doc = vimanam::parse_openapi_bytes(&bytes, "json", None)?;
+let contract = vimanam::contract::openapi::adapt(&doc);
+let surface = vimanam::contract::json::JsonSurface::new(
+    contract,
+    vimanam::diff::json::sha256_hex(&bytes),
+    vec![],
+);
+```
+
 ## Limits
 
 OpenAPI parsing, the cap on expanding a chain of one-sided references and operation comparison limits remain as documented for v1: exact media-type keys (above), exact HTTP path matching (plus the unique move pairing above), composition compared by index, supported OpenAPI schema grammar rather than all JSON Schema. Independent type comparison retains local `$ref` identity and includes default/deprecation facts; descriptions, titles and `x-*` extensions are annotations, while schema-level `examples` is semantic (compared and hashed as noted under Exact hashed inputs and exclusions; the deprecated `example` remains an annotation). No automatic rename matching, GraphQL/protobuf parsing or focused multi-format Markdown/Skill rendering was part of #124; the protobuf and GraphQL adapters below add them. Large v2 surfaces add output volume by design; callers needing only changes can select that field after parsing.
@@ -238,5 +264,7 @@ service; types, custom directives (`@name`), fields, arguments
 (`Type.field(arg:)` and `@name(arg:)`), input fields and enum values use schema
 coordinates. List-to-connection transitions (Relay `edges { node }` or a
 `nodes` list, with `pageInfo`) are `breaking` pagination facts; connection
-control changes are `review`. See
+control changes are `review`. Identical duplicate-member warnings are
+`duplicate_graphql_member` in the standalone `vimanam surface` envelope and
+remain stderr-only in diff JSON. See
 [GraphQL contracts](graphql.md).

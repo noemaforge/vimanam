@@ -14,7 +14,7 @@ use anyhow::{Context, Result, bail};
 use clap::CommandFactory;
 use log::info;
 
-use self::config::{Commands, DiffArgs, DiffFormatArg, build_config};
+use self::config::{Commands, DiffArgs, DiffFormatArg, SurfaceArgs, build_config};
 use crate::markdown::generate_markdown_with_notices;
 use crate::models::{ApiDocumentation, DocConfig};
 use parser::parse_openapi;
@@ -555,6 +555,129 @@ fn write_graphql_markdown<W: Write>(
     Ok(())
 }
 
+/// Rejects every hidden Markdown-only conversion flag passed on `surface`
+/// with status 1 before any input is read or output created.
+fn reject_markdown_only(args: &SurfaceArgs) -> Result<()> {
+    if let Some(flag) = args.markdown_only.first_present() {
+        bail!(
+            "{flag} is a Markdown-only conversion flag and cannot be used with `vimanam surface`; JSON surface output has no Markdown layout, filters or budgets"
+        );
+    }
+    Ok(())
+}
+
+/// Runs `vimanam surface`: validates flags, reads the input once, adapts it to
+/// Contract v2, and writes the standalone JSON envelope. Returns `Ok(false)`
+/// (exit 0) on success.
+fn run_surface<W: Write>(
+    args: &SurfaceArgs,
+    output: &mut W,
+    notice: &mut dyn FnMut(&str),
+) -> Result<bool> {
+    use crate::contract::json::{JsonSurface, JsonWarning};
+    reject_markdown_only(args)?;
+    anyhow::ensure!(
+        args.contract == 2,
+        "--contract 1 is not supported by `vimanam surface`; standalone surface output is Contract v2 only"
+    );
+    let exclude_filters = args
+        .exclude_extensions
+        .iter()
+        .map(|raw| diff::ExtensionFilter::parse(raw))
+        .collect::<Result<Vec<_>>>()?;
+    let include_names =
+        crate::contract::parse_extension_names(args.include_extensions.iter().map(String::as_str))?;
+
+    let input = diff_inputs::single(&args.input)?;
+    let sha = diff::json::sha256_hex(&input.bytes);
+
+    let ensure_openapi_only = || -> Result<()> {
+        anyhow::ensure!(
+            args.exclude_extensions.is_empty(),
+            "--exclude-extension is OpenAPI-only; GraphQL and protobuf surface output does not support it"
+        );
+        anyhow::ensure!(
+            args.include_extensions.is_empty(),
+            "--include-extensions is OpenAPI-only; GraphQL and protobuf surface output does not support it"
+        );
+        Ok(())
+    };
+
+    let (contract, warnings) = if input.is_graphql() {
+        ensure_openapi_only()?;
+        let mut raw_warnings = Vec::new();
+        let document = input.graphql_structured(&mut raw_warnings)?;
+        let contract = crate::contract::graphql::adapt(&document);
+        let warnings = raw_warnings
+            .into_iter()
+            .map(|warning| JsonWarning {
+                code: "duplicate_graphql_member".into(),
+                spec: "input".into(),
+                pointer: warning.coordinate,
+                message: warning.message,
+            })
+            .collect();
+        (contract, warnings)
+    } else if input.is_protobuf() {
+        ensure_openapi_only()?;
+        let document = input.protobuf(&args.proto_paths)?;
+        (crate::contract::protobuf::adapt(&document), Vec::new())
+    } else {
+        let (parsed, _) = input.parse_openapi(false)?;
+        let filtered = diff::exclude_extensions(&parsed, &exclude_filters);
+        let contract = crate::contract::openapi::adapt_with_extensions(&filtered, &include_names);
+        let warnings = parsed
+            .unparsed_schemas
+            .iter()
+            .map(|(name, entry)| {
+                let definition = diff::UnparsedDefinition {
+                    old: false,
+                    name: name.clone(),
+                    error: entry.error.clone(),
+                };
+                JsonWarning {
+                    code: "unparsed_definition".into(),
+                    spec: "input".into(),
+                    pointer: definition.pointer(),
+                    message: diff::input_warning_message(name, &entry.error),
+                }
+            })
+            .collect();
+        (contract, warnings)
+    };
+    crate::contract::json::validate_unique_entity_ids(&contract)?;
+
+    let surface = JsonSurface::new(contract, sha, warnings);
+    for warning in &surface.warnings {
+        notice(&warning.stderr_line());
+    }
+    match &args.output {
+        Some(path) => {
+            let mut file = create_output_file(path)?;
+            write_json_surface(&mut file, &surface)?;
+            info!("JSON surface written to: {:?}", path);
+        }
+        None => write_json_surface(output, &surface)?,
+    }
+    Ok(false)
+}
+
+/// Pretty-prints the JSON surface with a trailing newline, flushing before
+/// returning so write errors are reported intact.
+fn write_json_surface<W: Write>(
+    writer: &mut W,
+    surface: &crate::contract::json::JsonSurface,
+) -> Result<()> {
+    let mut buffered = BufWriter::with_capacity(DIFF_BUF_CAPACITY, &mut *writer);
+    serde_json::to_writer_pretty(&mut buffered, surface).context("Failed to write JSON surface")?;
+    buffered
+        .write_all(b"\n")
+        .context("Failed to write JSON surface")?;
+    buffered.flush().context("Failed to write JSON surface")?;
+    drop(buffered);
+    writer.flush().context("Failed to write JSON surface")
+}
+
 /// The raw file extension of `path`, used to pick the parser. Empty when the
 /// name has none; `parse_openapi_bytes` handles the case-insensitivity.
 fn file_extension(path: &Path) -> String {
@@ -602,7 +725,11 @@ pub fn run<W: Write>(cli: &Cli, output: &mut W, notice: &mut dyn FnMut(&str)) ->
     match &cli.command {
         Some(Commands::Completions { shell }) => {
             let mut completions = Vec::new();
-            shell.generate(&mut Cli::command(), "vimanam", &mut completions);
+            shell.generate(
+                &mut config::completion_command(),
+                "vimanam",
+                &mut completions,
+            );
             output
                 .write_all(&completions)
                 .context("Failed to write shell completions")?;
@@ -630,6 +757,7 @@ pub fn run<W: Write>(cli: &Cli, output: &mut W, notice: &mut dyn FnMut(&str)) ->
             return Ok(false);
         }
         Some(Commands::Diff(args)) => return run_diff(args, output, notice),
+        Some(Commands::Surface(args)) => return run_surface(args, output, notice),
         None => {}
     }
 
@@ -806,7 +934,7 @@ mod tests {
         let Some(Commands::Completions { shell }) = &cli.command else {
             unreachable!("the parsed command is completions");
         };
-        shell.generate(&mut Cli::command(), "vimanam", &mut expected);
+        shell.generate(&mut config::completion_command(), "vimanam", &mut expected);
         let mut actual = Vec::new();
         assert!(!run(&cli, &mut actual, &mut |_| {}).unwrap());
         assert_eq!(actual, expected);
