@@ -76,6 +76,8 @@ The `--context` flag is specific to GraphQL Markdown diffs. It appends full-deta
 | Enum value added to an output enum; union member added | Review | `ENUM_VALUE_ADDED_TO_OUTPUT`, `UNION_MEMBER_ADDED` |
 | Default value or Relay connection controls changed | Review | `ARG_DEFAULT_CHANGED`, `INPUT_FIELD_DEFAULT_CHANGED`, `RELAY_CONNECTION_CONTROLS_CHANGED` |
 
+Description changes are not compared by default. Pass `--report-descriptions` to report changed descriptions on types, fields, arguments, root operations and enum values as Needs review facts. See [Report description changes](../diff/#report-description-changes---report-descriptions).
+
 ## Relay and `nodes` pagination detection
 
 Vimanam recognizes a field as a paginated connection when its named return type has `pageInfo` plus either `edges` (with `node`) or a list `nodes` field, and the field accepts forward (`first`/`after`) or backward (`last`/`before`) cursor arguments. Details record `connection_fields` (`edges`, `nodes`, or `edges+nodes`) and `confidence` (`declared` for `edges` or complete `pageInfo` with `hasNextPage` and `endCursor`; `inferred` otherwise).

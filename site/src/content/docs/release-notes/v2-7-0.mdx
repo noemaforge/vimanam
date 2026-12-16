@@ -101,6 +101,17 @@ Several OpenAPI schema comparisons now report different facts. Where a fact's ki
 - **`not`** appearing or vanishing is reported once at the schema position that holds it.
 - **Number respelling** such as `1` to `1.0` is no longer reported.
 
+## Markdown output
+
+<Badge text="Behavior change" variant="caution" />
+
+Generated Markdown differs from 2.6.0 for some specs, so expect a one-time diff in committed docs:
+
+- **GraphQL field rows** show the field's own description, followed by its type and arguments. 2.6.0 showed the description of the type the field returns.
+- **OpenAPI schema rows** include schema-level examples, and the document header shows the license.
+
+Specs that use none of these render byte-for-byte as before.
+
 ## YAML booleans
 
 <Badge text="Behavior change" variant="caution" />

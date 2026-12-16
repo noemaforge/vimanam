@@ -71,7 +71,7 @@ vimanam diff old.graphql new.graphql --context --max-tokens 2000 --fail-on-break
 
 | Format | Inputs | Key capabilities |
 |---|---|---|
-| **OpenAPI / Swagger** | 2.0, 3.0, partial 3.1 (`.json`, `.yaml`, `.yml`) | Grouping, `$ref` linking, Spec Hygiene Report, moved-operation pairing, pagination inference |
+| **OpenAPI / Swagger** | 2.0, 3.0, 3.1 (`.json`, `.yaml`, `.yml`) | Grouping, `$ref` linking, Spec Hygiene Report, moved-operation pairing, pagination inference |
 | **Protocol Buffers / gRPC** | proto2/proto3 `.proto` (via `protox`), `.pb` / `FileDescriptorSet` | Zero-`protoc` compilation, `.proto` comments, wire vs source `--breaking` gates, in-memory Git-ref imports |
 | **GraphQL** | `.graphql`/`.graphqls` files or directories (via `apollo-parser`), introspection JSON | `extend schema`, `@oneOf`, directional rules, Relay `edges`/`nodes` pagination, `diff --context` |
 
