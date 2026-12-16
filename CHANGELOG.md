@@ -10,6 +10,8 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-16
+
 **Change ID impact:** Existing `ve2_` entity IDs are preserved, and existing
 facts outside the intentional fact-construction changes below keep their IDs
 (**Change ID impact: None** for them). Opt-in `--report-descriptions` adds new
@@ -237,6 +239,17 @@ there are no Library API breaks for #247.
   overrides. These metadata constructs are rendered in Markdown only; they are
   not neutral-contract entities or attributes and produce no diff facts.
 
+- **Parse and render performance:** the spec is serialized to JSON only when a
+  reference outside schemas or a local pointer target needs it, extraction
+  moves path items, schemas and examples instead of cloning them, a `$ref`
+  with sibling keywords is merged without a JSON round trip, schema tables are
+  written in one buffer, stdout is buffered, GraphQL introspection JSON is
+  parsed once, and each side of a Protobuf diff is adapted once. Output is
+  byte-identical; large OpenAPI and GraphQL conversions are faster than 2.6.0
+  (see `scripts/README.md`, "v2.7.0 benchmarks").
+- **Binary exit:** `vimanam` no longer frees the parsed document before
+  exiting (`cli::run_final`); the library entry point `cli::run` is unchanged.
+
 ### Fixed
 
 - **v1 verdict defect fix:** a number respelling (`1` vs `1.0`) is no longer
@@ -249,6 +262,18 @@ there are no Library API breaks for #247.
   Non-breaking instead of Review, `true` → `{"type":"string"}` takes the
   Breaking `type` row, and `true` ↔ `{}` emits no fact (see the Change ID
   impact above for the ID moves).
+
+- **Conversion slowdown since 2.6.0:** a linked `$ref` row rebuilt the whole
+  referenced schema to read its description, once per table row. It now reads
+  the description directly; output is unchanged.
+- **Protobuf diff on large schemas:** the RPC pagination check scanned every
+  entity, hashing an ID per field, for every RPC. It now uses an index built
+  once per side (seconds to a fraction of a second on a schema with about a
+  thousand RPCs).
+- **Protobuf v2 JSON surface is reproducible:** an option value holding a
+  protobuf `map` (for example an OpenAPI `extensions` option) serialized its
+  keys in a different order on every run. Map keys are now sorted. No fact or
+  ID changes; only the key order of such option values in the surface.
 
 ## [2.6.0] - 2026-12-12
 
@@ -1413,7 +1438,8 @@ already on `main`; only the version bump was missing.
 - Initial release: OpenAPI 2.0 (Swagger) JSON to Markdown with grouping,
   filtering, sorting, and detail levels
 
-[Unreleased]: https://github.com/noemaforge/vimanam/compare/v2.6.0...HEAD
+[Unreleased]: https://github.com/noemaforge/vimanam/compare/v2.7.0...HEAD
+[2.7.0]: https://github.com/noemaforge/vimanam/compare/v2.6.0...v2.7.0
 [2.6.0]: https://github.com/noemaforge/vimanam/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/noemaforge/vimanam/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/noemaforge/vimanam/compare/v2.3.0...v2.4.0
