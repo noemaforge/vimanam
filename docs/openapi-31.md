@@ -227,13 +227,19 @@ Schema's conjunction, not a claim that the two semantics are identical.
   else the target's); a change in the target under an overlaid top-level key is
   not reported for a use that reaches it only through that overlay. Annotation
   siblings (`description`, `title`, `example`, `deprecated`, `x-*`; `$schema`
-  is also ignored) are stripped before the walk and produce no fact. `examples`
+  is also ignored) are stripped before the walk and produce no fact by default.
+  With `--report-descriptions`, description sibling/overlay changes (for example
+  the issue's `$ref` sibling property) and resolved Reference Object
+  descriptions on parameters/request bodies are reported as review facts;
+  `title`, `example`, `x-*`, and `summary` remain ignored. `examples`
   is **not** one of them: it is a semantic sibling, compared at the use exactly
   as `default` is (Review, at `/examples/N` for an array or as written
   otherwise), and it is the overlay key for that member — a target's `examples`
   change is not reported for a use whose sibling overrides them. The deprecated
   `example` remains an annotation. Reference Object `summary`/`description`
-  overrides produce no fact either: they are documentation, not contract. [D]
+  overrides produce no default fact either: they are documentation, not
+  contract; with `--report-descriptions` description overrides are reported as
+  review facts while `summary` stays ignored. [D]
 - A `summary` sibling beside a *schema* `$ref` is not an annotation in
   Vimanam's canonical form, so it survives and is compared as a masked key; its
   verdict is Review because no rule names it. [D]
@@ -417,7 +423,7 @@ boolean is a type error.
 
   | From | To | Request | Response | Reading |
   | --- | --- | --- | --- | --- |
-  | *any* | *any*, equal canonical forms | no fact | no fact | a respelling: `true` ↔ `{}`, `{"description": …}` → `{}` |
+  | *any* | *any*, equal canonical forms | no fact | no fact | a respelling: `true` ↔ `{}`, `{"title": …}` → `{}` (description edits are reported separately under `--report-descriptions`) |
   | *any* | *any*, different canonical forms | the keyword rows | the keyword rows | not a class fact: a reported key is Review at `/default`, `/format`, `/examples/...`, and an added assertion is the keyword's own row |
   | *never* | *never* | no fact | no fact | a respelling |
   | anything else | *never* | Breaking | Review | narrows to nothing |
@@ -897,7 +903,10 @@ that these values be valid against the associated schema." [N] OAS 3.1.1
   and *examples* never enter an ID; for a schema-level `examples` member that
   sentence is superseded — the member is data the fact reports, and a fact whose
   ID ignored the value it reports could not be told apart from one about a
-  different value. `example`, `description`, `title` and `x-*` stay excluded. [D]
+  different value. `example`, `description`, `title` and `x-*` stay excluded
+  from existing `vc2_` IDs and default canonical facts; opt-in
+  `--report-descriptions` description facts carry before/after text in
+  `details` and hash their own new `vc2_` IDs. [D]
 
 ## Numbers: `1` and `1.0`
 
@@ -1017,7 +1026,7 @@ in a row falls through to Review.
 | `const` added | Breaking | Non-breaking | `const` |
 | `const` removed | Non-breaking | Review | `const` |
 | `const` value changed | Breaking | Review | `const` |
-| schema position: *any* respelled as *any* with equal canonical forms (`true` ↔ `{}`, `{"description": …}` → `{}`) | no fact | no fact | schema position |
+| schema position: *any* respelled as *any* with equal canonical forms (`true` ↔ `{}`, `{"description": …}` → `{}`) | no default fact; with `--report-descriptions`, a removed/changed description on paired schema nodes emits opt-in description facts | same | schema position |
 | schema position: *never* respelled as *never* (`false` ↔ `{"not": {}}` ↔ `{"not": true}`) | no fact | no fact | schema position |
 | schema position: became *never* (from *any* or from a constraint) | Breaking | Review | schema position |
 | schema position: left *never* (to *any* or to a constraint) | Non-breaking | Review | schema position |
@@ -1136,8 +1145,8 @@ Rows that need their reasoning restated:
 | change inside a component reached only through `not` | Review | Review | `not` reverses direction |
 | reference retargeted to a differently named component | Review | Review | generated clients depend on names |
 | non-annotation sibling of a `$ref` changed | the masked key's row | the masked key's row | the sibling narrows the target |
-| annotation sibling of a `$ref` changed | no fact | no fact | documentation |
-| Reference Object `summary` / `description` changed | no fact | no fact | documentation |
+| annotation sibling of a `$ref` changed | no default fact; with `--report-descriptions`, description changes are review facts (`title`/`example`/`x-*` remain ignored) | same | documentation |
+| Reference Object `summary` / `description` changed | no default fact; with `--report-descriptions`, description changes are review facts (`summary` remains ignored) | same | documentation |
 | change inside a `$defs` or other local pointer target | as for a component | as for a component | compared as a pair |
 | change the comparison could not see (unparseable `definitions` entry, a one-sided reference refused past the expansion budget or chain cap) | Breaking | Breaking | fails closed: Review becomes Breaking |
 
@@ -1321,7 +1330,9 @@ Stated so that silence is not read as a guarantee.
   at its own pointer and rated Review rather than by the keyword it changes — so
   a boolean schema there takes the Review verdict, not the class rows, and is
   never canonicalised. Annotation edits inside them are still stripped before
-  comparison and produce no fact. The renderer renders several of these keywords
+  comparison and produce no fact by default (under `--report-descriptions`, a
+  description edit inside them is reported as a review `description_changed`
+  fact; `title`/`example`/`x-*` remain no-ops). The renderer renders several of these keywords
   as Description-cell details (not rows), and component-level canonicalisation
   reaches these keys; the walks are not the same walk, and this document says
   which is which rather than implying they agree.

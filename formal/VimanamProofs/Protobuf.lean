@@ -52,6 +52,16 @@ than `deprecated` and `allow_alias`, explicit `json_name`s and defaults,
 file and package changes and renamed files, the bundled-file filter, Editions
 (rejected before diffing), and how descriptors are compiled or decoded.
 
+Opt-in description facts (`diff --report-descriptions`) are not modelled by the
+fragment. They are emitted by a dedicated pass that sets `native_kind:
+"DESCRIPTION_CHANGED"` and `impacts: ["source"]` directly, bypassing
+`ProtobufAdapter::classify` (which would return `[]` impacts for the new kinds)
+and `native_kind`/`rule` (which would return `PROTOBUF_SURFACE_CHANGED`). The
+rule-table definitions here mirror the adapter functions' wildcard behavior for
+`descriptionChanged`/`enumValueDescriptionChanged` (Review/[],
+`PROTOBUF_SURFACE_CHANGED`), not that dedicated pass; the oracle vectors still
+classify each new kind through the model.
+
 The CLI accept-file overlay (`--accept`, `--strict-accept`) is post-processing
 outside adapter fact classification: `cli::run_diff` excludes accepted facts
 with `!c.accepted && breaking_gate(c, scope)`, while `fails`/`breakingGate`
@@ -104,6 +114,8 @@ inductive ChangeKind
   | deprecatedChanged
   | defaultChanged
   | paginationChanged
+  | descriptionChanged
+  | enumValueDescriptionChanged
   | wireIdentityChanged
   | resultAdded
   | resultRemoved

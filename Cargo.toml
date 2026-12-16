@@ -71,6 +71,11 @@ path = "tests/neutral_contract.rs"
 required-features = ["openapi"]
 
 [[test]]
+name = "description_diff"
+path = "tests/description_diff.rs"
+required-features = ["openapi", "protobuf", "graphql"]
+
+[[test]]
 name = "openapi_evolution"
 path = "tests/openapi_evolution.rs"
 required-features = ["openapi"]

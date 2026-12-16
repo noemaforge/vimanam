@@ -4,6 +4,7 @@ mod accept;
 mod common;
 mod conversion;
 mod costs;
+mod description_changes;
 mod diff;
 mod diff_components;
 mod diff_extensions;

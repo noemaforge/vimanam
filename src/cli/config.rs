@@ -360,6 +360,11 @@ pub struct DiffArgs {
     #[arg(long)]
     pub report: bool,
 
+    /// Report description/comment changes as review facts (OpenAPI, Protobuf,
+    /// GraphQL). Off by default; never affects exit codes
+    #[arg(long)]
+    pub report_descriptions: bool,
+
     /// Output format: a Markdown report or machine-readable JSON with stable
     /// change IDs
     #[arg(long, value_enum, default_value_t = DiffFormatArg::Markdown)]

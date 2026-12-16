@@ -156,6 +156,15 @@ fn run_diff<W: Write>(
     check_omit_surfaces(args)?;
     check_context_token_args(args)?;
     let (exclude_extensions, include_extensions) = check_extension_args(args)?;
+    if args.report_descriptions {
+        anyhow::ensure!(
+            args.contract == 2,
+            "--report-descriptions requires --contract 2; v1 JSON is frozen and Markdown v1 has no description facts"
+        );
+    }
+    let options = crate::contract::DiffOptions {
+        report_descriptions: args.report_descriptions,
+    };
     let policy = removal_notice(args);
     anyhow::ensure!(
         policy.is_none() || args.contract == 2,
@@ -179,7 +188,7 @@ fn run_diff<W: Write>(
         );
         ensure_openapi_extension_flags(args)?;
         return run_graphql_diff(
-            args, &accept, &old_input, &new_input, &old_sha, &new_sha, output, notice,
+            args, &accept, &old_input, &new_input, &old_sha, &new_sha, options, output, notice,
         );
     }
     anyhow::ensure!(
@@ -203,7 +212,7 @@ fn run_diff<W: Write>(
         ensure_openapi_extension_flags(args)?;
         let old = old_input.protobuf(args.old_proto_roots())?;
         let new = new_input.protobuf(args.new_proto_roots())?;
-        let mut changes = crate::contract::protobuf::diff(&old, &new)?;
+        let mut changes = crate::contract::protobuf::diff_with_options(&old, &new, options)?;
         let old_surface = crate::contract::protobuf::adapt(&old);
         let new_surface = crate::contract::protobuf::adapt(&new);
         if let Some(policy) = policy {
@@ -301,6 +310,7 @@ fn run_diff<W: Write>(
                     &spec_diff,
                     &resolver,
                     &include_extensions,
+                    options,
                 )?;
             Some(OpenApiNeutral::WithoutSurfaces(
                 Box::new(document),
@@ -317,6 +327,7 @@ fn run_diff<W: Write>(
                     &spec_diff,
                     &resolver,
                     &include_extensions,
+                    options,
                 )?,
             )))
         } else {
@@ -580,6 +591,7 @@ fn run_graphql_diff<W: Write>(
     new_input: &diff_inputs::Input,
     old_sha: &str,
     new_sha: &str,
+    options: crate::contract::DiffOptions,
     output: &mut W,
     notice: &mut dyn FnMut(&str),
 ) -> Result<bool> {
@@ -605,7 +617,7 @@ fn run_graphql_diff<W: Write>(
             notice(&format!("vimanam: {side}: {text}"));
         }
     }
-    let mut changes = graphql::diff(&old, &new)?;
+    let mut changes = graphql::diff_with_options(&old, &new, options)?;
     let old_surface = graphql::adapt(&old);
     let new_surface = graphql::adapt(&new);
     if let Some(policy) = removal_notice(args) {
