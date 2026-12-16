@@ -1180,6 +1180,70 @@ fn openapi_description_non_surface_keywords_subjects_and_extension_rules() {
 }
 
 #[test]
+fn openapi_description_boolean_and_null_schema_pairing() {
+    let old = json!({
+        "openapi": "3.1.0",
+        "info": {"title": "Pairing", "version": "1"},
+        "paths": {
+            "/r": {"get": {"operationId": "r", "responses": {
+                "200": {"description": "ok", "content": {"application/json": {"schema": {"type": "string", "description": "old result"}}}}
+            }}}
+        },
+        "components": {"schemas": {
+            "Arr": {"type": "array", "items": {"type": "string", "description": "old item"}},
+            "Flag": {"type": "string", "description": "old flag"}
+        }}
+    });
+    let new = json!({
+        "openapi": "3.1.0",
+        "info": {"title": "Pairing", "version": "1"},
+        "paths": {
+            "/r": {"get": {"operationId": "r", "responses": {"200": {"description": "ok"}}}}
+        },
+        "components": {"schemas": {
+            "Arr": {"type": "array", "items": true},
+            "Flag": true
+        }}
+    });
+    let facts = openapi_desc(&old, &new);
+    assert_eq!(facts.len(), 2, "{facts:#?}");
+    let arr_id = contract::entity_id(Format::Openapi, EntityKind::Type, "/types/Arr");
+    let arr = find_fact(&facts, &arr_id, "/items/description");
+    assert_before_after(arr, presence("old item"), absent());
+    assert_eq!(openapi_location(arr).4, "/types/Arr/items/description");
+    let flag_id = contract::entity_id(Format::Openapi, EntityKind::Type, "/types/Flag");
+    let flag = find_fact(&facts, &flag_id, "/description");
+    assert_before_after(flag, presence("old flag"), absent());
+    assert!(
+        facts.iter().all(|change| !matches!(
+            change.native,
+            NativeLocation::Openapi {
+                method: Some(_),
+                ..
+            }
+        )),
+        "a response with no schema on one side is skipped: {facts:#?}"
+    );
+
+    let reverse = openapi_desc(&new, &old);
+    assert_eq!(reverse.len(), 2, "{reverse:#?}");
+    let arr = find_fact(&reverse, &arr_id, "/items/description");
+    assert_before_after(arr, absent(), presence("old item"));
+    let flag = find_fact(&reverse, &flag_id, "/description");
+    assert_before_after(flag, absent(), presence("old flag"));
+    assert!(
+        reverse.iter().all(|change| !matches!(
+            change.native,
+            NativeLocation::Openapi {
+                method: Some(_),
+                ..
+            }
+        )),
+        "a response with no schema on one side is skipped: {reverse:#?}"
+    );
+}
+
+#[test]
 fn openapi_description_facts_are_review_and_summary_invariants() {
     let (old, new) = issue_openapi_pair();
     let old_doc = parse(&old);
