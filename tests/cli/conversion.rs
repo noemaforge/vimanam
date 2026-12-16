@@ -941,6 +941,7 @@ fn man_generates_stdout_and_subcommand_pages() {
         .success()
         .stdout(predicate::str::contains(".TH vimanam 1"))
         .stdout(predicate::str::contains("diff"))
+        .stdout(predicate::str::contains("surface"))
         .stderr(predicate::str::is_empty())
         .get_output()
         .stdout
@@ -972,10 +973,42 @@ fn man_generates_stdout_and_subcommand_pages() {
         "vimanam-diff.1",
         "vimanam-completions.1",
         "vimanam-man.1",
+        "vimanam-surface.1",
     ] {
         let content = std::fs::read_to_string(out_dir.join(file))
             .unwrap_or_else(|e| panic!("missing {file}: {e}"));
         assert!(content.contains(".TH "), "{file} should be roff output");
+    }
+
+    let surface_page = std::fs::read_to_string(out_dir.join("vimanam-surface.1")).unwrap();
+    assert!(
+        surface_page.contains(".TH vimanam-surface 1"),
+        "surface man page header"
+    );
+    let unescaped = surface_page.replace("\\-", "-");
+    for flag in [
+        "--include-extensions",
+        "--exclude-extension",
+        "--proto-path",
+        "--output",
+    ] {
+        let escaped = format!(r"\-\-{}", flag.trim_start_matches("--").replace('-', r"\-"));
+        assert!(
+            surface_page.contains(&escaped),
+            "surface man page missing {escaped}"
+        );
+        assert!(unescaped.contains(flag), "surface man page missing {flag}");
+    }
+    for name in HIDDEN_SURFACE_FLAGS {
+        let escaped = format!(r"\-\-{}", name.replace('-', r"\-"));
+        assert!(
+            !surface_page.contains(&escaped),
+            "hidden surface flag {name} leaked into man page"
+        );
+        assert!(
+            !unescaped.contains(&format!("--{name}")),
+            "hidden surface flag --{name} leaked into man page"
+        );
     }
 }
 
@@ -1009,4 +1042,163 @@ fn completions_conflicts_with_conversion_arguments() {
         .assert()
         .failure()
         .stderr(predicate::str::contains("cannot be used with"));
+}
+
+/// The 29 Markdown-only conversion flags plus `--contract` and `--no-report`
+/// hidden on the `surface` subcommand.
+const HIDDEN_SURFACE_FLAGS: &[&str] = &[
+    "split",
+    "output-mode",
+    "overview-max-tokens",
+    "group-by",
+    "service-filter",
+    "path-filter",
+    "method-filter",
+    "operation",
+    "operation-id",
+    "detail",
+    "schema-depth",
+    "schema",
+    "schema-field",
+    "sort",
+    "max-tokens",
+    "token-estimator",
+    "chars-per-token",
+    "method",
+    "flat",
+    "exclude-deprecated",
+    "required-only",
+    "include-schemas",
+    "inline-schemas",
+    "include-examples",
+    "include-auth",
+    "toc",
+    "no-toc",
+    "stats",
+    "costs",
+    "contract",
+    "no-report",
+];
+
+fn surface_completion_section(shell: &str, script: &str) -> String {
+    match shell {
+        "bash" => {
+            let marker = "\n        vimanam__subcmd__surface)\n";
+            let start = script.find(marker).expect("bash surface case block") + 1;
+            let rest = &script[start..];
+            let end = rest
+                .find("\n        vimanam__subcmd__")
+                .or_else(|| rest.find("\n    esac"))
+                .unwrap_or(rest.len());
+            rest[..end].to_owned()
+        }
+        "zsh" => {
+            let marker = "(surface)\n_arguments";
+            let start = script.find(marker).expect("zsh surface case block");
+            let rest = &script[start..];
+            let end = rest.find("\n;;").unwrap_or(rest.len());
+            rest[..end].to_owned()
+        }
+        "fish" => script
+            .lines()
+            .filter(|line| line.contains("-n \"__fish_vimanam_using_subcommand surface\""))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        "nushell" => {
+            let marker = "export extern \"vimanam surface\" [";
+            let start = script.find(marker).expect("nushell surface extern");
+            let rest = &script[start..];
+            let end = rest.find("\n  ]").unwrap_or(rest.len());
+            rest[..end].to_owned()
+        }
+        "elvish" => {
+            let marker = "&'vimanam;surface'= {";
+            let start = script.find(marker).expect("elvish surface block");
+            let rest = &script[start..];
+            let end = rest.find("\n        }").unwrap_or(rest.len());
+            rest[..end].to_owned()
+        }
+        "powershell" => {
+            let marker = "'vimanam;surface' {";
+            let start = script.find(marker).expect("powershell surface block");
+            let rest = &script[start..];
+            let end = rest.find("\n        }").unwrap_or(rest.len());
+            rest[..end].to_owned()
+        }
+        other => panic!("unexpected shell {other}"),
+    }
+}
+
+#[test]
+fn surface_help_and_all_six_shell_completions_omit_hidden_flags() {
+    let help = vimanam()
+        .args(["surface", "--help"])
+        .assert()
+        .success()
+        .stderr(predicate::str::is_empty())
+        .get_output()
+        .stdout
+        .clone();
+    let help = String::from_utf8(help).unwrap();
+    for flag in [
+        "--include-extensions",
+        "--exclude-extension",
+        "--proto-path",
+        "--output",
+    ] {
+        assert!(help.contains(flag), "surface --help missing {flag}");
+    }
+    for name in HIDDEN_SURFACE_FLAGS {
+        assert!(
+            !help.contains(&format!("--{name}")),
+            "hidden surface flag --{name} leaked into surface --help"
+        );
+    }
+
+    for shell in ["bash", "zsh", "fish", "nushell", "elvish", "powershell"] {
+        let script = vimanam()
+            .args(["completions", shell])
+            .assert()
+            .success()
+            .stderr(predicate::str::is_empty())
+            .get_output()
+            .stdout
+            .clone();
+        let script = String::from_utf8(script).unwrap();
+        assert!(script.contains("surface"), "{shell}: missing surface");
+        let section = surface_completion_section(shell, &script);
+        assert!(!section.is_empty(), "{shell}: empty surface section");
+        let visible: &[&str] = if shell == "fish" {
+            &[
+                "-l proto-path",
+                "-l output",
+                "-l exclude-extension",
+                "-l include-extensions",
+            ]
+        } else {
+            &[
+                "--proto-path",
+                "--output",
+                "--exclude-extension",
+                "--include-extensions",
+            ]
+        };
+        for token in visible {
+            assert!(
+                section.contains(token),
+                "{shell}: surface section missing {token}"
+            );
+        }
+        for name in HIDDEN_SURFACE_FLAGS {
+            let token = if shell == "fish" {
+                format!("-l {name}")
+            } else {
+                format!("--{name}")
+            };
+            assert!(
+                !section.contains(&token),
+                "{shell}: hidden {token} leaked into surface completion section"
+            );
+        }
+    }
 }

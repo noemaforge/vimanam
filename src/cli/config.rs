@@ -1,4 +1,4 @@
-use clap::{ArgGroup, Args, Command, Parser, Subcommand, ValueEnum, ValueHint};
+use clap::{ArgGroup, Args, Command, CommandFactory, Parser, Subcommand, ValueEnum, ValueHint};
 use std::io::Write;
 use std::path::PathBuf;
 
@@ -263,6 +263,14 @@ pub enum Commands {
     ///
     /// Example: `vimanam diff v1/openapi.json v2/openapi.json --fail-on-breaking`
     Diff(Box<DiffArgs>),
+    /// Emit the standalone neutral Contract v2 JSON surface for one spec
+    ///
+    /// Markdown-only conversion flags (detail, grouping, filters, budgets,
+    /// split/Skill trees and dry-run stats/costs) are rejected with status 1
+    /// before any output file is created. Surface output is always Contract v2.
+    ///
+    /// Example: `vimanam surface openapi.yaml`
+    Surface(Box<SurfaceArgs>),
 }
 
 /// Arguments of the `diff` subcommand. It has its own `-o/--output` because
@@ -459,6 +467,190 @@ impl DiffArgs {
             .or_else(|| self.token_estimator.map(Into::into))
             .unwrap_or(TokenEstimator::Default)
     }
+}
+
+/// Arguments of the `surface` subcommand.
+#[derive(Args, Debug)]
+pub struct SurfaceArgs {
+    /// OpenAPI JSON/YAML, protobuf .proto or FileDescriptorSet, GraphQL SDL
+    /// (.graphql/.graphqls file or directory) or introspection JSON
+    #[arg(value_name = "FILE", required = true, value_hint = ValueHint::AnyPath)]
+    pub input: PathBuf,
+
+    /// Protobuf import root (repeatable)
+    #[arg(short = 'I', long = "proto-path", value_name = "DIR", value_hint = ValueHint::DirPath)]
+    pub proto_paths: Vec<PathBuf>,
+
+    /// Write the JSON surface to FILE instead of stdout (a file path, not a directory)
+    #[arg(short, long, value_name = "FILE", value_hint = ValueHint::AnyPath)]
+    pub output: Option<PathBuf>,
+
+    /// OpenAPI only: exclude operations whose vendor extension matches
+    /// KEY=VALUE before adapting (repeatable; VALUE is parsed as a JSON scalar
+    /// or plain string, e.g. `x-internal=true`)
+    #[arg(long = "exclude-extension", value_name = "KEY=VALUE")]
+    pub exclude_extensions: Vec<String>,
+
+    /// OpenAPI only: attach selected `x-*` operation vendor extensions as
+    /// metadata on operation entities without altering `ve2_` IDs (repeatable
+    /// or comma-delimited, e.g. `x-internal,x-beta`)
+    #[arg(long = "include-extensions", value_name = "KEY[,...]")]
+    pub include_extensions: Vec<String>,
+
+    /// JSON contract version (standalone surface accepts only 2)
+    #[arg(long, value_parser = clap::value_parser!(u8).range(1..=2), default_value_t = 2, hide = true)]
+    pub contract: u8,
+
+    /// Accepted as a no-op: JSON surface output never includes the hygiene report
+    #[arg(long, hide = true)]
+    pub no_report: bool,
+
+    #[command(flatten)]
+    pub markdown_only: MarkdownOnlyArgs,
+}
+
+/// Hidden, permissive declarations of every Markdown-only top-level conversion
+/// flag so `surface` parses them and rejects them at runtime with status 1
+/// (instead of clap's unknown-argument status 2), even when passed with their
+/// default values or combined with each other.
+///
+/// A future Markdown-only top-level conversion flag must be added here too.
+#[derive(Args, Debug, Default)]
+pub struct MarkdownOnlyArgs {
+    #[arg(long, hide = true)]
+    pub split: Vec<String>,
+    #[arg(long, hide = true)]
+    pub output_mode: Vec<String>,
+    #[arg(long, hide = true)]
+    pub overview_max_tokens: Vec<String>,
+    #[arg(long, hide = true)]
+    pub group_by: Vec<String>,
+    #[arg(long, hide = true)]
+    pub service_filter: Vec<String>,
+    #[arg(long, hide = true)]
+    pub path_filter: Vec<String>,
+    #[arg(long, hide = true)]
+    pub method_filter: Vec<String>,
+    #[arg(long, hide = true)]
+    pub operation: Vec<String>,
+    #[arg(long, hide = true)]
+    pub operation_id: Vec<String>,
+    #[arg(long, hide = true)]
+    pub detail: Vec<String>,
+    #[arg(long, hide = true)]
+    pub schema_depth: Vec<String>,
+    #[arg(long, hide = true)]
+    pub schema: Vec<String>,
+    #[arg(long, hide = true)]
+    pub schema_field: Vec<String>,
+    #[arg(long, hide = true)]
+    pub sort: Vec<String>,
+    #[arg(long, hide = true)]
+    pub max_tokens: Vec<String>,
+    #[arg(long, hide = true)]
+    pub token_estimator: Vec<String>,
+    #[arg(long, hide = true)]
+    pub chars_per_token: Vec<String>,
+    #[arg(long, hide = true)]
+    pub method: bool,
+    #[arg(long, hide = true)]
+    pub flat: bool,
+    #[arg(long, hide = true)]
+    pub exclude_deprecated: bool,
+    #[arg(long, hide = true)]
+    pub required_only: bool,
+    #[arg(long, hide = true)]
+    pub include_schemas: bool,
+    #[arg(long, hide = true)]
+    pub inline_schemas: bool,
+    #[arg(long, hide = true)]
+    pub include_examples: bool,
+    #[arg(long, hide = true)]
+    pub include_auth: bool,
+    #[arg(long, hide = true)]
+    pub toc: bool,
+    #[arg(long, hide = true)]
+    pub no_toc: bool,
+    #[arg(long, hide = true)]
+    pub stats: bool,
+    #[arg(long, hide = true)]
+    pub costs: bool,
+}
+
+impl MarkdownOnlyArgs {
+    /// Canonical `--flag` spelling of the first Markdown-only flag present.
+    pub fn first_present(&self) -> Option<&'static str> {
+        let values: [(&str, bool); 17] = [
+            ("--split", !self.split.is_empty()),
+            ("--output-mode", !self.output_mode.is_empty()),
+            (
+                "--overview-max-tokens",
+                !self.overview_max_tokens.is_empty(),
+            ),
+            ("--group-by", !self.group_by.is_empty()),
+            ("--service-filter", !self.service_filter.is_empty()),
+            ("--path-filter", !self.path_filter.is_empty()),
+            ("--method-filter", !self.method_filter.is_empty()),
+            ("--operation", !self.operation.is_empty()),
+            ("--operation-id", !self.operation_id.is_empty()),
+            ("--detail", !self.detail.is_empty()),
+            ("--schema-depth", !self.schema_depth.is_empty()),
+            ("--schema", !self.schema.is_empty()),
+            ("--schema-field", !self.schema_field.is_empty()),
+            ("--sort", !self.sort.is_empty()),
+            ("--max-tokens", !self.max_tokens.is_empty()),
+            ("--token-estimator", !self.token_estimator.is_empty()),
+            ("--chars-per-token", !self.chars_per_token.is_empty()),
+        ];
+        for (name, present) in values {
+            if present {
+                return Some(name);
+            }
+        }
+        let switches: [(&str, bool); 12] = [
+            ("--method", self.method),
+            ("--flat", self.flat),
+            ("--exclude-deprecated", self.exclude_deprecated),
+            ("--required-only", self.required_only),
+            ("--include-schemas", self.include_schemas),
+            ("--inline-schemas", self.inline_schemas),
+            ("--include-examples", self.include_examples),
+            ("--include-auth", self.include_auth),
+            ("--toc", self.toc),
+            ("--no-toc", self.no_toc),
+            ("--stats", self.stats),
+            ("--costs", self.costs),
+        ];
+        for (name, present) in switches {
+            if present {
+                return Some(name);
+            }
+        }
+        None
+    }
+}
+
+/// Command tree for shell completions: `clap_complete`'s AOT generators emit
+/// hidden args, unlike help/man, so rebuild `surface` with only visible args.
+pub(crate) fn completion_command() -> Command {
+    Cli::command().mut_subcommands(|sub| {
+        if sub.get_name() != "surface" {
+            return sub;
+        }
+        let mut visible = Command::new("surface");
+        if let Some(about) = sub.get_about() {
+            visible = visible.about(about.clone());
+        }
+        if let Some(long_about) = sub.get_long_about() {
+            visible = visible.long_about(long_about.clone());
+        }
+        for arg in sub.get_arguments() {
+            if !arg.is_hide_set() {
+                visible = visible.arg(arg.clone());
+            }
+        }
+        visible
+    })
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, ValueEnum, Debug)]
@@ -818,5 +1010,105 @@ mod tests {
         for bad in ["GET", "/users", "GET users", " GET /users", "", "G3T /x"] {
             assert!(parse_operation(bad).is_err(), "{bad:?} should be rejected");
         }
+    }
+
+    #[test]
+    fn surface_args_parse_visible_flags_and_hidden_markdown_flags() {
+        let cli = Cli::try_parse_from([
+            "vimanam",
+            "surface",
+            "spec.json",
+            "-I",
+            "proto",
+            "-o",
+            "out.json",
+            "--include-extensions",
+            "x-owner",
+            "--exclude-extension",
+            "x-internal=true",
+            "--no-report",
+            "--contract",
+            "2",
+        ])
+        .unwrap();
+        let Some(Commands::Surface(args)) = cli.command else {
+            panic!("expected surface subcommand");
+        };
+        assert_eq!(args.input, PathBuf::from("spec.json"));
+        assert_eq!(args.proto_paths, [PathBuf::from("proto")]);
+        assert_eq!(args.output, Some(PathBuf::from("out.json")));
+        assert_eq!(args.include_extensions, ["x-owner"]);
+        assert_eq!(args.exclude_extensions, ["x-internal=true"]);
+        assert!(args.no_report);
+        assert_eq!(args.contract, 2);
+        assert_eq!(args.markdown_only.first_present(), None);
+
+        for (argv, expected) in [
+            (vec!["--stats", "-o", "out"], "--stats"),
+            (vec!["--costs", "-o", "out"], "--costs"),
+            (vec!["--detail", "summary"], "--detail"),
+            (vec!["--group-by", "service"], "--group-by"),
+            (vec!["--sort", "alpha"], "--sort"),
+            (vec!["--token-estimator", "default"], "--token-estimator"),
+            (vec!["--toc"], "--toc"),
+            (vec!["--no-toc"], "--no-toc"),
+            (vec!["--operation", "GET /x"], "--operation"),
+            (vec!["--split", "service", "-o", "out"], "--split"),
+        ] {
+            let mut full = vec!["vimanam", "surface", "spec.json"];
+            full.extend(argv);
+            let cli = Cli::try_parse_from(full).unwrap();
+            let Some(Commands::Surface(args)) = cli.command else {
+                panic!("expected surface subcommand");
+            };
+            assert_eq!(args.markdown_only.first_present(), Some(expected));
+        }
+        assert!(
+            Cli::try_parse_from(["vimanam", "surface", "spec.json", "--contract", "1"]).is_ok()
+        );
+        assert!(
+            Cli::try_parse_from(["vimanam", "surface", "spec.json", "--contract", "3"]).is_err()
+        );
+        assert!(
+            Cli::try_parse_from(["vimanam", "surface", "spec.json", "--format", "json"]).is_err()
+        );
+    }
+
+    #[test]
+    fn completion_command_rebuilds_surface_with_only_visible_args() {
+        let visible = completion_command();
+        let surface = visible
+            .get_subcommands()
+            .find(|cmd| cmd.get_name() == "surface")
+            .expect("surface subcommand");
+        let names: Vec<_> = surface
+            .get_arguments()
+            .filter_map(|arg| arg.get_long())
+            .collect();
+        for name in [
+            "proto-path",
+            "output",
+            "exclude-extension",
+            "include-extensions",
+        ] {
+            assert!(names.contains(&name), "missing visible {name}");
+        }
+        for arg in surface.get_arguments() {
+            assert!(
+                !arg.is_hide_set(),
+                "hidden arg leaked into completion command: {arg:?}"
+            );
+        }
+        let real = Cli::command();
+        let real_surface = real
+            .get_subcommands()
+            .find(|cmd| cmd.get_name() == "surface")
+            .expect("surface subcommand");
+        assert!(
+            real_surface
+                .get_arguments()
+                .any(|arg| arg.get_long() == Some("contract") && arg.is_hide_set()),
+            "real command keeps hidden compatibility args for parsing"
+        );
     }
 }
