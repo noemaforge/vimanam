@@ -82,7 +82,9 @@ This retrieval-hint change does not touch the neutral contract (**Change ID impa
   schema tables, links, structural truncation notices, hub navigation, and the
   output manifest; `--source-label <LABEL>` substitutes a fixed shell-escaped
   label for the input path in every generated retrieval command so committed
-  output is identical across checkout directories. The flags conflict, GraphQL
+  output is identical across checkout directories. Under `--source-label`,
+  absolute `-I`/`--proto-path` values are rejected (exit 1 before output) with a
+  path-free message; relative `-I` stays as typed. The flags conflict, GraphQL
   duplicate-member warning and parse/read error labels follow the
   label/no-hints display rules, and Skill hub read estimates reflect the
   finalized bytes after suppression.
