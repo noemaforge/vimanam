@@ -14,9 +14,27 @@ Format detection checks the file extension (`.json`, `.yaml`, `.yml`, case-insen
 In `v2.2.0`, YAML parsing runs on pure-Rust `serde-saphyr` (a crate built with `#![forbid(unsafe_code)]`, replacing C-ported `unsafe-libyaml-norway`) with the following OpenAPI-safe rules:
 
 - **YAML 1.2 Core booleans**: unquoted strings such as `NO`, `yes`, `on`, and `off` remain strings instead of turning into booleans in enums, examples, and extensions.
+- **Typed booleans are YAML booleans**: a quoted `"true"`/`"false"` is a string under YAML 1.2 and is rejected in typed boolean fields such as `deprecated` or `nullable` (serde-saphyr 3.0), rather than coerced.
 - **JSON-aligned scalar handling**: leading-zero strings (`007`) and underscored scalars (`1_000`) stay strings in untyped JSON values, while unquoted numeric HTTP status keys (`200:`, `404:`) map cleanly to response codes.
 - **Merge keys & duplicate rejection**: expands YAML `&anchor` and `<<: *anchor` merge keys and rejects duplicate mapping keys with line-and-column diagnostics.
 - **Built-in parsing budgets**: guards against YAML alias bombs while supporting multi-megabyte OpenAPI specs (including specs with hundreds of shared anchor references).
+
+## OpenAPI 3.1 and JSON Schema 2020-12
+
+Vimanam reads OpenAPI 3.1 documents as 3.1 rather than downgrading them to 3.0:
+
+- **Webhooks.** A document may be webhooks-only or components-only without `paths`. Webhook operations render and diff like operations, with the identity `METHOD webhooks/NAME` (the `webhooks` key is a name, not a URL template; an `x-` key under `webhooks` is still a webhook, not an extension). A webhook's `requestBody` and parameters are provider-produced and behave as response-directional, while its `responses` are consumer-produced and behave as request-directional. A renamed webhook is a removal plus an addition.
+- **Boolean schemas.** `true` and `false` are accepted in any schema position (properties, items, composition, `additionalProperties`, component roots, and so on) and render as `any`/`never`; a boolean `additionalProperties` renders its own `any`/`never` row.
+- **`$defs` and `$ref` siblings.** Local JSON Pointer targets such as `#/$defs/Pet` are resolved (including escaped tokens like `~1`) and compared as pairs. A Schema Object carrying `$ref` plus other keywords uses an overlay: sibling top-level keys replace the target's and un-overlaid keys are inherited; both linked and inline schema rendering show the effective merged schema at the use site. Reference Object `summary`/`description` overrides on parameters, responses, request bodies and path items are honoured.
+- **2020-12 keywords.** `const`, `prefixItems`, `patternProperties`, `dependentRequired`, `not`, `if`/`then`/`else`, `unevaluatedProperties`/`unevaluatedItems`, `contentEncoding`/`contentMediaType`, numeric `exclusiveMinimum`/`exclusiveMaximum` and schema-level `examples` are rendered and compared. Schema-level `examples` is lenient about shape (any JSON value is preserved, except a literal `null` which reads as absent; array members compare at `/examples/N`, other shapes beneath `/examples`).
+- **3.1 metadata.** `info.summary`, `info.license.identifier`, `jsonSchemaDialect`, `PathItem.servers` and `mutualTLS` security schemes are parsed and rendered in Markdown (with `--include-auth` for servers and security schemes); they are not neutral-contract entities and are not compared by `diff`.
+
+Use the webhook identity directly with `--operation` and schema selections:
+
+```bash
+vimanam webhooks.json --operation 'POST webhooks/newPet'
+vimanam spec.json --schema-field 'Thing#/prefixItems/0/type'
+```
 
 ## Control detail levels and grouping
 

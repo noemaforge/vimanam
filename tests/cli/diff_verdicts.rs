@@ -189,15 +189,15 @@ fn a_component_under_if_is_inlined_and_reviewed() {
 }
 
 #[test]
-fn a_component_under_prefix_items_is_inlined_and_reviewed() {
+fn a_component_under_prefix_items_is_a_component_fact() {
     let (records, code) = outside(json!({"type": "array", "prefixItems": [r("P")]}));
-    assert_eq!(code, 0, "{records:?}");
+    assert_eq!(code, 3, "{records:?}");
     assert_eq!(
         records,
         [(
-            "/prefixItems/0/type".to_string(),
-            "review".to_string(),
-            None
+            "/type".to_string(),
+            "breaking".to_string(),
+            Some("P".to_string())
         )]
     );
 }
@@ -524,4 +524,52 @@ fn v2_only_type_facts_are_labeled_and_table_cells_are_safe() {
         .find(|line| line.contains("type added"))
         .unwrap();
     assert_eq!(row.matches(" | ").count(), 3, "{row}");
+}
+
+#[test]
+fn a_component_used_through_the_grammar_and_under_defs_keeps_its_verdict_there() {
+    // The `$defs` twin of `a_component_also_used_through_the_grammar_keeps_its_verdict_there`:
+    // a reference *under* `$defs` stays outside the grammar and is inlined
+    // (Review), while the same component reached through `properties` is one
+    // component fact with the table's verdict (Breaking for a request).
+    let (records, code) = outside(json!({
+        "type": "object",
+        "properties": {"p": r("P")},
+        "$defs": {"d": r("P")}
+    }));
+    assert_eq!(code, 3, "{records:?}");
+    assert_eq!(
+        records,
+        [
+            ("/$defs/d/type".to_string(), "review".to_string(), None),
+            (
+                "/type".to_string(),
+                "breaking".to_string(),
+                Some("P".to_string())
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_pointer_target_used_through_the_grammar_is_one_fact_per_use() {
+    // A `$defs` pointer is a pair, not an inline (#167): the change inside it
+    // is reported once per reaching use, with the pointer as `component` and
+    // the use as the record's endpoint.
+    let side = |ty: &str| {
+        let request = json!({"$ref": "#/$defs/P"});
+        let mut doc = spec(request, object(), json!({}));
+        doc["$defs"] = json!({"P": {"type": ty}});
+        doc
+    };
+    let (records, code) = diff_records(&side("string"), &side("integer"));
+    assert_eq!(code, 3, "{records:?}");
+    assert_eq!(
+        records,
+        [(
+            "/type".to_string(),
+            "breaking".to_string(),
+            Some("/$defs/P".to_string())
+        )]
+    );
 }

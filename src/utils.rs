@@ -59,45 +59,71 @@ pub(crate) fn resolve_ref(
 /// Resolves a parameter that may be a `$ref` into `components/parameters`,
 /// returning the parameter unchanged when it carries no reference. Returns
 /// `None` when a `$ref` is present but cannot be resolved.
+///
+/// A Reference Object's `summary`/`description` override the target's (OAS
+/// 3.1.1 §4.8.23), so they are merged over the resolved parameter; every other
+/// sibling is ignored ("SHALL be ignored").
 pub(crate) fn resolve_parameter_ref(
     spec_json: &serde_json::Value,
     parameter: &Parameter,
 ) -> Option<Parameter> {
-    if let Some(reference) = &parameter.reference {
-        resolve_ref(spec_json, reference).and_then(|resolved| serde_json::from_value(resolved).ok())
-    } else {
-        Some(parameter.clone())
+    let Some(reference) = &parameter.reference else {
+        return Some(parameter.clone());
+    };
+    let mut resolved =
+        serde_json::from_value::<Parameter>(resolve_ref(spec_json, reference)?).ok()?;
+    if parameter.description.is_some() {
+        resolved.description.clone_from(&parameter.description);
     }
+    if parameter.summary.is_some() {
+        resolved.summary.clone_from(&parameter.summary);
+    }
+    Some(resolved)
 }
 
 /// Resolves a response that may be a `$ref` into `components/responses`,
 /// returning the response unchanged when it carries no reference. Returns
-/// `None` when a `$ref` is present but cannot be resolved.
+/// `None` when a `$ref` is present but cannot be resolved. `summary` and
+/// `description` siblings override the target's (OAS 3.1.1 §4.8.23).
 pub(crate) fn resolve_response_ref(
     spec_json: &serde_json::Value,
     response: &Response,
 ) -> Option<Response> {
-    match &response.reference {
-        None => Some(response.clone()),
-        Some(reference) => resolve_ref(spec_json, reference)
-            .and_then(|resolved| serde_json::from_value(resolved).ok()),
+    let Some(reference) = &response.reference else {
+        return Some(response.clone());
+    };
+    let mut resolved =
+        serde_json::from_value::<Response>(resolve_ref(spec_json, reference)?).ok()?;
+    if response.description.is_some() {
+        resolved.description.clone_from(&response.description);
     }
+    if response.summary.is_some() {
+        resolved.summary.clone_from(&response.summary);
+    }
+    Some(resolved)
 }
 
 /// Resolves a request body that may itself be a `$ref` into
 /// `components/requestBodies`, returning the concrete request body. A bare
 /// `requestBody: { "$ref": ... }` carries no `content`, so without this the
 /// synthetic body parameter would be dropped (or the spec would fail to parse).
+/// `summary` and `description` siblings override the target's.
 pub(crate) fn resolve_request_body_ref(
     spec_json: &serde_json::Value,
     request_body: &RequestBody,
 ) -> Option<RequestBody> {
-    if let Some(reference) = &request_body.reference
-        && let Some(resolved) = resolve_ref(spec_json, reference)
-    {
-        return serde_json::from_value(resolved).ok();
+    let Some(reference) = &request_body.reference else {
+        return Some(request_body.clone());
+    };
+    let mut resolved =
+        serde_json::from_value::<RequestBody>(resolve_ref(spec_json, reference)?).ok()?;
+    if request_body.description.is_some() {
+        resolved.description.clone_from(&request_body.description);
     }
-    Some(request_body.clone())
+    if request_body.summary.is_some() {
+        resolved.summary.clone_from(&request_body.summary);
+    }
+    Some(resolved)
 }
 
 /// Resolves a path item that may be a `$ref` into `components/pathItems`.
@@ -105,54 +131,165 @@ pub(crate) fn resolve_request_body_ref(
 /// Returns `Some(item)` for an inline item (no `$ref`) or a successfully resolved
 /// reference, and `None` only when a `$ref` is present but cannot be resolved — so
 /// the caller can warn and skip rather than silently emitting an empty path item.
+/// `summary` and `description` siblings override the target's.
 pub(crate) fn resolve_path_item_ref(
     spec_json: &serde_json::Value,
     path_item: &PathItem,
 ) -> Option<PathItem> {
-    match &path_item.reference {
-        None => Some(path_item.clone()),
-        Some(reference) => resolve_ref(spec_json, reference)
-            .and_then(|resolved| serde_json::from_value(resolved).ok()),
+    let Some(reference) = &path_item.reference else {
+        return Some(path_item.clone());
+    };
+    let mut resolved =
+        serde_json::from_value::<PathItem>(resolve_ref(spec_json, reference)?).ok()?;
+    if path_item.description.is_some() {
+        resolved.description.clone_from(&path_item.description);
     }
+    if path_item.summary.is_some() {
+        resolved.summary.clone_from(&path_item.summary);
+    }
+    Some(resolved)
 }
 
-/// Looks up a component schema by `$ref`. Supports the OpenAPI 3 form
-/// (`#/components/schemas/Name`) and the Swagger 2 form (`#/definitions/Name`),
-/// both of which the parser collects into [`ApiDocumentation::schemas`].
-/// Returns `None` for any other reference shape.
+/// Looks up a schema by `$ref`: a declared component (the OpenAPI 3 form
+/// `#/components/schemas/Name` and the Swagger 2 form `#/definitions/Name`,
+/// both of which the parser collects into [`ApiDocumentation::schemas`]), or a
+/// local JSON Pointer the document references (`#/$defs/Name`, #167), keyed by
+/// its decoded text. Returns `None` for any other reference shape, and for a
+/// pointer whose target is not a schema (it is not retained).
 pub(crate) fn resolve_schema_reference<'a>(
     reference: &str,
     doc: &'a ApiDocumentation,
 ) -> Option<&'a Schema> {
-    if let Some(name) = reference.strip_prefix("#/components/schemas/") {
-        return doc.schemas.get(&*decode_json_pointer_token(name));
-    }
+    let name = crate::resolve::reference_name(reference)?;
+    doc.schemas
+        .get(&name)
+        .or_else(|| doc.pointer_targets.get(&name))
+}
 
-    if let Some(name) = reference.strip_prefix("#/definitions/") {
-        return doc.schemas.get(&*decode_json_pointer_token(name));
+/// Whether `schema` is a `$ref` carrying a non-annotation sibling keyword that
+/// changes the effective schema (#167). A bare or annotation-only `$ref` keeps
+/// its one-row link; one with overlay siblings renders the effective merged
+/// schema in both linked and inline modes (Q-1).
+pub(crate) fn schema_has_overlay_siblings(schema: &Schema) -> bool {
+    if schema.reference.is_none() {
+        return false;
     }
+    serde_json::to_value(schema)
+        .ok()
+        .and_then(|value| {
+            value.as_object().map(|map| {
+                map.keys().any(|key| {
+                    key != "$ref"
+                        && !key.starts_with("x-")
+                        && !ANNOTATION_KEYS.contains(&key.as_str())
+                })
+            })
+        })
+        .unwrap_or(false)
+}
 
-    None
+/// The effective schema a `$ref` names, with the referencing schema's sibling
+/// keywords laid over the target (siblings win), exactly as resolution merges
+/// them (D-R6). This is the documented #181 overlay contract, not a JSON Schema
+/// conjunction: sibling top-level keys replace the target's, un-overlaid keys
+/// are inherited. Both linked and `--inline-schemas` rendering read this and
+/// agree. `None` when the reference does not resolve; a bare `$ref` returns the
+/// target itself. A `true` target leaves the sibling alone (with no `$ref`),
+/// and a `false` target stays `false` (the conjunction with false accepts
+/// nothing).
+pub(crate) fn resolve_schema_reference_merged(
+    reference: &str,
+    sibling: &Schema,
+    doc: &ApiDocumentation,
+) -> Option<Schema> {
+    let target = resolve_schema_reference(reference, doc)?;
+    if sibling.is_bare_reference() {
+        return Some(target.clone());
+    }
+    let mut merged = match serde_json::to_value(target).ok()? {
+        Value::Object(map) => map,
+        Value::Bool(true) => {
+            let mut overlaid = sibling.clone();
+            overlaid.reference = None;
+            overlaid.bool_schema = None;
+            return Some(overlaid);
+        }
+        // Conjunction with `false` accepts nothing; never carry the sibling's
+        // `$ref` into the inline loop (B-4).
+        Value::Bool(false) => {
+            return Some(Schema {
+                bool_schema: Some(false),
+                ..Schema::default()
+            });
+        }
+        _ => return Some(sibling.clone()),
+    };
+    let sibling_value = serde_json::to_value(sibling).ok()?;
+    for (key, value) in sibling_value.as_object()? {
+        if key != "$ref" {
+            merged.insert(key.clone(), value.clone());
+        }
+    }
+    serde_json::from_value(Value::Object(merged)).ok()
 }
 
 /// Keys that document a schema without changing the shape it accepts. They are
 /// dropped before comparison so a reworded description is not a "change".
-/// `deprecated` is tracked at the endpoint level instead.
-const ANNOTATION_KEYS: [&str; 5] = ["description", "title", "example", "examples", "deprecated"];
+/// `deprecated` is tracked at the endpoint level instead. Schema-level
+/// `examples` is semantic (#167) and is not in this list. `$schema` is
+/// deliberately ignored: Vimanam does not switch vocabularies, so a changed
+/// dialect declaration is not reported (Q-2, B-10).
+pub(crate) const ANNOTATION_KEYS: [&str; 5] =
+    ["description", "title", "example", "deprecated", "$schema"];
 
 /// Keywords whose value is a map of *names* to schemas. The names are data, so
 /// annotation stripping must not touch them (a property may be called
 /// `description`); only the schemas underneath are canonicalised.
-const SCHEMA_MAP_KEYS: [&str; 4] = ["properties", "patternProperties", "definitions", "$defs"];
+const SCHEMA_MAP_KEYS: [&str; 5] = [
+    "properties",
+    "patternProperties",
+    "definitions",
+    "$defs",
+    "dependentSchemas",
+];
 
 /// Keywords whose value is a single nested schema.
-const SCHEMA_KEYS: [&str; 3] = ["items", "additionalProperties", "not"];
+const SCHEMA_KEYS: [&str; 11] = [
+    "items",
+    "additionalProperties",
+    "not",
+    "unevaluatedProperties",
+    "unevaluatedItems",
+    "if",
+    "then",
+    "else",
+    "contains",
+    "propertyNames",
+    "contentSchema",
+];
 
 /// Keywords whose value is a list of schemas.
-const SCHEMA_LIST_KEYS: [&str; 3] = ["allOf", "oneOf", "anyOf"];
+const SCHEMA_LIST_KEYS: [&str; 4] = ["allOf", "oneOf", "anyOf", "prefixItems"];
 
 /// Keywords whose value is an order-insensitive set.
 const SET_KEYS: [&str; 2] = ["required", "enum"];
+
+/// The role canonicalisation gives the value of `key` in a schema, for the
+/// grammar-agreement test (`value::schema_grammar_consumers_agree`).
+#[cfg(all(test, feature = "openapi"))]
+pub(crate) fn schema_key_role(key: &str) -> &'static str {
+    if SCHEMA_MAP_KEYS.contains(&key) {
+        "map"
+    } else if SCHEMA_LIST_KEYS.contains(&key) {
+        "list"
+    } else if SCHEMA_KEYS.contains(&key) {
+        "schema"
+    } else if SET_KEYS.contains(&key) {
+        "set"
+    } else {
+        "opaque"
+    }
+}
 
 /// Rewrites a (resolved) schema value into a canonical form so that two
 /// semantically equal schemas compare equal and, when they differ, the
@@ -160,9 +297,10 @@ const SET_KEYS: [&str; 2] = ["required", "enum"];
 ///
 /// - `required` and `enum` arrays are sorted (their order carries no meaning),
 ///   and so are the members of a multi-type `type` ([`canonicalize_type_union`]);
-/// - `description`, `title`, `example`, `examples`, `deprecated` and every
-///   `x-*` extension are removed from schema objects (never from the property
-///   name maps under `properties`, where such a key is a field name);
+/// - `description`, `title`, `example`, `deprecated`, `$schema` and every `x-*`
+///   extension are removed from schema objects (never from the property name
+///   maps under `properties`, where such a key is a field name); schema
+///   `examples` is semantic and kept (#167);
 /// - object keys are sorted, so the walk order never depends on how the model
 ///   serialised its unmodelled fields.
 pub(crate) fn canonicalize_schema_value(value: &mut Value) {
@@ -370,7 +508,7 @@ pub(crate) fn yaml_options() -> serde_saphyr::Options {
     serde_saphyr::options! {
         strict_booleans: true,
         leading_zero_numbers_as_strings: true,
-        underscored_numbers_as_strings: true,
+        allow_numeric_underscores: false,
         budget: serde_saphyr::budget! {
             max_events: 5_000_000,
             max_nodes: 2_500_000,
@@ -399,6 +537,9 @@ mod tests {
             title: "Test".into(),
             version: "1".into(),
             description: None,
+            summary: None,
+            license: None,
+            json_schema_dialect: None,
             services: Vec::new(),
             endpoints: Vec::new(),
             servers: Vec::new(),
@@ -413,6 +554,7 @@ mod tests {
                 })
                 .collect(),
             unparsed_schemas: IndexMap::new(),
+            pointer_targets: IndexMap::new(),
             examples: IndexMap::new(),
             declared_services: indexmap::IndexSet::new(),
         }
@@ -659,6 +801,99 @@ mod tests {
             a,
             json!({"properties": {"id": {"type": "string"}}, "type": "object"})
         );
+    }
+
+    #[test]
+    fn canonicalize_keeps_schema_examples() {
+        let a = canonical(json!({"type": "string", "examples": ["a"], "description": "x"}));
+        let b = canonical(json!({"type": "string", "examples": ["b"]}));
+        assert_ne!(a, b);
+        assert_eq!(a, json!({"examples": ["a"], "type": "string"}));
+        assert_eq!(b, json!({"examples": ["b"], "type": "string"}));
+    }
+
+    #[test]
+    fn resolve_schema_reference_merged_handles_boolean_targets() {
+        use super::{resolve_schema_reference_merged, schema_has_overlay_siblings};
+
+        let mut doc = doc_with_schemas(&[
+            ("Anything", json!(true)),
+            ("Never", json!(false)),
+            (
+                "Pet",
+                json!({"type": "object", "properties": {"id": {"type": "integer"}}}),
+            ),
+        ]);
+        doc.pointer_targets
+            .insert("/$defs/Bool".into(), schema(json!(true)));
+        doc.pointer_targets
+            .insert("/$defs/Never".into(), schema(json!(false)));
+
+        let overlaid = schema(json!({
+            "$ref": "#/components/schemas/Anything",
+            "description": "overlay",
+            "properties": {"x": {"type": "string"}}
+        }));
+        assert!(schema_has_overlay_siblings(&overlaid));
+        let merged =
+            resolve_schema_reference_merged("#/components/schemas/Anything", &overlaid, &doc)
+                .unwrap();
+        assert_eq!(merged.reference, None);
+        assert_eq_schema(
+            &merged,
+            json!({
+                "description": "overlay",
+                "properties": {"x": {"type": "string"}}
+            }),
+        );
+
+        let never_sibling = schema(json!({
+            "$ref": "#/components/schemas/Never",
+            "properties": {"x": {"type": "string"}}
+        }));
+        let merged =
+            resolve_schema_reference_merged("#/components/schemas/Never", &never_sibling, &doc)
+                .unwrap();
+        assert_eq!(merged.bool_schema, Some(false));
+        assert_eq!(merged.reference, None);
+
+        // A pointer target behaves the same way.
+        let pointer_sibling = schema(json!({
+            "$ref": "#/$defs/Bool",
+            "description": "overlay"
+        }));
+        let merged =
+            resolve_schema_reference_merged("#/$defs/Bool", &pointer_sibling, &doc).unwrap();
+        assert_eq!(merged.reference, None);
+        assert_eq!(merged.description.as_deref(), Some("overlay"));
+        let pointer_never = schema(json!({
+            "$ref": "#/$defs/Never",
+            "description": "overlay"
+        }));
+        let merged =
+            resolve_schema_reference_merged("#/$defs/Never", &pointer_never, &doc).unwrap();
+        assert_eq!(merged.bool_schema, Some(false));
+
+        // A bare reference returns the target itself; an annotation-only
+        // sibling is not an overlay for the linked one-row path.
+        let bare = schema(json!({"$ref": "#/components/schemas/Anything"}));
+        assert!(!schema_has_overlay_siblings(&bare));
+        let merged =
+            resolve_schema_reference_merged("#/components/schemas/Anything", &bare, &doc).unwrap();
+        assert_eq!(merged.bool_schema, Some(true));
+        let described = schema(json!({
+            "$ref": "#/components/schemas/Pet",
+            "description": "the pet"
+        }));
+        assert!(!schema_has_overlay_siblings(&described));
+        let merged =
+            resolve_schema_reference_merged("#/components/schemas/Pet", &described, &doc).unwrap();
+        assert_eq!(merged.description.as_deref(), Some("the pet"));
+        assert_eq!(merged.reference, None);
+    }
+
+    fn assert_eq_schema(schema: &Schema, expected: Value) {
+        assert_eq!(serde_json::to_value(schema).unwrap(), expected);
     }
 
     #[test]

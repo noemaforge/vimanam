@@ -595,3 +595,99 @@ fn protobuf_golden_ids_and_citation_roundtrip() {
         ]
     );
 }
+
+/// #167: new golden pins for a webhook entity and the `const`, `prefixItems`
+/// element and `$defs` pointer-target facts (existing pins unchanged).
+#[cfg(feature = "openapi")]
+#[test]
+fn openapi31_golden_ids_for_webhook_const_prefix_items_and_defs() {
+    let old = json!({
+        "openapi": "3.1.0",
+        "info": {"title": "t", "version": "1"},
+        "paths": {"/things": {"post": {"operationId": "createThing",
+            "requestBody": {"content": {"application/json": {
+                "schema": {"$ref": "#/components/schemas/Thing"}
+            }}},
+            "responses": {"200": {"description": "ok", "content": {"application/json": {
+                "schema": {"$ref": "#/components/schemas/Thing"}
+            }}}}}}},
+        "webhooks": {"thingCreated": {"post": {
+            "requestBody": {"content": {"application/json": {
+                "schema": {"$ref": "#/$defs/Event"}
+            }}},
+            "responses": {"200": {"description": "Acknowledged"}}
+        }}},
+        "components": {"schemas": {"Thing": {
+            "type": "object",
+            "properties": {
+                "kind": {"const": "widget"},
+                "point": {"type": "array", "prefixItems": [{"type": "string"}]},
+                "samples": {"type": "string", "examples": ["a"]}
+            }
+        }}},
+        "$defs": {"Event": {"type": "object", "properties": {"id": {"type": "string"}}}}
+    });
+    let parse = |value: &serde_json::Value| {
+        vimanam::parse_openapi_bytes(&serde_json::to_vec(value).unwrap(), "json", None).unwrap()
+    };
+    let old_api = parse(&old);
+    let surface = contract::openapi::adapt(&old_api);
+    let webhook = surface
+        .entities
+        .iter()
+        .find(|entity| {
+            entity.kind == EntityKind::Operation
+                && matches!(&entity.native, NativeLocation::Openapi { path: Some(path), .. }
+                    if path == "webhooks/thingCreated")
+        })
+        .expect("webhook entity");
+    assert_eq!(
+        webhook.id,
+        "ve2_c4a593da952f98b2c099c7cede33d616e4626f11c228410bca29d48204f142e5"
+    );
+
+    let mut new = old.clone();
+    new["components"]["schemas"]["Thing"]["properties"]["kind"]["const"] = json!("gadget");
+    let changes = contract::openapi::diff(&old_api, &parse(&new)).unwrap();
+    let const_fact = changes
+        .iter()
+        .find(|change| {
+            change.details.get("component") == Some(&json!("Thing"))
+                && change.details["schema_change"]["pointer"] == json!("/properties/kind/const")
+                && change.details["direction"] == json!("request")
+        })
+        .expect("const fact");
+    assert_eq!(
+        const_fact.id,
+        "vc2_55ce412e49ef4a8f2c0e6e12a6f8c31d44409e58ddbe75fdf78f3092e9121f46"
+    );
+
+    let mut new = old.clone();
+    new["components"]["schemas"]["Thing"]["properties"]["point"]["prefixItems"][0]["type"] =
+        json!("integer");
+    let changes = contract::openapi::diff(&old_api, &parse(&new)).unwrap();
+    let prefix_fact = changes
+        .iter()
+        .find(|change| {
+            change.details["schema_change"]["pointer"]
+                == json!("/properties/point/prefixItems/0/type")
+                && change.details["direction"] == json!("request")
+        })
+        .expect("prefixItems element fact");
+    assert_eq!(
+        prefix_fact.id,
+        "vc2_63808a529c72aa6d006e5913e6be33e3c1361d0dd02ab0886dbcafda2ed11f4c"
+    );
+
+    let mut new = old.clone();
+    new["$defs"]["Event"]["properties"]["id"]["type"] = json!("integer");
+    let changes = contract::openapi::diff(&old_api, &parse(&new)).unwrap();
+    let defs_fact = changes
+        .iter()
+        .find(|change| change.details.get("component") == Some(&json!("/$defs/Event")))
+        .expect("$defs fact");
+    assert_eq!(
+        defs_fact.id,
+        "vc2_5debc4b9293905a3f17a9614e19eb7357437abb3979b69f9bed1b0b8d960e3b1"
+    );
+}

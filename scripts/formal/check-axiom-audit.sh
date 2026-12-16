@@ -13,8 +13,11 @@ log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
 
 # Every theorem, by fully qualified name (each file is one namespace).
+# Recursive (`globstar`): a model in a subdirectory is audited too, so it
+# cannot escape the check by moving.
+shopt -s globstar
 missing=0
-for file in VimanamProofs/*.lean; do
+for file in VimanamProofs/**/*.lean; do
   [ "$file" = "$audit" ] && continue
   ns="$(sed -n 's/^namespace \(.*\)$/\1/p' "$file" | head -n 1)"
   for name in $(sed -n 's/^theorem \([A-Za-z0-9_]*\).*/\1/p' "$file"); do

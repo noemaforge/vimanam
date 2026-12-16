@@ -1,0 +1,5 @@
+[
+{"change": {"after": "date", "op": "added"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/c/additionalProperties/format", "severity": "review", "use": "POST /a body"},
+{"change": {"after": "string", "op": "added"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a/additionalProperties/type", "severity": "breaking", "use": "POST /a body"},
+{"change": {"after": "string", "op": "added"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/b/additionalProperties/type", "severity": "breaking", "use": "POST /a body"}
+]

@@ -1,0 +1,108 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Pointer targets",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/pets": {
+      "post": {
+        "operationId": "createPet",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/$defs/Pet" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/$defs/Nested/$defs/Inner" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/escaped": {
+      "post": {
+        "operationId": "escaped",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/a~1b" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/unescaped": {
+      "post": {
+        "operationId": "unescaped",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/a/b" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/empty": {
+      "post": {
+        "operationId": "empty",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/$defs//$defs/" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "Pet": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" }
+      }
+    },
+    "Nested": {
+      "type": "object",
+      "$defs": {
+        "Inner": {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string" }
+          }
+        }
+      }
+    },
+    "": {
+      "$defs": {
+        "": { "type": "string" }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "a/b": { "type": "integer" },
+      "a": {
+        "b": { "type": "boolean" }
+      }
+    }
+  }
+}

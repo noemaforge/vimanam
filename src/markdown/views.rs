@@ -229,10 +229,36 @@ pub(super) fn write_preamble<W: Write>(
     config: &DocConfig,
 ) -> Result<()> {
     writeln!(writer, "# {}", doc.title)?;
-    if let Some(description) = &doc.description {
-        writeln!(writer, "\n{}\n", description)?;
+    // `info.summary` sits beside the title and description (OAS 3.1.1 §4.8.2).
+    let mut intro: Vec<&str> = Vec::new();
+    if let Some(summary) = &doc.summary {
+        intro.push(summary);
     }
-    writeln!(writer, "API Version: {}\n", doc.version)?;
+    if let Some(description) = &doc.description {
+        intro.push(description);
+    }
+    if !intro.is_empty() {
+        writeln!(writer, "\n{}\n", intro.join("\n\n"))?;
+    }
+    writeln!(writer, "API Version: {}", doc.version)?;
+    // The licence: an SPDX identifier is an expression, not a URL, so it is not
+    // linkified; otherwise the name and URL are shown (OAS 3.1.1 §4.8.4).
+    if let Some(license) = &doc.license {
+        let text = match (&license.identifier, &license.name, &license.url) {
+            (Some(identifier), _, _) => identifier.clone(),
+            (None, Some(name), Some(url)) => format!("{name} ({url})"),
+            (None, Some(name), None) => name.clone(),
+            (None, None, Some(url)) => url.clone(),
+            (None, None, None) => "-".to_string(),
+        };
+        writeln!(writer, "License: {text}")?;
+    }
+    // The dialect in effect, so a reader is not told the document uses the OAS
+    // dialect when it says otherwise (OAS 3.1.1 §4.8.1).
+    if let Some(dialect) = &doc.json_schema_dialect {
+        writeln!(writer, "JSON Schema dialect: {dialect}")?;
+    }
+    writeln!(writer)?;
 
     // Add server URLs if available
     if !doc.servers.is_empty() && config.include_auth {

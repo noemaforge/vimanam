@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Flag Lean models whose Rust changed since the model was last read.
 
-formal/models.toml lists, for each model under formal/VimanamProofs/, the Rust
-it models and `read_digest`, a fingerprint of that Rust when the model was
-last read against it. This script recomputes each fingerprint and reports the
+formal/models.toml lists, for each model under formal/VimanamProofs/
+(recursively: a model in a subdirectory needs an entry too), the Rust it
+models and `read_digest`, a fingerprint of that Rust when the model was last
+read against it. This script recomputes each fingerprint and reports the
 models whose Rust no longer matches. See formal/README.md, "Keeping the models
 in step with the Rust".
 
@@ -42,7 +43,9 @@ ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "formal" / "models.toml"
 MODELS_DIR = ROOT / "formal" / "VimanamProofs"
 # Model files that read no Rust of their own: the audit, the theorems over
-# Severity.lean and Protobuf.lean, and the history layer.
+# Severity.lean and Protobuf.lean, and the history layer. A model's key is its
+# path relative to MODELS_DIR, so an exempt name exempts only that file: a
+# `Sub/Audit.lean` still needs an entry.
 EXEMPT = {"Audit.lean", "Direction.lean", "History.lean", "ProtobufCompat.lean"}
 DIGEST_RE = re.compile(r"^v(\d+):sha256:[0-9a-f]{64}$")
 ITEM_KINDS = r"(?:fn|enum|struct|trait|type|const|static|mod|union)"
@@ -252,7 +255,7 @@ def ref_code(ref: str, commit: str | None = None) -> str:
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
         raise ManifestError(f"{ref}: an item ref names one identifier")
     pattern = re.compile(
-        rf"\b{ITEM_KINDS}\s+{name}\b|\bimpl\b(?:\s*<[^{{;]*?>)?\s+(?:[\w:<>, ]+\s+for\s+)?{name}\b"
+        rf"\b{ITEM_KINDS}\s+{name}\b|\bimpl\b(?:\s*<[^{{;]*?>)?\s+(?:[\w:<>, '&?.\[\]]+\s+for\s+)?{name}\b"
     )
     pieces = []
     for m in pattern.finditer(code):
@@ -275,6 +278,19 @@ def digest(refs: list[str], commit: str | None = None) -> str:
     return f"{SCHEME}:sha256:{h.hexdigest()}"
 
 
+def model_key(path: Path) -> str:
+    """A model's manifest key: its path relative to MODELS_DIR, POSIX style.
+
+    Relative, not the bare file name, so two models with the same stem in
+    different directories cannot mask each other's missing entry."""
+    try:
+        return path.relative_to(MODELS_DIR).as_posix()
+    except ValueError:
+        raise ManifestError(
+            f"{path}: a model must live under formal/VimanamProofs/"
+        ) from None
+
+
 def load_manifest() -> list[dict]:
     try:
         data = tomllib.loads(MANIFEST.read_text(encoding="utf-8"))
@@ -295,10 +311,11 @@ def load_manifest() -> list[dict]:
             raise ManifestError(f"{entry['lean']}: malformed read_digest")
         if f"v{m.group(1)}" != SCHEME:
             raise ManifestError(f"{entry['lean']}: digest scheme v{m.group(1)}, this script is {SCHEME}")
-        listed.add(Path(entry["lean"]).name)
-    for model in sorted(MODELS_DIR.glob("*.lean")):
-        if model.name not in EXEMPT and model.name not in listed:
-            raise ManifestError(f"formal/VimanamProofs/{model.name} has no entry in formal/models.toml")
+        listed.add(model_key(ROOT / entry["lean"]))
+    for model in sorted(MODELS_DIR.rglob("*.lean")):
+        key = model_key(model)
+        if key not in EXEMPT and key not in listed:
+            raise ManifestError(f"formal/VimanamProofs/{key} has no entry in formal/models.toml")
     return models
 
 
@@ -408,7 +425,8 @@ def self_test() -> None:
 def self_test_bump() -> None:
     """Bump, change one ref, check the report names only it; then bump again
     after a squash-merge-like rewrite (the anchor commit leaves history) and
-    check the report still narrows."""
+    check the report still narrows; then check that a model in a subdirectory
+    with no entry breaks the manifest (the scan is recursive)."""
     import tempfile
 
     global ROOT, MANIFEST, MODELS_DIR
@@ -457,6 +475,25 @@ def self_test_bump() -> None:
             rs.write_text("fn one() { 9 }\nfn two() { 3 }\n")
             changed, why = changed_refs(load_manifest()[0])
             assert changed == ["src/a.rs#one"], (changed, why)
+            # A lifetime on a trait path must not hide the impl: the item ref
+            # covers `impl<'de> Trait<'de> for Thing` too, not just the type.
+            impl_rs = ROOT / "src" / "b.rs"
+            impl_rs.write_text("impl<'de> Trait<'de> for Thing { fn x() { 1 } }\n")
+            first = ref_code("src/b.rs#Thing")
+            assert "fn x" in first, first
+            impl_rs.write_text("impl<'de> Trait<'de> for Thing { fn x() { 2 } }\n")
+            assert ref_code("src/b.rs#Thing") != first
+            # A model in a subdirectory is not invisible: the scan is
+            # recursive, so one with no entry is a broken manifest. With a
+            # non-recursive scan this passes silently.
+            (MODELS_DIR / "Sub").mkdir()
+            (MODELS_DIR / "Sub" / "N.lean").write_text("-- unlisted model\n")
+            try:
+                load_manifest()
+            except ManifestError as err:
+                assert "Sub/N.lean" in str(err), err
+            else:
+                raise AssertionError("an unlisted model in a subdirectory was not reported")
         finally:
             ROOT, MANIFEST, MODELS_DIR = saved
             _GIT_TEXT.clear()

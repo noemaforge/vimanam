@@ -41,6 +41,13 @@ pub(super) fn write_endpoint<W: Write>(
         endpoint.method, endpoint.path
     )?;
 
+    // A Path Item's own `servers` override the root servers for this
+    // operation (OAS 3.1.1 §4.8.9), so rendering the root URL instead would
+    // be a factual error.
+    if let Some(server) = endpoint.servers.first() {
+        writeln!(writer, "**Server:** {}", server)?;
+    }
+
     // Description/summary only if it exists
     if let Some(description) = &endpoint.description {
         writeln!(writer, "**Description:** {}", description)?;

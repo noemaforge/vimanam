@@ -97,7 +97,7 @@ impl<'r, 'a> Components<'r, 'a> {
         let (mut edges, mut members, mut closed) = (Vec::new(), Vec::new(), Vec::new());
         let (mut old, mut new) =
             self.resolver
-                .localize_with_members(old, new, &mut edges, &mut members, &mut closed);
+                .localize_for_diff(old, new, &mut edges, &mut members, &mut closed);
         canonicalize_schema_value(&mut old);
         canonicalize_schema_value(&mut new);
         let mut changes = value_changes(&old, &new);
@@ -222,7 +222,7 @@ impl<'r, 'a> Components<'r, 'a> {
                             .iter()
                             .filter(|(_, through_not)| *through_not == negated)
                             .map(|&(use_index, _)| &self.uses[use_index])
-                            .filter(|use_| use_.location.direction() == direction)
+                            .filter(|use_| use_.direction() == direction)
                             .cloned()
                             .collect();
                         if uses.is_empty() {

@@ -25,7 +25,7 @@ use anyhow::Result;
 use indexmap::{IndexMap, IndexSet};
 
 use crate::markdown::{service_is_visible, visible_endpoints};
-use crate::models::{ApiDocumentation, DocConfig, Endpoint};
+use crate::models::{ApiDocumentation, DocConfig, Endpoint, OperationSurface};
 
 /// An endpoint named the way the report lists it: `METHOD /path`. Also the
 /// endpoint identity `diff` attributes changes to.
@@ -33,8 +33,12 @@ use crate::models::{ApiDocumentation, DocConfig, Endpoint};
 pub struct EndpointRef {
     /// Uppercase HTTP method.
     pub method: String,
-    /// Exact path template from the spec.
+    /// Exact path template from the spec. A webhook's is its identity string
+    /// `webhooks/NAME` (#167).
     pub path: String,
+    /// Which object the operation came from: a webhook's body and parameters
+    /// behave as a response and its responses as a request.
+    pub surface: OperationSurface,
 }
 
 impl From<&Endpoint> for EndpointRef {
@@ -44,6 +48,7 @@ impl From<&Endpoint> for EndpointRef {
             // the report never depends on that invariant.
             method: endpoint.method.to_uppercase(),
             path: endpoint.path.clone(),
+            surface: endpoint.surface,
         }
     }
 }

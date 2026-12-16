@@ -311,15 +311,26 @@ fn move_path_pattern(path: &str) -> Option<(bool, String)> {
 impl OpenApiEvidence {
     pub(super) fn read(spec: &OpenApiSpec) -> Self {
         let mut evidence = Self::default();
-        for (path, item) in spec.paths.routes() {
+        // A webhook's evidence is keyed by its identity string `webhooks/NAME`,
+        // exactly as its `Endpoint.path` is (#167).
+        let items = spec
+            .paths
+            .routes()
+            .map(|(path, item)| (path.to_owned(), item))
+            .chain(
+                spec.webhooks
+                    .iter()
+                    .map(|(name, item)| (format!("webhooks/{name}"), item)),
+            );
+        for (path, item) in items {
             if item.reference.is_some() {
-                evidence.referenced_paths.insert(path.to_owned());
+                evidence.referenced_paths.insert(path);
                 continue;
             }
             for (method, operation) in item.operations() {
                 if let Some(operation) = operation {
                     evidence.operations.insert(
-                        (method.to_ascii_uppercase(), path.to_owned()),
+                        (method.to_ascii_uppercase(), path.clone()),
                         LocalOperation {
                             deprecated: operation.deprecated == Some(true),
                             parameters: local_parameters(

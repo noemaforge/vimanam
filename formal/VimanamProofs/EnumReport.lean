@@ -24,6 +24,12 @@ decimal text, `set_element_segment`); the payload of each change is
 One `enum` keyword at the schema root, with no other keyword changing. Nested
 positions follow from `locate` and are not restated. Duplicate members are
 outside the model (canonicalisation keeps them; the oracle generates none).
+
+Members are natural numbers, so the model cannot express a *respelling* of one:
+the Rust reads `1` and `1.0` as the same member (JSON Schema 2020-12 §4.2.2),
+and this model's `Nat` members have one spelling each. `RefDiff`'s `J` keeps
+the number text and normalises it (`numEq`), which is where that equivalence is
+stated.
 -/
 import VimanamProofs.Direction
 

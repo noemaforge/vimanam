@@ -404,6 +404,24 @@ fn needs_parent_lookup(entity: &Entity) -> bool {
     )
 }
 
+/// The canonical operation coordinate, from the identity string alone:
+/// `webhooks/NAME` is a webhook, anything else is a path (OAS 3.1.1 §4.8.8
+/// makes a path field name start with `/`, so the two cannot collide) (#167).
+///
+/// Every operation-rooted coordinate — the entity, a moved operation's root,
+/// `from_operation`, each `uses` id of a component fact, and [`Contract::cite`]'s
+/// re-resolution — is built here, so a webhook coordinate cannot be invented at
+/// one site and missed at another.
+pub(crate) fn operation_root(path: &str, method: &str) -> String {
+    fn escape(s: &str) -> String {
+        s.replace('~', "~0").replace('/', "~1")
+    }
+    match path.strip_prefix("webhooks/") {
+        Some(name) => format!("/webhooks/{}/{}", escape(name), method.to_lowercase()),
+        None => format!("/paths/{}/{}", escape(path), method.to_lowercase()),
+    }
+}
+
 fn cite_with_lookup<'a>(
     entity: &'a Entity,
     lookup: &dyn Fn(&str) -> Option<&'a Entity>,
@@ -453,10 +471,9 @@ fn cite_with_lookup<'a>(
             ..
         } => {
             let op_root = || {
-                format!(
-                    "/paths/{}/{}",
-                    esc(path.as_deref().unwrap_or("")),
-                    method.as_deref().unwrap_or("").to_lowercase()
+                operation_root(
+                    path.as_deref().unwrap_or(""),
+                    method.as_deref().unwrap_or(""),
                 )
             };
             let coord = match entity.kind {
@@ -781,28 +798,70 @@ where
     Ok(names.into_iter().collect())
 }
 
+#[cfg(feature = "openapi")]
+const SCHEMA_MAPS: &[&str] = &[
+    "properties",
+    "patternProperties",
+    "definitions",
+    "$defs",
+    "dependentSchemas",
+];
+#[cfg(feature = "openapi")]
+const SCHEMA_CHILDREN: &[&str] = &[
+    "schema",
+    "items",
+    "not",
+    "additionalProperties",
+    "if",
+    "then",
+    "else",
+    "unevaluatedProperties",
+    "unevaluatedItems",
+    "contains",
+    "propertyNames",
+    "contentSchema",
+];
+#[cfg(feature = "openapi")]
+const SCHEMA_ARRAYS: &[&str] = &["allOf", "oneOf", "anyOf", "prefixItems"];
+
+/// The role this consumer gives the value of `key` in a schema, for the
+/// grammar-agreement test (`value::schema_grammar_consumers_agree`).
+#[cfg(all(test, feature = "openapi"))]
+pub(crate) fn schema_key_role(key: &str) -> &'static str {
+    if SCHEMA_MAPS.contains(&key) {
+        "map"
+    } else if SCHEMA_ARRAYS.contains(&key) {
+        "list"
+    } else if SCHEMA_CHILDREN.contains(&key) {
+        "schema"
+    } else if matches!(key, "required" | "enum") {
+        "set"
+    } else {
+        "opaque"
+    }
+}
+
 // Strip descriptive annotations only at schema objects, not named property keys.
 #[cfg(feature = "openapi")]
 pub(super) fn semantic_attributes(value: &Value) -> Value {
-    const SCHEMA_MAPS: &[&str] = &["properties", "patternProperties", "definitions", "$defs"];
-    const SCHEMA_CHILDREN: &[&str] = &[
-        "schema",
-        "items",
-        "not",
-        "additionalProperties",
-        "if",
-        "then",
-        "else",
-    ];
-    const SCHEMA_ARRAYS: &[&str] = &["allOf", "oneOf", "anyOf"];
+    // A schema-position boolean canonicalises to its assertion-equivalent
+    // object form (#167), so a respelling (`true` -> `{}`) is not a type fact.
+    match value {
+        Value::Bool(true) => return json!({}),
+        Value::Bool(false) => return json!({"not": {}}),
+        _ => {}
+    }
     let Some(map) = value.as_object() else {
         return value.clone();
     };
     let mut output = serde_json::Map::new();
     for (key, child) in map {
-        if ["description", "title", "example", "examples"].contains(&key.as_str())
-            || key.starts_with("x-")
-        {
+        // Derive the stripped set from `ANNOTATION_KEYS`, minus `deprecated`:
+        // a `deprecated` edit is a reported fact in the neutral contract, so it
+        // cannot be stripped here. Schema-level `examples` is semantic (#167).
+        let annotation =
+            crate::utils::ANNOTATION_KEYS.contains(&key.as_str()) && key != "deprecated";
+        if annotation || key.starts_with("x-") {
             continue;
         }
         let normalized = if key == "required" || key == "enum" {
@@ -847,6 +906,38 @@ pub(super) fn semantic_attributes(value: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "openapi")]
+    #[test]
+    fn semantic_attributes_keeps_examples_and_canonicalizes_booleans() {
+        assert_eq!(semantic_attributes(&json!(true)), json!({}));
+        assert_eq!(semantic_attributes(&json!(false)), json!({"not": {}}));
+        let old = json!({
+            "type": "object",
+            "examples": [1],
+            "description": "old",
+            "properties": {"a": {"type": "string", "description": "d"}},
+            "prefixItems": [{"type": "string", "description": "d"}]
+        });
+        let new = json!({
+            "type": "object",
+            "examples": [2],
+            "description": "new",
+            "properties": {"a": {"type": "string", "description": "e"}},
+            "prefixItems": [{"type": "string", "description": "e"}]
+        });
+        assert_eq!(
+            semantic_attributes(&old),
+            json!({
+                "type": "object",
+                "examples": [1],
+                "properties": {"a": {"type": "string"}},
+                "prefixItems": [{"type": "string"}]
+            })
+        );
+        assert_eq!(semantic_attributes(&old)["examples"], json!([1]));
+        assert_ne!(semantic_attributes(&old), semantic_attributes(&new));
+    }
 
     #[test]
     fn enum_as_str_matches_serde_serialization() {
@@ -894,6 +985,92 @@ mod tests {
             ChangeKind::ConstraintChanged,
         ] {
             assert_eq!(json!(kind).as_str().unwrap(), kind.as_str());
+        }
+    }
+    #[cfg(feature = "openapi")]
+    fn parse_contract_spec(value: &Value) -> crate::ApiDocumentation {
+        crate::parse_openapi_bytes(&serde_json::to_vec(value).unwrap(), "json", None).unwrap()
+    }
+
+    #[cfg(feature = "openapi")]
+    fn contract_spec() -> Value {
+        json!({
+            "openapi": "3.1.0",
+            "info": {"title": "t", "version": "1"},
+            "paths": {
+                "/v1/items": {"get": {"operationId": "listItems", "responses": {"200": {
+                    "description": "ok", "content": {"application/json": {
+                        "schema": {"$ref": "#/components/schemas/Shared"}
+                    }}
+                }}}}
+            },
+            "webhooks": {"itemCreated": {"post": {
+                "requestBody": {"content": {"application/json": {
+                    "schema": {"$ref": "#/components/schemas/Shared"}
+                }}},
+                "responses": {"200": {"description": "Acknowledged"}}
+            }}},
+            "components": {"schemas": {"Shared": {"type": "object",
+                "properties": {"id": {"type": "string"}}}}}
+        })
+    }
+
+    #[cfg(feature = "openapi")]
+    #[test]
+    fn cite_round_trips_every_entity() {
+        let surface = crate::contract::openapi::adapt(&parse_contract_spec(&contract_spec()));
+        for entity in &surface.entities {
+            let cited = surface.cite(entity);
+            assert_eq!(
+                entity_id(cited.format, entity.kind, &cited.coordinate),
+                entity.id,
+                "citation round-trip failed for {entity:?}"
+            );
+            let resolved = surface
+                .entities
+                .iter()
+                .find(|other| other.id == cited.id)
+                .unwrap_or_else(|| panic!("{cited:?} does not resolve"));
+            assert_eq!(resolved.id, entity.id);
+        }
+    }
+
+    #[cfg(feature = "openapi")]
+    #[test]
+    fn every_use_id_resolves() {
+        let old = contract_spec();
+        let mut new = old.clone();
+        new["paths"] = json!({
+            "/v2/items": {"get": {"operationId": "listItems", "responses": {"200": {
+                "description": "ok", "content": {"application/json": {
+                    "schema": {"$ref": "#/components/schemas/Shared"}
+                }}
+            }}}}
+        });
+        new["components"]["schemas"]["Shared"]["properties"]["id"]["type"] = json!("integer");
+        let old_api = parse_contract_spec(&old);
+        let new_api = parse_contract_spec(&new);
+        let old_surface = crate::contract::openapi::adapt(&old_api);
+        let new_surface = crate::contract::openapi::adapt(&new_api);
+        let changes = crate::contract::openapi::diff_with(
+            &old_api,
+            &new_api,
+            crate::diff::EndpointMatching::Moves,
+        )
+        .unwrap();
+        let ids: std::collections::HashSet<&str> = old_surface
+            .entities
+            .iter()
+            .chain(&new_surface.entities)
+            .map(|entity| entity.id.as_str())
+            .collect();
+        for change in &changes {
+            for id in &change.uses {
+                assert!(
+                    ids.contains(id.as_str()),
+                    "{id} does not resolve: {change:#?}"
+                );
+            }
         }
     }
 }

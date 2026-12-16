@@ -10,6 +10,108 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
 
 ## [Unreleased]
 
+**Change ID impact:** Existing `ve2_` entity IDs are preserved, and existing
+facts outside the intentional fact-construction changes below keep their IDs
+(**Change ID impact: None** for them). The following fact-construction changes
+move `vc2_` IDs (and the corresponding `vc1_` IDs where a v1 record is replaced
+or removed) for the affected facts; suppression lists keyed on the old IDs need
+the new ones:
+- `prefixItems` element facts take the element keyword's kind (for example
+  `argument_type_changed` inline, or `field_type_changed`/`type_kind_changed`
+  for component and type facts, instead of `constraint_changed`), so their
+  `vc2_` IDs change;
+- a `$ref` under `prefixItems` is now a component edge: a change in its target
+  is one component-pair fact (v2 `component_schema_changed` at `/type` with
+  subject `/types/NAME`; v1 one record carrying `component` and a
+  component-relative pointer) instead of an inline use-site fact at
+  `/prefixItems/0/...` (old v2 `request_schema_changed`, Review; old v1
+  `request_schema_changed` at `/prefixItems/0/type`, Review), changing kind,
+  subject, pointer, details and severity;
+- assertion-class facts: a pair whose written form is a `not` that appeared or
+  vanished is reported once at the schema position that holds it (was beneath
+  it), so that fact's `kind`, `details` and `vc2_` ID change;
+- `additionalProperties` two-sided object pairs take the keyword rows instead of
+  one fact at `/additionalProperties`:
+  - `true` → `{"type":"string"}` moved from one Review `constraint_changed`
+    fact at `/additionalProperties` to a Breaking `field_type_changed` fact at
+    `/additionalProperties/type` (v1 record pointer
+    `/additionalProperties/type`);
+  - `true` → `{"default":5}` moved to `/additionalProperties/default`
+    (`default_changed`); `true` → `{"format":"date"}` moved to
+    `/additionalProperties/format` (`constraint_changed`);
+  - `true` ↔ `{}` removes the former Review fact at `/additionalProperties` (no
+    fact is emitted);
+  - the matching independent type `surface_changed` facts move with these
+    changes; their `details` record the boolean the document wrote
+    (`true`/`false`), while the comparison uses the canonical assertion form so
+    a `true` ↔ `{}` respelling produces no fact.
+  `{}` written or dropped at `additionalProperties` is now Non-breaking (was
+  Review; its fact ID is unchanged); writing or dropping `true` was already
+  Non-breaking.
+
+### Library API breaks
+
+This release breaks the Rust library API in a minor version; the CLI and
+existing `ve2_` IDs are unaffected (see the Change ID impact above for the
+intentional fact-construction ID moves). Code that builds these types as struct
+literals or matches all their fields without `..` must be updated; code that
+only reads fields or matches with `..` is unaffected.
+
+- `Schema` gained `k31: Schema31Field`, a boxed `Schema31` holding the 15
+  typed fields — `const_value`, `prefix_items`, `pattern_properties`,
+  `dependent_required`, `not`, `if_schema`, `then_schema`, `else_schema`,
+  `unevaluated_properties`, `unevaluated_items`, `content_encoding`,
+  `content_media_type`, `examples`, `exclusive_minimum`, `exclusive_maximum`
+  — plus `bool_schema`. Read the typed keywords through `Schema::k31()` (or
+  `Schema31` directly), mutate them through `Schema::k31_mut()` or
+  `Schema::k31_or_insert()`, and inspect the wrapper with
+  `Schema31Field::{as_ref, as_mut, get_or_insert, is_empty}`. The struct is
+  not `#[non_exhaustive]`; update literals and exhaustive patterns (or use
+  `..Schema::default()`).
+- `Endpoint` gained `surface` and `servers`; `ApiDocumentation` gained
+  `pointer_targets`, `summary`, `license` and `json_schema_dialect`;
+  `Parameter` and `Response` gained `summary`. Update literals and exhaustive
+  patterns for those types.
+- `EndpointRef` (re-exported as `diff::EndpointRef` and used by
+  `Change.endpoint` and `SchemaUse.endpoint`) gained `surface`; update its
+  literals and patterns.
+- New public types `Schema31`, `Schema31Field`, `License` (`name`,
+  `identifier`, `url`) and `OperationSurface` (`Path`, `Webhook`) are
+  re-exported from the crate root, and `Endpoint::webhook_name` is a new
+  public method. Exhaustive matches on `OperationSurface` must cover both
+  variants.
+
+### Changed
+
+- **YAML booleans**: a quoted `"true"`/`"false"` is a string under YAML 1.2
+  and is now rejected in typed boolean fields (`deprecated`, `nullable`, …)
+  instead of being coerced (serde-saphyr 3.0).
+- **OpenAPI 3.1 and JSON Schema 2020-12** (#167): parses, renders and compares
+  `webhooks`, boolean schemas, local JSON Pointer targets (`$defs`), `const`,
+  `prefixItems`, `patternProperties`, `dependentRequired`, `not`,
+  `if`/`then`/`else`, `unevaluatedProperties`/`unevaluatedItems`, content
+  annotations, numeric `exclusiveMinimum`/`exclusiveMaximum` and schema-level
+  `examples` (lenient: any JSON shape is accepted and preserved, except a literal `null` which reads as absent; arrays compared at `/examples/N` and other shapes beneath `/examples`). Also parses and
+  renders the 3.1 metadata additions — `info.summary`,
+  `info.license.identifier`, `jsonSchemaDialect`, `PathItem.servers` and
+  `mutualTLS` security schemes (rendered as `description (mutualTLS)` with
+  `--include-auth`) — and honours Reference Object `summary`/`description`
+  overrides. These metadata constructs are rendered in Markdown only; they are
+  not neutral-contract entities or attributes and produce no diff facts.
+
+### Fixed
+
+- **v1 verdict defect fix:** a number respelling (`1` vs `1.0`) is no longer
+  reported as remove+add in either contract; `enum: [1, 2]` → `[1.0, 2]` and
+  `default: 1` → `1.0` report nothing.
+- **Assertion-class facts:** a schema pair that becomes or leaves *never* is
+  reported once at the schema position that holds it, with the request/response
+  class row, instead of depending on how the assertion was spelled.
+- **`additionalProperties` object spellings:** `{}` written or dropped is
+  Non-breaking instead of Review, `true` → `{"type":"string"}` takes the
+  Breaking `type` row, and `true` ↔ `{}` emits no fact (see the Change ID
+  impact above for the ID moves).
+
 ## [2.6.0] - 2026-12-12
 
 **Change ID impact:** Existing fact IDs are preserved. Corrected comparisons can remove false-positive facts or reveal facts that were previously missing.

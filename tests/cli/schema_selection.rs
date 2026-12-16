@@ -1163,3 +1163,64 @@ fn whole_document_stats_and_costs_are_not_auto_bounded() {
         );
     }
 }
+
+#[test]
+fn schema_selection_supports_prefix_items_and_pattern_properties() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write_spec(
+        &dir,
+        "everything.json",
+        &serde_json::json!({
+            "openapi": "3.1.0",
+            "info": {"title": "t", "version": "1"},
+            "paths": {},
+            "components": {"schemas": {"Everything": {
+                "type": "object",
+                "prefixItems": [
+                    {"type": "string", "description": "first"},
+                    {"type": "integer"}
+                ],
+                "patternProperties": {
+                    "^x-": {"type": "integer", "description": "pattern"}
+                }
+            }}}
+        }),
+    );
+    vimanam()
+        .args([
+            &path,
+            "--schema-field",
+            "Everything#/prefixItems/0/type",
+            "--no-report",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "| `Everything[0]` | string | - | first |",
+        ))
+        .stdout(predicate::str::contains("Everything[1]").not());
+    vimanam()
+        .args([
+            &path,
+            "--schema-field",
+            "Everything#/patternProperties/^x-",
+            "--no-report",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "| `Everything.*` | integer | - | pattern; matches /^x-/ |",
+        ));
+    // The error message enumerates the new selectable forms.
+    vimanam()
+        .args([
+            &path,
+            "--schema-field",
+            "Everything#/unknown",
+        ])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "properties/NAME, patternProperties/NAME, items, additionalProperties, prefixItems/INDEX",
+        ));
+}

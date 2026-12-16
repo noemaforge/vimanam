@@ -2897,6 +2897,7 @@ pub fn documentation(doc: &Document) -> crate::ApiDocumentation {
                 Response {
                     reference: None,
                     description: Some(format!("`{}`", f.ty)),
+                    summary: None,
                     schema: Some(schema_for(doc, &f.ty)),
                     content: None,
                     extensions: std::collections::HashMap::new(),
@@ -2917,6 +2918,7 @@ pub fn documentation(doc: &Document) -> crate::ApiDocumentation {
                             deprecated_note(&a.deprecation)
                         ),
                     ),
+                    summary: None,
                     parameter_in: "argument".into(),
                     required: Some(a.required()),
                     schema: Some(schema_for(doc, &a.ty)),
@@ -2929,6 +2931,8 @@ pub fn documentation(doc: &Document) -> crate::ApiDocumentation {
             endpoints.push(Endpoint {
                 path: coordinate.clone(),
                 method: method.into(),
+                surface: crate::OperationSurface::Path,
+                servers: Vec::new(),
                 services: vec![t.name.clone()],
                 summary: Some(
                     f.description
@@ -2954,6 +2958,10 @@ pub fn documentation(doc: &Document) -> crate::ApiDocumentation {
     crate::ApiDocumentation {
         title: "GraphQL schema".into(),
         version: String::new(),
+        summary: None,
+        license: None,
+        json_schema_dialect: None,
+        pointer_targets: IndexMap::new(),
         description: Some(
             "Native GraphQL schema. Operation selectors use the root keyword and schema coordinate (for example `QUERY Query.user`); schemas use GraphQL type names.".into(),
         ),

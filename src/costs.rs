@@ -296,8 +296,8 @@ fn schema_reaches_itself(doc: &ApiDocumentation, reference: &str) -> bool {
     walk(doc, reference, reference, &mut visited)
 }
 
-/// Every `$ref` inside `schema`'s own structure (properties, items,
-/// additionalProperties, compositions). A `$ref` node is an edge; its target
+/// Every `$ref` inside `schema`'s own structure (properties, patternProperties,
+/// items, prefixItems, additionalProperties, compositions). A `$ref` node is an edge; its target
 /// is resolved lazily by the caller, so lazy reference graphs terminate.
 fn collect_child_refs(schema: &Schema, refs: &mut Vec<String>) {
     if let Some(reference) = &schema.reference {
@@ -309,8 +309,16 @@ fn collect_child_refs(schema: &Schema, refs: &mut Vec<String>) {
             collect_child_refs(child, refs);
         }
     }
+    if let Some(patterns) = schema.pattern_properties() {
+        for child in patterns.values() {
+            collect_child_refs(child, refs);
+        }
+    }
     if let Some(items) = &schema.items {
         collect_child_refs(items, refs);
+    }
+    for item in schema.prefix_items().into_iter().flatten() {
+        collect_child_refs(item, refs);
     }
     if let Some(AdditionalProperties::Schema(child)) = &schema.additional_properties {
         collect_child_refs(child, refs);

@@ -1,0 +1,1 @@
+{"openapi": "3.1.0", "info": {"title": "t", "version": "1"}, "paths": {"/a": {"post": {"responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"$ref": "#/$defs/Pet"}}}}}}}}, "$defs": {"Pet": {"type": "object", "properties": {"id": {"type": "string"}}}}}

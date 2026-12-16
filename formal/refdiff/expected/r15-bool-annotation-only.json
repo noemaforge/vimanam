@@ -1,0 +1,4 @@
+[
+{"change": {"after": "date", "op": "added"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/a/format", "severity": "review", "use": "POST /a response:200"},
+{"change": {"after": 5, "op": "added"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/b/default", "severity": "review", "use": "POST /a response:200"}
+]
