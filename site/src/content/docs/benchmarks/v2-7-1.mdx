@@ -1,0 +1,65 @@
+---
+title: "v2.7.1 render and context benchmarks"
+description: "Full-render latency, CPU instructions, peak memory, and o200k_base token counts for Vimanam 2.7.1 against 2.7.0."
+---
+
+v2.7.1 is a bug-fix release that changes `vimanam diff` verdict rules and a symlink check for split output. It does not change parsing or rendering, and the measurements agree: render output is the same size or byte-identical on all 14 inputs, token counts are unchanged, and 13 of the 14 full renders have interquartile ranges that overlap v2.7.0's. The one exception, the OpenTelemetry TraceService render, is described below the table. See the [v2.7 page](../v2-7/) for the render gains that 2.7.0 introduced, and the [upgrade comparison](../v2-7-1-vs-v2-7/) for diff timings and verdict changes.
+
+## Full Markdown renders
+
+Each binary rendered the same input with `--detail full --include-schemas --no-report`. Hyperfine 2.0.0 ran ten timed samples after two warmups per binary on an Apple M3 Pro running macOS 26.7.3. Values are median milliseconds with the Q1–Q3 interval in parentheses.
+
+| Spec | v2.7.0 (ms) | v2.7.1 (ms) |
+|---|---:|---:|
+| Petstore OAS3 (JSON) | 7.12 (5.75–8.05) | 6.26 (5.92–7.25) |
+| Petstore OAS3 (YAML) | 9.04 (8.00–10.08) | 8.23 (7.78–8.46) |
+| OpenAI OpenAPI 3.0 (YAML) | 36.80 (35.29–39.36) | 37.60 (36.73–40.62) |
+| Stripe OpenAPI 3.0 (JSON) | 46.65 (42.28–49.98) | 48.54 (46.57–49.55) |
+| Stripe OpenAPI 3.0 (YAML) | 164.51 (160.35–167.40) | 168.59 (164.64–170.54) |
+| SpaceX Land (SDL) | 10.34 (8.29–10.90) | 10.41 (9.21–11.21) |
+| SpaceX Land (Introspection JSON) | 10.72 (9.04–11.05) | 10.34 (9.61–11.01) |
+| GitHub GraphQL API (SDL) | 55.60 (54.02–58.56) | 57.49 (54.21–59.38) |
+| GitHub GraphQL API (Introspection JSON) | 53.46 (49.27–55.27) | 50.19 (47.18–51.62) |
+| gRPC Health v1.20.0 (.proto) | 10.01 (8.84–10.29) | 8.73 (8.48–9.73) |
+| gRPC Health v1.20.0 (.pb descriptor) | 8.21 (8.07–8.88) | 8.61 (8.11–9.73) |
+| OTel Collector TraceService (.proto) | 11.54 (10.77–12.08) | 8.47 (8.19–8.77) |
+| OTel Collector MetricsService (.proto) | 8.93 (8.32–11.38) | 11.01 (8.72–12.30) |
+| OTel Collector LogsService (.proto) | 10.04 (9.50–11.31) | 9.05 (8.70–9.61) |
+
+All five OpenAPI renders and all four GraphQL renders were byte-identical across versions, and all five Protobuf renders produced identical byte counts. Every row therefore times the same output from both binaries.
+
+Seven medians moved down and seven moved up. On the nine OpenAPI and GraphQL rows the largest movements are 4.08 ms up (Stripe YAML) and 3.27 ms down (GitHub introspection JSON), and every interquartile range overlaps. The OpenTelemetry TraceService row is the only one where the two versions' samples do not overlap at all: its median is 3.07 ms lower in v2.7.1. That render retired the same 38.8 million instructions and produced the same 37,452 bytes under both versions. The neighbouring MetricsService row moved 2.08 ms the other way with overlapping ranges. This page does not report a render speedup or regression for v2.7.1.
+
+### Instructions and memory on the large inputs
+
+Hyperfine also records retired CPU instructions and peak resident memory for each run. These are less sensitive to machine load than wall-clock time.
+
+| Spec | Instructions, v2.7.0 (M) | Instructions, v2.7.1 (M) | Peak RSS, v2.7.0 (MB) | Peak RSS, v2.7.1 (MB) |
+|---|---:|---:|---:|---:|
+| OpenAI OpenAPI 3.0 (YAML) | 391.4 | 391.3 | 21.0 | 21.1 |
+| Stripe OpenAPI 3.0 (JSON) | 495.3 | 494.5 | 57.7 | 57.7 |
+| Stripe OpenAPI 3.0 (YAML) | 2,243.1 | 2,240.5 | 87.4 | 87.8 |
+| GitHub GraphQL API (SDL) | 671.7 | 672.1 | 25.3 | 25.6 |
+| GitHub GraphQL API (Introspection JSON) | 537.3 | 537.7 | 46.5 | 46.8 |
+
+Instruction counts differ by at most 2.6 million (Stripe YAML) and peak memory by at most 0.4 MB across all 14 renders, including the small inputs not shown here.
+
+## Context size
+
+These counts use `tiktoken` with `o200k_base`. A focused row contains one operation at depth 2, except the OpenTelemetry sample, which uses depth 3. Counts depend on which operation you choose. For GitHub and SpaceX Land, the full Markdown render is larger than the source SDL.
+
+| Input | Source | Full Markdown | Summary | Focused slice |
+|---|---:|---:|---:|---:|
+| OpenAI YAML | 281,146 | 155,403 | 1,059 | 1,331 |
+| Stripe JSON | 1,418,244 | 1,089,341 | 4,991 | 3,903 |
+| GitHub GraphQL SDL | 286,673 | 469,369 | 2,236 | 10,348 |
+| SpaceX Land SDL | 3,672 | 18,262 | 251 | 1,909 |
+| OpenTelemetry TraceService with imports | 6,696 | 9,371 | 66 | 1,405 |
+
+Every figure in this table is identical to the one recorded for v2.7.0.
+
+## Offline context replay
+
+The offline replay of the v2.4.0 Claude Code and Cursor CLI evaluation routes was not run for v2.7.1, and no new model calls were made. For observed model accuracy, API token use, and cache costs, see the [original evaluation](../v2-4/).
+
+The raw files contain per-run timings, instruction counts, BPE counts, and binary SHA-256 hashes. [Public benchmark capture](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-v271-results.json), [reproduction instructions](https://github.com/noemaforge/vimanam/blob/main/scripts/README.md#v271-benchmarks).

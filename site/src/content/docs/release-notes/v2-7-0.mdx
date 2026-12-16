@@ -121,7 +121,7 @@ A quoted `"true"` or `"false"` is a string under YAML 1.2. Vimanam now rejects i
 ## Before you upgrade
 
 <Aside type="caution" title="Check CI gates, suppression lists and library code">
-  - **Equivalent `enum` and `const` rewrites are rated Breaking.** Rewriting a single-value request `enum: ["a"]` as `const: "a"` accepts the same value, but 2.7.0 reports the added `const` as Breaking. This is a known defect ([#261](https://github.com/noemaforge/vimanam/issues/261)). If a spec in your CI gate makes this rewrite, add the affected change IDs to an accept file until it is fixed.
+  - **Equivalent `enum` and `const` rewrites are rated Breaking.** Rewriting a single-value request `enum: ["a"]` as `const: "a"` accepts the same value, but 2.7.0 reports the added `const` as Breaking. This is a known defect ([#261](https://github.com/noemaforge/vimanam/issues/261)). If a spec in your CI gate makes this rewrite, add the affected change IDs to an accept file, or upgrade to [2.7.1](../v2-7-1/), which fixes it.
   - **Suppression lists.** If you key a list on `vc2_` or `vc1_` IDs for facts under `additionalProperties`, `prefixItems` or `not`, regenerate those IDs.
   - **Severity counts.** The `const` and `additionalProperties` changes can move facts between Needs review, Non-breaking and Breaking.
   - **Library users.** Update struct literals and exhaustive matches for the types listed above.

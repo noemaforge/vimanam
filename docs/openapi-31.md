@@ -1073,8 +1073,11 @@ Rows that need their reasoning restated:
 - **`type` has no direction in the model.** A `type` change is Breaking on both
   sides, which is conservative. Adding `"null"` is not a `type` change at all
   (the parser folds it into `nullable`), so that row never fires for it.
-- **`const` is not unified with `enum: [X]`.** The rows happen to give the
-  verdicts the one-member reading justifies; the spellings stay distinct.
+- **`const` is read with `enum` as one value set (2.7.1, #261).** When the two
+  sides spell the set with different keywords, or a side writes both, the sets
+  are compared as an `enum` and reported per member; `const: X` ↔ `enum: [X]`
+  is no change. The same keyword on both sides keeps its own rows.
+  `EnumConst.lean` proves the reading.
 - **A boolean schema is rated by its position, not by a keyword.** At a pointer
   whose node is a schema, *any* is assertion-equivalent to an absent schema and
   *never* admits nothing, so the class rows above apply — and they apply to the

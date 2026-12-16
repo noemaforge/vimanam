@@ -113,6 +113,9 @@ export default defineConfig({
           label: 'Benchmarks',
           items: [
             { label: 'Overview & methodology', slug: 'benchmarks' },
+            { label: 'v2.7.1 render and context', slug: 'benchmarks/v2-7-1' },
+            { label: 'v2.7.1 vs v2.7.0 upgrade', slug: 'benchmarks/v2-7-1-vs-v2-7' },
+            { label: 'v2.7.1 vs external tools', slug: 'benchmarks/v2-7-1-external-tools' },
             { label: 'v2.7 render and context', slug: 'benchmarks/v2-7' },
             { label: 'v2.7 vs v2.6 upgrade', slug: 'benchmarks/v2-7-vs-v2-6' },
             { label: 'v2.7 vs external tools', slug: 'benchmarks/v2-7-external-tools' },
