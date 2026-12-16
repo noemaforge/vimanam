@@ -416,22 +416,8 @@ pub(super) fn schema_changes(
 /// "removed from `required`" row that accompanies every removed property: once
 /// `/properties/x` is gone, `/required/x` going with it is not a second change.
 pub(crate) fn value_changes(old: &Value, new: &Value) -> Vec<ValueChange> {
-    value_changes_with(old, new, false)
-}
-
-/// [`value_changes`] with the root object's keywords compared one by one
-/// (`diff_values_plain_root`).
-pub(crate) fn value_changes_plain_root(old: &Value, new: &Value) -> Vec<ValueChange> {
-    value_changes_with(old, new, true)
-}
-
-fn value_changes_with(old: &Value, new: &Value, plain_root: bool) -> Vec<ValueChange> {
     let mut out = Vec::new();
-    if plain_root {
-        super::diff_values_plain_root(old, new, &mut String::new(), &mut out);
-    } else {
-        diff_values(old, new, &mut String::new(), &mut out);
-    }
+    diff_values(old, new, &mut String::new(), &mut out);
 
     let removed_properties: HashSet<String> = out
         .iter()

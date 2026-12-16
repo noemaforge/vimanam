@@ -87,10 +87,12 @@ structure Out where
   one-sided reference refused past the budget or the chain cap, and a
   one-sided expansion of a `definitions` entry that does not deserialise. -/
   closed : Array Pointer := #[]
-  /-- Compare the root object's keywords one by one (`diff_values_plain_root`):
+  /-- The value-set rule is off at the root (`value::plain_root_keywords`):
   the walk of a component's root as a use sees it through an overlay that
-  voids the respelling rules (`overlayVoids`). Set once, by `walkPlain`. -/
-  plainRoot : Bool := false
+  voids the rule (`voidsSets`). Set once, by `walkPlain`. -/
+  plainSets : Bool := false
+  /-- The same for the nullability rule (`voidsNull`). -/
+  plainNull : Bool := false
 
 abbrev W := StateM Out
 
@@ -272,10 +274,15 @@ def mayAdmitNull (kvs other : List (String × J)) : Bool :=
   ((kvs.lookup "anyOf").isNone || hasNullBranch kvs "anyOf") &&
   !(nullRejecting.any fun k => k != "oneOf" && (kvs.lookup k).isSome)
 
-/-- `value::overlay_voids_respelling`: a mask that holds a keyword either rule
-reads voids both at the root of the component the edge points at. -/
-def overlayVoids (mask : List String) : Bool :=
-  mask.any fun k => ["enum", "const", "nullable", "anyOf"].contains k || nullRejecting.contains k
+/-- `RespelledRule::ValueSets.voided_by`: a sibling `enum` or `const` beside
+the `$ref` replaces the one the component's own was read with. -/
+def voidsSets (mask : List String) : Bool :=
+  mask.any fun k => k == "enum" || k == "const"
+
+/-- `RespelledRule::Nullability.voided_by`: a sibling that can reject `null`,
+or that decides it. -/
+def voidsNull (mask : List String) : Bool :=
+  mask.any fun k => k == "nullable" || k == "anyOf" || nullRejecting.contains k
 
 /-- `value::Respelled::of`. `valueSets` is set when the two sides spell their
 value set with different keywords (`enum: [v]` ↔ `const: v`), or when a side
@@ -305,6 +312,12 @@ def respelled (os ns : Side) (ok nk : List (String × J)) : Respelled :=
 /-- `value::Respelled::skips`. -/
 def Respelled.skips (r : Respelled) (k : String) : Bool :=
   ((k == "enum" || k == "const") && r.valueSets.isSome) || (k == "nullable" && r.nullability)
+
+/-- The rules as they apply at `p` in this walk: at the root, a rule the
+walk was started without (`Out.plainSets`, `Out.plainNull`) is off. -/
+def Respelled.atRoot (r : Respelled) (st : Out) (p : Pointer) : Respelled :=
+  { valueSets := if st.plainSets && p.isEmpty then none else r.valueSets
+    nullability := if st.plainNull && p.isEmpty then false else r.nullability }
 
 /-- The value sets compared as an `enum` at `p` (`value::diff_members`). -/
 def Respelled.emitSets (r : Respelled) (p : Pointer) : W Unit := do
@@ -372,8 +385,8 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
     let eff (s : Side) (name : String) (sib : List (String × J)) : List (String × J) :=
       ("$ref", .str "") :: sib ++ (sortDedup mask).filterMap fun k =>
         if (sib.lookup k).isSome then none else (s.resolvedKey name k).map (k, ·)
-    let off := (← get).plainRoot && p.isEmpty
-    let r := if off then {} else respelled os ns (eff os x so) (eff ns y sn)
+    let st ← get
+    let r := (respelled os ns (eff os x so) (eff ns y sn)).atRoot st p
     r.emitSets p
     for k in sortDedup mask do
       if !r.skips k then
@@ -468,8 +481,8 @@ partial def plainCore (os ns : Side) (chain : List (Pointer × J × J)) (node : 
     (o n : J) : W Unit := do
   match o, n with
   | .obj ok, .obj nk =>
-    let off := (← get).plainRoot && p.isEmpty
-    let r := if node == .schema && !off then respelled os ns ok nk else {}
+    let st ← get
+    let r := if node == .schema then (respelled os ns ok nk).atRoot st p else {}
     r.emitSets p
     -- In key order (`byKey`), as the Rust walks: see `spent`.
     for (k, ov) in byKey ok do
@@ -520,9 +533,9 @@ def suppress (fs : List (Pointer × Ch)) : List (Pointer × Ch) :=
 def walk (os ns : Side) (o n : J) : Out :=
   ((go os ns [] .schema [] o n).run {}).2
 
-/-- `walk` with the respelling rules off at the root
-(`diff_values_plain_root`). -/
-def walkPlain (os ns : Side) (o n : J) : Out :=
-  ((go os ns [] .schema [] o n).run { plainRoot := true }).2
+/-- `walk` with the chosen respelling rules off at the root
+(`value::plain_root_keywords`, `components::Seen`). -/
+def walkPlain (os ns : Side) (o n : J) (sets null : Bool) : Out :=
+  ((go os ns [] .schema [] o n).run { plainSets := sets, plainNull := null }).2
 
 end Vimanam.RefDiff

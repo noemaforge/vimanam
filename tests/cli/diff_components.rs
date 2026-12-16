@@ -336,6 +336,39 @@ fn respelling_rules_are_off_at_a_component_root_seen_through_an_overlay() {
     let (markdown, code) = run(&old, &new, &["--fail-on-breaking"]);
     assert_eq!(code, 0, "{markdown}");
     assert!(!markdown.contains("`/nullable`"), "{markdown}");
+
+    // A sibling `nullable` says nothing about `enum`/`const`: the common 3.0
+    // spelling of a nullable reference keeps the value-set rule (#261).
+    let nullable = json!({"$ref": "#/components/schemas/X", "nullable": true});
+    let old = write_spec(
+        &dir,
+        "sets-old.json",
+        &body_spec(nullable.clone(), json!({"type": "string", "enum": ["a"]})),
+    );
+    let new = write_spec(
+        &dir,
+        "sets-new.json",
+        &body_spec(nullable.clone(), json!({"type": "string", "const": "a"})),
+    );
+    let (document, code) = json_run(&old, &new, &["--contract", "1", "--fail-on-breaking"]);
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(document["changes"], json!([]), "{document}");
+
+    // A renamed target is reported for an overlaid use as for any other.
+    let mut renamed = body_spec(
+        json!({"$ref": "#/components/schemas/Y", "nullable": true}),
+        json!({"type": "string", "enum": ["a"]}),
+    );
+    renamed["components"]["schemas"]["Y"] = json!({"type": "string", "const": "a"});
+    let new = write_spec(&dir, "renamed.json", &renamed);
+    let (document, _) = json_run(&old, &new, &["--contract", "1"]);
+    let pointers: Vec<&str> = document["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|change| change["details"]["schema_change"]["pointer"].as_str())
+        .collect();
+    assert_eq!(pointers, ["/$ref"], "{document}");
 }
 
 /// `oneOf: [X, {"type": "null"}]` admits `null` unless `X` does too, which is

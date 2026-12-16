@@ -36,7 +36,8 @@ two keywords (`admits`), which is defined without reference to either mode:
 One schema object, as it is in force, only these two keywords changing. At the
 root of a component reached through a `$ref` with sibling keywords the object
 in force is the overlay merged over the component, and the Rust compares that
-root in keyword mode for that use (`value::overlay_voids_respelling`). Values are
+root in keyword mode for a use whose overlay writes `enum` or `const`
+(`value::RespelledRule::voided_by`). Values are
 natural numbers, as in `EnumReport` (one spelling each; `RefDiff`'s `J` states
 number respelling). A value that holds a `$ref` is outside the model: the Rust
 compares such a pair in keyword mode, as written. Duplicate `enum` members are

@@ -9,6 +9,8 @@
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use super::RespelledRule;
+
 use indexmap::IndexSet;
 use serde_json::Value;
 
@@ -94,9 +96,9 @@ impl<'r, 'a> Components<'r, 'a> {
 
     /// The local changes between two schemas, each with why it fails closed
     /// (beneath a region the walk closed), and the relevant edges. With
-    /// `overlaid`, also the changes as a use sees them through an overlay
-    /// that voids the respelling rules at the root
-    /// (`overlay_voids_respelling`), when those differ.
+    /// `overlaid`, also what the root keywords a respelling rule reads report
+    /// with the rules off (`plain_root_keywords`), when a rule applied: what a
+    /// use sees through an overlay that voids the rule.
     fn local_changes(
         &self,
         old: &Value,
@@ -110,9 +112,7 @@ impl<'r, 'a> Components<'r, 'a> {
         canonicalize_schema_value(&mut old);
         canonicalize_schema_value(&mut new);
         let closed = ClosedRegions::new(closed);
-        let locals = |mut changes: Vec<ValueChange>| -> Vec<Local> {
-            // Changes inside `required`/`enum` members that hold references.
-            changes.extend(members.iter().cloned());
+        let locals = |changes: Vec<ValueChange>| -> Vec<Local> {
             changes
                 .into_iter()
                 .map(|change| {
@@ -121,10 +121,22 @@ impl<'r, 'a> Components<'r, 'a> {
                 })
                 .collect()
         };
-        let changes = locals(value_changes(&old, &new));
-        let plain = (overlaid && super::root_respelled(&old, &new))
-            .then(|| locals(super::operations::value_changes_plain_root(&old, &new)));
-        (changes, plain, self.relevant(edges))
+        let plain = overlaid
+            .then(|| super::plain_root_keywords(&old, &new))
+            .flatten()
+            .map(|mut plain| {
+                plain.extend(
+                    members
+                        .iter()
+                        .filter(|change| root_rule(&change.pointer).is_some())
+                        .cloned(),
+                );
+                locals(plain)
+            });
+        let mut changes = value_changes(&old, &new);
+        // Changes inside `required`/`enum` members that hold references.
+        changes.extend(members);
+        (locals(changes), plain, self.relevant(edges))
     }
 
     /// Compares every component pair the recorded uses reach, once each, and
@@ -201,32 +213,49 @@ impl<'r, 'a> Components<'r, 'a> {
             uses: self.uses,
         };
 
-        // One list per pair: its changes, then those only an overlaid use
-        // sees. `Seen` says which uses a record belongs to.
-        let pair_records: Vec<Vec<(&Local, Seen)>> = pair_changes
-            .iter()
-            .zip(&pair_plain)
-            .map(|(changes, plain)| match plain {
-                None => changes.iter().map(|local| (local, Seen::All)).collect(),
-                Some(plain) => changes
-                    .iter()
-                    .map(|local| {
-                        let seen = if plain.contains(local) {
-                            Seen::All
-                        } else {
-                            Seen::Unoverlaid
-                        };
-                        (local, seen)
-                    })
-                    .chain(
-                        plain
+        // One list per pair: its changes, then what the root keywords report
+        // with a respelling rule off. `Seen` says which uses a record is for.
+        // Only records under `enum`, `const` and `nullable` at the root can
+        // differ between the two views.
+        let pair_records: Vec<Vec<(&Local, Seen)>> =
+            pair_changes
+                .iter()
+                .zip(&pair_plain)
+                .map(|(changes, plain)| {
+                    let Some(plain) = plain else {
+                        return changes.iter().map(|local| (local, Seen::All)).collect();
+                    };
+                    let by_pointer = |locals: &'_ mut dyn Iterator<Item = &'_ Local>| {
+                        let mut map: HashMap<String, Vec<Local>> = HashMap::new();
+                        for local in locals {
+                            map.entry(local.0.pointer.clone())
+                                .or_default()
+                                .push(local.clone());
+                        }
+                        map
+                    };
+                    let holds = |map: &HashMap<String, Vec<Local>>, local: &Local| {
+                        map.get(&local.0.pointer)
+                            .is_some_and(|same| same.contains(local))
+                    };
+                    let off = by_pointer(&mut plain.iter());
+                    let on = by_pointer(
+                        &mut changes
                             .iter()
-                            .filter(|local| !changes.contains(local))
-                            .map(|local| (local, Seen::Overlaid)),
-                    )
-                    .collect(),
-            })
-            .collect();
+                            .filter(|local| root_rule(&local.0.pointer).is_some()),
+                    );
+                    changes
+                        .iter()
+                        .map(|local| match root_rule(&local.0.pointer) {
+                            Some(rule) if !holds(&off, local) => (local, Seen::On(rule)),
+                            _ => (local, Seen::All),
+                        })
+                        .chain(plain.iter().filter(|local| !holds(&on, local)).filter_map(
+                            |local| Some((local, Seen::Off(root_rule(&local.0.pointer)?))),
+                        ))
+                        .collect()
+                })
+                .collect();
         let mut changed: Vec<usize> = (0..components.pairs.len())
             .filter(|&index| !pair_records[index].is_empty())
             .collect();
@@ -320,14 +349,21 @@ impl ComponentReach {
     }
 }
 
-/// Which of a pair's reaching uses see one of its records: every use, or only
-/// those that reach it without (or with) an overlay that voids the respelling
-/// rules at the pair's root (`overlay_voids_respelling`).
+/// Which of a pair's reaching uses see one of its records: every use, or
+/// only those that reach its root with the respelling rule the record depends
+/// on in force (`On`) or voided by an overlay (`Off`,
+/// `RespelledRule::voided_by`).
 #[derive(Clone, Copy, PartialEq)]
 enum Seen {
     All,
-    Unoverlaid,
-    Overlaid,
+    On(RespelledRule),
+    Off(RespelledRule),
+}
+
+/// The respelling rule that decides how a record at `pointer` is reported, if
+/// it is under a root keyword one reads.
+fn root_rule(pointer: &str) -> Option<RespelledRule> {
+    RespelledRule::of_keyword(&top_key(pointer)?)
 }
 
 /// One local change and why it fails closed, if it does.
@@ -443,7 +479,7 @@ impl Reach {
     fn uses_of(&self, target: usize, pointer: &str, seen: Seen) -> Vec<(usize, bool)> {
         match self {
             // No overlay anywhere: nothing is seen through one.
-            Reach::Reverse { .. } if seen == Seen::Overlaid => Vec::new(),
+            Reach::Reverse { .. } if matches!(seen, Seen::Off(_)) => Vec::new(),
             Reach::Reverse {
                 pair_sources,
                 use_sources,
@@ -458,8 +494,8 @@ impl Reach {
                     .filter(|(_, mask, _)| key.as_ref().is_none_or(|key| !mask.contains(key)))
                     .filter(|(_, mask, _)| match seen {
                         Seen::All => true,
-                        Seen::Unoverlaid => !super::overlay_voids_respelling(mask),
-                        Seen::Overlaid => super::overlay_voids_respelling(mask),
+                        Seen::On(rule) => !rule.voided_by(mask),
+                        Seen::Off(rule) => rule.voided_by(mask),
                     })
                     .map(|(use_index, _, negated)| (*use_index, *negated))
                     .collect();

@@ -628,44 +628,80 @@ pub(crate) fn diff_values(old: &Value, new: &Value, path: &mut String, out: &mut
     diff_nodes(old, new, Node::Schema, false, path, out);
 }
 
-/// [`diff_values`] with the root object's keywords compared one by one: the
-/// rules that read two keywords together ([`Respelled`]) are off at the root
-/// and on everywhere beneath it. For the root of a shared component as a use
-/// sees it through an overlay (a `$ref` with sibling keywords, see
-/// [`overlay_voids_respelling`]).
-pub(crate) fn diff_values_plain_root(
-    old: &Value,
-    new: &Value,
-    path: &mut String,
-    out: &mut Vec<ValueChange>,
-) {
-    diff_nodes(old, new, Node::Schema, true, path, out);
+/// One of the two [`Respelled`] rules, as a component's root is seen by its
+/// uses.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum RespelledRule {
+    /// `enum`/`const` read as one value set.
+    ValueSets,
+    /// `nullable` skipped when both sides admit `null`.
+    Nullability,
 }
 
-/// Whether [`diff_values`] applies a [`Respelled`] rule at the root of this
-/// pair, so that [`diff_values_plain_root`] could report something else.
-pub(crate) fn root_respelled(old: &Value, new: &Value) -> bool {
-    match (object_form(old).as_ref(), object_form(new).as_ref()) {
-        (Value::Object(old), Value::Object(new)) => {
-            let respelled = Respelled::of(old, new);
-            respelled.value_sets.is_some()
-                || (respelled.nullability && old.get("nullable") != new.get("nullable"))
+impl RespelledRule {
+    /// The rule that decides how the root keyword `key` is reported.
+    pub(crate) fn of_keyword(key: &str) -> Option<Self> {
+        match key {
+            "enum" | "const" => Some(Self::ValueSets),
+            "nullable" => Some(Self::Nullability),
+            _ => None,
         }
-        _ => false,
+    }
+
+    /// Whether sibling keywords beside a `$ref` (an edge's mask) void this
+    /// rule at the root of the component it points at. The rule reads the
+    /// object the component declares, but the schema in force there is the
+    /// overlay merged over it. A sibling `enum` or `const` replaces the one
+    /// the component's own was read with, so it voids the value-set rule (any
+    /// other sibling is in force on both sides alike and leaves equal sets
+    /// equal). A sibling that can reject `null`, or that decides it
+    /// (`nullable`, `anyOf`), voids the nullability rule.
+    pub(crate) fn voided_by(self, mask: &[String]) -> bool {
+        mask.iter().any(|key| match self {
+            Self::ValueSets => matches!(key.as_str(), "enum" | "const"),
+            Self::Nullability => {
+                matches!(key.as_str(), "nullable" | "anyOf")
+                    || NULL_REJECTING.contains(&key.as_str())
+            }
+        })
     }
 }
 
-/// Whether sibling keywords beside a `$ref` (an edge's mask) void the
-/// [`Respelled`] rules at the root of the component it points at. The rules
-/// read the object the component declares, but the schema in force there is
-/// the overlay merged over it: a sibling `type` can reject the `null` a branch
-/// admits, and a sibling `enum` replaces the one a `const` was narrowing. Any
-/// keyword either rule reads voids both.
-pub(crate) fn overlay_voids_respelling(mask: &[String]) -> bool {
-    mask.iter().any(|key| {
-        matches!(key.as_str(), "enum" | "const" | "nullable" | "anyOf")
-            || NULL_REJECTING.contains(&key.as_str())
-    })
+/// When [`diff_values`] applies a [`Respelled`] rule at the root of this pair:
+/// what it reports there with both rules off, the keywords the rules read
+/// (`enum`, `const`, `nullable`) compared one by one. Every other record is
+/// the same either way. For the root of a shared component as a use sees it
+/// through an overlay ([`RespelledRule::voided_by`]).
+pub(crate) fn plain_root_keywords(old: &Value, new: &Value) -> Option<Vec<ValueChange>> {
+    let (old, new) = (object_form(old), object_form(new));
+    let (Value::Object(old), Value::Object(new)) = (old.as_ref(), new.as_ref()) else {
+        return None;
+    };
+    let respelled = Respelled::of(old, new);
+    if respelled.value_sets.is_none()
+        && !(respelled.nullability && old.get("nullable") != new.get("nullable"))
+    {
+        return None;
+    }
+    let keywords = |schema: &Map<String, Value>| {
+        Value::Object(
+            schema
+                .iter()
+                .filter(|(key, _)| RespelledRule::of_keyword(key).is_some())
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect(),
+        )
+    };
+    let mut out = Vec::new();
+    diff_nodes(
+        &keywords(old),
+        &keywords(new),
+        Node::Schema,
+        true,
+        &mut String::new(),
+        &mut out,
+    );
+    Some(out)
 }
 
 /// [`diff_values`] starting at an opaque node (matching how `diff_values` walks

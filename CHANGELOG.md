@@ -31,8 +31,10 @@ IDs; every other fact keeps its ID.
   `nullable` change is reported as before. Moved into a `oneOf` branch that
   only one side writes, the `nullable` change is not rated (whether `null` is
   admitted depends on the other branches) and the `oneOf` rewrite is the
-  finding to review. Neither rule applies at the root of a component for a use
-  that reaches it through a `$ref` with sibling keywords the rules read.
+  finding to review. At the root of a component, a use that reaches it through
+  a `$ref` with a sibling keyword that decides or can reject `null` sees the
+  `nullable` keyword compared as before; likewise a sibling `enum` or `const`
+  turns the `enum`/`const` rule above off for that use.
 
 ### Added
 

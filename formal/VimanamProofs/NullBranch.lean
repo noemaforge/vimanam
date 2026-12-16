@@ -56,7 +56,7 @@ narrowing.
 One schema object, as it is in force: at the root of a component reached
 through a `$ref` with sibling keywords, the object in force is the overlay
 merged over the component, and the Rust turns the rule off there
-(`value::overlay_voids_respelling`, `diff_values_plain_root`). What the listed
+(`value::RespelledRule::voided_by`, `plain_root_keywords`). What the listed
 keywords decide about `null` when they are written is not modelled: it is the
 parameter `u`, quantified over. `not` contexts are `locate`/`underNot`'s
 business and unchanged.

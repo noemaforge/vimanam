@@ -192,8 +192,9 @@ The nullable model assumes, and says so, that its list of keywords that can
 reject `null` is complete and that `nullable: true` admits `null` whatever its
 siblings say. Both models describe one schema object as it is in force; at the
 root of a component reached through a `$ref` with sibling keywords that object
-is the overlay, and the Rust turns both rules off there
-(`overlay_voids_respelling`; harness cases `r12-overlay-*`).
+is the overlay, and the Rust turns a rule off there when the overlay writes a
+keyword it reads
+(`RespelledRule::voided_by`; harness cases `r12-overlay-*`).
 
 Both models are replayed through the Rust (`EnumConst.report`: 576 pairs;
 `NullBranch.report`: 3,168 pairs, in `oracle/Severity.json`).
@@ -291,9 +292,12 @@ harness cases `formal/refdiff/cases/r12-*` pin them in both directions:
   `null`), the keyword is not walked either, and the one-sided `/oneOf` record
   is the Review verdict for it.
 - **Overlays.** At the root of a component, a use that reaches it through a
-  `$ref` with a sibling keyword either rule reads sees the root compared
-  keyword by keyword (`walkPlain`; `Components::finish` keeps both views and
-  `Seen` says which uses get which).
+  `$ref` with a sibling keyword a rule reads sees the root keywords compared
+  one by one for that rule (`walkPlain`, `voidsSets`, `voidsNull`;
+  `Components::finish` keeps both reports of `enum`, `const` and `nullable`
+  and `Seen` says which uses get which). A sibling `enum` or `const` voids the
+  value-set rule; a sibling that can reject or decide `null` voids the
+  nullability rule.
 
 `EnumConst.lean` and `NullBranch.lean` prove the two rules against the meaning
 of the keywords (see the theorem tables above); the walk transcribes them.
