@@ -176,7 +176,8 @@ def allKinds : List ChangeKind :=
    .argumentRemoved, .argumentRequiredChanged, .argumentTypeChanged, .fieldAdded,
    .fieldRemoved, .fieldTypeChanged, .fieldRequiredChanged, .nullabilityChanged,
    .enumValueAdded, .enumValueRemoved, .deprecatedChanged, .defaultChanged,
-   .paginationChanged, .wireIdentityChanged, .resultAdded, .resultRemoved, .constraintChanged]
+   .paginationChanged, .descriptionChanged, .enumValueDescriptionChanged,
+   .wireIdentityChanged, .resultAdded, .resultRemoved, .constraintChanged]
 
 /-- Every pointer class. -/
 def allPtrs : List Ptr :=

@@ -58,6 +58,8 @@ def kindName : ChangeKind → String
   | .deprecatedChanged => "deprecated_changed"
   | .defaultChanged => "default_changed"
   | .paginationChanged => "pagination_changed"
+  | .descriptionChanged => "description_changed"
+  | .enumValueDescriptionChanged => "enum_value_description_changed"
   | .wireIdentityChanged => "wire_identity_changed"
   | .resultAdded => "result_added"
   | .resultRemoved => "result_removed"
@@ -69,7 +71,8 @@ def allKinds : List ChangeKind :=
    .argumentRemoved, .argumentRequiredChanged, .argumentTypeChanged, .fieldAdded,
    .fieldRemoved, .fieldTypeChanged, .fieldRequiredChanged, .nullabilityChanged,
    .enumValueAdded, .enumValueRemoved, .deprecatedChanged, .defaultChanged,
-   .paginationChanged, .wireIdentityChanged, .resultAdded, .resultRemoved, .constraintChanged]
+   .paginationChanged, .descriptionChanged, .enumValueDescriptionChanged,
+   .wireIdentityChanged, .resultAdded, .resultRemoved, .constraintChanged]
 
 /-- Pointer strings: every exact pointer the adapter compares with, the
 prefixes alone and extended, lookalikes, and ordinary attribute pointers. -/
