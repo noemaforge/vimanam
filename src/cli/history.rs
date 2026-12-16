@@ -363,9 +363,7 @@ fn unique_candidate(repo: &Repository, reference: &str) -> Result<PathBuf> {
     let candidates = repo.candidates(reference)?;
     match candidates.as_slice() {
         [path] => Ok(path.clone()),
-        [] => bail!(
-            "No tracked OpenAPI candidates at Git ref {reference:?}; use --spec PATH, or select a supported protobuf/GraphQL path with --spec"
-        ),
+        [] => bail!("No tracked OpenAPI candidates at Git ref {reference:?}; use --spec PATH"),
         _ => bail!(
             "Ambiguous OpenAPI candidates at Git ref {reference:?}:\n{}\nSelect --spec PATH",
             candidates
@@ -634,6 +632,13 @@ fn run_history_in<W: Write>(
         point.input = Some(input);
     }
 
+    let exclude_filters = args
+        .exclude_extensions
+        .iter()
+        .map(|raw| diff::ExtensionFilter::parse(raw))
+        .collect::<Result<Vec<_>>>()?;
+    let include_extensions =
+        contract::parse_extension_names(args.include_extensions.iter().map(String::as_str))?;
     let any_non_openapi = points
         .iter()
         .any(|point| matches!(point.format, Some(format) if format != SpecFormat::OpenApi));
@@ -659,13 +664,6 @@ fn run_history_in<W: Write>(
             "--breaking wire|source applies to protobuf only"
         );
     }
-    let exclude_filters = args
-        .exclude_extensions
-        .iter()
-        .map(|raw| diff::ExtensionFilter::parse(raw))
-        .collect::<Result<Vec<_>>>()?;
-    let include_extensions =
-        contract::parse_extension_names(args.include_extensions.iter().map(String::as_str))?;
 
     let options = DiffOptions {
         report_descriptions: args.report_descriptions,

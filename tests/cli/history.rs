@@ -462,6 +462,162 @@ fn protobuf_commits_mode_tracks_import_only_changes_through_fallback_roots() {
 }
 
 #[test]
+fn protobuf_commits_mode_follows_entry_rename_through_non_proto_name() {
+    let Some(repo) = Repo::new() else { return };
+    repo.write_text(
+        "api.proto",
+        "syntax = \"proto3\";\npackage p;\nmessage M { string a = 1; }\n",
+    );
+    repo.commit_at("A", "2024-01-01T00:00:00+00:00");
+    repo.tag("A");
+    repo.git(&["mv", "api.proto", "api.txt"]);
+    repo.commit_at("B", "2024-02-01T00:00:00+00:00");
+    repo.tag("B");
+    repo.write_text(
+        "api.txt",
+        "syntax = \"proto3\";\npackage p;\nmessage M { string a = 1; string b = 2; }\n",
+    );
+    let c = repo.commit_at("C", "2024-03-01T00:00:00+00:00");
+    repo.tag("C");
+    repo.git(&["mv", "api.txt", "api.proto"]);
+    repo.commit_at("D", "2024-04-01T00:00:00+00:00");
+    repo.tag("D");
+
+    let out = repo.history(&[
+        "--from-ref",
+        "A",
+        "--to-ref",
+        "D",
+        "--spec",
+        "api.proto",
+        "--refs",
+        "commits",
+        "--format",
+        "json",
+    ]);
+    let doc = json_output(&out);
+    let steps = doc["steps"].as_array().unwrap();
+    let refs: Vec<_> = steps.iter().map(|s| s["ref"].as_str().unwrap()).collect();
+    assert_eq!(
+        refs,
+        vec!["A", steps[1]["commit"].as_str().unwrap(), c.as_str(), "D"]
+    );
+    assert_eq!(steps[2]["commit"], c);
+    assert_eq!(steps[2]["error"]["code"], "parse_error");
+    assert_eq!(steps[3]["base_ref"], "A");
+}
+
+#[test]
+fn merge_history_commits_mode_keeps_deletion_lifetime_and_reports_ambiguity() {
+    let Some(repo) = Repo::new() else { return };
+    repo.write_text("api.json", &api_spec(&op("one")));
+    let a = repo.commit_at("A", "2024-01-01T00:00:00+00:00");
+    repo.tag("A");
+    let main = repo.git(&["symbolic-ref", "--short", "HEAD"]);
+    repo.git(&["checkout", "-qb", "side"]);
+    repo.write_text("README.md", "side\n");
+    repo.commit_at("SIDE", "2024-01-15T00:00:00+00:00");
+    repo.git(&["checkout", "-q", &main]);
+    repo.git(&["rm", "-q", "api.json"]);
+    let b = repo.commit_at("B", "2024-02-01T00:00:00+00:00");
+    repo.tag("B");
+    repo.write_text("api.json", &api_spec(&op("one")));
+    let c = repo.commit_at("C", "2024-03-01T00:00:00+00:00");
+    repo.tag("C");
+    repo.write_text(
+        "api.json",
+        &api_spec(&format!(
+            "{},{}",
+            op("one"),
+            r#""/y":{"get":{"responses":{"200":{"description":"ok"}}}}"#
+        )),
+    );
+    repo.commit_at("E", "2024-04-01T00:00:00+00:00");
+    repo.tag("E");
+    repo.git(&[
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+        "-c",
+        "commit.gpgsign=false",
+        "merge",
+        "--no-ff",
+        "-qm",
+        "merge side",
+        "side",
+    ]);
+    repo.tag("MERGE");
+
+    let out = repo.history(&[
+        "--from-ref",
+        "A",
+        "--to-ref",
+        "MERGE",
+        "--spec",
+        "api.json",
+        "--refs",
+        "commits",
+        "--format",
+        "json",
+    ]);
+    let doc = json_output(&out);
+    let steps = doc["steps"].as_array().unwrap();
+    assert!(
+        steps
+            .iter()
+            .any(|s| s["commit"] == b && s["error"]["code"] == "spec_missing"),
+        "merge fallback must select deletion commit B: {steps:#?}"
+    );
+    assert!(steps.iter().any(|s| s["commit"] == c));
+    assert!(steps.iter().any(|s| s["commit"] == a));
+
+    // Ambiguous merge history (renamed away, then same name re-created on a
+    // branch and merged) reports a lineage error instead of guessing.
+    let Some(repo) = Repo::new() else { return };
+    repo.write_text("api.json", &api_spec(&op("original")));
+    repo.commit_at("BASE", "2024-01-01T00:00:00+00:00");
+    repo.tag("BASE");
+    let main = repo.git(&["symbolic-ref", "--short", "HEAD"]);
+    repo.git(&["checkout", "-qb", "side"]);
+    repo.git(&["rm", "-q", "api.json"]);
+    repo.commit_at("DELETE", "2024-02-01T00:00:00+00:00");
+    repo.write_text("api.json", &api_spec(&op("replacement")));
+    repo.commit_at("REINTRO", "2024-03-01T00:00:00+00:00");
+    repo.git(&["checkout", "-q", &main]);
+    repo.write_text("README.md", "main\n");
+    repo.commit_at("MAIN", "2024-03-15T00:00:00+00:00");
+    repo.git(&[
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+        "-c",
+        "commit.gpgsign=false",
+        "merge",
+        "--no-ff",
+        "-qm",
+        "merge",
+        "side",
+    ]);
+    repo.tag("MERGE");
+
+    let out = repo.history(&[
+        "--from-ref",
+        "BASE",
+        "--to-ref",
+        "MERGE",
+        "--spec",
+        "api.json",
+        "--format",
+        "json",
+    ]);
+    let doc = json_output(&out);
+    let steps = doc["steps"].as_array().unwrap();
+    assert_eq!(steps[0]["error"]["code"], "spec_lineage");
+}
+
+#[test]
 fn graphql_sdl_history_matches_diff_and_rejects_protobuf_breaking_flag() {
     let Some(repo) = Repo::new() else { return };
     repo.write_text("schema.graphql", "type Query { a: String }\n");

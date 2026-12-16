@@ -62,6 +62,7 @@ struct Session {
     entries: HashMap<(String, PathBuf), Option<Entry>>,
     edges: HashMap<(String, String), Vec<u8>>,
     /// Committer timestamps (`%ct`) per full commit ID.
+    #[cfg(feature = "cli")]
     commit_times: HashMap<String, i64>,
     /// Answer path lookups from one full listing per commit (set when the
     /// caller will need full listings anyway, such as protobuf imports).
@@ -469,8 +470,8 @@ impl Repository {
         }
         self.prefetch_edges(&edges);
 
+        let mut selected = BTreeSet::new();
         if proto {
-            let mut selected = Vec::new();
             for node in &nodes {
                 let child = &node[0];
                 let mut touched = false;
@@ -482,49 +483,80 @@ impl Repository {
                     }
                 }
                 if touched {
-                    selected.push(child.clone());
+                    selected.insert(child.clone());
                 }
             }
-            return Ok(selected);
         }
 
-        if self.git(
+        let linear = if self.git(
             ["rev-parse", "--is-shallow-repository"],
             "check shallow history",
         )? == b"false\n"
-            && let Some(selected) = self.history_linear_commits(&from_commit, &to_commit, path)?
         {
-            return Ok(selected);
-        }
-
-        // Merge-aware fallback: propagate tracked paths backward over the
-        // cached parent-edge rename records and select every commit whose edge
-        // changes a tracked path.
-        let mut paths_at: HashMap<String, BTreeSet<PathBuf>> = HashMap::new();
-        paths_at
-            .entry(to_commit.clone())
-            .or_default()
-            .insert(path.to_path_buf());
-        let mut selected = BTreeSet::new();
-        for node in nodes.iter().rev() {
-            let child = &node[0];
-            let child_paths = paths_at.get(child).cloned().unwrap_or_default();
-            if child_paths.is_empty() {
-                continue;
-            }
-            for parent in node[1..].iter().filter(|p| allowed.contains(*p)) {
-                let changes = self.edge_changes(parent, child)?;
-                for tracked in &child_paths {
-                    if let Some(parent_path) = map_path(&changes, tracked, false)? {
-                        if edge_touches_path(&changes, tracked)? {
+            self.history_linear_commits(&from_commit, &to_commit, path)?
+        } else {
+            None
+        };
+        if let Some(lineage) = linear {
+            selected.extend(lineage);
+        } else {
+            // Merge-aware fallback: propagate tracked paths backward over the
+            // cached parent-edge rename records and select every commit whose
+            // edge changes a tracked path. On a restoration addition, scan
+            // older edges for the matching deletion and continue the earlier
+            // lifetime from that deletion's parent.
+            let mut paths_at: HashMap<String, BTreeSet<PathBuf>> = HashMap::new();
+            paths_at
+                .entry(to_commit.clone())
+                .or_default()
+                .insert(path.to_path_buf());
+            for (child_index, node) in nodes.iter().enumerate().rev() {
+                let child = &node[0];
+                let child_paths = paths_at.get(child).cloned().unwrap_or_default();
+                if child_paths.len() > 1 {
+                    bail!("Ambiguous spec paths at {child}: {child_paths:?}; use explicit --refs");
+                }
+                if child_paths.is_empty() {
+                    continue;
+                }
+                for parent in node[1..].iter().filter(|p| allowed.contains(*p)) {
+                    let changes = self.edge_changes(parent, child)?;
+                    for tracked in &child_paths {
+                        if let Some(parent_path) = map_path(&changes, tracked, false)? {
+                            if edge_touches_path(&changes, tracked)? {
+                                selected.insert(child.clone());
+                            }
+                            paths_at
+                                .entry(parent.clone())
+                                .or_default()
+                                .insert(parent_path);
+                        } else if edge_has_status(&changes, tracked, b"A")? {
                             selected.insert(child.clone());
+                            for older_index in (0..child_index).rev() {
+                                let older = &nodes[older_index];
+                                let older_child = &older[0];
+                                let mut deletion_parents = Vec::new();
+                                for older_parent in
+                                    older[1..].iter().filter(|p| allowed.contains(*p))
+                                {
+                                    let older_changes =
+                                        self.edge_changes(older_parent, older_child)?;
+                                    if edge_has_status(&older_changes, tracked, b"D")? {
+                                        deletion_parents.push(older_parent.clone());
+                                    }
+                                }
+                                if !deletion_parents.is_empty() {
+                                    selected.insert(older_child.clone());
+                                    for older_parent in deletion_parents {
+                                        paths_at
+                                            .entry(older_parent)
+                                            .or_default()
+                                            .insert(tracked.clone());
+                                    }
+                                    break;
+                                }
+                            }
                         }
-                        paths_at
-                            .entry(parent.clone())
-                            .or_default()
-                            .insert(parent_path);
-                    } else if edge_has_status(&changes, tracked, b"A")? {
-                        selected.insert(child.clone());
                     }
                 }
             }
@@ -1498,6 +1530,7 @@ fn map_path(bytes: &[u8], path: &Path, forward: bool) -> Result<Option<PathBuf>>
     Ok(Some(path.to_path_buf()))
 }
 
+#[cfg(feature = "cli")]
 fn edge_has_status(bytes: &[u8], path: &Path, wanted: &[u8]) -> Result<bool> {
     let mut fields = bytes.split(|b| *b == 0).filter(|f| !f.is_empty());
     while let Some(status) = fields.next() {
@@ -1512,6 +1545,7 @@ fn edge_has_status(bytes: &[u8], path: &Path, wanted: &[u8]) -> Result<bool> {
     Ok(false)
 }
 
+#[cfg(feature = "cli")]
 fn edge_touches_path(bytes: &[u8], path: &Path) -> Result<bool> {
     let mut fields = bytes.split(|b| *b == 0).filter(|f| !f.is_empty());
     while let Some(status) = fields.next() {
@@ -1528,6 +1562,7 @@ fn edge_touches_path(bytes: &[u8], path: &Path) -> Result<bool> {
     Ok(false)
 }
 
+#[cfg(feature = "cli")]
 fn edge_touches_proto(bytes: &[u8], entry: &Path) -> Result<bool> {
     let is_proto = |path: &Path| {
         path == entry

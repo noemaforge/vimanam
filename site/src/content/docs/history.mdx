@@ -3,8 +3,6 @@ title: "Contract history timeline"
 description: "Walk Git refs for an OpenAPI, Protobuf or GraphQL spec and emit a deterministic dated JSON timeline of changes with vc2 IDs, first-seen dates, and de-duplicated summaries."
 ---
 
-import { Aside } from '@astrojs/starlight/components';
-
 `vimanam history` answers "what broke between these two refs, and when?" in one
 deterministic run. It walks tags, commits that touched the spec, or an explicit
 ref list, diffs each consecutive pair with the existing `vimanam diff` engine,
@@ -156,15 +154,24 @@ Step `summary` and the top-level `summary` are history-only views over the
   at endpoint commits are represented by the endpoint labels.
 - **`--refs commits`:** commits in the range touching the spec lineage anchored
   at `--spec` in `--to-ref`, using the same rename-aware edge engine as
-  `materialize_follow`. A deletion/restoration is selected; a restored spec
-  starts a new lineage baseline so diffs never cross the deletion gap. For
-  Protobuf `.proto` sources, every `.proto` under the repository root is
-  tracked because the resolver's root set always includes the repository root
-  (plus `-I` roots and the entry parent); this guarantees import-only changes
-  are included, at the cost of possible empty-diff steps when an unrelated
-  `.proto` changes. Use `--refs tags`/explicit refs or a narrow `-I` scope if
-  the default `--max-refs` is exceeded. GraphQL Git refs are single-file only
-  (SDL directories are file-input-only).
+  `materialize_follow` (including merge-aware traversal and an ambiguity error
+  when paths diverge). A deletion/restoration is selected, including the
+  deletion commit and the earlier lifetime when the same path is restored; a
+  restored spec starts a new lineage baseline so diffs never cross the deletion
+  gap. A spec restored under a different name before later being renamed to
+  `--spec` is tracked from the restore onward; an older unconnected lifetime
+  before that different-name restore is out of scope for commits mode (use
+  tags or an explicit ref list to include it). For Protobuf `.proto` sources,
+  commits mode tracks both the entry path's rename-followed lineage and every
+  `.proto` under the repository root (the resolver's root set always includes
+  the repository root, plus `-I` roots and the entry parent), so import-only
+  changes are included at the cost of possible empty-diff steps when an
+  unrelated `.proto` changes. Use `--refs tags` or an explicit ref list if the
+  default `--max-refs` is exceeded. Historical points whose path extension is
+  not `.proto` (for example a rename through `.txt`) are still selected, but
+  format detection uses the historical path/bytes like `diff`, so such a point
+  may be recorded as a parse error rather than a Protobuf diff. GraphQL Git
+  refs are single-file only (SDL directories are file-input-only).
 - **Explicit list:** `--refs REF1,REF2,...` (any value other than exact `tags`
   or `commits`) resolves each ref; refs must lie in the range and be ordered
   oldest to newest. Endpoint refs are accepted and collapsed with the endpoint
@@ -200,6 +207,10 @@ parsed, and `base_*` only when a pair diff completed.
   sniffing as `diff` without parsing. A format mismatch is a `format_mismatch`
   step and becomes the new format baseline; a `diff_error` (for example
   duplicate entity IDs) keeps the previous baseline.
+- **Warnings:** parse warnings (OpenAPI unparsed definitions, GraphQL
+  duplicate members) are reported once per point to stderr with the ref
+  context; the history JSON envelope does not carry a `warnings` array (AC3
+  parity covers `changes`).
 - **Progress:** stderr gets one progress line per walked point
   (`vimanam: history: i/N <ref> (<short commit>)`) and deterministic error
   notices; stdout is pure JSON.
