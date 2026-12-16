@@ -1230,6 +1230,8 @@ fn fact(
         uses: Vec::new(),
         same_edit_as: Vec::new(),
         extensions: None,
+        accepted: false,
+        accept_reason: None,
     };
     c.refresh_id();
     c
@@ -1967,7 +1969,22 @@ pub fn write_diff(
     old: &Document,
     new: &Document,
 ) -> Result<()> {
+    write_diff_with_warnings(writer, changes, report, old, new, &[])
+}
+
+/// [`write_diff`] with CLI accept-entry warning lines rendered after the title.
+pub(crate) fn write_diff_with_warnings(
+    writer: &mut impl std::io::Write,
+    changes: &[Change],
+    report: bool,
+    old: &Document,
+    new: &Document,
+    accept_warnings: &[String],
+) -> Result<()> {
     writeln!(writer, "# Protocol Buffers / gRPC changes\n")?;
+    for message in accept_warnings {
+        writeln!(writer, "> **Warning:** {message}.\n")?;
+    }
     if changes.is_empty() {
         writeln!(writer, "No contract changes.")?;
     }
@@ -1977,15 +1994,23 @@ pub fn write_diff(
         };
         writeln!(
             writer,
-            "- **{:?}** `{full_name}`{} — `{}` ({})\n  - {:?}: `{}`",
+            "- **{:?}** `{full_name}`{} — `{}` ({}){}\n  - {:?}: `{}`",
             c.severity,
             number.map(|n| format!(" #{n}")).unwrap_or_default(),
             c.native_kind,
             c.impacts.join(", "),
+            if c.accepted { " (accepted)" } else { "" },
             c.kind,
             crate::diff::json::canonical_json(&c.details)
         )?;
     }
+    crate::diff::write_accepted_changes(writer, changes, |c| match &c.native {
+        NativeLocation::Protobuf { full_name, number } => match number {
+            Some(number) => format!("{full_name} #{number}"),
+            None => full_name.clone(),
+        },
+        _ => "-".to_string(),
+    })?;
     if report {
         writeln!(
             writer,

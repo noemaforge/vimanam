@@ -20,7 +20,7 @@ use crate::contract::*;
 use crate::diff::{self, Location, ValueChange, ValueChangeKind};
 use crate::resolve::{PairResolver, RefEdge, schema_contains_ref, schema_json, schemas_identical};
 use crate::{ApiDocumentation, Endpoint};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
@@ -115,9 +115,17 @@ pub(super) fn schema_kind(change: &ValueChange, argument: bool) -> ChangeKind {
 /// operation's `(path, lowercase method)`.
 pub(super) type UseOperationMap = HashMap<String, (String, String)>;
 
+/// For each legacy `diff.changes` row, the indices in the final v2 `changes`
+/// vector of the facts emitted directly from it (or, for a skipped
+/// deprecation-pointer row, the matching `DeprecatedChanged` fallback facts).
+/// Indices never move: later passes mutate facts in place without reordering
+/// or removing them, and IDs are resolved from the final slice only when read.
+pub(crate) type LegacyFactMap = Vec<Vec<usize>>;
+
 /// The fact passes of [`diff_from`] directly over the IR (`old_endpoints` has
 /// moved operations re-keyed to their new path), without constructing full
-/// [`Contract`] surfaces. Returns `(changes, use_id -> (path, method_lower))`.
+/// [`Contract`] surfaces. Returns `(changes, use_id -> (path, method_lower),
+/// legacy_fact_map)`.
 pub(super) fn compare_aligned(
     old: &ApiDocumentation,
     old_endpoints: &[Endpoint],
@@ -125,7 +133,7 @@ pub(super) fn compare_aligned(
     legacy: &diff::SpecDiff,
     resolver: &PairResolver,
     moved: &HashMap<(&str, &str), &str>,
-) -> anyhow::Result<(Vec<Change>, UseOperationMap)> {
+) -> anyhow::Result<(Vec<Change>, UseOperationMap, LegacyFactMap)> {
     // Endpoint lookup for each legacy change: old spec first, then new.
     let mut by_key: HashMap<(&str, &str), &Endpoint> =
         HashMap::with_capacity(old_endpoints.len() + new.endpoints.len());
@@ -150,6 +158,7 @@ pub(super) fn compare_aligned(
         .collect();
 
     let mut changes = vec![];
+    let mut legacy_fact_map: LegacyFactMap = vec![Vec::new(); legacy.changes.len()];
     let mut use_id_cache: HashMap<&diff::SchemaUse, String> = HashMap::new();
     let mut use_ops: HashMap<String, (String, String)> = HashMap::new();
     // (component.old, schema pointer) -> one slot per index-eligible legacy edit, in legacy order.
@@ -158,7 +167,7 @@ pub(super) fn compare_aligned(
     type CapturedIds<'l> = HashMap<(&'l str, &'l str), Vec<Option<String>>>;
     let mut captured_ids: CapturedIds<'_> = HashMap::new();
 
-    for change in &legacy.changes {
+    for (legacy_index, change) in legacy.changes.iter().enumerate() {
         use diff::ChangeKind as K;
         if let K::ComponentSchemaChanged {
             component,
@@ -172,6 +181,7 @@ pub(super) fn compare_aligned(
             let own_edit = component.old == component.new
                 && !is_schema_keyword_pointer(&value.pointer, "$ref");
             let mut emitted_id = None;
+            let start = changes.len();
             // Deprecation under keywords the legacy canonicalizer does not
             // walk is reported by the independent type facts.
             if !is_schema_deprecation_pointer(&value.pointer) {
@@ -197,6 +207,7 @@ pub(super) fn compare_aligned(
                 }
                 changes.extend(facts);
             }
+            legacy_fact_map[legacy_index] = (start..changes.len()).collect();
             if own_edit {
                 captured_ids
                     .entry((component.old.as_str(), value.pointer.as_str()))
@@ -366,9 +377,13 @@ pub(super) fn compare_aligned(
             uses: Vec::new(),
             same_edit_as: Vec::new(),
             extensions: None,
+            accepted: false,
+            accept_reason: None,
         };
         c.refresh_id();
+        let index = changes.len();
         changes.push(c);
+        legacy_fact_map[legacy_index] = vec![index];
     }
 
     // Named type and service changes remain independent facts; directional
@@ -391,6 +406,8 @@ pub(super) fn compare_aligned(
                 uses: Vec::new(),
                 same_edit_as: Vec::new(),
                 extensions: None,
+                accepted: false,
+                accept_reason: None,
             };
             fact.refresh_id();
             changes.push(fact);
@@ -421,6 +438,8 @@ pub(super) fn compare_aligned(
                 uses: Vec::new(),
                 same_edit_as: Vec::new(),
                 extensions: None,
+                accepted: false,
+                accept_reason: None,
             };
             fact.refresh_id();
             changes.push(fact);
@@ -545,6 +564,8 @@ pub(super) fn compare_aligned(
                     uses: Vec::new(),
                     same_edit_as,
                     extensions: None,
+                    accepted: false,
+                    accept_reason: None,
                 };
                 fact.refresh_id();
                 changes.push(fact);
@@ -583,6 +604,8 @@ pub(super) fn compare_aligned(
                 uses: Vec::new(),
                 same_edit_as: Vec::new(),
                 extensions: None,
+                accepted: false,
+                accept_reason: None,
             };
             fact.refresh_id();
             changes.push(fact);
@@ -605,6 +628,8 @@ pub(super) fn compare_aligned(
                 uses: Vec::new(),
                 same_edit_as: Vec::new(),
                 extensions: None,
+                accepted: false,
+                accept_reason: None,
             };
             fact.refresh_id();
             changes.push(fact);
@@ -626,6 +651,8 @@ pub(super) fn compare_aligned(
                 uses: Vec::new(),
                 same_edit_as: Vec::new(),
                 extensions: None,
+                accepted: false,
+                accept_reason: None,
             };
             fact.refresh_id();
             changes.push(fact);
@@ -698,6 +725,8 @@ pub(super) fn compare_aligned(
                     uses: Vec::new(),
                     same_edit_as: Vec::new(),
                     extensions: None,
+                    accepted: false,
+                    accept_reason: None,
                 };
                 fact.refresh_id();
                 push_supplemental(&mut changes, fact);
@@ -803,6 +832,8 @@ pub(super) fn compare_aligned(
                         uses: Vec::new(),
                         same_edit_as: Vec::new(),
                         extensions: None,
+                        accepted: false,
+                        accept_reason: None,
                     };
                     fact.refresh_id();
                     push_supplemental(&mut changes, fact);
@@ -898,6 +929,8 @@ pub(super) fn compare_aligned(
                         uses: Vec::new(),
                         same_edit_as: Vec::new(),
                         extensions: None,
+                        accepted: false,
+                        accept_reason: None,
                     };
                     fact.refresh_id();
                     push_supplemental(&mut changes, fact);
@@ -967,6 +1000,8 @@ pub(super) fn compare_aligned(
                     uses: Vec::new(),
                     same_edit_as: Vec::new(),
                     extensions: None,
+                    accepted: false,
+                    accept_reason: None,
                 };
                 fact.refresh_id();
                 push_supplemental(&mut changes, fact);
@@ -1262,11 +1297,262 @@ pub(super) fn compare_aligned(
                     uses: Vec::new(),
                     same_edit_as: Vec::new(),
                     extensions: None,
+                    accepted: false,
+                    accept_reason: None,
                 };
                 c.refresh_id();
                 changes.push(c);
             }
         }
     }
-    Ok((changes, use_ops))
+    resolve_skipped_deprecation_rows(&legacy.changes, &mut legacy_fact_map, &changes);
+    Ok((changes, use_ops, legacy_fact_map))
+}
+
+/// Resolves legacy rows skipped by `is_schema_deprecation_pointer` to the v2
+/// `DeprecatedChanged` facts emitted for the same edit. A skipped row with no
+/// matching fact keeps an empty list, which the legacy gate treats as
+/// non-gating (no `vc2_` ID exists that could clear it).
+fn resolve_skipped_deprecation_rows(
+    legacy_changes: &[diff::Change],
+    legacy_fact_map: &mut LegacyFactMap,
+    changes: &[Change],
+) {
+    enum RowScope<'a> {
+        Operation {
+            method: &'a str,
+            path: &'a str,
+            parameter_in: Option<&'a str>,
+            status: Option<&'a str>,
+            media_type: Option<&'a str>,
+        },
+        Component {
+            type_ids: [String; 2],
+            names: (&'a str, &'a str),
+            use_ids: Vec<String>,
+        },
+    }
+
+    fn use_ids(uses: &[diff::SchemaUse]) -> Vec<String> {
+        let mut ids = Vec::new();
+        for use_ in uses {
+            let root = operation_root(&use_.endpoint.path, &use_.endpoint.method);
+            let id = match &use_.location {
+                diff::UseLocation::Parameter { name, location } => entity_id(
+                    Format::Openapi,
+                    EntityKind::Argument,
+                    &format!("{root}/arguments/{}/{}", escape(location), escape(name)),
+                ),
+                diff::UseLocation::RequestBody { name, .. } => entity_id(
+                    Format::Openapi,
+                    EntityKind::Argument,
+                    &format!("{root}/arguments/body/{}", escape(name)),
+                ),
+                diff::UseLocation::Response { status, .. } => entity_id(
+                    Format::Openapi,
+                    EntityKind::Result,
+                    &format!("{root}/results/{}", escape(status)),
+                ),
+            };
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        ids
+    }
+
+    fn normalize_pointer(pointer: &str) -> &str {
+        pointer.strip_prefix("/schema").unwrap_or(pointer)
+    }
+
+    for (index, row) in legacy_changes.iter().enumerate() {
+        if !legacy_fact_map[index].is_empty() {
+            continue;
+        }
+        use diff::ChangeKind as K;
+        let (pointer, scope): (&str, RowScope<'_>) = match &row.kind {
+            K::ComponentSchemaChanged {
+                component,
+                change,
+                uses,
+                ..
+            } if is_schema_deprecation_pointer(&change.pointer) => (
+                &change.pointer,
+                RowScope::Component {
+                    type_ids: [
+                        entity_id(
+                            Format::Openapi,
+                            EntityKind::Type,
+                            &format!("/types/{}", escape(&component.old)),
+                        ),
+                        entity_id(
+                            Format::Openapi,
+                            EntityKind::Type,
+                            &format!("/types/{}", escape(&component.new)),
+                        ),
+                    ],
+                    names: (&component.old, &component.new),
+                    use_ids: use_ids(uses),
+                },
+            ),
+            K::ParameterSchemaChanged {
+                location, change, ..
+            } if is_schema_deprecation_pointer(&change.pointer) => (
+                &change.pointer,
+                RowScope::Operation {
+                    method: &row.endpoint.method,
+                    path: &row.endpoint.path,
+                    parameter_in: Some(location),
+                    status: None,
+                    media_type: None,
+                },
+            ),
+            K::RequestSchemaChanged {
+                media_type, change, ..
+            } if is_schema_deprecation_pointer(&change.pointer) => (
+                &change.pointer,
+                RowScope::Operation {
+                    method: &row.endpoint.method,
+                    path: &row.endpoint.path,
+                    parameter_in: Some("body"),
+                    status: None,
+                    media_type: media_type.as_deref(),
+                },
+            ),
+            K::ResponseSchemaChanged {
+                status,
+                media_type,
+                change,
+                ..
+            } if is_schema_deprecation_pointer(&change.pointer) => (
+                &change.pointer,
+                RowScope::Operation {
+                    method: &row.endpoint.method,
+                    path: &row.endpoint.path,
+                    parameter_in: None,
+                    status: Some(status),
+                    media_type: media_type.as_deref(),
+                },
+            ),
+            _ => continue,
+        };
+        let change = match &row.kind {
+            K::ComponentSchemaChanged { change, .. }
+            | K::ParameterSchemaChanged { change, .. }
+            | K::RequestSchemaChanged { change, .. }
+            | K::ResponseSchemaChanged { change, .. } => change,
+            _ => unreachable!("matched skipped deprecation row"),
+        };
+        let (before, after) = value_change_presence(&change.kind);
+        let before = diff::json::canonical_json(&before);
+        let after = diff::json::canonical_json(&after);
+        let mut matched = Vec::new();
+        for (candidate_index, candidate) in changes.iter().enumerate() {
+            if candidate.kind != ChangeKind::DeprecatedChanged {
+                continue;
+            }
+            let Some(candidate_pointer) = candidate.details.get("pointer").and_then(Value::as_str)
+            else {
+                continue;
+            };
+            if normalize_pointer(candidate_pointer) != normalize_pointer(pointer) {
+                continue;
+            }
+            let (Some(candidate_before), Some(candidate_after)) = (
+                candidate.details.get("before"),
+                candidate.details.get("after"),
+            ) else {
+                continue;
+            };
+            if diff::json::canonical_json(candidate_before) != before
+                || diff::json::canonical_json(candidate_after) != after
+            {
+                continue;
+            }
+            let in_scope = match &scope {
+                RowScope::Operation {
+                    method,
+                    path,
+                    parameter_in,
+                    status,
+                    media_type,
+                } => match &candidate.native {
+                    NativeLocation::Openapi {
+                        method: Some(candidate_method),
+                        path: Some(candidate_path),
+                        parameter_in: candidate_parameter_in,
+                        status: candidate_status,
+                        ..
+                    } => {
+                        candidate_method == method
+                            && candidate_path == path
+                            && parameter_in.is_none_or(|expected| {
+                                candidate_parameter_in.as_deref() == Some(expected)
+                            })
+                            && status.is_none_or(|expected| {
+                                candidate_status.as_deref() == Some(expected)
+                            })
+                            && media_type.is_none_or(|expected| {
+                                candidate.details.get("media_type").and_then(Value::as_str)
+                                    == Some(expected)
+                            })
+                    }
+                    _ => false,
+                },
+                RowScope::Component {
+                    type_ids,
+                    names,
+                    use_ids,
+                } => {
+                    type_ids.contains(&candidate.subject)
+                        || use_ids.contains(&candidate.subject)
+                        || candidate
+                            .details
+                            .get("component")
+                            .and_then(Value::as_str)
+                            .is_some_and(|component| component == names.0 || component == names.1)
+                }
+            };
+            if in_scope {
+                matched.push(candidate_index);
+            }
+        }
+        matched.sort_unstable();
+        matched.dedup();
+        legacy_fact_map[index] = matched;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::diff::{Change as LegacyChange, ChangeKind as LegacyKind};
+    use crate::models::OperationSurface;
+    use crate::report::EndpointRef;
+
+    #[test]
+    fn skipped_deprecation_row_without_v2_fact_maps_empty() {
+        let legacy = vec![LegacyChange {
+            endpoint: EndpointRef {
+                method: "GET".into(),
+                path: "/items".into(),
+                surface: OperationSurface::Path,
+            },
+            kind: LegacyKind::ParameterSchemaChanged {
+                name: "q".into(),
+                location: "query".into(),
+                change: ValueChange {
+                    pointer: "/properties/a/deprecated".into(),
+                    kind: ValueChangeKind::Changed {
+                        old: json!(false),
+                        new: json!(true),
+                    },
+                },
+                fail_closed: None,
+            },
+        }];
+        let mut map: LegacyFactMap = vec![Vec::new()];
+        resolve_skipped_deprecation_rows(&legacy, &mut map, &[]);
+        assert_eq!(map, vec![Vec::<usize>::new()]);
+    }
 }

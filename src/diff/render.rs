@@ -21,7 +21,7 @@ pub fn write_diff<W: Write>(
     diff: &SpecDiff,
     deltas: Option<&Deltas>,
 ) -> Result<()> {
-    write_diff_inner(writer, diff, deltas, false)
+    write_diff_inner(writer, diff, deltas, false, None, &[])
 }
 
 fn write_diff_inner<W: Write>(
@@ -29,6 +29,8 @@ fn write_diff_inner<W: Write>(
     diff: &SpecDiff,
     deltas: Option<&Deltas>,
     v2_only_changes: bool,
+    legacy_accepted: Option<&[bool]>,
+    accept_warnings: &[String],
 ) -> Result<()> {
     let title = if diff.old_title == diff.new_title {
         diff.old_title.clone()
@@ -46,6 +48,10 @@ fn write_diff_inner<W: Write>(
     // report says so before anything else.
     for entry in &diff.unparsed_definitions {
         writeln!(writer, "> **Warning:** {entry}.")?;
+        writeln!(writer)?;
+    }
+    for message in accept_warnings {
+        writeln!(writer, "> **Warning:** {message}.")?;
         writeln!(writer)?;
     }
 
@@ -69,9 +75,17 @@ fn write_diff_inner<W: Write>(
             0 => String::new(),
             n => format!(", {n} moved"),
         };
+        let accepted_count = legacy_accepted
+            .map(|flags| flags.iter().filter(|&&accepted| accepted).count())
+            .unwrap_or(0);
+        let accepted_suffix = if accepted_count > 0 {
+            format!("; {accepted_count} accepted")
+        } else {
+            String::new()
+        };
         writeln!(
             writer,
-            "**Summary:** {} added, {} removed{moved}, {} changed; {} breaking, {} non-breaking, {} to review",
+            "**Summary:** {} added, {} removed{moved}, {} changed; {} breaking, {} non-breaking, {} to review{accepted_suffix}",
             pluralize(diff.endpoints_added(), "endpoint"),
             diff.endpoints_removed(),
             diff.endpoints_changed(),
@@ -86,12 +100,13 @@ fn write_diff_inner<W: Write>(
             (Severity::Review, "Needs review"),
         ];
         for (level, heading) in sections {
-            let rows: Vec<&Change> = diff
+            let rows: Vec<(usize, &Change)> = diff
                 .changes
                 .iter()
+                .enumerate()
                 .zip(&levels)
                 .filter(|&(_, &each)| each == level)
-                .map(|(change, _)| change)
+                .map(|((index, change), _)| (index, change))
                 .collect();
             if rows.is_empty() {
                 continue;
@@ -102,17 +117,27 @@ fn write_diff_inner<W: Write>(
             writeln!(writer)?;
             writeln!(writer, "| Change | Endpoint | Detail |")?;
             writeln!(writer, "|--------|----------|--------|")?;
-            for change in rows {
+            for (index, change) in rows {
                 let subject = match &change.kind {
                     ChangeKind::ComponentSchemaChanged { component, .. } => {
                         format!("component {}", component_name(component))
                     }
                     _ => format!("`{}`", change.endpoint),
                 };
+                let label = change_label(&change.kind);
+                let label = if legacy_accepted
+                    .and_then(|flags| flags.get(index))
+                    .copied()
+                    .unwrap_or(false)
+                {
+                    format!("{label} (accepted)")
+                } else {
+                    label.to_string()
+                };
                 writeln!(
                     writer,
                     "| {} | {} | {} |",
-                    change_label(&change.kind),
+                    label,
                     escape_cell(&subject),
                     escape_cell(&change_detail(&change.kind)),
                 )?;
@@ -151,6 +176,84 @@ fn write_deltas<W: Write>(writer: &mut W, deltas: Option<&Deltas>) -> Result<()>
     Ok(())
 }
 
+/// Escapes a Markdown table cell so user-authored text cannot create links,
+/// markup, HTML or table cells. Entities are decoded after Markdown parsing,
+/// preserving literal text.
+#[cfg_attr(not(any(feature = "protobuf", feature = "graphql")), allow(dead_code))]
+pub(crate) fn escape_markdown_cell(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match ch {
+            '\n' | '\r' => escaped.push_str("<br/>"),
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            '|' => escaped.push_str("&#124;"),
+            '`' => escaped.push_str("&#96;"),
+            '[' => escaped.push_str("&#91;"),
+            ']' => escaped.push_str("&#93;"),
+            '(' => escaped.push_str("&#40;"),
+            ')' => escaped.push_str("&#41;"),
+            '*' => escaped.push_str("&#42;"),
+            '_' => escaped.push_str("&#95;"),
+            '~' => escaped.push_str("&#126;"),
+            '\\' => escaped.push_str("&#92;"),
+            '!' => escaped.push_str("&#33;"),
+            ':' => escaped.push_str("&#58;"),
+            '.' => escaped.push_str("&#46;"),
+            '@' => escaped.push_str("&#64;"),
+            _ => escaped.push(ch),
+        }
+    }
+    escaped
+}
+
+#[cfg_attr(not(any(feature = "protobuf", feature = "graphql")), allow(dead_code))]
+pub(crate) fn accepted_severity_label(severity: crate::contract::Severity) -> &'static str {
+    match severity {
+        crate::contract::Severity::Breaking => "Breaking",
+        crate::contract::Severity::NonBreaking => "Non-breaking",
+        crate::contract::Severity::Review => "Needs review",
+    }
+}
+
+/// Writes the deterministic `## Accepted changes (N)` table for accepted v2
+/// changes in `changes` order. Emits nothing when no change is accepted.
+#[cfg_attr(not(any(feature = "protobuf", feature = "graphql")), allow(dead_code))]
+pub(crate) fn write_accepted_changes<W: Write>(
+    writer: &mut W,
+    changes: &[crate::contract::Change],
+    location: impl Fn(&crate::contract::Change) -> String,
+) -> Result<()> {
+    let accepted: Vec<_> = changes.iter().filter(|change| change.accepted).collect();
+    if accepted.is_empty() {
+        return Ok(());
+    }
+    writeln!(writer)?;
+    writeln!(writer, "## Accepted changes ({})", accepted.len())?;
+    writeln!(writer)?;
+    writeln!(writer, "| Change ID | Severity | Location | Reason |")?;
+    writeln!(writer, "|-----------|----------|----------|--------|")?;
+    for change in accepted {
+        let location = location(change);
+        let location_cell = if location.is_empty() || location == "-" {
+            "-".to_string()
+        } else {
+            format!("`{}`", escape_markdown_cell(&location))
+        };
+        let reason = change.accept_reason.as_deref().unwrap_or_default();
+        writeln!(
+            writer,
+            "| `{}` | {} | {} | {} |",
+            escape_markdown_cell(&change.id),
+            accepted_severity_label(change.severity),
+            location_cell,
+            escape_markdown_cell(reason)
+        )?;
+    }
+    Ok(())
+}
+
 /// CLI report supplements the legacy tables with independently computed v2 facts.
 #[cfg(feature = "cli")]
 pub(crate) fn write_diff_v2<W: Write>(
@@ -159,10 +262,32 @@ pub(crate) fn write_diff_v2<W: Write>(
     deltas: Option<&Deltas>,
     summary: &crate::contract::json::Summary,
     changes: &[crate::contract::Change],
+    legacy_map: &[Vec<usize>],
+    accept_warnings: &[String],
 ) -> Result<()> {
     use crate::contract::{ChangeKind, NativeLocation, Severity};
 
-    write_diff_inner(writer, diff, deltas, !changes.is_empty())?;
+    let legacy_accepted: Vec<bool> = diff
+        .changes
+        .iter()
+        .enumerate()
+        .map(|(index, _)| {
+            legacy_map.get(index).is_some_and(|indices| {
+                !indices.is_empty()
+                    && indices
+                        .iter()
+                        .all(|&idx| changes.get(idx).is_some_and(|change| change.accepted))
+            })
+        })
+        .collect();
+    write_diff_inner(
+        writer,
+        diff,
+        deltas,
+        !changes.is_empty(),
+        Some(&legacy_accepted),
+        accept_warnings,
+    )?;
     if changes.is_empty() && diff.changes.is_empty() {
         return Ok(());
     }
@@ -174,9 +299,17 @@ pub(crate) fn write_diff_v2<W: Write>(
         "The tables above use legacy change counts and verdicts. Contract v2 counts independent type and service facts as well as operation and component facts; Markdown `--fail-on-breaking` uses the legacy verdicts; v2 JSON uses v2 verdicts."
     )?;
     writeln!(writer)?;
+    let accepted_suffix = if summary.accepted.is_zero() {
+        String::new()
+    } else {
+        format!(
+            "; accepted: {} breaking, {} non-breaking, {} to review",
+            summary.accepted.breaking, summary.accepted.non_breaking, summary.accepted.review
+        )
+    };
     writeln!(
         writer,
-        "**v2 summary:** {} operations added, {} removed, {} changed; {} breaking, {} non-breaking, {} to review",
+        "**v2 summary:** {} operations added, {} removed, {} changed; {} breaking, {} non-breaking, {} to review{accepted_suffix}",
         summary.operations_added,
         summary.operations_removed,
         summary.operations_changed,
@@ -236,16 +369,36 @@ pub(crate) fn write_diff_v2<W: Write>(
                 NativeLocation::Openapi { pointer, .. } => pointer.clone(),
                 _ => continue,
             };
+            let label_cell = if change.accepted {
+                format!("{} (accepted)", v2_cell(&label))
+            } else {
+                v2_cell(&label)
+            };
             writeln!(
                 writer,
                 "| {verdict} | {} | {} | {} |",
-                v2_cell(&label),
+                label_cell,
                 v2_cell(&subject),
                 v2_cell(&change.details.to_string())
             )?;
         }
     }
+    write_accepted_changes(writer, changes, openapi_accepted_location)?;
     Ok(())
+}
+
+#[cfg(feature = "cli")]
+fn openapi_accepted_location(change: &crate::contract::Change) -> String {
+    use crate::contract::NativeLocation;
+    match &change.native {
+        NativeLocation::Openapi {
+            method: Some(method),
+            path: Some(path),
+            ..
+        } => format!("{method} {path}"),
+        NativeLocation::Openapi { pointer, .. } if !pointer.is_empty() => pointer.clone(),
+        _ => "-".to_string(),
+    }
 }
 
 /// The opt-in report uses the same effective facts and counts as v2 JSON.
@@ -256,6 +409,7 @@ pub(crate) fn write_removal_policy_diff<W: Write>(
     deltas: Option<&Deltas>,
     summary: &crate::contract::json::Summary,
     changes: &[crate::contract::Change],
+    accept_warnings: &[String],
 ) -> Result<()> {
     use crate::contract::{NativeLocation, Severity};
 
@@ -274,13 +428,24 @@ pub(crate) fn write_removal_policy_diff<W: Write>(
     for entry in &diff.unparsed_definitions {
         writeln!(writer, "> **Warning:** {}.\n", v2_cell(&entry.to_string()))?;
     }
+    for message in accept_warnings {
+        writeln!(writer, "> **Warning:** {message}.\n")?;
+    }
     writeln!(
         writer,
         "Deprecation removal policy enabled. This report and `--fail-on-breaking` use the effective contract v2 verdicts.\n"
     )?;
+    let accepted_suffix = if summary.accepted.is_zero() {
+        String::new()
+    } else {
+        format!(
+            "; accepted: {} breaking, {} non-breaking, {} to review",
+            summary.accepted.breaking, summary.accepted.non_breaking, summary.accepted.review
+        )
+    };
     writeln!(
         writer,
-        "**Summary:** {} operations added, {} removed, {} changed; {} breaking, {} non-breaking, {} to review",
+        "**Summary:** {} operations added, {} removed, {} changed; {} breaking, {} non-breaking, {} to review{accepted_suffix}",
         summary.operations_added,
         summary.operations_removed,
         summary.operations_changed,
@@ -317,48 +482,28 @@ pub(crate) fn write_removal_policy_diff<W: Write>(
                 _ => continue,
             };
             let label = change.native_kind.replace('_', " ");
+            let label_cell = if change.accepted {
+                format!("{} (accepted)", v2_cell(&label))
+            } else {
+                v2_cell(&label)
+            };
             writeln!(
                 writer,
                 "| {} | {} | {} |",
-                v2_cell(&label),
+                label_cell,
                 v2_cell(&subject),
                 v2_cell(&change.details.to_string())
             )?;
         }
     }
+    write_accepted_changes(writer, changes, openapi_accepted_location)?;
     write_affected_operations(writer, diff)?;
     write_deltas(writer, deltas)
 }
 
 #[cfg(feature = "cli")]
 fn v2_cell(text: &str) -> String {
-    // Entities are decoded after Markdown parsing, preserving literal text
-    // without allowing input to create links, markup, HTML or table cells.
-    let mut escaped = String::with_capacity(text.len());
-    for ch in text.chars() {
-        match ch {
-            '\n' | '\r' => escaped.push_str("<br/>"),
-            '&' => escaped.push_str("&amp;"),
-            '<' => escaped.push_str("&lt;"),
-            '>' => escaped.push_str("&gt;"),
-            '|' => escaped.push_str("&#124;"),
-            '`' => escaped.push_str("&#96;"),
-            '[' => escaped.push_str("&#91;"),
-            ']' => escaped.push_str("&#93;"),
-            '(' => escaped.push_str("&#40;"),
-            ')' => escaped.push_str("&#41;"),
-            '*' => escaped.push_str("&#42;"),
-            '_' => escaped.push_str("&#95;"),
-            '~' => escaped.push_str("&#126;"),
-            '\\' => escaped.push_str("&#92;"),
-            '!' => escaped.push_str("&#33;"),
-            ':' => escaped.push_str("&#58;"),
-            '.' => escaped.push_str("&#46;"),
-            '@' => escaped.push_str("&#64;"),
-            _ => escaped.push(ch),
-        }
-    }
-    escaped
+    escape_markdown_cell(text)
 }
 
 /// `` `Widget` ``, or `` `Pet` → `Dog` `` for a retargeted reference.

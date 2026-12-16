@@ -83,6 +83,7 @@ cli = [
     "dep:clap_complete_nushell",
     "dep:clap_mangen",
     "dep:env_logger",
+    "dep:toml",
     "openapi",
     "yaml",
     "protobuf",
@@ -103,6 +104,8 @@ clap_complete = { version = "4.6", optional = true }
 clap_complete_nushell = { version = "4.6", optional = true }
 # Manual page generation for the `man` subcommand
 clap_mangen = { version = "0.3", optional = true }
+# TOML parsing for `diff --accept` files (#209), CLI-only
+toml = { version = "1.2", default-features = false, features = ["parse", "serde", "std"], optional = true }
 
 # JSON parsing
 serde = { version = "1.0", features = ["derive"] }

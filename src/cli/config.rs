@@ -403,15 +403,28 @@ pub struct DiffArgs {
     #[arg(long, value_name = "YYYY-MM-DD", requires = "deprecation_notice_days", value_parser = super::removal_policy::CalendarDate::parse)]
     pub(super) old_snapshot_date: Option<super::removal_policy::CalendarDate>,
 
-    /// Date at which to assess the removal
-    #[arg(long, value_name = "YYYY-MM-DD", requires = "deprecation_notice_days", value_parser = super::removal_policy::CalendarDate::parse)]
+    /// Date (UTC) used to evaluate removals with --deprecation-notice-days and
+    /// accept-entry expiry; for accept expiry defaults to the current UTC date
+    #[arg(long, value_name = "YYYY-MM-DD", value_parser = super::removal_policy::CalendarDate::parse)]
     pub(super) evaluation_date: Option<super::removal_policy::CalendarDate>,
 
-    /// Exit with status 3 when any breaking change is found, after writing the
-    /// full report
+    /// Accept known changes by ID from a TOML accept file (repeatable).
+    /// Without --accept, `.vimanam/accept.toml` is read from the current
+    /// working directory if present
+    #[arg(long, value_name = "FILE", value_hint = ValueHint::FilePath)]
+    pub accept: Vec<PathBuf>,
+
+    /// Exit with status 1 after writing the report if any accept entry is
+    /// expired, stale, or scope-mismatched
+    #[arg(long)]
+    pub strict_accept: bool,
+
+    /// Exit with status 3 when any non-accepted breaking change is found, after
+    /// writing the full report
     ///
     /// Exit codes: 0 no breaking changes (changes needing review do not
-    /// count), 1 input discovery, reading or parsing failed, or the output could not be written,
+    /// count), 1 input discovery, reading or parsing failed, the output could
+    /// not be written, or --strict-accept failed after writing the report,
     /// 2 usage error, 3 breaking changes found
     #[arg(long)]
     pub fail_on_breaking: bool,

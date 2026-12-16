@@ -87,6 +87,8 @@ fn core_citation_and_patients_worked_example_ids_are_pinned() {
         uses: vec![],
         same_edit_as: Vec::new(),
         extensions: None,
+        accepted: false,
+        accept_reason: None,
     };
     change.refresh_id();
     assert_eq!(

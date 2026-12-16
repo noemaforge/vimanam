@@ -126,6 +126,8 @@ pub(super) fn component_fact<'u>(
                     uses: Vec::new(),
                     same_edit_as: Vec::new(),
                     extensions: None,
+                    accepted: false,
+                    accept_reason: None,
                 };
                 fact.refresh_id();
                 fact
@@ -152,6 +154,8 @@ pub(super) fn component_fact<'u>(
         uses: ids,
         same_edit_as: Vec::new(),
         extensions: None,
+        accepted: false,
+        accept_reason: None,
     };
     fact.refresh_id();
     vec![fact]
@@ -300,6 +304,8 @@ pub(super) fn component_deprecation_facts(
                 uses: uses.clone(),
                 same_edit_as: Vec::new(),
                 extensions: None,
+                accepted: false,
+                accept_reason: None,
             };
             // The new type's own fact already says the same (B gained the
             // keyword and A never had it there): report it once.
@@ -511,6 +517,8 @@ pub(super) fn append_deprecation_facts(
             uses: Vec::new(),
             same_edit_as: Vec::new(),
             extensions: None,
+            accepted: false,
+            accept_reason: None,
         };
         change.refresh_id();
         // Every fact at this place has this kind, pointer, method, path,

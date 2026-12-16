@@ -2,7 +2,7 @@
 use super::{Change, Contract, Severity};
 #[cfg(feature = "openapi")]
 use crate::diff::Deltas;
-use crate::diff::json::{JsonDeltas, JsonGenerator};
+use crate::diff::json::{AcceptedSummary, JsonDeltas, JsonGenerator};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashSet};
 
@@ -30,6 +30,17 @@ pub struct Summary {
     pub non_breaking: usize,
     /// Review facts.
     pub review: usize,
+    /// Accepted facts by severity; totals above still include them. Omitted
+    /// when all three are zero.
+    #[serde(default, skip_serializing_if = "AcceptedSummary::is_zero")]
+    pub accepted: AcceptedSummary,
+}
+
+impl Summary {
+    /// Whether any breaking fact remains unaccepted.
+    pub fn has_breaking(&self) -> bool {
+        self.breaking > self.accepted.breaking
+    }
 }
 /// Machine-readable neutral contract v2.
 #[derive(Debug, Serialize, Deserialize)]
@@ -60,15 +71,20 @@ pub struct JsonDiff {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JsonWarning {
     /// What kind of problem: `unparsed_definition` (a `definitions` entry
-    /// that is not a valid schema) or `duplicate_graphql_member` (an identical
-    /// duplicate GraphQL member dropped with a warning).
+    /// that is not a valid schema), `duplicate_graphql_member` (an identical
+    /// duplicate GraphQL member dropped with a warning), or `accept_expired`,
+    /// `accept_stale`, `accept_scope_mismatch` (an accept-file entry that did
+    /// not apply).
     pub code: String,
-    /// `old` or `new` in a diff envelope, or `input` in a standalone surface.
+    /// `old` or `new` in a diff envelope, `input` in a standalone surface, or
+    /// `accept` for accept-file warnings.
     pub spec: String,
     /// Where in that spec: a JSON pointer for OpenAPI
     /// (`/definitions/<name>`), or, for GraphQL duplicate-member warnings, the
     /// warning's owner-member coordinate (`Query.x`, `Query.user.arg`,
     /// `@tag.name`, `@tag.FIELD`) — not a canonical GraphQL schema coordinate.
+    /// For `spec: "accept"` it is the accept entry ID (`vc1_`/`vc2_`...), not a
+    /// pointer or coordinate.
     pub pointer: String,
     /// A readable description.
     pub message: String,
@@ -142,9 +158,9 @@ pub(crate) fn validate_unique_entity_ids(contract: &Contract) -> anyhow::Result<
     Ok(())
 }
 impl JsonDiff {
-    /// Whether the adapter classified any fact as breaking.
+    /// Whether any breaking fact remains unaccepted.
     pub fn has_breaking(&self) -> bool {
-        self.summary.breaking > 0
+        self.summary.has_breaking()
     }
 
     /// Drop both contract surfaces (`diff --omit-surfaces`), keeping the
@@ -207,9 +223,9 @@ pub struct JsonDiffWithoutSurfaces {
 }
 
 impl JsonDiffWithoutSurfaces {
-    /// Whether the adapter classified any fact as breaking.
+    /// Whether any breaking fact remains unaccepted.
     pub fn has_breaking(&self) -> bool {
-        self.summary.breaking > 0
+        self.summary.has_breaking()
     }
 }
 /// Build an OpenAPI neutral v2 comparison; input hashes come from exact parsed bytes.
@@ -323,7 +339,7 @@ pub(crate) fn openapi_from(
 /// `diff --format json --omit-surfaces`), never constructing full contract
 /// surfaces while producing identical summary, changes, warnings, and errors.
 #[cfg(all(feature = "openapi", any(feature = "cli", test)))]
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, dead_code)]
 pub(crate) fn openapi_from_without_surfaces(
     old: &crate::ApiDocumentation,
     new: &crate::ApiDocumentation,
@@ -334,31 +350,62 @@ pub(crate) fn openapi_from_without_surfaces(
     resolver: &crate::resolve::PairResolver,
     include_extensions: &[String],
 ) -> anyhow::Result<JsonDiffWithoutSurfaces> {
-    let (changes, summary) = super::openapi::diff_from_without_surfaces_with_extensions(
+    let (document, _) = openapi_from_without_surfaces_with_legacy_map(
         old,
         new,
+        deltas,
+        old_sha,
+        new_sha,
         legacy,
         resolver,
         include_extensions,
     )?;
-    Ok(JsonDiffWithoutSurfaces {
-        schema_version: 2,
-        generator: JsonGenerator {
-            name: "vimanam".into(),
-            version: env!("CARGO_PKG_VERSION").into(),
+    Ok(document)
+}
+
+/// [`openapi_from_without_surfaces`], also returning the legacy row → v2 fact
+/// index map for the default OpenAPI Markdown legacy gate.
+#[cfg(all(feature = "openapi", any(feature = "cli", test)))]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn openapi_from_without_surfaces_with_legacy_map(
+    old: &crate::ApiDocumentation,
+    new: &crate::ApiDocumentation,
+    deltas: Option<&Deltas>,
+    old_sha: &str,
+    new_sha: &str,
+    legacy: &crate::diff::SpecDiff,
+    resolver: &crate::resolve::PairResolver,
+    include_extensions: &[String],
+) -> anyhow::Result<(JsonDiffWithoutSurfaces, super::openapi::LegacyFactMap)> {
+    let (changes, summary, legacy_fact_map) =
+        super::openapi::diff_from_without_surfaces_with_extensions_with_legacy_map(
+            old,
+            new,
+            legacy,
+            resolver,
+            include_extensions,
+        )?;
+    Ok((
+        JsonDiffWithoutSurfaces {
+            schema_version: 2,
+            generator: JsonGenerator {
+                name: "vimanam".into(),
+                version: env!("CARGO_PKG_VERSION").into(),
+            },
+            surfaces_omitted: true,
+            old: SideDigest {
+                file_sha256: old_sha.into(),
+            },
+            new: SideDigest {
+                file_sha256: new_sha.into(),
+            },
+            summary,
+            changes,
+            deltas: crate::diff::json::json_deltas(deltas),
+            warnings: unparsed_warnings(legacy),
         },
-        surfaces_omitted: true,
-        old: SideDigest {
-            file_sha256: old_sha.into(),
-        },
-        new: SideDigest {
-            file_sha256: new_sha.into(),
-        },
-        summary,
-        changes,
-        deltas: crate::diff::json::json_deltas(deltas),
-        warnings: unparsed_warnings(legacy),
-    })
+        legacy_fact_map,
+    ))
 }
 
 /// Build a v2 envelope for any adapter-created surfaces and classified facts.
@@ -445,6 +492,7 @@ pub fn to_json(
             .iter()
             .filter(|c| c.severity == Severity::Review)
             .count(),
+        accepted: AcceptedSummary::default(),
     };
     JsonDiff {
         schema_version: 2,

@@ -22,6 +22,21 @@ use crate::{ApiDocumentation, Endpoint};
 #[cfg(test)]
 use components::DEPRECATION_COMPARISONS;
 use extensions::attach_change_extensions;
+pub(crate) use facts::LegacyFactMap;
+
+/// Whether this legacy row is a deprecation-pointer row that the fact pass
+/// skips (its deprecation is reported by independent deprecation/type facts).
+#[cfg(feature = "cli")]
+pub(crate) fn is_skipped_deprecation_row(change: &diff::Change) -> bool {
+    use diff::ChangeKind as K;
+    match &change.kind {
+        K::ComponentSchemaChanged { change, .. }
+        | K::ParameterSchemaChanged { change, .. }
+        | K::RequestSchemaChanged { change, .. }
+        | K::ResponseSchemaChanged { change, .. } => is_schema_deprecation_pointer(&change.pointer),
+        _ => false,
+    }
+}
 use facts::{compare_aligned, schema_kind};
 #[cfg(test)]
 use pagination::{PAGINATION_LEVELS, pagination_with};
@@ -196,6 +211,25 @@ pub(crate) fn diff_from_without_surfaces_with_extensions(
     resolver: &PairResolver,
     include_extensions: &[String],
 ) -> anyhow::Result<(Vec<Change>, super::json::Summary)> {
+    let (changes, summary, _) = diff_from_without_surfaces_with_extensions_with_legacy_map(
+        old,
+        new,
+        legacy,
+        resolver,
+        include_extensions,
+    )?;
+    Ok((changes, summary))
+}
+
+/// [`diff_from_without_surfaces_with_extensions`], also returning the legacy
+/// row → v2 fact index map for the default OpenAPI Markdown legacy gate.
+pub(crate) fn diff_from_without_surfaces_with_extensions_with_legacy_map(
+    old: &ApiDocumentation,
+    new: &ApiDocumentation,
+    legacy: &diff::SpecDiff,
+    resolver: &PairResolver,
+    include_extensions: &[String],
+) -> anyhow::Result<(Vec<Change>, super::json::Summary, LegacyFactMap)> {
     // Moved operations: (method, old path) -> new path.
     let moved: HashMap<(&str, &str), &str> = legacy
         .changes
@@ -224,7 +258,7 @@ pub(crate) fn diff_from_without_surfaces_with_extensions(
         &aligned_endpoints
     };
     validate_unique_entity_ids(&old.services, old_endpoints, &new.services, &new.endpoints)?;
-    let (mut changes, use_ops) =
+    let (mut changes, use_ops, legacy_fact_map) =
         compare_aligned(old, old_endpoints, new, legacy, resolver, &moved)?;
     if !moved.is_empty() {
         restore_removal_sides_direct(&mut changes, old, new, &moved);
@@ -233,7 +267,7 @@ pub(crate) fn diff_from_without_surfaces_with_extensions(
         attach_change_extensions(&mut changes, old, new, &moved, include_extensions);
     }
     let summary = summarize_openapi(old, new, &changes, &use_ops);
-    Ok((changes, summary))
+    Ok((changes, summary, legacy_fact_map))
 }
 
 /// [`diff_from`], also returning the old and new surfaces ([`adapt`]) it

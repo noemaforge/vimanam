@@ -23,6 +23,7 @@ pub(super) fn summarize_openapi(
             breaking: 0,
             non_breaking: 0,
             review: 0,
+            accepted: Default::default(),
         };
     }
     let old_ops: HashSet<(&str, Cow<'_, str>)> = original_old
@@ -92,5 +93,6 @@ pub(super) fn summarize_openapi(
         breaking,
         non_breaking,
         review,
+        accepted: Default::default(),
     }
 }

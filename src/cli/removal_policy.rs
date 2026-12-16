@@ -52,6 +52,31 @@ impl CalendarDate {
             365 * y + y / 4 - y / 100 + y / 400 + months[..month - 1].iter().sum::<u32>() + day,
         ))
     }
+
+    pub(super) fn ordinal(self) -> u32 {
+        self.0
+    }
+
+    pub(super) fn from_ordinal(ordinal: u32) -> Self {
+        Self(ordinal)
+    }
+
+    /// Formats the ordinal back to `YYYY-MM-DD` for diagnostics.
+    pub(super) fn format(self) -> String {
+        let z = i64::from(self.0) - 719_163 + 719_468;
+        let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+        let doe = z - era * 146_097;
+        let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+        let mut year = yoe + era * 400;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let day = doy - (153 * mp + 2) / 5 + 1;
+        let month = mp + if mp < 10 { 3 } else { -9 };
+        if month <= 2 {
+            year += 1;
+        }
+        format!("{year:04}-{month:02}-{day:02}")
+    }
 }
 
 #[derive(Clone, Copy)]

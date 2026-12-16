@@ -1,5 +1,6 @@
 //! Optional command-line adapter. Output and notices are supplied by the caller.
 
+mod accept;
 mod config;
 mod diff_inputs;
 mod removal_policy;
@@ -73,21 +74,24 @@ fn write_buffered_markdown<W: Write>(
 
 enum OpenApiNeutral {
     Full(Box<crate::contract::json::JsonDiff>),
-    WithoutSurfaces(Box<crate::contract::json::JsonDiffWithoutSurfaces>),
+    WithoutSurfaces(
+        Box<crate::contract::json::JsonDiffWithoutSurfaces>,
+        crate::contract::openapi::LegacyFactMap,
+    ),
 }
 
 impl OpenApiNeutral {
     fn has_breaking(&self) -> bool {
         match self {
             Self::Full(doc) => doc.has_breaking(),
-            Self::WithoutSurfaces(doc) => doc.has_breaking(),
+            Self::WithoutSurfaces(doc, _) => doc.has_breaking(),
         }
     }
 
     fn summary_and_changes(&self) -> (&crate::contract::json::Summary, &[crate::contract::Change]) {
         match self {
             Self::Full(doc) => (&doc.summary, &doc.changes),
-            Self::WithoutSurfaces(doc) => (&doc.summary, &doc.changes),
+            Self::WithoutSurfaces(doc, _) => (&doc.summary, &doc.changes),
         }
     }
 
@@ -99,9 +103,45 @@ impl OpenApiNeutral {
     ) {
         match self {
             Self::Full(doc) => (&mut doc.summary, &mut doc.changes),
-            Self::WithoutSurfaces(doc) => (&mut doc.summary, &mut doc.changes),
+            Self::WithoutSurfaces(doc, _) => (&mut doc.summary, &mut doc.changes),
         }
     }
+
+    fn warnings_mut(&mut self) -> &mut Vec<crate::contract::json::JsonWarning> {
+        match self {
+            Self::Full(doc) => &mut doc.warnings,
+            Self::WithoutSurfaces(doc, _) => &mut doc.warnings,
+        }
+    }
+
+    fn legacy_map(&self) -> Option<&crate::contract::openapi::LegacyFactMap> {
+        match self {
+            Self::WithoutSurfaces(_, map) => Some(map),
+            Self::Full(_) => None,
+        }
+    }
+}
+
+fn legacy_gate_breaking(
+    spec_diff: &diff::SpecDiff,
+    legacy_map: &[Vec<usize>],
+    changes: &[crate::contract::Change],
+) -> bool {
+    spec_diff.changes.iter().enumerate().any(|(index, change)| {
+        if diff::severity(change) != diff::Severity::Breaking {
+            return false;
+        }
+        let cleared = legacy_map.get(index).is_some_and(|indices| {
+            if indices.is_empty() {
+                crate::contract::openapi::is_skipped_deprecation_row(change)
+            } else {
+                indices
+                    .iter()
+                    .all(|&idx| changes.get(idx).is_some_and(|change| change.accepted))
+            }
+        });
+        !cleared
+    })
 }
 
 /// Runs file-pair or Git-ref `vimanam diff`: parses both specs, writes the comparison
@@ -121,6 +161,7 @@ fn run_diff<W: Write>(
         policy.is_none() || args.contract == 2,
         "--deprecation-notice-days requires --contract 2"
     );
+    let accept = accept::AcceptSet::load(args)?;
     // Each input is read once and parsed from the exact bytes that get hashed,
     // so `file_sha256` can never refer to different contents than the diff.
     let (old_input, new_input) = diff_inputs::read(args)?;
@@ -138,7 +179,7 @@ fn run_diff<W: Write>(
         );
         ensure_openapi_extension_flags(args)?;
         return run_graphql_diff(
-            args, &old_input, &new_input, &old_sha, &new_sha, output, notice,
+            args, &accept, &old_input, &new_input, &old_sha, &new_sha, output, notice,
         );
     }
     anyhow::ensure!(
@@ -168,11 +209,7 @@ fn run_diff<W: Write>(
         if let Some(policy) = policy {
             policy.apply_native(&mut changes, &old_surface, &new_surface);
         }
-        let scope = args.breaking.scope();
-        let breaking = changes
-            .iter()
-            .any(|c| crate::contract::protobuf::breaking_gate(c, scope));
-        let document = crate::contract::json::to_json(
+        let mut document = crate::contract::json::to_json(
             old_surface,
             new_surface,
             changes,
@@ -180,6 +217,15 @@ fn run_diff<W: Write>(
             &new_sha,
             None,
         );
+        let accept_outcome = accept.apply_v2(&mut document.changes, &mut document.summary, args)?;
+        accept_outcome.push_json_warnings(&mut document.warnings);
+        accept_outcome.emit_notices(notice);
+        let accept_messages = accept_outcome.messages();
+        let scope = args.breaking.scope();
+        let breaking = document
+            .changes
+            .iter()
+            .any(|c| !c.accepted && crate::contract::protobuf::breaking_gate(c, scope));
         match (&args.output, args.format) {
             (Some(path), DiffFormatArg::Json) => {
                 let mut file = create_output_file(path)?;
@@ -191,27 +237,30 @@ fn run_diff<W: Write>(
             (Some(path), DiffFormatArg::Markdown) => {
                 let mut writer =
                     BufWriter::with_capacity(DIFF_BUF_CAPACITY, create_output_file(path)?);
-                crate::contract::protobuf::write_diff(
+                crate::contract::protobuf::write_diff_with_warnings(
                     &mut writer,
                     &document.changes,
                     args.report,
                     &old,
                     &new,
+                    &accept_messages,
                 )?;
                 writer.flush().context("Failed to write diff")?;
             }
             (None, DiffFormatArg::Markdown) => {
                 write_buffered_markdown(output, |writer| {
-                    crate::contract::protobuf::write_diff(
+                    crate::contract::protobuf::write_diff_with_warnings(
                         writer,
                         &document.changes,
                         args.report,
                         &old,
                         &new,
+                        &accept_messages,
                     )
                 })?;
             }
         }
+        accept::finish_strict(args, &accept_outcome)?;
         return Ok(args.fail_on_breaking && breaking);
     }
 
@@ -242,8 +291,8 @@ fn run_diff<W: Write>(
 
     let mut neutral =
         if args.format == DiffFormatArg::Markdown || (args.contract == 2 && args.omit_surfaces) {
-            Some(OpenApiNeutral::WithoutSurfaces(Box::new(
-                crate::contract::json::openapi_from_without_surfaces(
+            let (document, legacy_map) =
+                crate::contract::json::openapi_from_without_surfaces_with_legacy_map(
                     &old,
                     &new,
                     deltas.as_ref(),
@@ -252,8 +301,11 @@ fn run_diff<W: Write>(
                     &spec_diff,
                     &resolver,
                     &include_extensions,
-                )?,
-            )))
+                )?;
+            Some(OpenApiNeutral::WithoutSurfaces(
+                Box::new(document),
+                legacy_map,
+            ))
         } else if args.contract == 2 {
             Some(OpenApiNeutral::Full(Box::new(
                 crate::contract::json::openapi_from(
@@ -281,24 +333,54 @@ fn run_diff<W: Write>(
             changes,
         );
     }
+    let mut v1_document = if neutral.is_none() {
+        Some(diff::json::to_json(
+            &spec_diff,
+            deltas.as_ref(),
+            &old_sha,
+            &new_sha,
+        ))
+    } else {
+        None
+    };
+    let accept_outcome = if let Some(document) = &mut neutral {
+        let (summary, changes) = document.summary_and_changes_mut();
+        accept.apply_v2(changes, summary, args)?
+    } else if let Some(document) = &mut v1_document {
+        accept.apply_v1(document, args)?
+    } else {
+        unreachable!("OpenAPI diff has a neutral or v1 document")
+    };
+    if let Some(document) = &mut neutral {
+        accept_outcome.push_json_warnings(document.warnings_mut());
+    }
+    accept_outcome.emit_notices(notice);
+    let accept_messages = accept_outcome.messages();
     // Decided before the document is written (and, under --omit-surfaces,
     // consumed); the complete document is written and flushed before the
     // exit code is returned, so exit 3 never truncates the report.
     let breaking = if args.format == DiffFormatArg::Markdown && policy.is_none() {
-        spec_diff.has_breaking()
+        let document = neutral.as_ref().expect("Markdown has v2 facts");
+        let (_, changes) = document.summary_and_changes();
+        let legacy_map = document
+            .legacy_map()
+            .expect("default Markdown carries the legacy fact map");
+        legacy_gate_breaking(&spec_diff, legacy_map, changes)
+    } else if let Some(document) = &neutral {
+        document.has_breaking()
     } else {
-        neutral
+        v1_document
             .as_ref()
-            .map_or_else(|| spec_diff.has_breaking(), OpenApiNeutral::has_breaking)
+            .expect("v1 JSON has a document")
+            .has_breaking()
     };
     match (&args.output, args.format) {
         (Some(output_path), DiffFormatArg::Markdown) => {
             let mut writer =
                 BufWriter::with_capacity(DIFF_BUF_CAPACITY, create_output_file(output_path)?);
-            let (summary, changes) = neutral
-                .as_ref()
-                .expect("Markdown has v2 facts")
-                .summary_and_changes();
+            let document = neutral.as_ref().expect("Markdown has v2 facts");
+            let (summary, changes) = document.summary_and_changes();
+            let legacy_map = document.legacy_map().map_or(&[][..], Vec::as_slice);
             write_openapi_diff(
                 &mut writer,
                 &spec_diff,
@@ -306,6 +388,8 @@ fn run_diff<W: Write>(
                 summary,
                 changes,
                 policy.is_some(),
+                &accept_messages,
+                legacy_map,
             )
             .context("Failed to write diff")?;
             writer.flush().context("Failed to write diff")?;
@@ -313,26 +397,24 @@ fn run_diff<W: Write>(
         }
         (Some(output_path), DiffFormatArg::Json) => {
             let mut file = create_output_file(output_path)?;
-            match neutral {
+            match &neutral {
                 Some(OpenApiNeutral::Full(document)) => {
-                    write_json_diff(&mut file, &*document)?;
+                    write_json_diff(&mut file, &**document)?;
                 }
-                Some(OpenApiNeutral::WithoutSurfaces(document)) => {
-                    write_json_diff(&mut file, &*document)?;
+                Some(OpenApiNeutral::WithoutSurfaces(document, _)) => {
+                    write_json_diff(&mut file, &**document)?;
                 }
                 None => {
-                    let document =
-                        diff::json::to_json(&spec_diff, deltas.as_ref(), &old_sha, &new_sha);
-                    write_json_diff(&mut file, &document)?;
+                    let document = v1_document.as_ref().expect("v1 JSON has a document");
+                    write_json_diff(&mut file, document)?;
                 }
             }
             info!("Diff written to: {:?}", output_path);
         }
         (None, DiffFormatArg::Markdown) => {
-            let (summary, changes) = neutral
-                .as_ref()
-                .expect("Markdown has v2 facts")
-                .summary_and_changes();
+            let document = neutral.as_ref().expect("Markdown has v2 facts");
+            let (summary, changes) = document.summary_and_changes();
+            let legacy_map = document.legacy_map().map_or(&[][..], Vec::as_slice);
             write_buffered_markdown(output, |writer| {
                 write_openapi_diff(
                     writer,
@@ -341,23 +423,26 @@ fn run_diff<W: Write>(
                     summary,
                     changes,
                     policy.is_some(),
+                    &accept_messages,
+                    legacy_map,
                 )
                 .context("Failed to write diff")
             })?;
         }
-        (None, DiffFormatArg::Json) => match neutral {
+        (None, DiffFormatArg::Json) => match &neutral {
             Some(OpenApiNeutral::Full(document)) => {
-                write_json_diff(output, &*document)?;
+                write_json_diff(output, &**document)?;
             }
-            Some(OpenApiNeutral::WithoutSurfaces(document)) => {
-                write_json_diff(output, &*document)?;
+            Some(OpenApiNeutral::WithoutSurfaces(document, _)) => {
+                write_json_diff(output, &**document)?;
             }
             None => {
-                let document = diff::json::to_json(&spec_diff, deltas.as_ref(), &old_sha, &new_sha);
-                write_json_diff(output, &document)?;
+                let document = v1_document.as_ref().expect("v1 JSON has a document");
+                write_json_diff(output, document)?;
             }
         },
     }
+    accept::finish_strict(args, &accept_outcome)?;
     Ok(args.fail_on_breaking && breaking)
 }
 
@@ -370,6 +455,7 @@ fn removal_notice(args: &DiffArgs) -> Option<removal_policy::Notice> {
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn write_openapi_diff<W: Write>(
     output: &mut W,
     spec_diff: &diff::SpecDiff,
@@ -377,11 +463,28 @@ fn write_openapi_diff<W: Write>(
     summary: &crate::contract::json::Summary,
     changes: &[crate::contract::Change],
     policy_enabled: bool,
+    accept_warnings: &[String],
+    legacy_map: &[Vec<usize>],
 ) -> Result<()> {
     if policy_enabled {
-        diff::write_removal_policy_diff(output, spec_diff, deltas, summary, changes)
+        diff::write_removal_policy_diff(
+            output,
+            spec_diff,
+            deltas,
+            summary,
+            changes,
+            accept_warnings,
+        )
     } else {
-        diff::write_diff_v2(output, spec_diff, deltas, summary, changes)
+        diff::write_diff_v2(
+            output,
+            spec_diff,
+            deltas,
+            summary,
+            changes,
+            legacy_map,
+            accept_warnings,
+        )
     }
 }
 
@@ -469,8 +572,10 @@ fn write_neutral_diff<W: Write>(
 
 /// GraphQL SDL/introspection diff through the neutral v2 model. Every
 /// argument is validated and both schemas parsed before output is created.
+#[allow(clippy::too_many_arguments)]
 fn run_graphql_diff<W: Write>(
     args: &DiffArgs,
+    accept: &accept::AcceptSet,
     old_input: &diff_inputs::Input,
     new_input: &diff_inputs::Input,
     old_sha: &str,
@@ -506,8 +611,12 @@ fn run_graphql_diff<W: Write>(
     if let Some(policy) = removal_notice(args) {
         policy.apply_native(&mut changes, &old_surface, &new_surface);
     }
-    let document =
+    let mut document =
         crate::contract::json::to_json(old_surface, new_surface, changes, old_sha, new_sha, None);
+    let accept_outcome = accept.apply_v2(&mut document.changes, &mut document.summary, args)?;
+    accept_outcome.push_json_warnings(&mut document.warnings);
+    accept_outcome.emit_notices(notice);
+    let accept_messages = accept_outcome.messages();
     let breaking = document.has_breaking();
     match (&args.output, args.format) {
         (Some(path), DiffFormatArg::Json) => {
@@ -519,28 +628,47 @@ fn run_graphql_diff<W: Write>(
         }
         (Some(path), DiffFormatArg::Markdown) => {
             let mut writer = BufWriter::with_capacity(DIFF_BUF_CAPACITY, create_output_file(path)?);
-            write_graphql_markdown(&mut writer, args, &document.changes, &old, &new, notice)?;
+            write_graphql_markdown(
+                &mut writer,
+                args,
+                &document.changes,
+                &old,
+                &new,
+                &accept_messages,
+                notice,
+            )?;
             writer.flush().context("Failed to write diff")?;
         }
         (None, DiffFormatArg::Markdown) => {
             write_buffered_markdown(output, |writer| {
-                write_graphql_markdown(writer, args, &document.changes, &old, &new, notice)
+                write_graphql_markdown(
+                    writer,
+                    args,
+                    &document.changes,
+                    &old,
+                    &new,
+                    &accept_messages,
+                    notice,
+                )
             })?;
         }
     }
+    accept::finish_strict(args, &accept_outcome)?;
     Ok(args.fail_on_breaking && breaking)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn write_graphql_markdown<W: Write>(
     writer: &mut W,
     args: &DiffArgs,
     changes: &[crate::contract::Change],
     old: &crate::contract::graphql::Document,
     new: &crate::contract::graphql::Document,
+    accept_warnings: &[String],
     notice: &mut dyn FnMut(&str),
 ) -> Result<()> {
     use crate::contract::graphql;
-    graphql::write_diff(writer, changes, args.report, old, new)?;
+    graphql::write_diff_with_warnings(writer, changes, args.report, old, new, accept_warnings)?;
     if args.context {
         writeln!(writer, "## Focused context\n")?;
         graphql::write_focused_context_with(
@@ -988,5 +1116,66 @@ mod tests {
         let error = run(&cli, &mut writer, &mut |_| {}).unwrap_err();
         assert_eq!(error.to_string(), "Failed to write manual page");
         assert!(!writer.bytes.is_empty());
+    }
+
+    #[test]
+    fn skipped_deprecation_row_with_empty_map_does_not_gate() {
+        let spec_diff = diff::SpecDiff {
+            old_title: "t".into(),
+            old_version: "1".into(),
+            new_title: "t".into(),
+            new_version: "1".into(),
+            changes: vec![diff::Change {
+                endpoint: diff::EndpointRef {
+                    method: "GET".into(),
+                    path: "/items".into(),
+                    surface: crate::models::OperationSurface::Path,
+                },
+                kind: diff::ChangeKind::ParameterSchemaChanged {
+                    name: "q".into(),
+                    location: "query".into(),
+                    change: diff::ValueChange {
+                        pointer: "/schema/deprecated".into(),
+                        kind: diff::ValueChangeKind::Changed {
+                            old: serde_json::json!(false),
+                            new: serde_json::json!(true),
+                        },
+                    },
+                    fail_closed: Some(diff::FailClosed::UnparsedDefinition),
+                },
+            }],
+            unparsed_definitions: Vec::new(),
+        };
+        assert_eq!(
+            diff::severity(&spec_diff.changes[0]),
+            diff::Severity::Breaking
+        );
+        assert!(!legacy_gate_breaking(&spec_diff, &[vec![]], &[]));
+        assert!(legacy_gate_breaking(
+            &spec_diff,
+            &[vec![0]],
+            &[crate::contract::Change {
+                id: "vc2_x".into(),
+                subject: "ve2_x".into(),
+                kind: crate::contract::ChangeKind::ArgumentRemoved,
+                severity: crate::contract::Severity::Breaking,
+                impacts: vec!["source".into()],
+                native: crate::contract::NativeLocation::Openapi {
+                    method: Some("GET".into()),
+                    path: Some("/items".into()),
+                    parameter_in: Some("query".into()),
+                    status: None,
+                    pointer: String::new(),
+                    resolved: false,
+                },
+                native_kind: "parameter_removed".into(),
+                details: serde_json::json!({}),
+                uses: Vec::new(),
+                same_edit_as: Vec::new(),
+                extensions: None,
+                accepted: false,
+                accept_reason: None,
+            }]
+        ));
     }
 }
