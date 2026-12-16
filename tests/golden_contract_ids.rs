@@ -85,6 +85,7 @@ fn core_citation_and_patients_worked_example_ids_are_pinned() {
         native_kind: "parameter_added".into(),
         details: json!({"location": "query", "name": "clinic_id", "required": true}),
         uses: vec![],
+        same_edit_as: Vec::new(),
         extensions: None,
     };
     change.refresh_id();
@@ -93,11 +94,12 @@ fn core_citation_and_patients_worked_example_ids_are_pinned() {
         "vc2_3f63798a29b7560de43d27b6ba74645fd80b61d83e795db8076082b6285958f0"
     );
 
-    // Non-identity fields (severity, impacts, uses, extensions) never alter vc2_ IDs.
+    // Non-identity fields (severity, impacts, uses, same_edit_as, extensions) never alter vc2_ IDs.
     let mut reclassified = change.clone();
     reclassified.severity = Severity::Review;
     reclassified.impacts = vec!["wire".into(), "source".into()];
     reclassified.uses = vec![op_id];
+    reclassified.same_edit_as = vec!["vc2_link_target".into()];
     reclassified.extensions = Some(ChangeExtensions {
         before: Default::default(),
         after: [("x-internal".to_string(), json!(true))]
@@ -253,6 +255,26 @@ fn openapi_golden_ids_with_shared_component_and_multiple_media_types() {
             ),
         ]
     );
+    // The surface fact links to the component fact for the same Patient required edit; the
+    // component fact never carries a back-link.
+    let component = changes
+        .iter()
+        .find(|c| c.native_kind == "component_schema_changed")
+        .unwrap();
+    let surface = changes
+        .iter()
+        .find(|c| c.native_kind == "surface_changed")
+        .unwrap();
+    assert_eq!(
+        component.id,
+        "vc2_8584efa7ce3d6446cf728c3a148840beb2c25e02b29ef04416e37c0343789c53"
+    );
+    assert_eq!(
+        surface.id,
+        "vc2_38027796830095742d53183d602fff07c5fb57da45c9c87e035d51672cc656f7"
+    );
+    assert_eq!(surface.same_edit_as, vec![component.id.clone()]);
+    assert!(component.same_edit_as.is_empty());
 }
 
 #[cfg(feature = "openapi")]

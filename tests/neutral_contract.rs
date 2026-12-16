@@ -914,8 +914,24 @@ fn without_surfaces_keeps_everything_else() {
     }
     expected["surfaces_omitted"] = Value::Bool(true);
     let breaking = full.has_breaking();
+    let expected_links: Vec<(String, Vec<String>)> = full
+        .changes
+        .iter()
+        .filter(|c| !c.same_edit_as.is_empty())
+        .map(|c| (c.id.clone(), c.same_edit_as.clone()))
+        .collect();
+    assert!(!expected_links.is_empty());
     let omitted = full.without_surfaces();
     assert_eq!(omitted.has_breaking(), breaking);
+    assert_eq!(
+        omitted
+            .changes
+            .iter()
+            .filter(|c| !c.same_edit_as.is_empty())
+            .map(|c| (c.id.clone(), c.same_edit_as.clone()))
+            .collect::<Vec<_>>(),
+        expected_links
+    );
     let value = serde_json::to_value(&omitted).unwrap();
     assert_eq!(value, expected);
     // The surface-free shape round-trips through its own type.
@@ -1812,6 +1828,27 @@ fn named_type_verdict_tracks_only_exact_component_edits() {
         .unwrap();
     assert_eq!(changed.severity, Severity::Review);
     assert_eq!(changed.id, original_id);
+    // The plain and `under not` component facts are both linked, sorted.
+    let matched_ids: Vec<String> = mixed
+        .iter()
+        .filter(|c| {
+            c.subject == id("Stats")
+                && c.native_kind == "component_schema_changed"
+                && c.details["schema_change"]["pointer"] == "/properties/generated_at"
+        })
+        .map(|c| c.id.clone())
+        .collect();
+    assert_eq!(matched_ids.len(), 2, "{mixed:#?}");
+    assert!(mixed.iter().any(|c| {
+        c.subject == id("Stats")
+            && c.native_kind == "component_schema_changed"
+            && c.details["schema_change"]["pointer"] == "/properties/generated_at"
+            && c.details["under_not"] == true
+    }));
+    let mut expected = matched_ids.clone();
+    expected.sort_unstable();
+    assert_eq!(changed.same_edit_as, expected);
+    assert_same_edit_as_invariant(&mixed);
 }
 
 fn assert_openapi_diff_matches_json_changes(
@@ -2541,4 +2578,723 @@ fn annotation_only_edits_inside_schema_valued_keywords_produce_no_fact() {
         let changes = openapi_diff(&parse(&make("before")), &parse(&make("after")));
         assert!(changes.is_empty(), "{key}: {changes:#?}");
     }
+}
+
+// --- #241: `same_edit_as` links independent type facts to component facts ---
+
+fn openapi_json_diff(old: &Value, new: &Value) -> contract::json::JsonDiff {
+    contract::json::openapi(&parse(old), &parse(new), None, "a", "b").unwrap()
+}
+
+fn openapi_pointer(change: &contract::Change) -> &str {
+    match &change.native {
+        NativeLocation::Openapi { pointer, .. } => pointer,
+        other => panic!("expected OpenAPI native location, got {other:?}"),
+    }
+}
+
+/// The documented resolution invariant for `same_edit_as`: every listed ID
+/// resolves in the same `changes` slice to a normal `component_schema_changed`
+/// fact with the same subject, kind and pointer, not a retarget/fail-closed
+/// fact, and no self-link. Lists are sorted and deduplicated.
+fn assert_same_edit_as_invariant(changes: &[contract::Change]) {
+    use std::collections::HashMap;
+    let by_id: HashMap<&str, &contract::Change> =
+        changes.iter().map(|c| (c.id.as_str(), c)).collect();
+    for fact in changes {
+        if fact.native_kind != "surface_changed" {
+            assert!(
+                fact.same_edit_as.is_empty(),
+                "non-type fact carries a link: {fact:#?}"
+            );
+            assert!(
+                serde_json::to_value(fact)
+                    .unwrap()
+                    .get("same_edit_as")
+                    .is_none()
+            );
+        }
+        if fact.same_edit_as.is_empty() {
+            assert!(
+                serde_json::to_value(fact)
+                    .unwrap()
+                    .get("same_edit_as")
+                    .is_none()
+            );
+            continue;
+        }
+        let mut sorted = fact.same_edit_as.clone();
+        sorted.sort_unstable();
+        assert_eq!(fact.same_edit_as, sorted, "link IDs are not sorted");
+        sorted.dedup();
+        assert_eq!(fact.same_edit_as, sorted, "link IDs have duplicates");
+        for target_id in &fact.same_edit_as {
+            assert_ne!(target_id, &fact.id, "self-link");
+            let target = by_id
+                .get(target_id.as_str())
+                .unwrap_or_else(|| panic!("link target {target_id} missing from changes"));
+            assert_eq!(
+                target.native_kind, "component_schema_changed",
+                "{target:#?}"
+            );
+            assert_ne!(target.native_kind, "unparsed_definition_changed");
+            assert_ne!(target.native_kind, "expansion_cut");
+            assert!(target.details.get("old_component").is_none());
+            assert!(target.details.get("fail_closed").is_none());
+            assert_eq!(target.subject, fact.subject);
+            assert_eq!(target.kind, fact.kind);
+            assert_eq!(openapi_pointer(target), openapi_pointer(fact));
+            assert_eq!(
+                target.details["schema_change"]["pointer"],
+                fact.details["pointer"]
+            );
+        }
+    }
+}
+
+fn swagger_widget_spec() -> (Value, Value) {
+    let old = json!({
+        "swagger": "2.0",
+        "info": {"title": "Widgets", "version": "1"},
+        "paths": {
+            "/v1/widgets": {
+                "post": {
+                    "operationId": "createWidget",
+                    "parameters": [{
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {"$ref": "#/definitions/v1Widget"}
+                    }],
+                    "responses": {"200": {"description": "ok"}}
+                }
+            }
+        },
+        "definitions": {
+            "v1Widget": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string"},
+                    "color": {"type": "string"}
+                }
+            }
+        }
+    });
+    let mut new = old.clone();
+    new["definitions"]["v1Widget"]["properties"]
+        .as_object_mut()
+        .unwrap()
+        .remove("color");
+    (old, new)
+}
+
+#[test]
+fn same_edit_as_links_type_facts_to_same_edit_component_facts() {
+    // 1. Simple one-direction edit (issue reproduction): one link, omitted on
+    // the component fact.
+    let (old, new) = swagger_widget_spec();
+    let changes = openapi_diff(&parse(&old), &parse(&new));
+    let component: Vec<_> = changes
+        .iter()
+        .filter(|c| c.native_kind == "component_schema_changed")
+        .collect();
+    let surface: Vec<_> = changes
+        .iter()
+        .filter(|c| c.native_kind == "surface_changed")
+        .collect();
+    assert_eq!(component.len(), 1, "{changes:#?}");
+    assert_eq!(surface.len(), 1, "{changes:#?}");
+    assert!(component[0].same_edit_as.is_empty());
+    assert!(
+        serde_json::to_value(component[0])
+            .unwrap()
+            .get("same_edit_as")
+            .is_none()
+    );
+    assert_eq!(surface[0].same_edit_as, vec![component[0].id.clone()]);
+    assert_eq!(
+        serde_json::to_value(surface[0]).unwrap()["same_edit_as"],
+        json!([component[0].id])
+    );
+    assert_same_edit_as_invariant(&changes);
+
+    // 2. Shared component in both directions, field type change: two
+    // directional component facts emitted request then response (emission order
+    // is not sorted), one type fact listing both sorted ascending, severity
+    // still the strictest, summary unchanged.
+    let old = json!({
+        "openapi": "3.0.3",
+        "info": {"title": "T", "version": "1"},
+        "paths": {
+            "/o": {"post": {
+                "requestBody": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/S"}}}},
+                "responses": {"201": {"description": "ok"}}
+            }},
+            "/g": {"get": {"responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/S"}}}}}}}
+        },
+        "components": {"schemas": {"S": {"type": "object", "properties": {"x": {"type": "string"}}}}}
+    });
+    let mut new = old.clone();
+    new["components"]["schemas"]["S"]["properties"]["x"]["type"] = json!("integer");
+    let json_diff = openapi_json_diff(&old, &new);
+    let changes = &json_diff.changes;
+    let directional: Vec<_> = changes
+        .iter()
+        .filter(|c| c.native_kind == "component_schema_changed")
+        .collect();
+    assert_eq!(directional.len(), 2, "{changes:#?}");
+    let emission_order: Vec<String> = directional.iter().map(|c| c.id.clone()).collect();
+    assert_eq!(directional[0].details["direction"], "request");
+    assert_eq!(directional[1].details["direction"], "response");
+    let mut expected = vec![directional[0].id.clone(), directional[1].id.clone()];
+    expected.sort_unstable();
+    assert_ne!(
+        emission_order, expected,
+        "fixture must not already be sorted"
+    );
+    let type_fact = changes
+        .iter()
+        .find(|c| {
+            c.native_kind == "surface_changed" && c.details["pointer"] == "/properties/x/type"
+        })
+        .unwrap();
+    assert_eq!(type_fact.same_edit_as, expected);
+    assert_eq!(type_fact.severity, Severity::Breaking);
+    assert_eq!(json_diff.summary.breaking, 3);
+    assert_eq!(json_diff.summary.operations_changed, 2);
+    assert_same_edit_as_invariant(changes);
+
+    // Shared both directions with different directional severities (enum
+    // removal): the type aggregate stays Breaking and lists both IDs.
+    let old = json!({
+        "openapi": "3.0.3",
+        "info": {"title": "T", "version": "1"},
+        "paths": {
+            "/orders": {"post": {
+                "requestBody": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Shared"}}}},
+                "responses": {"201": {"description": "ok"}}
+            }},
+            "/orders/{id}": {"get": {"responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Shared"}}}}}}}
+        },
+        "components": {"schemas": {"Shared": {"type": "object", "properties": {"status": {"type": "string", "enum": ["open", "closed"]}}}}}
+    });
+    let mut new = old.clone();
+    new["components"]["schemas"]["Shared"]["properties"]["status"]["enum"] = json!(["open"]);
+    let json_diff = openapi_json_diff(&old, &new);
+    let changes = &json_diff.changes;
+    let directional: Vec<_> = changes
+        .iter()
+        .filter(|c| c.native_kind == "component_schema_changed")
+        .collect();
+    assert_eq!(directional.len(), 2, "{changes:#?}");
+    assert!(directional.iter().any(|c| c.severity == Severity::Breaking));
+    assert!(
+        directional
+            .iter()
+            .any(|c| c.severity == Severity::NonBreaking)
+    );
+    let mut expected: Vec<String> = directional.iter().map(|c| c.id.clone()).collect();
+    expected.sort_unstable();
+    let type_fact = changes
+        .iter()
+        .find(|c| c.native_kind == "surface_changed")
+        .unwrap();
+    assert_eq!(type_fact.same_edit_as, expected);
+    assert_eq!(type_fact.severity, Severity::Breaking);
+    assert_eq!(json_diff.summary.breaking, 2);
+    assert_eq!(json_diff.summary.non_breaking, 1);
+    assert_eq!(json_diff.summary.operations_changed, 2);
+    assert_same_edit_as_invariant(changes);
+
+    // 3. Retarget trap: B's own type fact never links an A->B retarget
+    // component fact even when kind and pointer coincide.
+    let old = json!({
+        "openapi": "3.0.3",
+        "info": {"title": "T", "version": "1"},
+        "paths": {"/x": {"get": {"responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Wrap"}}}}}}}},
+        "components": {"schemas": {
+            "Wrap": {"type": "object", "properties": {"inner": {"$ref": "#/components/schemas/A"}}},
+            "A": {"type": "object", "properties": {"f": {"type": "string"}}},
+            "B": {"type": "object", "properties": {"f": {"type": "string"}}}
+        }}
+    });
+    let mut new = old.clone();
+    new["components"]["schemas"]["Wrap"]["properties"]["inner"] =
+        json!({"$ref": "#/components/schemas/B"});
+    new["components"]["schemas"]["B"]["properties"]["f"]["type"] = json!("integer");
+    let changes = openapi_diff(&parse(&old), &parse(&new));
+    let component: Vec<_> = changes
+        .iter()
+        .filter(|c| c.native_kind == "component_schema_changed")
+        .collect();
+    assert!(!component.is_empty(), "{changes:#?}");
+    for fact in &component {
+        assert_eq!(fact.details["old_component"], "A", "{fact:#?}");
+        assert!(fact.same_edit_as.is_empty());
+    }
+    let b_type = changes
+        .iter()
+        .find(|c| {
+            c.native_kind == "surface_changed"
+                && c.details["pointer"] == "/properties/f/type"
+                && matches!(&c.native, NativeLocation::Openapi { pointer, .. } if pointer == "/types/B/properties/f/type")
+        })
+        .unwrap();
+    assert_eq!(b_type.severity, Severity::Review);
+    assert!(b_type.same_edit_as.is_empty());
+    for fact in changes
+        .iter()
+        .filter(|c| c.native_kind == "surface_changed")
+    {
+        assert!(fact.same_edit_as.is_empty(), "{fact:#?}");
+    }
+    assert_same_edit_as_invariant(&changes);
+
+    // 4. Nested component `$defs`: the parent type fact links only the parent
+    // component fact; the pointer-target per-use component fact is never
+    // linked.
+    let old = json!({
+        "openapi": "3.1.0",
+        "info": {"title": "T", "version": "1"},
+        "paths": {"/x": {"get": {"responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/S"}}}}}}}},
+        "components": {"schemas": {
+            "S": {
+                "type": "object",
+                "properties": {"p": {"$ref": "#/components/schemas/S/$defs/Inner"}},
+                "$defs": {"Inner": {"type": "string"}}
+            }
+        }}
+    });
+    let mut new = old.clone();
+    new["components"]["schemas"]["S"]["$defs"]["Inner"]["type"] = json!("integer");
+    let changes = openapi_diff(&parse(&old), &parse(&new));
+    let parent = changes
+        .iter()
+        .find(|c| {
+            c.native_kind == "component_schema_changed"
+                && c.details["component"] == "S"
+                && c.details["schema_change"]["pointer"] == "/$defs/Inner/type"
+        })
+        .unwrap();
+    let pointer_target = changes
+        .iter()
+        .find(|c| {
+            c.native_kind == "component_schema_changed"
+                && c.details["component"] == "/components/schemas/S/$defs/Inner"
+        })
+        .unwrap();
+    assert_eq!(pointer_target.details["schema_change"]["pointer"], "/type");
+    let type_fact = changes
+        .iter()
+        .find(|c| c.native_kind == "surface_changed" && c.details["pointer"] == "/$defs/Inner/type")
+        .unwrap();
+    assert_eq!(type_fact.same_edit_as, vec![parent.id.clone()]);
+    assert!(!type_fact.same_edit_as.contains(&pointer_target.id));
+    assert_same_edit_as_invariant(&changes);
+
+    // 5. Pointer-target only (`#/$defs/Event`): no type fact, no link field.
+    let old = json!({
+        "openapi": "3.1.0",
+        "info": {"title": "T", "version": "1"},
+        "paths": {"/things": {"post": {
+            "requestBody": {"content": {"application/json": {"schema": {"$ref": "#/$defs/Event"}}}},
+            "responses": {"200": {"description": "ok"}}
+        }}},
+        "$defs": {"Event": {"type": "object", "properties": {"id": {"type": "string"}}}}
+    });
+    let mut new = old.clone();
+    new["$defs"]["Event"]["properties"]["id"]["type"] = json!("integer");
+    let json_diff = openapi_json_diff(&old, &new);
+    assert!(
+        json_diff
+            .changes
+            .iter()
+            .all(|c| c.native_kind != "surface_changed")
+    );
+    assert!(json_diff.changes.iter().all(|c| c.same_edit_as.is_empty()));
+    assert!(
+        !serde_json::to_string(&json_diff)
+            .unwrap()
+            .contains("\"same_edit_as\"")
+    );
+    assert_same_edit_as_invariant(&json_diff.changes);
+
+    // 6. Deprecation, structural references, type added, type removed and
+    // unused edits: no link, key omitted.
+    let linked_specs = |old: Value, new: Value| {
+        let json_diff = openapi_json_diff(&old, &new);
+        assert!(
+            json_diff.changes.iter().all(|c| c.same_edit_as.is_empty()),
+            "{:#?}",
+            json_diff.changes
+        );
+        assert!(
+            !serde_json::to_string(&json_diff)
+                .unwrap()
+                .contains("\"same_edit_as\"")
+        );
+        assert_same_edit_as_invariant(&json_diff.changes);
+        json_diff.changes
+    };
+    // Deprecation: type deprecated_changed only.
+    let old = json!({
+        "openapi": "3.0.3",
+        "info": {"title": "T", "version": "1"},
+        "paths": {"/x": {"get": {"responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/S"}}}}}}}},
+        "components": {"schemas": {"S": {"type": "object", "properties": {"x": {"type": "string"}}}}}
+    });
+    let mut new = old.clone();
+    new["components"]["schemas"]["S"]["properties"]["x"]["deprecated"] = json!(true);
+    let deprecation = linked_specs(old, new);
+    assert!(
+        deprecation
+            .iter()
+            .any(|c| c.kind == ChangeKind::DeprecatedChanged)
+    );
+    assert!(
+        !deprecation
+            .iter()
+            .any(|c| c.native_kind == "component_schema_changed")
+    );
+    // Structural `references` fact.
+    let old = json!({
+        "openapi": "3.0.3",
+        "info": {"title": "T", "version": "1"},
+        "paths": {"/x": {"get": {"responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Wrap"}}}}}}}},
+        "components": {"schemas": {
+            "Wrap": {"type": "object", "properties": {"inner": {"$ref": "#/components/schemas/A"}}},
+            "A": {"type": "object", "properties": {"f": {"type": "string"}}},
+            "B": {"type": "object", "properties": {"f": {"type": "string"}}}
+        }}
+    });
+    let mut new = old.clone();
+    new["components"]["schemas"]["Wrap"]["properties"]["inner"] =
+        json!({"$ref": "#/components/schemas/B"});
+    let structural = linked_specs(old, new);
+    assert!(
+        structural
+            .iter()
+            .any(|c| c.native_kind == "surface_changed" && c.details["structural"] == "references")
+    );
+    // Type added.
+    let old = json!({
+        "openapi": "3.0.3",
+        "info": {"title": "T", "version": "1"},
+        "paths": {"/x": {"get": {"responses": {"200": {"description": "ok"}}}}},
+        "components": {"schemas": {}}
+    });
+    let mut new = old.clone();
+    new["components"]["schemas"]["Fresh"] = json!({"type": "object"});
+    let added = linked_specs(old, new);
+    assert!(added.iter().any(|c| c.kind == ChangeKind::TypeAdded));
+    // Type removed (unused).
+    let old = json!({
+        "openapi": "3.0.3",
+        "info": {"title": "T", "version": "1"},
+        "paths": {"/x": {"get": {"responses": {"200": {"description": "ok"}}}}},
+        "components": {"schemas": {"Unused": {"type": "object", "properties": {"x": {"type": "string"}}}}}
+    });
+    let new = json!({
+        "openapi": "3.0.3",
+        "info": {"title": "T", "version": "1"},
+        "paths": {"/x": {"get": {"responses": {"200": {"description": "ok"}}}}},
+        "components": {"schemas": {}}
+    });
+    let removed = linked_specs(old, new);
+    assert!(removed.iter().any(|c| c.kind == ChangeKind::TypeRemoved));
+    // Unused component edit: type Review fact with no component counterpart.
+    let old = json!({
+        "openapi": "3.0.3",
+        "info": {"title": "T", "version": "1"},
+        "paths": {"/x": {"get": {"responses": {"200": {"description": "ok"}}}}},
+        "components": {"schemas": {"Unused": {"type": "object", "properties": {"x": {"type": "string"}}}}}
+    });
+    let mut new = old.clone();
+    new["components"]["schemas"]["Unused"]["properties"]["x"]["type"] = json!("integer");
+    let unused = linked_specs(old, new);
+    assert!(
+        unused
+            .iter()
+            .any(|c| { c.native_kind == "surface_changed" && c.severity == Severity::Review })
+    );
+    assert!(
+        !unused
+            .iter()
+            .any(|c| c.native_kind == "component_schema_changed")
+    );
+
+    // 7. Serde round-trip; a JSON object without `same_edit_as` defaults to
+    // empty.
+    let (old, new) = swagger_widget_spec();
+    let full = openapi_json_diff(&old, &new);
+    let text = serde_json::to_string(&full).unwrap();
+    let round_tripped: contract::json::JsonDiff = serde_json::from_str(&text).unwrap();
+    assert_eq!(round_tripped.changes, full.changes);
+    assert_eq!(round_tripped.summary.breaking, full.summary.breaking);
+    assert_eq!(
+        round_tripped.summary.non_breaking,
+        full.summary.non_breaking
+    );
+    assert_eq!(round_tripped.summary.review, full.summary.review);
+    assert_eq!(
+        round_tripped.summary.operations_changed,
+        full.summary.operations_changed
+    );
+    assert!(
+        round_tripped
+            .changes
+            .iter()
+            .any(|c| !c.same_edit_as.is_empty())
+    );
+    let mut surface_value = serde_json::to_value(
+        full.changes
+            .iter()
+            .find(|c| c.native_kind == "surface_changed")
+            .unwrap(),
+    )
+    .unwrap();
+    let linked = surface_value["same_edit_as"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap().to_string())
+        .collect::<Vec<_>>();
+    assert_eq!(linked.len(), 1);
+    surface_value
+        .as_object_mut()
+        .unwrap()
+        .remove("same_edit_as");
+    let defaulted: contract::Change = serde_json::from_value(surface_value).unwrap();
+    assert!(defaulted.same_edit_as.is_empty());
+    assert_eq!(
+        &defaulted.id,
+        &full
+            .changes
+            .iter()
+            .find(|c| c.native_kind == "surface_changed")
+            .unwrap()
+            .id
+    );
+    // `contract::openapi::diff` equals `json::openapi(...).changes` (including
+    // the new field).
+    assert_openapi_diff_matches_json_changes(
+        "same_edit_as_round_trip",
+        &parse(&old),
+        &parse(&new),
+        vimanam::diff::EndpointMatching::Exact,
+        &[],
+    );
+}
+
+#[test]
+fn same_edit_as_excludes_boolean_child_keyword_and_ref_pointer_own_edits() {
+    // 3.1 boolean child keyword: component facts at /unevaluatedProperties,
+    // type fact at /unevaluatedProperties/not; no link, severity and summary
+    // unchanged.
+    let old = json!({
+        "openapi": "3.1.0",
+        "info": {"title": "t", "version": "1"},
+        "paths": {"/a": {"post": {
+            "requestBody": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/S"}}}},
+            "responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/S"}}}}}
+        }}},
+        "components": {"schemas": {"S": {"type": "object", "unevaluatedProperties": true}}}
+    });
+    let mut new = old.clone();
+    new["components"]["schemas"]["S"]["unevaluatedProperties"] = json!(false);
+    let json_diff = openapi_json_diff(&old, &new);
+    let components: Vec<_> = json_diff
+        .changes
+        .iter()
+        .filter(|c| c.native_kind == "component_schema_changed")
+        .collect();
+    assert_eq!(components.len(), 2, "{:#?}", json_diff.changes);
+    assert!(components.iter().all(|c| {
+        openapi_pointer(c) == "/types/S/unevaluatedProperties"
+            && c.severity == Severity::Review
+            && c.same_edit_as.is_empty()
+    }));
+    let type_fact = json_diff
+        .changes
+        .iter()
+        .find(|c| c.native_kind == "surface_changed")
+        .unwrap();
+    assert_eq!(
+        openapi_pointer(type_fact),
+        "/types/S/unevaluatedProperties/not"
+    );
+    assert_eq!(type_fact.details["pointer"], "/unevaluatedProperties/not");
+    assert_eq!(type_fact.severity, Severity::Review);
+    assert!(type_fact.same_edit_as.is_empty());
+    assert!(
+        serde_json::to_value(type_fact)
+            .unwrap()
+            .get("same_edit_as")
+            .is_none()
+    );
+    assert_eq!(json_diff.summary.operations_changed, 1);
+    assert_eq!(json_diff.summary.review, 3);
+    assert_eq!(json_diff.summary.breaking, 0);
+    assert_eq!(json_diff.summary.non_breaking, 0);
+    assert_same_edit_as_invariant(&json_diff.changes);
+
+    // `$ref` pointer own-edit (undeclared local `$ref` string): component and
+    // type facts share the pointer, but the `$ref` pointer is excluded as not
+    // normal; no link, severity and summary unchanged.
+    let old = json!({
+        "openapi": "3.0.3",
+        "info": {"title": "t", "version": "1"},
+        "paths": {"/a": {"post": {
+            "requestBody": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/S"}}}},
+            "responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/S"}}}}}
+        }}},
+        "components": {"schemas": {"S": {"type": "object", "properties": {"p": {"$ref": "#/components/schemas/Missing1"}}}}}
+    });
+    let mut new = old.clone();
+    new["components"]["schemas"]["S"]["properties"]["p"] =
+        json!({"$ref": "#/components/schemas/Missing2"});
+    let json_diff = openapi_json_diff(&old, &new);
+    let components: Vec<_> = json_diff
+        .changes
+        .iter()
+        .filter(|c| c.native_kind == "component_schema_changed")
+        .collect();
+    assert_eq!(components.len(), 2, "{:#?}", json_diff.changes);
+    assert!(components.iter().all(|c| {
+        openapi_pointer(c) == "/types/S/properties/p/$ref"
+            && c.severity == Severity::Review
+            && c.same_edit_as.is_empty()
+    }));
+    let type_fact = json_diff
+        .changes
+        .iter()
+        .find(|c| {
+            c.native_kind == "surface_changed"
+                && c.details["pointer"] == "/properties/p/$ref"
+                && c.details.get("structural").is_none()
+        })
+        .unwrap();
+    assert_eq!(openapi_pointer(type_fact), "/types/S/properties/p/$ref");
+    assert_eq!(type_fact.severity, Severity::Review);
+    assert!(type_fact.same_edit_as.is_empty());
+    assert!(
+        serde_json::to_value(type_fact)
+            .unwrap()
+            .get("same_edit_as")
+            .is_none()
+    );
+    assert_eq!(json_diff.summary.operations_changed, 1);
+    assert_eq!(json_diff.summary.review, 4);
+    assert_eq!(json_diff.summary.breaking, 0);
+    assert_eq!(json_diff.summary.non_breaking, 0);
+    assert_same_edit_as_invariant(&json_diff.changes);
+}
+
+#[test]
+fn fail_closed_component_facts_are_never_linked() {
+    let fixture = |name: &str| {
+        format!(
+            "{}/formal/refdiff/cases/r8-bad-def-oneside-resp.{name}.json",
+            env!("CARGO_MANIFEST_DIR")
+        )
+    };
+    let old = vimanam::parse_openapi(fixture("old")).unwrap();
+    let new = vimanam::parse_openapi(fixture("new")).unwrap();
+    let json_diff = contract::json::openapi(&old, &new, None, "a", "b").unwrap();
+    let unparsed: Vec<_> = json_diff
+        .changes
+        .iter()
+        .filter(|c| c.native_kind == "unparsed_definition_changed")
+        .collect();
+    assert_eq!(unparsed.len(), 2, "{:#?}", json_diff.changes);
+    assert!(
+        json_diff
+            .changes
+            .iter()
+            .any(|c| { c.native_kind == "surface_changed" && c.kind == ChangeKind::TypeRemoved })
+    );
+    assert!(json_diff.changes.iter().all(|c| c.same_edit_as.is_empty()));
+    assert!(
+        !serde_json::to_string(&json_diff)
+            .unwrap()
+            .contains("\"same_edit_as\"")
+    );
+    assert_same_edit_as_invariant(&json_diff.changes);
+    for fact in &json_diff.changes {
+        for target in &fact.same_edit_as {
+            let target = json_diff.changes.iter().find(|c| &c.id == target).unwrap();
+            assert_ne!(target.native_kind, "unparsed_definition_changed");
+            assert_ne!(target.native_kind, "expansion_cut");
+        }
+    }
+    assert_eq!(json_diff.warnings.len(), 1);
+    assert_eq!(json_diff.warnings[0].code, "unparsed_definition");
+    assert_eq!(json_diff.summary.operations_changed, 1);
+    assert_eq!(json_diff.summary.breaking, 2);
+    assert_eq!(json_diff.summary.non_breaking, 0);
+    assert_eq!(json_diff.summary.review, 1);
+}
+
+#[test]
+fn same_edit_as_links_each_of_many_distinct_edits_one_to_one() {
+    let properties: serde_json::Map<String, Value> = (0..94)
+        .map(|i| (format!("p{i}"), json!({"type": "string"})))
+        .collect();
+    let old = json!({
+        "swagger": "2.0",
+        "info": {"title": "W", "version": "1"},
+        "paths": {
+            "/v1/widgets": {
+                "post": {
+                    "parameters": [{
+                        "name": "body",
+                        "in": "body",
+                        "schema": {"$ref": "#/definitions/v1Widget"}
+                    }],
+                    "responses": {"200": {"description": "ok"}}
+                }
+            }
+        },
+        "definitions": {"v1Widget": {"type": "object", "properties": properties}}
+    });
+    let mut new = old.clone();
+    new["definitions"]["v1Widget"]["properties"] = json!({});
+    let json_diff = openapi_json_diff(&old, &new);
+    let components: Vec<_> = json_diff
+        .changes
+        .iter()
+        .filter(|c| c.native_kind == "component_schema_changed")
+        .collect();
+    let surfaces: Vec<_> = json_diff
+        .changes
+        .iter()
+        .filter(|c| c.native_kind == "surface_changed")
+        .collect();
+    assert_eq!(components.len(), 94, "{}", json_diff.changes.len());
+    assert_eq!(surfaces.len(), 94, "{}", json_diff.changes.len());
+    let mut targets = std::collections::BTreeSet::new();
+    for surface in &surfaces {
+        assert_eq!(surface.same_edit_as.len(), 1, "{surface:#?}");
+        let target_id = &surface.same_edit_as[0];
+        assert_ne!(target_id, &surface.id);
+        assert!(targets.insert(target_id.clone()), "shared target ID");
+        let target = components
+            .iter()
+            .find(|c| &c.id == target_id)
+            .unwrap_or_else(|| panic!("link target {target_id} is not a component fact"));
+        assert_eq!(target.subject, surface.subject);
+        assert_eq!(target.kind, surface.kind);
+        assert_eq!(openapi_pointer(target), openapi_pointer(surface));
+        assert_eq!(
+            target.details["schema_change"]["pointer"],
+            surface.details["pointer"]
+        );
+    }
+    assert_eq!(targets.len(), 94);
+    assert_eq!(json_diff.summary.operations_changed, 1);
+    assert_eq!(json_diff.summary.breaking, 188);
+    assert_eq!(json_diff.summary.non_breaking, 0);
+    assert_eq!(json_diff.summary.review, 0);
+    assert!(json_diff.has_breaking());
+    assert_same_edit_as_invariant(&json_diff.changes);
 }
