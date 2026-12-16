@@ -321,6 +321,13 @@ pub struct Change {
     /// empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub uses: Vec<String>,
+    /// Context, not identity: IDs (`vc2_...`) of the normal OpenAPI
+    /// `component_schema_changed` facts emitted for the same edit (same
+    /// component, same schema-relative pointer, compatible before/after) as this
+    /// independent named-type fact. Sorted ascending and deduplicated. Excluded
+    /// from the ID and omitted when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub same_edit_as: Vec<String>,
     /// Opt-in operation vendor-extension metadata (`diff --include-extensions`),
     /// carrying `before` and/or `after` maps for the affected operation.
     /// Excluded from [`change_id`] and omitted when empty.
@@ -329,8 +336,9 @@ pub struct Change {
 }
 
 impl Change {
-    /// Recompute the stable ID. Severity, impacts, native display details and
-    /// `uses` are excluded; subject, neutral kind and fact details are hashed.
+    /// Recompute the stable ID. Severity, impacts, native display details,
+    /// `uses` and `same_edit_as` are excluded; subject, neutral kind and fact
+    /// details are hashed.
     pub fn refresh_id(&mut self) {
         self.id = change_id(self);
     }
@@ -741,6 +749,7 @@ fn push(
         native_kind: "surface_changed".into(),
         details,
         uses: Vec::new(),
+        same_edit_as: Vec::new(),
         extensions: None,
     };
     change.refresh_id();

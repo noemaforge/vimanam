@@ -161,6 +161,7 @@ fn change(kind: ChangeKind, pointer: &str, severity: Severity, impacts: Vec<Stri
         native_kind: String::new(),
         details: json!({ "pointer": pointer }),
         uses: Vec::new(),
+        same_edit_as: Vec::new(),
         extensions: None,
     }
 }

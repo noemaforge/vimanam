@@ -152,6 +152,11 @@ pub(super) fn compare_aligned(
     let mut changes = vec![];
     let mut use_id_cache: HashMap<&diff::SchemaUse, String> = HashMap::new();
     let mut use_ops: HashMap<String, (String, String)> = HashMap::new();
+    // (component.old, schema pointer) -> one slot per index-eligible legacy edit, in legacy order.
+    // `Some(id)` only for a normal emitted component fact; `None` for deprecation, fail-closed or
+    // pointer-target entries that still populate the severity index.
+    type CapturedIds<'l> = HashMap<(&'l str, &'l str), Vec<Option<String>>>;
+    let mut captured_ids: CapturedIds<'_> = HashMap::new();
 
     for change in &legacy.changes {
         use diff::ChangeKind as K;
@@ -164,6 +169,9 @@ pub(super) fn compare_aligned(
             uses,
         } = &change.kind
         {
+            let own_edit = component.old == component.new
+                && !is_schema_keyword_pointer(&value.pointer, "$ref");
+            let mut emitted_id = None;
             // Deprecation under keywords the legacy canonicalizer does not
             // walk is reported by the independent type facts.
             if !is_schema_deprecation_pointer(&value.pointer) {
@@ -171,7 +179,7 @@ pub(super) fn compare_aligned(
                 // fact per reaching use, so it cannot be born unresolved.
                 let pointer_target = resolver.old.is_pointer(&component.old)
                     || resolver.new.is_pointer(&component.new);
-                changes.extend(component_fact(
+                let facts = component_fact(
                     component,
                     *direction,
                     *negated,
@@ -182,7 +190,18 @@ pub(super) fn compare_aligned(
                     pointer_target,
                     &mut use_id_cache,
                     &mut use_ops,
-                ));
+                );
+                if !pointer_target && fail_closed.is_none() && own_edit {
+                    debug_assert_eq!(facts.len(), 1);
+                    emitted_id = facts.first().map(|fact| fact.id.clone());
+                }
+                changes.extend(facts);
+            }
+            if own_edit {
+                captured_ids
+                    .entry((component.old.as_str(), value.pointer.as_str()))
+                    .or_default()
+                    .push(emitted_id);
             }
             continue;
         }
@@ -345,6 +364,7 @@ pub(super) fn compare_aligned(
             },
             details,
             uses: Vec::new(),
+            same_edit_as: Vec::new(),
             extensions: None,
         };
         c.refresh_id();
@@ -369,6 +389,7 @@ pub(super) fn compare_aligned(
                 native_kind: "surface_changed".into(),
                 details: json!({}),
                 uses: Vec::new(),
+                same_edit_as: Vec::new(),
                 extensions: None,
             };
             fact.refresh_id();
@@ -377,7 +398,12 @@ pub(super) fn compare_aligned(
     }
 
     // Built lazily only when at least one surviving modified Type emits edits.
-    type TypeEditIndex<'l> = HashMap<(&'l str, &'l str), Vec<(Value, Severity)>>;
+    struct TypeEditEntry {
+        schema_change: Value,
+        severity: Severity,
+        component_fact_id: Option<String>,
+    }
+    type TypeEditIndex<'l> = HashMap<(&'l str, &'l str), Vec<TypeEditEntry>>;
     let mut by_type_edit: Option<TypeEditIndex<'_>> = None;
 
     for name in old.schemas.keys() {
@@ -393,6 +419,7 @@ pub(super) fn compare_aligned(
                 native_kind: "surface_changed".into(),
                 details: json!({}),
                 uses: Vec::new(),
+                same_edit_as: Vec::new(),
                 extensions: None,
             };
             fact.refresh_id();
@@ -426,6 +453,7 @@ pub(super) fn compare_aligned(
         if !values.is_empty() {
             let index = by_type_edit.get_or_insert_with(|| {
                 let mut map: TypeEditIndex<'_> = HashMap::new();
+                let mut captured_cursor: HashMap<(&str, &str), usize> = HashMap::new();
                 for change in &legacy.changes {
                     let diff::ChangeKind::ComponentSchemaChanged {
                         component,
@@ -441,12 +469,17 @@ pub(super) fn compare_aligned(
                     {
                         continue;
                     }
-                    map.entry((component.old.as_str(), edit.pointer.as_str()))
-                        .or_default()
-                        .push((
-                            json!(diff::json::json_schema_change(edit)),
-                            verdict(diff::severity(change)),
-                        ));
+                    let key = (component.old.as_str(), edit.pointer.as_str());
+                    let cursor = captured_cursor.entry(key).or_insert(0);
+                    let component_fact_id = captured_ids
+                        .get(&key)
+                        .and_then(|slots| slots.get(*cursor).cloned().flatten());
+                    *cursor += 1;
+                    map.entry(key).or_default().push(TypeEditEntry {
+                        schema_change: json!(diff::json::json_schema_change(edit)),
+                        severity: verdict(diff::severity(change)),
+                        component_fact_id,
+                    });
                 }
                 map
             });
@@ -473,15 +506,22 @@ pub(super) fn compare_aligned(
                         || (enum_keyword
                             && compatible_enum_presence(left) == compatible_enum_presence(right))
                 };
-                let severities = index
+                let matched: Vec<&TypeEditEntry> = index
                     .get(&(name.as_str(), value.pointer.as_str()))
                     .into_iter()
                     .flatten()
-                    .filter(|(edit, _)| {
-                        matches(&edit["before"], &before) && matches(&edit["after"], &after)
+                    .filter(|entry| {
+                        matches(&entry.schema_change["before"], &before)
+                            && matches(&entry.schema_change["after"], &after)
                     })
-                    .map(|(_, severity)| *severity);
-                let severity = named_type_severity(severities);
+                    .collect();
+                let severity = named_type_severity(matched.iter().map(|entry| entry.severity));
+                let mut same_edit_as: Vec<String> = matched
+                    .iter()
+                    .filter_map(|entry| entry.component_fact_id.clone())
+                    .collect();
+                same_edit_as.sort_unstable();
+                same_edit_as.dedup();
                 let details = json!({
                     "pointer": value.pointer,
                     "before": before,
@@ -503,6 +543,7 @@ pub(super) fn compare_aligned(
                     native_kind: "surface_changed".into(),
                     details,
                     uses: Vec::new(),
+                    same_edit_as,
                     extensions: None,
                 };
                 fact.refresh_id();
@@ -540,6 +581,7 @@ pub(super) fn compare_aligned(
                     "after": after_refs
                 }),
                 uses: Vec::new(),
+                same_edit_as: Vec::new(),
                 extensions: None,
             };
             fact.refresh_id();
@@ -561,6 +603,7 @@ pub(super) fn compare_aligned(
                 native_kind: "surface_changed".into(),
                 details: json!({}),
                 uses: Vec::new(),
+                same_edit_as: Vec::new(),
                 extensions: None,
             };
             fact.refresh_id();
@@ -581,6 +624,7 @@ pub(super) fn compare_aligned(
                 native_kind: "surface_changed".into(),
                 details: json!({}),
                 uses: Vec::new(),
+                same_edit_as: Vec::new(),
                 extensions: None,
             };
             fact.refresh_id();
@@ -652,6 +696,7 @@ pub(super) fn compare_aligned(
                         "after": new_svc_ids
                     }),
                     uses: Vec::new(),
+                    same_edit_as: Vec::new(),
                     extensions: None,
                 };
                 fact.refresh_id();
@@ -756,6 +801,7 @@ pub(super) fn compare_aligned(
                             "after": after
                         }),
                         uses: Vec::new(),
+                        same_edit_as: Vec::new(),
                         extensions: None,
                     };
                     fact.refresh_id();
@@ -850,6 +896,7 @@ pub(super) fn compare_aligned(
                             "after": after
                         }),
                         uses: Vec::new(),
+                        same_edit_as: Vec::new(),
                         extensions: None,
                     };
                     fact.refresh_id();
@@ -918,6 +965,7 @@ pub(super) fn compare_aligned(
                         "after": after
                     }),
                     uses: Vec::new(),
+                    same_edit_as: Vec::new(),
                     extensions: None,
                 };
                 fact.refresh_id();
@@ -1212,6 +1260,7 @@ pub(super) fn compare_aligned(
                         json!({"before":before,"after":after,"confidence":confidence,"evidence_rule":rule})
                     },
                     uses: Vec::new(),
+                    same_edit_as: Vec::new(),
                     extensions: None,
                 };
                 c.refresh_id();

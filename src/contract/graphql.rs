@@ -2217,6 +2217,7 @@ impl Facts<'_> {
             native_kind: native_kind.into(),
             details,
             uses: Vec::new(),
+            same_edit_as: Vec::new(),
             extensions: None,
         };
         change.refresh_id();

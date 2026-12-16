@@ -124,6 +124,7 @@ pub(super) fn component_fact<'u>(
                     native_kind: native_kind.clone(),
                     details: details.clone(),
                     uses: Vec::new(),
+                    same_edit_as: Vec::new(),
                     extensions: None,
                 };
                 fact.refresh_id();
@@ -149,6 +150,7 @@ pub(super) fn component_fact<'u>(
         native_kind,
         details,
         uses: ids,
+        same_edit_as: Vec::new(),
         extensions: None,
     };
     fact.refresh_id();
@@ -296,6 +298,7 @@ pub(super) fn component_deprecation_facts(
                     details
                 },
                 uses: uses.clone(),
+                same_edit_as: Vec::new(),
                 extensions: None,
             };
             // The new type's own fact already says the same (B gained the
@@ -506,6 +509,7 @@ pub(super) fn append_deprecation_facts(
             native_kind: "schema_deprecation".into(),
             details,
             uses: Vec::new(),
+            same_edit_as: Vec::new(),
             extensions: None,
         };
         change.refresh_id();
