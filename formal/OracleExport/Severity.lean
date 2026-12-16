@@ -283,17 +283,40 @@ def nullBranchJson (s : NullBranch.Spec) : Json :=
           Json.mkObj [("type", toJson "null")]])]
       | some false => [("anyOf", toJson #[Json.mkObj [("minLength", toJson (1 : Nat))]])]
       | none => []) ++
+    (match s.oneOf with
+      | some true => [("oneOf", toJson #[Json.mkObj [("minLength", toJson (1 : Nat))],
+          Json.mkObj [("type", toJson "null")]])]
+      | some false => [("oneOf", toJson #[Json.mkObj [("minLength", toJson (1 : Nat))]])]
+      | none => []) ++
     (if s.hasType then [("type", toJson "string")] else []) ++
     (if s.otherRejecting then [("allOf", toJson #[Json.mkObj []])] else []))
 
-def nullBranchSpecs : List NullBranch.Spec :=
+def nullBranchSpecs (oneOfs : List (Option Bool)) : List NullBranch.Spec :=
   ([none, some true, some false] : List (Option Bool)).flatMap fun nu =>
     ([none, some true, some false] : List (Option Bool)).flatMap fun ao =>
-      [false, true].flatMap fun ht => [false, true].map fun rj => ⟨nu, ao, ht, rj⟩
+      oneOfs.flatMap fun oo =>
+        [false, true].flatMap fun ht => [false, true].map fun rj => ⟨nu, ao, oo, ht, rj⟩
+
+/-- Every pair without a `oneOf`, then a third of the pairs in which exactly
+one side writes one (the weak witness), in both directions. -/
+def nullBranchPairs : List (NullBranch.Spec × NullBranch.Spec) :=
+  let plain := nullBranchSpecs [none]
+  let withOneOf := nullBranchSpecs [some true, some false]
+  -- Every third one-sided pair, by position: enough to pair each spec with
+  -- a dozen partners without tripling the vector file.
+  let third (ps : List (NullBranch.Spec × NullBranch.Spec)) :=
+    (ps.zipIdx.filter fun (_, i) => i % 3 == 0).map (·.1)
+  plain.flatMap (fun o => plain.map fun n => (o, n)) ++
+  third (plain.flatMap fun o => withOneOf.map fun n => (o, n)) ++
+  third (withOneOf.flatMap fun o => plain.map fun n => (o, n)) ++
+  -- The same `oneOf` on both sides: no record stands for the keyword.
+  withOneOf.map (fun o => (o, { o with nullable := none })) ++
+  withOneOf.map (fun o => ({ o with nullable := none }, o))
 
 def nullBranchCases : List Json :=
-  nullBranchSpecs.flatMap fun o => nullBranchSpecs.map fun n =>
-    case (toJson #[nullBranchJson o, nullBranchJson n]) (ratedJson (NullBranch.report o n))
+  nullBranchPairs.map fun (o, n) =>
+    case (toJson #[nullBranchJson o, nullBranchJson n])
+      (ratedJson (NullBranch.report o n ++ NullBranch.oneOfReport o.oneOf n.oneOf))
 
 def seed : UInt64 := 0x5EEDD1FF
 
@@ -315,7 +338,7 @@ def vectors : Vectors :=
         "Changed with equal values is not emitted: diff_values never produces one, and a schema-position Val is the assertion class, so the boolean-ness a keyword row would read from it is not representable. The retarget record (changed other other) is emitted explicitly.",
         "enum_report: the enum keyword of a root schema, old and new each absent (null) or a list of distinct integers; output is [pointer, kind, request verdict, response verdict] per reported change, in order.",
         "enum_const: [old, new] schema objects holding only enum and const (EnumConst.Spec); output is [pointer, tag, request verdict, response verdict] per reported change, in order.",
-        "null_branch: [old, new] schema objects built from NullBranch.Spec (type: \"string\" for hasType, allOf: [{}] for otherRejecting); output is the records at /nullable only, as [pointer, tag, request verdict, response verdict]."
+        "null_branch: [old, new] schema objects built from NullBranch.Spec (type: \"string\" for hasType, allOf: [{}] for otherRejecting); oneOf with or without the null branch); output is the records at /nullable, then the record at /oneOf itself, as [pointer, tag, request verdict, response verdict]."
       ]
       fns := [
         { lean := "Severity.namedTypeSeverity", rust := "contract::named_type_severity",

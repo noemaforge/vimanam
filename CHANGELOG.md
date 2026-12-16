@@ -27,18 +27,22 @@ IDs; every other fact keeps its ID.
   a `{"type": "null"}` branch of `anyOf`, the OpenAPI 3.0 → 3.1 rewrite of a
   nullable `allOf` wrapper (#266). The request side was rated Breaking. The
   composition rewrite is still reported for review. The rule applies only when
-  no keyword beside the `anyOf` could still reject `null`; with one, or with a
-  `oneOf` branch, the `nullable` change is reported as before.
+  no keyword beside the `anyOf` could still reject `null`; with one, the
+  `nullable` change is reported as before. Moved into a `oneOf` branch that
+  only one side writes, the `nullable` change is not rated (whether `null` is
+  admitted depends on the other branches) and the `oneOf` rewrite is the
+  finding to review. Neither rule applies at the root of a component for a use
+  that reaches it through a `$ref` with sibling keywords the rules read.
 
 ### Added
 
 - Formal models `EnumConst.lean` and `NullBranch.lean` prove the two rules
-  above against the meaning of the keywords, and 1,872 vectors generated from
+  above against the meaning of the keywords, and 3,744 vectors generated from
   them are replayed through the Rust in `cargo test`.
 - `--split` and `--output-mode skill` accept an output directory below a
   symlinked directory, such as `/tmp` or `/var` on macOS (#264). A symlinked
-  output directory, and a symlink inside the tree Vimanam manages, are still
-  refused.
+  output directory, a symlink inside the tree Vimanam manages, and any
+  symlinked ancestor of a path that contains `..` are still refused.
 
 ## [2.7.0] - 2026-12-16
 

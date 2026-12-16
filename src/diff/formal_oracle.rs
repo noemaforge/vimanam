@@ -341,11 +341,15 @@ fn replay(rust: &str, cases: &[Value], seen: &mut BTreeSet<&'static str>) -> Vec
                 let nullable_only = rust.ends_with("nullable keyword");
                 let mut out = Vec::new();
                 diff_values(&input[0], &input[1], &mut String::new(), &mut out);
+                if nullable_only {
+                    // The model reports `nullable`, then the `oneOf` keyword.
+                    out.retain(|change| {
+                        change.pointer == "/nullable" || change.pointer == "/oneOf"
+                    });
+                    out.sort_by_key(|change| change.pointer != "/nullable");
+                }
                 Value::Array(
                     out.into_iter()
-                        .filter(|value_change| {
-                            !nullable_only || value_change.pointer == "/nullable"
-                        })
                         .map(|value_change| {
                             let request = rate(
                                 ChangeKind::RequestSchemaChanged {

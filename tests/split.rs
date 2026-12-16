@@ -521,6 +521,11 @@ fn symlinked_directory_above_the_output_is_allowed() {
     assert!(actual.join("docs").join("index.md").exists());
     // A second run reads the manifest through the same link and stays clean.
     command(REFS, &directory, "endpoint").assert().success();
+    // `link/..` resolves through the link, to the parent of what it points
+    // at: with a `..` in the path every ancestor is still checked.
+    let through = link.join("..").join("elsewhere");
+    command(REFS, &through, "endpoint").assert().failure();
+    assert!(!root.join("elsewhere").exists());
 }
 
 #[test]

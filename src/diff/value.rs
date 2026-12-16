@@ -563,7 +563,7 @@ pub(crate) fn diff_set_member(
 ) {
     let mut path = set_pointer.to_string();
     push_segment(&mut path, &set_element_segment(member));
-    diff_nodes(old, new, Node::Opaque, &mut path, out);
+    diff_nodes(old, new, Node::Opaque, false, &mut path, out);
 }
 
 /// One `required`/`enum` member rewritten without changing what it resolves
@@ -625,7 +625,47 @@ fn push_segment(path: &mut String, segment: &str) -> usize {
 /// at the extra indices (`/allOf/2`) and a shorter one `Removed`. Scalars that
 /// differ are `Changed`.
 pub(crate) fn diff_values(old: &Value, new: &Value, path: &mut String, out: &mut Vec<ValueChange>) {
-    diff_nodes(old, new, Node::Schema, path, out);
+    diff_nodes(old, new, Node::Schema, false, path, out);
+}
+
+/// [`diff_values`] with the root object's keywords compared one by one: the
+/// rules that read two keywords together ([`Respelled`]) are off at the root
+/// and on everywhere beneath it. For the root of a shared component as a use
+/// sees it through an overlay (a `$ref` with sibling keywords, see
+/// [`overlay_voids_respelling`]).
+pub(crate) fn diff_values_plain_root(
+    old: &Value,
+    new: &Value,
+    path: &mut String,
+    out: &mut Vec<ValueChange>,
+) {
+    diff_nodes(old, new, Node::Schema, true, path, out);
+}
+
+/// Whether [`diff_values`] applies a [`Respelled`] rule at the root of this
+/// pair, so that [`diff_values_plain_root`] could report something else.
+pub(crate) fn root_respelled(old: &Value, new: &Value) -> bool {
+    match (object_form(old).as_ref(), object_form(new).as_ref()) {
+        (Value::Object(old), Value::Object(new)) => {
+            let respelled = Respelled::of(old, new);
+            respelled.value_sets.is_some()
+                || (respelled.nullability && old.get("nullable") != new.get("nullable"))
+        }
+        _ => false,
+    }
+}
+
+/// Whether sibling keywords beside a `$ref` (an edge's mask) void the
+/// [`Respelled`] rules at the root of the component it points at. The rules
+/// read the object the component declares, but the schema in force there is
+/// the overlay merged over it: a sibling `type` can reject the `null` a branch
+/// admits, and a sibling `enum` replaces the one a `const` was narrowing. Any
+/// keyword either rule reads voids both.
+pub(crate) fn overlay_voids_respelling(mask: &[String]) -> bool {
+    mask.iter().any(|key| {
+        matches!(key.as_str(), "enum" | "const" | "nullable" | "anyOf")
+            || NULL_REJECTING.contains(&key.as_str())
+    })
 }
 
 /// [`diff_values`] starting at an opaque node (matching how `diff_values` walks
@@ -637,10 +677,19 @@ pub(crate) fn diff_opaque_values(
     path: &mut String,
     out: &mut Vec<ValueChange>,
 ) {
-    diff_nodes(old, new, Node::Opaque, path, out);
+    diff_nodes(old, new, Node::Opaque, false, path, out);
 }
 
-fn diff_nodes(old: &Value, new: &Value, node: Node, path: &mut String, out: &mut Vec<ValueChange>) {
+/// `plain` turns the [`Respelled`] rules off at this node only; children are
+/// always compared with them on.
+fn diff_nodes(
+    old: &Value,
+    new: &Value,
+    node: Node,
+    plain: bool,
+    path: &mut String,
+    out: &mut Vec<ValueChange>,
+) {
     if old == new {
         return;
     }
@@ -692,7 +741,7 @@ fn diff_nodes(old: &Value, new: &Value, node: Node, path: &mut String, out: &mut
     }
     match (walk_old.as_ref(), walk_new.as_ref()) {
         (Value::Object(old_map), Value::Object(new_map)) => {
-            let respelled = if node == Node::Schema {
+            let respelled = if node == Node::Schema && !plain {
                 Respelled::of(old_map, new_map)
             } else {
                 Respelled::default()
@@ -711,8 +760,10 @@ fn diff_nodes(old: &Value, new: &Value, node: Node, path: &mut String, out: &mut
                 let child = node.child(key);
                 let mark = push_segment(path, key);
                 match (new_map.get(key), empty_counterpart(child, old_child)) {
-                    (Some(new_child), _) => diff_nodes(old_child, new_child, child, path, out),
-                    (None, Some(empty)) => diff_nodes(old_child, &empty, child, path, out),
+                    (Some(new_child), _) => {
+                        diff_nodes(old_child, new_child, child, false, path, out)
+                    }
+                    (None, Some(empty)) => diff_nodes(old_child, &empty, child, false, path, out),
                     (None, None) => out.push(ValueChange {
                         pointer: path.clone(),
                         kind: ValueChangeKind::Removed(old_child.clone()),
@@ -727,7 +778,7 @@ fn diff_nodes(old: &Value, new: &Value, node: Node, path: &mut String, out: &mut
                 let child = node.child(key);
                 let mark = push_segment(path, key);
                 match empty_counterpart(child, new_child) {
-                    Some(empty) => diff_nodes(&empty, new_child, child, path, out),
+                    Some(empty) => diff_nodes(&empty, new_child, child, false, path, out),
                     None => out.push(ValueChange {
                         pointer: path.clone(),
                         kind: ValueChangeKind::Added(new_child.clone()),
@@ -745,7 +796,14 @@ fn diff_nodes(old: &Value, new: &Value, node: Node, path: &mut String, out: &mut
                 let segment = index.to_string();
                 let child = node.child(&segment);
                 let mark = push_segment(path, &segment);
-                diff_nodes(&old_items[index], &new_items[index], child, path, out);
+                diff_nodes(
+                    &old_items[index],
+                    &new_items[index],
+                    child,
+                    false,
+                    path,
+                    out,
+                );
                 path.truncate(mark);
             }
             for (index, item) in old_items.iter().enumerate().skip(common) {
@@ -792,7 +850,10 @@ struct Respelled<'a> {
     /// is `nullable: true` on one side and a `{"type": "null"}` branch of
     /// `anyOf` on the other, the OpenAPI 3.0 → 3.1 migration of a nullable
     /// wrapper. `NullBranch.lean` proves the dropped record could only have
-    /// said that `null` came or went (`skip_sound`).
+    /// said that `null` came or went (`skip_sound`). Also set when a side's
+    /// witness is a one-sided `oneOf` branch ([`may_admit_null`]): whether
+    /// `null` is admitted cannot be told, and the `/oneOf` record that is
+    /// always reported then is the Review verdict for it.
     nullability: bool,
 }
 
@@ -810,7 +871,8 @@ impl<'a> Respelled<'a> {
         };
         Respelled {
             value_sets,
-            nullability: admits_null(old) && admits_null(new),
+            nullability: (admits_null(old) || may_admit_null(old, new))
+                && (admits_null(new) || may_admit_null(new, old)),
         }
     }
 
@@ -878,22 +940,50 @@ const NULL_REJECTING: [&str; 10] = [
 /// Whether one schema object positively admits `null`
 /// (`NullBranch.lean`'s `positive`): it writes `nullable: true`, or it writes
 /// an `anyOf` with a branch that is exactly `{"type": "null"}` and no keyword
-/// that could still reject `null`. A `oneOf` branch is no witness: `oneOf`
-/// rejects `null` when another branch admits it too.
+/// that could still reject `null`.
 fn admits_null(schema: &Map<String, Value>) -> bool {
     if schema.get("nullable") == Some(&Value::Bool(true)) {
         return true;
     }
+    has_null_branch(schema, "anyOf") && !NULL_REJECTING.iter().any(|key| schema.contains_key(*key))
+}
+
+/// Whether `schema` may admit `null` through a `oneOf` branch that only it
+/// writes (`NullBranch.lean`'s `weak`). `oneOf: [X, {"type": "null"}]` admits
+/// `null` unless `X` does too, which cannot be told here (`X` is usually a
+/// reference). So the `nullable` keyword cannot be rated either way, and it
+/// need not be: `other` has no `oneOf`, so the walk reports this one whole at
+/// `/oneOf`, which is Review in both directions
+/// (`NullBranch.weak_skip_is_review`). Nothing else in `schema` may reject
+/// `null`.
+fn may_admit_null(schema: &Map<String, Value>, other: &Map<String, Value>) -> bool {
+    !other.contains_key("oneOf")
+        && has_null_branch(schema, "oneOf")
+        && (!schema.contains_key("anyOf") || has_null_branch(schema, "anyOf"))
+        && !NULL_REJECTING
+            .iter()
+            .any(|key| *key != "oneOf" && schema.contains_key(*key))
+}
+
+/// Whether `key` (`anyOf`/`oneOf`) has a branch that is `{"type": "null"}`.
+fn has_null_branch(schema: &Map<String, Value>, key: &str) -> bool {
     schema
-        .get("anyOf")
+        .get(key)
         .and_then(Value::as_array)
         .is_some_and(|branches| branches.iter().any(is_null_type))
-        && !NULL_REJECTING.iter().any(|key| schema.contains_key(*key))
 }
 
 fn is_null_type(branch: &Value) -> bool {
+    // Annotations beside `type` assert nothing. The legacy path strips them
+    // before the walk (`canonicalize_schema_value`); the v2 type facts keep
+    // `deprecated`, and must read the branch the same way.
     matches!(branch, Value::Object(map)
-        if map.len() == 1 && map.get("type") == Some(&Value::String("null".into())))
+        if map.get("type") == Some(&Value::String("null".into()))
+            && map.keys().all(|key| key == "type" || is_annotation(key)))
+}
+
+fn is_annotation(key: &str) -> bool {
+    key.starts_with("x-") || crate::utils::ANNOTATION_KEYS.contains(&key)
 }
 
 /// Set difference for `required`/`enum`: members only in `old` are `Removed`,
@@ -1146,12 +1236,39 @@ mod tests {
             let changes = value_changes(&old, &new);
             assert!(changes.contains(&removed_nullable), "{new}: {changes:?}");
         }
-        // `oneOf` rejects `null` when another branch admits it as well.
+        // The same `oneOf` on both sides leaves no record to stand for the
+        // `nullable` change, so its own row applies.
         let one_of = json!({"oneOf": [{}, {"type": "null"}]});
-        assert!(value_changes(&old, &one_of).contains(&removed_nullable));
+        let mut nullable_one_of = one_of.clone();
+        nullable_one_of["nullable"] = json!(true);
+        assert_eq!(
+            value_changes(&nullable_one_of, &one_of),
+            vec![removed_nullable.clone()]
+        );
         // A keyword that only constrains another type lets `null` through.
         let harmless = json!({"minLength": 1, "anyOf": [{"type": "string"}, {"type": "null"}]});
         assert!(!value_changes(&old, &harmless).contains(&removed_nullable));
+    }
+
+    /// `oneOf: [X, {"type": "null"}]` admits `null` unless `X` does too, which
+    /// is not known here. When only one side writes the `oneOf`, the
+    /// `nullable` keyword is not rated: the `/oneOf` record is reported and is
+    /// Review in both directions, so the rewrite is neither Breaking nor
+    /// silent.
+    #[test]
+    fn nullable_moved_into_a_one_sided_one_of_branch_is_left_to_review() {
+        let wrapper = json!({"nullable": true, "allOf": [{"type": "string"}]});
+        let branches = json!({"oneOf": [{"type": "string"}, {"type": "null"}]});
+        for (old, new) in [(&wrapper, &branches), (&branches, &wrapper)] {
+            let changes = value_changes(old, new);
+            assert!(changes.iter().all(|change| change.pointer != "/nullable"));
+            let one_of = changes
+                .iter()
+                .find(|change| change.pointer == "/oneOf")
+                .expect("the one-sided oneOf is reported whole");
+            assert_eq!(request(one_of.clone()), Severity::Review);
+            assert_eq!(response(one_of.clone()), Severity::Review);
+        }
     }
 
     /// Without a branch that admits `null`, or with `nullable: false`, the

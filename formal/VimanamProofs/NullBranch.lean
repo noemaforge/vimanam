@@ -29,11 +29,23 @@ keyword's own row.
 A side *positively admits* `null` when it writes `nullable: true`, or when it
 writes an `anyOf` with a branch that is exactly `{"type": "null"}` and no other
 keyword that could reject `null` (`rejecting`: `type`, `enum`, `const`,
-`allOf`, `oneOf`, `not`, `$ref`, `if`, `$dynamicRef`, `$recursiveRef`). The
-`nullable` keyword is skipped only when both sides do.
+`allOf`, `oneOf`, `not`, `$ref`, `if`, `$dynamicRef`, `$recursiveRef`). When
+both sides do, the `nullable` keyword is skipped and nothing is lost
+(`skip_sound`).
 
-`oneOf` is deliberately not a witness: `oneOf: [X, {"type": "null"}]` rejects
-`null` when `X` admits it too, and `X` is opaque here.
+A `oneOf` branch is a weaker witness: `oneOf: [X, {"type": "null"}]` rejects
+`null` when `X` admits it too, and `X` is opaque here. Whether `null` is
+admitted is then not known, so the keyword can be rated neither Breaking nor
+unchanged. When only one side writes the `oneOf`, the keyword is skipped too,
+and the `/oneOf` record the walk always reports for a one-sided keyword is the
+verdict: Review in both directions (`weak_skip_is_review`).
+
+## What is assumed
+
+That `rejecting` lists every keyword that can reject `null` (every other JSON
+Schema keyword constrains one instance type or is an annotation), and that
+`nullable: true` admits `null` whatever its siblings say (the reading above).
+`admits` builds both in; they are not proved.
 
 `firstRule_unsound` records why the sibling keywords matter: the rule as first
 written looked only for the branch, and a sibling `type` made it drop a real
@@ -41,9 +53,13 @@ narrowing.
 
 ## Boundary
 
-One schema object. What the other keywords decide about `null` is not modelled:
-it is the parameter `u`, quantified over, so every statement holds whatever
-they decide. `not` contexts are `locate`/`underNot`'s business and unchanged.
+One schema object, as it is in force: at the root of a component reached
+through a `$ref` with sibling keywords, the object in force is the overlay
+merged over the component, and the Rust turns the rule off there
+(`value::overlay_voids_respelling`, `diff_values_plain_root`). What the listed
+keywords decide about `null` when they are written is not modelled: it is the
+parameter `u`, quantified over. `not` contexts are `locate`/`underNot`'s
+business and unchanged.
 -/
 import VimanamProofs.Direction
 
@@ -57,15 +73,17 @@ structure Spec where
   nullable : Option Bool
   /-- `anyOf`: absent, or whether a branch is exactly `{"type": "null"}`. -/
   anyOf : Option Bool
+  /-- `oneOf`: absent, or whether a branch is exactly `{"type": "null"}`. -/
+  oneOf : Option Bool
   /-- A `type` keyword is written. -/
   hasType : Bool
   /-- Another keyword that could reject `null` is written (`enum`, `const`,
-  `allOf`, `oneOf`, `not`, `$ref`, `if`, `$dynamicRef`, `$recursiveRef`). -/
+  `allOf`, `not`, `$ref`, `if`, `$dynamicRef`, `$recursiveRef`). -/
   otherRejecting : Bool
   deriving DecidableEq, Repr
 
 /-- A keyword that could reject `null` is written (`value::NULL_REJECTING`). -/
-def Spec.rejecting (s : Spec) : Bool := s.hasType || s.otherRejecting
+def Spec.rejecting (s : Spec) : Bool := s.hasType || s.otherRejecting || s.oneOf.isSome
 
 /-- The keywords other than `nullable` are known to admit `null`: none that
 could reject it is written, and an `anyOf` has the `null` branch. -/
@@ -82,14 +100,21 @@ of the same object; every other keyword keeps its say. `u` is what the
 keywords other than `type` and `nullable` decide. -/
 def admitsStrict (s : Spec) (u : Bool) : Bool :=
   (!s.hasType || s.nullable == some true) &&
-  ((!s.otherRejecting && s.anyOf != some false) || u)
+  ((!s.otherRejecting && s.oneOf.isNone && s.anyOf != some false) || u)
 
 /-- `value::admits_null`: the object positively admits `null`. -/
 def positive (s : Spec) : Bool :=
   s.nullable == some true || (s.anyOf == some true && !s.rejecting)
 
+/-- `value::may_admit_null`: `s` may admit `null` through a `oneOf` branch
+that only it writes. `oneOf: [X, {"type": "null"}]` admits `null` unless `X`
+does too, which is not known. Nothing else in `s` may reject `null`. -/
+def weak (s t : Spec) : Bool :=
+  t.oneOf.isNone && s.oneOf == some true && s.anyOf != some false &&
+  !(s.hasType || s.otherRejecting)
+
 /-- `value::Respelled::of`'s `nullability`: skip the `nullable` keyword. -/
-def skips (o n : Spec) : Bool := positive o && positive n
+def skips (o n : Spec) : Bool := (positive o || weak o n) && (positive n || weak n o)
 
 /-- The `nullable` keyword on its own row (`diff_nodes`' object case). The
 payload is the boolean written, which the row reads. -/
@@ -105,39 +130,87 @@ def nullableReport : Option Bool → Option Bool → List (Pointer × Kind)
 def report (o n : Spec) : List (Pointer × Kind) :=
   if skips o n then [] else nullableReport o.nullable n.nullable
 
+/-- What `diff_values` reports at `/oneOf` itself: a `oneOf` only one side
+writes is reported whole. (Both present: compared branch by branch, beneath
+`/oneOf`, which this model does not describe.) -/
+def oneOfReport : Option Bool → Option Bool → List (Pointer × Kind)
+  | some _, none => [(["oneOf"], .removed .other)]
+  | none, some _ => [(["oneOf"], .added .other)]
+  | _, _ => []
+
 /-! ## Soundness -/
 
 /-- A side that positively admits `null` admits it whatever the other keywords
 decide. -/
 theorem positive_admits (s : Spec) (h : positive s = true) (u : Bool) : admits s u = true := by
-  rcases s with ⟨nu, ao, ht, rj⟩
-  simp only [positive, Spec.rejecting, Bool.or_eq_true, Bool.and_eq_true] at h
-  simp only [admits, Spec.known, Spec.rejecting, Bool.or_eq_true]
+  rcases s with ⟨nu, ao, oo, ht, rj⟩
+  simp only [positive, Bool.or_eq_true, Bool.and_eq_true] at h
+  simp only [admits, Spec.known, Bool.or_eq_true]
   rcases h with h | ⟨ha, hr⟩
   · exact Or.inl (Or.inl h)
   · refine Or.inl (Or.inr ?_)
     simp at ha hr
-    simp [ha, hr]
+    subst ha
+    simp [hr]
 
-/-- **The rule hides nothing.** When the `nullable` keyword is skipped, both
-sides admit `null`, whatever the unmodelled keywords decide on either side: the
-record that is dropped could only have said that `null` came or went. -/
-theorem skip_sound (o n : Spec) (h : skips o n = true) (uo un : Bool) :
-    admits o uo = true ∧ admits n un = true := by
-  simp only [skips, Bool.and_eq_true] at h
-  exact ⟨positive_admits o h.1 uo, positive_admits n h.2 un⟩
+/-- **The rule hides nothing.** When both sides positively admit `null`, both
+admit it whatever the unmodelled keywords decide on either side: the record
+that is dropped could only have said that `null` came or went. -/
+theorem skip_sound (o n : Spec) (ho : positive o = true) (hn : positive n = true)
+    (uo un : Bool) : admits o uo = true ∧ admits n un = true :=
+  ⟨positive_admits o ho uo, positive_admits n hn un⟩
 
-/-- The contrapositive, as the gate reads it: if `null` could be admitted on
-one side and refused on the other, the `nullable` keyword keeps its own row. -/
-theorem null_change_keeps_the_row (o n : Spec) (uo un : Bool)
-    (h : admits o uo ≠ admits n un) : report o n = nullableReport o.nullable n.nullable := by
-  have : skips o n = false := by
-    cases hs : skips o n with
-    | false => rfl
+/-- **Otherwise the skip is a Review.** When the keyword is skipped and a side
+does not positively admit `null` (its witness is a one-sided `oneOf` branch),
+the `oneOf` keyword is reported whole and the record is Review in both
+directions: such a pair is never Breaking on the `nullable` keyword's word
+alone, and never silent. -/
+theorem weak_skip_is_review (o n : Spec) (hs : skips o n = true)
+    (hw : (positive o && positive n) = false) :
+    ∃ c ∈ oneOfReport o.oneOf n.oneOf,
+      requestSeverity c.1 c.2 = .review ∧ responseSeverity c.1 c.2 = .review := by
+  rcases o with ⟨onu, oao, ooo, oht, orj⟩
+  rcases n with ⟨nnu, nao, noo, nht, nrj⟩
+  have hweak : weak ⟨onu, oao, ooo, oht, orj⟩ ⟨nnu, nao, noo, nht, nrj⟩ = true ∨
+      weak ⟨nnu, nao, noo, nht, nrj⟩ ⟨onu, oao, ooo, oht, orj⟩ = true := by
+    simp only [skips, Bool.and_eq_true, Bool.or_eq_true] at hs
+    simp only [Bool.and_eq_false_iff] at hw
+    rcases hw with h | h
+    · rcases hs.1 with h' | h'
+      · rw [h] at h'; cases h'
+      · exact Or.inl h'
+    · rcases hs.2 with h' | h'
+      · rw [h] at h'; cases h'
+      · exact Or.inr h'
+  rcases hweak with h | h
+  · simp only [weak, Bool.and_eq_true] at h
+    obtain ⟨⟨⟨hn, ho⟩, _⟩, _⟩ := h
+    simp at hn ho
+    subst hn ho
+    exact ⟨(["oneOf"], .removed .other), by simp [oneOfReport], by decide⟩
+  · simp only [weak, Bool.and_eq_true] at h
+    obtain ⟨⟨⟨ho, hn⟩, _⟩, _⟩ := h
+    simp at hn ho
+    subst hn ho
+    exact ⟨(["oneOf"], .added .other), by simp [oneOfReport], by decide⟩
+
+/-- The gate's reading of the two together: if `null` could be admitted on one
+side and refused on the other, either the `nullable` keyword keeps its own row,
+or the pair carries a `oneOf` record that is Review in both directions. -/
+theorem null_change_reported (o n : Spec) (uo un : Bool)
+    (h : admits o uo ≠ admits n un) :
+    report o n = nullableReport o.nullable n.nullable ∨
+    ∃ c ∈ oneOfReport o.oneOf n.oneOf,
+      requestSeverity c.1 c.2 = .review ∧ responseSeverity c.1 c.2 = .review := by
+  cases hs : skips o n with
+  | false => exact Or.inl (by simp [report, hs])
+  | true =>
+    cases hp : (positive o && positive n) with
+    | false => exact Or.inr (weak_skip_is_review o n hs hp)
     | true =>
-      obtain ⟨ho, hn⟩ := skip_sound o n hs uo un
+      simp only [Bool.and_eq_true] at hp
+      obtain ⟨ho, hn⟩ := skip_sound o n hp.1 hp.2 uo un
       exact absurd (ho.trans hn.symm) h
-  simp [report, this]
 
 /-- When nothing is skipped the report is the keyword's own row, unchanged. -/
 theorem report_unskipped (o n : Spec) (h : skips o n = false) :
@@ -147,16 +220,26 @@ theorem report_unskipped (o n : Spec) (h : skips o n = false) :
 /-! ## The migration (#266) -/
 
 /-- OpenAPI 3.0 `{"nullable": true, "allOf": [X]}`. -/
-def wrapper30 : Spec := ⟨some true, none, false, true⟩
+def wrapper30 : Spec := ⟨some true, none, none, false, true⟩
 
 /-- OpenAPI 3.1 `{"anyOf": [X, {"type": "null"}]}`. -/
-def wrapper31 : Spec := ⟨none, some true, false, false⟩
+def wrapper31 : Spec := ⟨none, some true, none, false, false⟩
+
+/-- OpenAPI 3.1 `{"oneOf": [X, {"type": "null"}]}`. -/
+def wrapper31OneOf : Spec := ⟨none, none, some true, false, false⟩
 
 /-- The 3.0 → 3.1 migration reports no `nullable` change. -/
 theorem migration_silent : report wrapper30 wrapper31 = [] := by decide
 
 /-- Nor does the way back. -/
 theorem migration_back_silent : report wrapper31 wrapper30 = [] := by decide
+
+/-- The `oneOf` spelling of the migration reports no `nullable` change either,
+and the `oneOf` keyword is reported whole for review. -/
+theorem oneOf_migration_review :
+    report wrapper30 wrapper31OneOf = [] ∧
+    oneOfReport wrapper30.oneOf wrapper31OneOf.oneOf = [(["oneOf"], .added .other)] ∧
+    requestSeverity ["oneOf"] (.added .other) = .review := by decide
 
 /-- 2.7.0 reported the migration as `nullable: true` removed, which the request
 table rates Breaking. -/
@@ -167,16 +250,21 @@ theorem migration_was_breaking :
 /-- Dropping `nullable: true` with no `null` branch on the new side is still
 reported, and still Breaking for a request. -/
 theorem dropped_nullable_still_breaking (n : Spec) (hn : n.nullable = none)
-    (ha : n.anyOf ≠ some true) (o : Spec) (ho : o.nullable = some true) :
+    (ha : n.anyOf ≠ some true) (hn1 : n.oneOf ≠ some true) (o : Spec)
+    (ho : o.nullable = some true) :
     report o n = [(["nullable"], .removed .tru)] := by
-  have : positive n = false := by
-    rcases n with ⟨nu, ao, ht, rj⟩
-    simp only at hn ha
-    subst hn
+  rcases n with ⟨nu, ao, oo, ht, rj⟩
+  simp only at hn ha hn1
+  subst hn
+  have hp : positive ⟨none, ao, oo, ht, rj⟩ = false := by
     cases ao with
     | none => simp [positive]
     | some b => cases b <;> simp_all [positive]
-  simp [report, skips, this, nullableReport, ho, hn]
+  have hw : weak ⟨none, ao, oo, ht, rj⟩ o = false := by
+    cases oo with
+    | none => simp [weak]
+    | some b => cases b <;> simp_all [weak]
+  simp [report, skips, hp, hw, nullableReport, ho]
 
 /-! ## Why the sibling keywords matter -/
 
@@ -191,12 +279,12 @@ def firstRule (o n : Spec) : Bool :=
 rejects it). The first rule fired and dropped the one record that said so. -/
 theorem firstRule_unsound :
     ∃ o n : Spec, ∃ u : Bool, firstRule o n = true ∧ admits o u = true ∧ admits n u = false :=
-  ⟨⟨some true, none, true, false⟩, ⟨none, some true, true, false⟩, false, by decide⟩
+  ⟨⟨some true, none, none, true, false⟩, ⟨none, some true, none, true, false⟩, false, by decide⟩
 
 /-- The rule as it stands does not fire on that pair, so the removal is
 reported. -/
 theorem firstRule_counterexample_reported :
-    report ⟨some true, none, true, false⟩ ⟨none, some true, true, false⟩ =
+    report ⟨some true, none, none, true, false⟩ ⟨none, some true, none, true, false⟩ =
       [(["nullable"], .removed .tru)] := by decide
 
 /-! ## The strict reading -/
@@ -209,18 +297,19 @@ both sides: a difference *inside* an unmodelled keyword is that keyword's own
 record already. -/
 theorem strict_difference_is_visible (o n : Spec) (u : Bool)
     (hs : skips o n = true) (hd : admitsStrict o u ≠ admitsStrict n u) :
-    o.anyOf ≠ n.anyOf ∨ o.hasType ≠ n.hasType ∨ o.otherRejecting ≠ n.otherRejecting := by
-  rcases o with ⟨onu, oao, oht, orj⟩
-  rcases n with ⟨nnu, nao, nht, nrj⟩
+    o.anyOf ≠ n.anyOf ∨ o.oneOf ≠ n.oneOf ∨ o.hasType ≠ n.hasType ∨
+      o.otherRejecting ≠ n.otherRejecting := by
+  rcases o with ⟨onu, oao, ooo, oht, orj⟩
+  rcases n with ⟨nnu, nao, noo, nht, nrj⟩
   apply Classical.byContradiction
   intro hc
   simp only [not_or, Decidable.not_not] at hc
-  obtain ⟨h1, h2, h3⟩ := hc
-  subst h1 h2 h3
+  obtain ⟨h1, h2, h3, h4⟩ := hc
+  subst h1 h2 h3 h4
   apply hd
-  simp only [skips, positive, Spec.rejecting, Bool.and_eq_true, Bool.or_eq_true] at hs
+  simp only [skips, positive, weak, Spec.rejecting, Bool.and_eq_true, Bool.or_eq_true] at hs
   simp only [admitsStrict]
-  cases oht <;> cases orj <;> cases oao with
+  cases oht <;> cases orj <;> cases ooo <;> cases oao with
   | none => simp_all
   | some b => cases b <;> simp_all
 

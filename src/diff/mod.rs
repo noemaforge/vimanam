@@ -140,7 +140,8 @@ pub(crate) use unparsed::input_warning_message;
 #[cfg(test)]
 pub(crate) use value::under_not;
 pub(crate) use value::{
-    Location, diff_set_member, diff_values, locate, pointer_of, set_member_rewritten, values_equal,
+    Location, diff_set_member, diff_values, diff_values_plain_root, locate,
+    overlay_voids_respelling, pointer_of, root_respelled, set_member_rewritten, values_equal,
 };
 pub use value::{ValueChange, ValueChangeKind};
 #[cfg(feature = "openapi")]

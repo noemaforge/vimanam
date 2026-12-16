@@ -87,6 +87,10 @@ structure Out where
   one-sided reference refused past the budget or the chain cap, and a
   one-sided expansion of a `definitions` entry that does not deserialise. -/
   closed : Array Pointer := #[]
+  /-- Compare the root object's keywords one by one (`diff_values_plain_root`):
+  the walk of a component's root as a use sees it through an overlay that
+  voids the respelling rules (`overlayVoids`). Set once, by `walkPlain`. -/
+  plainRoot : Bool := false
 
 abbrev W := StateM Out
 
@@ -212,11 +216,10 @@ which no keyword row can do (`value::Respelled`). -/
 
 /-- `value::admitted_values`: the finite set of values the `enum` and `const`
 keywords of one schema object admit, the `enum` members narrowed to the `const`
-value when both are written. `none` when neither is present, when `enum` is not
-an array, or when a value still holds a reference: an `enum` member is kept as
-written (#186), and `const` is inlined before it is compared. -/
-def admittedValues (s : Side) (kvs : List (String × J)) : Option (List J) :=
-  let c := (kvs.lookup "const").map (s.inline [])
+value when both are written. `c` is the `const` as the Rust sees it after
+localizing (`localConsts`). `none` when neither is present, when `enum` is not
+an array, or when a value still holds a reference. -/
+def admittedValues (kvs : List (String × J)) (c : Option J) : Option (List J) :=
   if (c.map hasRef).getD false then none
   else match kvs.lookup "enum", c with
     | none, none => none
@@ -224,6 +227,17 @@ def admittedValues (s : Side) (kvs : List (String × J)) : Option (List J) :=
     | some (.arr xs), none => if xs.any hasRef then none else some xs
     | some (.arr xs), some v => if xs.any hasRef then none else some (xs.filter (· == v))
     | some _, _ => none
+
+/-- The two `const` values as the Rust's localized objects hold them
+(`PairResolver::local`, `Role::Value`): written on both sides and not provably
+equal, both are inlined; a one-sided `const`, or one equal on both sides over
+unchanged components, stays as written. -/
+def localConsts (os ns : Side) (ok nk : List (String × J)) : Option J × Option J :=
+  match ok.lookup "const", nk.lookup "const" with
+  | some a, some b =>
+    if a == b && os.inline [] a == ns.inline [] b then (some a, some b)
+    else (some (os.inline [] a), some (ns.inline [] b))
+  | a, b => (a, b)
 
 /-- `value::is_null_type`: a branch that is exactly `{"type": "null"}`. -/
 def isNullType : J → Bool
@@ -236,6 +250,12 @@ def nullRejecting : List String :=
   ["type", "enum", "const", "allOf", "oneOf", "not", "$ref", "if", "$dynamicRef",
    "$recursiveRef"]
 
+/-- `value::has_null_branch`. -/
+def hasNullBranch (kvs : List (String × J)) (k : String) : Bool :=
+  match kvs.lookup k with
+  | some (.arr bs) => bs.any isNullType
+  | _ => false
+
 /-- `value::admits_null` (`NullBranch.positive`): the object writes
 `nullable: true`, or an `anyOf` with a branch that is exactly
 `{"type": "null"}` and no keyword that could still reject `null`. -/
@@ -243,10 +263,19 @@ def admitsNull (kvs : List (String × J)) : Bool :=
   (match kvs.lookup "nullable" with
    | some (.bool true) => true
    | _ => false) ||
-  ((match kvs.lookup "anyOf" with
-    | some (.arr bs) => bs.any isNullType
-    | _ => false) &&
-   !(nullRejecting.any fun k => (kvs.lookup k).isSome))
+  (hasNullBranch kvs "anyOf" && !(nullRejecting.any fun k => (kvs.lookup k).isSome))
+
+/-- `value::may_admit_null` (`NullBranch.weak`): a `oneOf` branch that only
+this side writes, with nothing else that could reject `null`. -/
+def mayAdmitNull (kvs other : List (String × J)) : Bool :=
+  (other.lookup "oneOf").isNone && hasNullBranch kvs "oneOf" &&
+  ((kvs.lookup "anyOf").isNone || hasNullBranch kvs "anyOf") &&
+  !(nullRejecting.any fun k => k != "oneOf" && (kvs.lookup k).isSome)
+
+/-- `value::overlay_voids_respelling`: a mask that holds a keyword either rule
+reads voids both at the root of the component the edge points at. -/
+def overlayVoids (mask : List String) : Bool :=
+  mask.any fun k => ["enum", "const", "nullable", "anyOf"].contains k || nullRejecting.contains k
 
 /-- `value::Respelled::of`. `valueSets` is set when the two sides spell their
 value set with different keywords (`enum: [v]` ↔ `const: v`), or when a side
@@ -255,7 +284,9 @@ writes a `const` beside an `enum` (the two narrow each other): `const: v` is
 not walked. One and the same keyword on both sides keeps its own row. `nullability` is set when both
 sides positively admit `null`, so a `nullable` that moved into a
 `{"type": "null"}` branch of `anyOf` (the OpenAPI 3.0 → 3.1 migration of a
-nullable wrapper) is no change; `NullBranch.lean` proves the rule sound. -/
+nullable wrapper) is no change, and when a side's witness is a one-sided
+`oneOf` branch, where the `/oneOf` record is the Review verdict for it;
+`NullBranch.lean` proves both. -/
 structure Respelled where
   valueSets : Option (List J × List J) := none
   nullability : Bool := false
@@ -264,10 +295,12 @@ def respelled (os ns : Side) (ok nk : List (String × J)) : Respelled :=
   let shape (m : List (String × J)) := ((m.lookup "enum").isSome, (m.lookup "const").isSome)
   { valueSets :=
       if shape ok == shape nk && shape ok != (true, true) then none
-      else match admittedValues os ok, admittedValues ns nk with
+      else
+        let (co, cn) := localConsts os ns ok nk
+        match admittedValues ok co, admittedValues nk cn with
         | some a, some b => some (a, b)
         | _, _ => none
-    nullability := admitsNull ok && admitsNull nk }
+    nullability := (admitsNull ok || mayAdmitNull ok nk) && (admitsNull nk || mayAdmitNull nk ok) }
 
 /-- `value::Respelled::skips`. -/
 def Respelled.skips (r : Respelled) (k : String) : Bool :=
@@ -339,7 +372,8 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
     let eff (s : Side) (name : String) (sib : List (String × J)) : List (String × J) :=
       ("$ref", .str "") :: sib ++ (sortDedup mask).filterMap fun k =>
         if (sib.lookup k).isSome then none else (s.resolvedKey name k).map (k, ·)
-    let r := respelled os ns (eff os x so) (eff ns y sn)
+    let off := (← get).plainRoot && p.isEmpty
+    let r := if off then {} else respelled os ns (eff os x so) (eff ns y sn)
     r.emitSets p
     for k in sortDedup mask do
       if !r.skips k then
@@ -434,7 +468,8 @@ partial def plainCore (os ns : Side) (chain : List (Pointer × J × J)) (node : 
     (o n : J) : W Unit := do
   match o, n with
   | .obj ok, .obj nk =>
-    let r := if node == .schema then respelled os ns ok nk else {}
+    let off := (← get).plainRoot && p.isEmpty
+    let r := if node == .schema && !off then respelled os ns ok nk else {}
     r.emitSets p
     -- In key order (`byKey`), as the Rust walks: see `spent`.
     for (k, ov) in byKey ok do
@@ -484,5 +519,10 @@ def suppress (fs : List (Pointer × Ch)) : List (Pointer × Ch) :=
 /-- One local walk from the root of two schemas. -/
 def walk (os ns : Side) (o n : J) : Out :=
   ((go os ns [] .schema [] o n).run {}).2
+
+/-- `walk` with the respelling rules off at the root
+(`diff_values_plain_root`). -/
+def walkPlain (os ns : Side) (o n : J) : Out :=
+  ((go os ns [] .schema [] o n).run { plainRoot := true }).2
 
 end Vimanam.RefDiff

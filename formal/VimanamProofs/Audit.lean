@@ -130,10 +130,12 @@ import VimanamProofs
 
 #print axioms Vimanam.NullBranch.positive_admits
 #print axioms Vimanam.NullBranch.skip_sound
-#print axioms Vimanam.NullBranch.null_change_keeps_the_row
+#print axioms Vimanam.NullBranch.weak_skip_is_review
+#print axioms Vimanam.NullBranch.null_change_reported
 #print axioms Vimanam.NullBranch.report_unskipped
 #print axioms Vimanam.NullBranch.migration_silent
 #print axioms Vimanam.NullBranch.migration_back_silent
+#print axioms Vimanam.NullBranch.oneOf_migration_review
 #print axioms Vimanam.NullBranch.migration_was_breaking
 #print axioms Vimanam.NullBranch.dropped_nullable_still_breaking
 #print axioms Vimanam.NullBranch.firstRule_unsound

@@ -113,7 +113,10 @@ A `definitions` entry that is not a valid schema (for example `"required": "id"`
 Some edits change how a schema is written without changing what it accepts. `diff` reports nothing for these:
 
 - `enum: ["sip"]` rewritten as `const: "sip"`, the reverse, or a `const` added beside an `enum` that already allows only that value. When the two sides use different keywords and the allowed values do differ, the change is reported per value at `/enum/<value>`.
-- `nullable: true` moved into a `{"type": "null"}` branch of `anyOf`, the usual OpenAPI 3.0 to 3.1 rewrite of a nullable `allOf` wrapper. The `allOf` to `anyOf` rewrite itself still appears as a `review` change. This applies only when nothing beside the `anyOf` could still reject `null` (a sibling `type`, `enum`, `const`, `allOf`, `oneOf`, `not` or `$ref`); otherwise, and for a `oneOf` branch, the `nullable` change is reported as before.
+- `nullable: true` moved into a `{"type": "null"}` branch of `anyOf`, the usual OpenAPI 3.0 to 3.1 rewrite of a nullable `allOf` wrapper. The `allOf` to `anyOf` rewrite itself still appears as a `review` change. This applies only when nothing beside the `anyOf` could still reject `null` (a sibling `type`, `enum`, `const`, `allOf`, `oneOf`, `not` or `$ref`); otherwise the `nullable` change is reported as before.
+- `nullable: true` moved into a `{"type": "null"}` branch of `oneOf` is not rated as a nullability change either, but it is not treated as equivalent: `oneOf` rejects `null` when another branch also accepts it, which `diff` cannot tell for a referenced schema. The added or removed `oneOf` appears as a `review` change.
+
+These rules read the schema as it applies. Where a `$ref` has sibling keywords such as `type` or `enum`, the referenced schema's own top-level keywords are compared one by one for that use, so a sibling that changes the meaning is not overlooked.
 - `nullable: true` written as a `type` array with `"null"`, a one-member `type` array, reordered `enum` or `required` lists, and `true`/`{}` or `false`/`{"not": {}}` boolean schemas.
 
 ## Every media type is compared
