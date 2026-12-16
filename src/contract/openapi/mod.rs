@@ -26,6 +26,7 @@ pub(crate) use facts::LegacyFactMap;
 
 /// Whether this legacy row is a deprecation-pointer row that the fact pass
 /// skips (its deprecation is reported by independent deprecation/type facts).
+#[cfg(feature = "cli")]
 pub(crate) fn is_skipped_deprecation_row(change: &diff::Change) -> bool {
     use diff::ChangeKind as K;
     match &change.kind {
