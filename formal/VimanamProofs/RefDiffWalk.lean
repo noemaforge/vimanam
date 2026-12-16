@@ -217,7 +217,7 @@ Two rules of `diff_nodes` read two keywords of one schema object together,
 which no keyword row can do (`value::Respelled`). -/
 
 /-- `value::admitted_values`: the finite set of values the `enum` and `const`
-keywords of one schema object admit, the `enum` members narrowed to the `const`
+keywords of one schema object accept, the `enum` members narrowed to the `const`
 value when both are written. `c` is the `const` as the Rust sees it after
 localizing (`localConsts`). `none` when neither is present, when `enum` is not
 an array, or when a value still holds a reference. -/
@@ -289,7 +289,7 @@ value set with different keywords (`enum: [v]` ↔ `const: v`), or when a side
 writes a `const` beside an `enum` (the two narrow each other): `const: v` is
 `enum: [v]`, so the sets are compared as an `enum` and the two keywords are
 not walked. One and the same keyword on both sides keeps its own row. `nullability` is set when both
-sides positively admit `null`, so a `nullable` that moved into a
+sides positively accept `null`, so a `nullable` that moved into a
 `{"type": "null"}` branch of `anyOf` (the OpenAPI 3.0 → 3.1 migration of a
 nullable wrapper) is no change, and when a side's witness is a one-sided
 `oneOf` branch, where the `/oneOf` record is the Review verdict for it;

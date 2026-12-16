@@ -22,7 +22,7 @@ The theorems state what the report must satisfy against the *meaning* of the
 two keywords (`admits`), which is defined without reference to either mode:
 
 * `sets_silent_iff`: in value-set mode the report is empty exactly when the two
-  sides admit the same values. So a respelling is silent, and nothing else is.
+  sides accept the same values. So a respelling is silent, and nothing else is.
 * `request_narrowing_breaking`, `response_widening_flagged`: in **both** modes,
   a value the old side admitted and the new one refuses yields a Breaking
   request record, and a value only the new side admits yields a response record
@@ -56,7 +56,7 @@ structure Spec where
   const : Option Nat
   deriving DecidableEq, Repr
 
-/-- Whether the two keywords together admit `x`: every present keyword must
+/-- Whether the two keywords together accept `x`: every present keyword must
 (JSON Schema keywords are conjoined). This is the meaning the report is judged
 against; it does not mention either mode. -/
 def admits (s : Spec) (x : Nat) : Bool :=
@@ -67,7 +67,7 @@ def admits (s : Spec) (x : Nat) : Bool :=
    | none => true
    | some c => x == c)
 
-/-- `value::admitted_values`: the finite set the keywords admit, or `none` when
+/-- `value::admitted_values`: the finite set the keywords accept, or `none` when
 neither is written (every value is admitted). -/
 def admitted (s : Spec) : Option (List Nat) :=
   match s.enum, s.const with
@@ -182,7 +182,7 @@ theorem members_nil_iff (a b : List Nat) :
 /-! ## Value-set mode -/
 
 /-- **A respelling is silent, and only a respelling is.** In value-set mode
-nothing is reported exactly when the two sides admit the same values. -/
+nothing is reported exactly when the two sides accept the same values. -/
 theorem sets_silent_iff (o n : Spec) (a b : List Nat) (h : valueSets o n = some (a, b)) :
     report o n = [] ↔ ∀ x, admits o x = admits n x := by
   obtain ⟨ho, hn⟩ := valueSets_some o n a b h
@@ -267,7 +267,7 @@ theorem request_narrowing_breaking (o n : Spec) (x : Nat)
     | ⟨some _, some _⟩, ⟨none, some _⟩, hv, _ => simp [valueSets, shape, admitted] at hv
     | ⟨some _, some _⟩, ⟨some _, some _⟩, hv, _ => simp [valueSets, shape, admitted] at hv
 
-/-- Response side, either mode: when the new keywords admit a value the old
+/-- Response side, either mode: when the new keywords accept a value the old
 ones refused (the server may now return it), a reported change is not
 Non-breaking. -/
 theorem response_widening_flagged (o n : Spec) (x : Nat)

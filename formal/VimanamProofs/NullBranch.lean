@@ -85,7 +85,7 @@ structure Spec where
 /-- A keyword that could reject `null` is written (`value::NULL_REJECTING`). -/
 def Spec.rejecting (s : Spec) : Bool := s.hasType || s.otherRejecting || s.oneOf.isSome
 
-/-- The keywords other than `nullable` are known to admit `null`: none that
+/-- The keywords other than `nullable` are known to accept `null`: none that
 could reject it is written, and an `anyOf` has the `null` branch. -/
 def Spec.known (s : Spec) : Bool := !s.rejecting && s.anyOf != some false
 
@@ -106,7 +106,7 @@ def admitsStrict (s : Spec) (u : Bool) : Bool :=
 def positive (s : Spec) : Bool :=
   s.nullable == some true || (s.anyOf == some true && !s.rejecting)
 
-/-- `value::may_admit_null`: `s` may admit `null` through a `oneOf` branch
+/-- `value::may_admit_null`: `s` may accept `null` through a `oneOf` branch
 that only it writes. `oneOf: [X, {"type": "null"}]` admits `null` unless `X`
 does too, which is not known. Nothing else in `s` may reject `null`. -/
 def weak (s t : Spec) : Bool :=
@@ -153,15 +153,15 @@ theorem positive_admits (s : Spec) (h : positive s = true) (u : Bool) : admits s
     subst ha
     simp [hr]
 
-/-- **The rule hides nothing.** When both sides positively admit `null`, both
-admit it whatever the unmodelled keywords decide on either side: the record
+/-- **The rule hides nothing.** When both sides positively accept `null`, both
+accept it whatever the unmodelled keywords decide on either side: the record
 that is dropped could only have said that `null` came or went. -/
 theorem skip_sound (o n : Spec) (ho : positive o = true) (hn : positive n = true)
     (uo un : Bool) : admits o uo = true ∧ admits n un = true :=
   ⟨positive_admits o ho uo, positive_admits n hn un⟩
 
 /-- **Otherwise the skip is a Review.** When the keyword is skipped and a side
-does not positively admit `null` (its witness is a one-sided `oneOf` branch),
+does not positively accept `null` (its witness is a one-sided `oneOf` branch),
 the `oneOf` keyword is reported whole and the record is Review in both
 directions: such a pair is never Breaking on the `nullable` keyword's word
 alone, and never silent. -/
