@@ -125,7 +125,7 @@ Changes needing review never trigger exit 3.
 | RPC streaming changes | Breaking wire (gRPC framing), source, JSON | `RPC_SAME_CLIENT_STREAMING`, `RPC_SAME_SERVER_STREAMING` |
 | New message, optional/repeated field, enum, enum label, oneof, service, RPC (or required field in a new message) | Non-breaking | `PROTOBUF_SURFACE_CHANGED` |
 | Effective defaults, deprecation, inferred pagination, file options, unknown/custom options | Review (`source` for defaults, deprecation, pagination) | `DEPRECATED_CHANGED`, `FILE_OPTIONS_CHANGED`, `RPC_PAGINATION_CHANGED`, `PROTOBUF_SURFACE_CHANGED` |
-| Description/comment changes with `--report-descriptions` | Review (`source`) | `DESCRIPTION_CHANGED`, `enum_value_description_changed` on enum values; per-entity defining-file source-info guard skips entities whose defining file lacks source info on either side (`.pb` without source info and mixed descriptor files skip those entities); RPC `Operation` comment changes increment `operations_changed`, while message/enum/oneof/field/extension/value/service facts do not |
+| Description/comment changes with `--report-descriptions` | Review (`source`) | `DESCRIPTION_CHANGED` (neutral kind `description_changed`, or `enum_value_description_changed` on enum values); per-entity defining-file source-info guard skips entities whose defining file lacks source info on either side (`.pb` without source info and mixed descriptor files skip those entities); RPC `Operation` comment changes increment `operations_changed`, while message/enum/oneof/field/extension/value/service facts do not |
 
 These native names align with [Buf's rule vocabulary](https://buf.build/docs/breaking/rules/)
 where applicable; Vimanam does not claim to implement every Buf category/rule.

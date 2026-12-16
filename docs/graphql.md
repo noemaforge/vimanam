@@ -116,7 +116,7 @@ Impacts are `source`. Native rule names appear in `native_kind`.
 | Type added to a union | review | `UNION_MEMBER_ADDED` |
 | Default value changed | review | `ARG_DEFAULT_CHANGED`, `INPUT_FIELD_DEFAULT_CHANGED` |
 | Relay connection controls changed | review | `RELAY_CONNECTION_CONTROLS_CHANGED` |
-| Description changed with `--report-descriptions` | review | `DESCRIPTION_CHANGED` (`enum_value_description_changed` on enum values) |
+| Description changed with `--report-descriptions` | review | `DESCRIPTION_CHANGED` (neutral kind `description_changed`, or `enum_value_description_changed` on enum values) |
 
 Description-only changes are not reported by default. With
 `--report-descriptions` they are review facts (`description_changed`;

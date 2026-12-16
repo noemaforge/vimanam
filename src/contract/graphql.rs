@@ -2927,16 +2927,24 @@ pub fn diff_with_options(
                     facts.output_fields(&o.name, &o.fields, &[], true);
                 }
             }
-            Some(n) if n.kind != o.kind => facts.push(
-                EntityKind::Type,
-                &o.name,
-                (
-                    ChangeKind::TypeKindChanged,
-                    "TYPE_KIND_CHANGED",
-                    Severity::Breaking,
-                ),
-                json!({"before": o.kind, "after": n.kind}),
-            ),
+            Some(n) if n.kind != o.kind => {
+                facts.description(
+                    EntityKind::Type,
+                    &o.name,
+                    o.description.as_deref(),
+                    n.description.as_deref(),
+                );
+                facts.push(
+                    EntityKind::Type,
+                    &o.name,
+                    (
+                        ChangeKind::TypeKindChanged,
+                        "TYPE_KIND_CHANGED",
+                        Severity::Breaking,
+                    ),
+                    json!({"before": o.kind, "after": n.kind}),
+                );
+            }
             Some(n) => facts.named_type(o, n, &outputs),
         }
     }

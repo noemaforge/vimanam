@@ -423,7 +423,7 @@ boolean is a type error.
 
   | From | To | Request | Response | Reading |
   | --- | --- | --- | --- | --- |
-  | *any* | *any*, equal canonical forms | no fact | no fact | a respelling: `true` ↔ `{}`, `{"description": …}` → `{}` |
+  | *any* | *any*, equal canonical forms | no fact | no fact | a respelling: `true` ↔ `{}`, `{"title": …}` → `{}` (description edits are reported separately under `--report-descriptions`) |
   | *any* | *any*, different canonical forms | the keyword rows | the keyword rows | not a class fact: a reported key is Review at `/default`, `/format`, `/examples/...`, and an added assertion is the keyword's own row |
   | *never* | *never* | no fact | no fact | a respelling |
   | anything else | *never* | Breaking | Review | narrows to nothing |
@@ -1330,7 +1330,9 @@ Stated so that silence is not read as a guarantee.
   at its own pointer and rated Review rather than by the keyword it changes — so
   a boolean schema there takes the Review verdict, not the class rows, and is
   never canonicalised. Annotation edits inside them are still stripped before
-  comparison and produce no fact. The renderer renders several of these keywords
+  comparison and produce no fact by default (under `--report-descriptions`, a
+  description edit inside them is reported as a review `description_changed`
+  fact; `title`/`example`/`x-*` remain no-ops). The renderer renders several of these keywords
   as Description-cell details (not rows), and component-level canonicalisation
   reaches these keys; the walks are not the same walk, and this document says
   which is which rather than implying they agree.

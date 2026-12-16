@@ -2472,3 +2472,21 @@ fn description_options_api_defaults_off() {
         1
     );
 }
+
+#[test]
+fn graphql_same_named_type_kind_change_also_reports_description_change() {
+    let old = gql_doc("\"\"\"old docs\"\"\"\ntype X { a: String }\n");
+    let new = gql_doc("\"\"\"new docs\"\"\"\nscalar X\n");
+    let changes = graphql::diff_with_options(&old, &new, opts()).unwrap();
+    assert!(
+        changes
+            .iter()
+            .any(|c| c.kind == ChangeKind::TypeKindChanged)
+    );
+    let desc: Vec<_> = changes
+        .iter()
+        .filter(|c| c.kind == ChangeKind::DescriptionChanged)
+        .collect();
+    assert_eq!(desc.len(), 1);
+    assert_eq!(desc[0].severity, Severity::Review);
+}
