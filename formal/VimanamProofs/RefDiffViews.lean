@@ -79,8 +79,9 @@ def visible (mask : List String) (p : Pointer) : Bool :=
 /-- A pair's content, compared once: the targets walked from their roots with
 `required` suppression applied
 over the pair's own comparison. -/
-def pairContent (os ns : Side) (x y : String) : List (Pointer × Ch) × List Hop :=
-  let out := walk os ns (os.target x) (ns.target y)
+def pairContent (os ns : Side) (x y : String) (plainSets plainNull : Bool := false) :
+    List (Pointer × Ch) × List Hop :=
+  let out := walkPlain os ns (os.target x) (ns.target y) plainSets plainNull
   (suppress out.facts.toList, out.hops.toList)
 
 /-- Where a pair's own walk closed (`Out.closed`). -/
@@ -113,7 +114,9 @@ def groupedUse (os ns : Side) (u : Use) : List Rec :=
        closed := closedAt out.closed p } : Rec)
   let states := reach os ns (out.hops.toList.map (next [] false)) []
   let fromPairs := states.flatMap fun s =>
-    let (facts, _) := pairContent os ns s.old s.new
+    -- Through an overlay that voids a respelling rule, the root keywords it
+    -- reads are compared one by one (`Components::finish`, `Seen`).
+    let (facts, _) := pairContent os ns s.old s.new (voidsSets s.mask) (voidsNull s.mask)
     let own := Owner.pair s.old s.new
     let unparsed := os.unparsed.contains s.old || ns.unparsed.contains s.new
     let closed := pairClosed os ns s.old s.new

@@ -289,3 +289,110 @@ fn a_moved_operation_lists_its_new_path_as_the_use() {
     let (markdown, _) = run(&old, &new, &["--exact-paths"]);
     assert!(!markdown.contains("Component schema changed"), "{markdown}");
 }
+
+/// One POST whose request body is `body`, over the component `X`.
+fn body_spec(body: Value, x: Value) -> Value {
+    json!({
+        "openapi": "3.1.0",
+        "info": {"title": "t", "version": "1"},
+        "paths": {"/x": {"post": {
+            "requestBody": {"content": {"application/json": {"schema": body}}},
+            "responses": {"200": {"description": "ok"}}
+        }}},
+        "components": {"schemas": {"X": x}}
+    })
+}
+
+/// A `$ref` with sibling keywords puts the overlay in force, not the component
+/// alone. `X` moving `nullable: true` into a `{"type": "null"}` branch still
+/// admits `null` on its own, but the sibling `type: string` refuses the
+/// branch, so the use lost `null`: Breaking for it, and for a use without the
+/// overlay only the composition rewrite to review.
+#[test]
+fn respelling_rules_are_off_at_a_component_root_seen_through_an_overlay() {
+    let dir = tempfile::tempdir().unwrap();
+    let old_x = json!({"nullable": true, "allOf": [{"minLength": 1}]});
+    let new_x = json!({"anyOf": [{"minLength": 1}, {"type": "null"}]});
+    let overlaid = json!({"$ref": "#/components/schemas/X", "type": "string"});
+    let old = write_spec(
+        &dir,
+        "old.json",
+        &body_spec(overlaid.clone(), old_x.clone()),
+    );
+    let new = write_spec(&dir, "new.json", &body_spec(overlaid, new_x.clone()));
+    for contract in ["1", "2"] {
+        let (document, code) =
+            json_run(&old, &new, &["--contract", contract, "--fail-on-breaking"]);
+        assert_eq!(code, 3, "contract {contract}: {document}");
+    }
+    let (markdown, code) = run(&old, &new, &["--fail-on-breaking"]);
+    assert_eq!(code, 3, "{markdown}");
+    assert!(markdown.contains("`/nullable`"), "{markdown}");
+
+    // The same component referenced plainly: the migration, not a break.
+    let plain = r("X");
+    let old = write_spec(&dir, "plain-old.json", &body_spec(plain.clone(), old_x));
+    let new = write_spec(&dir, "plain-new.json", &body_spec(plain, new_x));
+    let (markdown, code) = run(&old, &new, &["--fail-on-breaking"]);
+    assert_eq!(code, 0, "{markdown}");
+    assert!(!markdown.contains("`/nullable`"), "{markdown}");
+
+    // A sibling `nullable` says nothing about `enum`/`const`: the common 3.0
+    // spelling of a nullable reference keeps the value-set rule (#261).
+    let nullable = json!({"$ref": "#/components/schemas/X", "nullable": true});
+    let old = write_spec(
+        &dir,
+        "sets-old.json",
+        &body_spec(nullable.clone(), json!({"type": "string", "enum": ["a"]})),
+    );
+    let new = write_spec(
+        &dir,
+        "sets-new.json",
+        &body_spec(nullable.clone(), json!({"type": "string", "const": "a"})),
+    );
+    let (document, code) = json_run(&old, &new, &["--contract", "1", "--fail-on-breaking"]);
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(document["changes"], json!([]), "{document}");
+
+    // A renamed target is reported for an overlaid use as for any other.
+    let mut renamed = body_spec(
+        json!({"$ref": "#/components/schemas/Y", "nullable": true}),
+        json!({"type": "string", "enum": ["a"]}),
+    );
+    renamed["components"]["schemas"]["Y"] = json!({"type": "string", "const": "a"});
+    let new = write_spec(&dir, "renamed.json", &renamed);
+    let (document, _) = json_run(&old, &new, &["--contract", "1"]);
+    let pointers: Vec<&str> = document["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|change| change["details"]["schema_change"]["pointer"].as_str())
+        .collect();
+    assert_eq!(pointers, ["/$ref"], "{document}");
+}
+
+/// `oneOf: [X, {"type": "null"}]` admits `null` unless `X` does too, which is
+/// not known: the `nullable` keyword is not rated, and the `oneOf` rewrite is
+/// reported for review.
+#[test]
+fn nullable_moved_into_a_one_of_branch_is_reviewed_not_breaking() {
+    let dir = tempfile::tempdir().unwrap();
+    let x = json!({"type": "string"});
+    let old = write_spec(
+        &dir,
+        "old.json",
+        &body_spec(json!({"nullable": true, "allOf": [r("X")]}), x.clone()),
+    );
+    let new = write_spec(
+        &dir,
+        "new.json",
+        &body_spec(json!({"oneOf": [r("X"), {"type": "null"}]}), x),
+    );
+    let (document, code) = json_run(&old, &new, &["--contract", "1", "--fail-on-breaking"]);
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(document["summary"]["breaking"], 0, "{document}");
+    assert!(
+        document["summary"]["review"].as_u64().unwrap() >= 1,
+        "{document}"
+    );
+}

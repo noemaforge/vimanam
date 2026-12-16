@@ -83,16 +83,49 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/EnumReport.lean"
-read_against = "4ea4a99eebf1"
-read_digest = "v1:sha256:b0583d76d8d19b0f790fd6be248a4ac17c0fd6ba09ad817dc886448cd40b81e1"
+read_against = "4b98e83d21fd"
+read_digest = "v1:sha256:fa150197ea81a31f596746e5941690a18f70aedb22feaabfb66403fed5b89710"
 rust = [
   "src/diff/value.rs#diff_values",
   "src/diff/value.rs#diff_nodes",
   "src/diff/value.rs#is_never",
   "src/diff/value.rs#diff_sets",
+  "src/diff/value.rs#diff_members",
+  "src/diff/value.rs#Respelled",
   "src/diff/value.rs#empty_counterpart",
   "src/diff/value.rs#set_element_segment",
   "src/diff/value.rs#push_segment",
+]
+
+# `enum` and `const` as one value set (#261) and the `nullable` skip (#266):
+# the two rules of `value::Respelled`, proved against the meaning of the
+# keywords and replayed through `diff_values` by `lake exe oracle`.
+[[model]]
+lean = "formal/VimanamProofs/EnumConst.lean"
+read_against = "4b98e83d21fd"
+read_digest = "v1:sha256:e1dfd0cb835cf43016c25e1c27ca3c6effb6683897ea9cf11026edb0f3bd775d"
+rust = [
+  "src/diff/value.rs#diff_nodes",
+  "src/diff/value.rs#diff_members",
+  "src/diff/value.rs#Respelled",
+  "src/diff/value.rs#admitted_values",
+  "src/diff/value.rs#holds_ref",
+  "src/diff/value.rs#values_equal",
+]
+
+[[model]]
+lean = "formal/VimanamProofs/NullBranch.lean"
+read_against = "4b98e83d21fd"
+read_digest = "v1:sha256:7c5af46c35d0a5e801c1f9bca2bab610a45d7d75d7506ad0b8c0849ee6180444"
+rust = [
+  "src/diff/value.rs#diff_nodes",
+  "src/diff/value.rs#Respelled",
+  "src/diff/value.rs#admits_null",
+  "src/diff/value.rs#may_admit_null",
+  "src/diff/value.rs#has_null_branch",
+  "src/diff/value.rs#is_annotation",
+  "src/diff/value.rs#is_null_type",
+  "src/diff/value.rs#NULL_REJECTING",
 ]
 
 # The `$ref` diff reference model. It specifies #181's intended semantics,
@@ -193,14 +226,26 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffWalk.lean"
-read_against = "4ea4a99eebf1"
-read_digest = "v1:sha256:b0c17170a5300ef1eef88d99250357449211f66cd64cc56efbad6d2b242dda08"
+read_against = "4b98e83d21fd"
+read_digest = "v1:sha256:4ca9a8409c03486bb2bcd31e406a326b42a04872207b490b275186ffa7688bce"
 rust = [
   "src/diff/operations.rs#value_changes",
   "src/diff/render.rs#required_member_pointer",
   "src/diff/value.rs#diff_values",
   "src/diff/value.rs#diff_nodes",
   "src/diff/value.rs#diff_sets",
+  "src/diff/value.rs#diff_members",
+  "src/diff/value.rs#Respelled",
+  "src/diff/value.rs#admitted_values",
+  "src/diff/value.rs#holds_ref",
+  "src/diff/value.rs#admits_null",
+  "src/diff/value.rs#may_admit_null",
+  "src/diff/value.rs#has_null_branch",
+  "src/diff/value.rs#is_annotation",
+  "src/diff/value.rs#RespelledRule",
+  "src/diff/value.rs#plain_root_keywords",
+  "src/diff/value.rs#is_null_type",
+  "src/diff/value.rs#NULL_REJECTING",
   "src/diff/value.rs#empty_counterpart",
   "src/diff/value.rs#pointer_of",
   "src/diff/value.rs#diff_set_member",
@@ -259,8 +304,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffViews.lean"
-read_against = "2fb058d18211"
-read_digest = "v1:sha256:a6bbfa716acc25b2862bcfca86ed84ecdcdea6495932609b24982e11b6b39e1d"
+read_against = "4b98e83d21fd"
+read_digest = "v1:sha256:5f52cb503a97749d67fecefe06e55bd1b31d7cdbbd5255428ded385d036aa8d3"
 rust = [
   "src/diff/json.rs#json_kind_and_details",
   "src/diff/severity.rs#fail_closed",
@@ -283,8 +328,8 @@ rust = []
 # `adapt` decide which attributes a fragment change touches.
 [[model]]
 lean = "formal/VimanamProofs/Protobuf.lean"
-read_against = "2fb058d18211"
-read_digest = "v1:sha256:035c8285678166cf5f33416f74dcbf7b9b7c25c852ea1971777f184ad2ce5cac"
+read_against = "4b98e83d21fd"
+read_digest = "v1:sha256:a83a0cc0fae274a45526b18899dec6d6a301c4503c2cd672c950b1df8f063e91"
 rust = [
   "src/cli/removal_policy.rs#NumberedRemoval",
   "src/cli/removal_policy.rs#protobuf_removal",

@@ -10,6 +10,42 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
 
 ## [Unreleased]
 
+**Change ID impact:** existing `ve2_` IDs are preserved. The facts the first two
+fixes below remove or replace no longer exist under their old `vc1_`/`vc2_`
+IDs; every other fact keeps its ID.
+
+### Fixed
+
+- `diff` no longer reports a change, in either direction, when a schema swaps
+  `enum: [v]` for `const: v` or writes a `const` beside an `enum` that already
+  admits only that value (#261). 2.7.0 rated the request side of these
+  Breaking. When the two sides use different keywords, or a side writes both,
+  the admitted value sets are compared as an `enum` and a real difference is
+  reported per member at `/enum/<member>`; a pair that uses the same single
+  keyword on both sides keeps that keyword's own facts.
+- `diff` no longer reports a `nullable` change when `nullable: true` moves into
+  a `{"type": "null"}` branch of `anyOf`, the OpenAPI 3.0 → 3.1 rewrite of a
+  nullable `allOf` wrapper (#266). The request side was rated Breaking. The
+  composition rewrite is still reported for review. The rule applies only when
+  no keyword beside the `anyOf` could still reject `null`; with one, the
+  `nullable` change is reported as before. Moved into a `oneOf` branch that
+  only one side writes, the `nullable` change is not rated (whether `null` is
+  admitted depends on the other branches) and the `oneOf` rewrite is the
+  finding to review. At the root of a component, a use that reaches it through
+  a `$ref` with a sibling keyword that decides or can reject `null` sees the
+  `nullable` keyword compared as before; likewise a sibling `enum` or `const`
+  turns the `enum`/`const` rule above off for that use.
+
+### Added
+
+- Formal models `EnumConst.lean` and `NullBranch.lean` prove the two rules
+  above against the meaning of the keywords, and 3,744 vectors generated from
+  them are replayed through the Rust in `cargo test`.
+- `--split` and `--output-mode skill` accept an output directory below a
+  symlinked directory, such as `/tmp` or `/var` on macOS (#264). A symlinked
+  output directory, a symlink inside the tree Vimanam manages, and any
+  symlinked ancestor of a path that contains `..` are still refused.
+
 ## [2.7.0] - 2026-12-16
 
 **Change ID impact:** Existing `ve2_` entity IDs are preserved, and existing

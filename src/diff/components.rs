@@ -9,6 +9,8 @@
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use super::RespelledRule;
+
 use indexmap::IndexSet;
 use serde_json::Value;
 
@@ -78,7 +80,8 @@ impl<'r, 'a> Components<'r, 'a> {
         let compared = match self.compared.get(&key) {
             Some(compared) => Rc::clone(compared),
             None => {
-                let compared = Rc::new(self.local_changes(old, new));
+                let (changes, _, edges) = self.local_changes(old, new, false);
+                let compared = Rc::new((changes, edges));
                 self.compared.insert(key, Rc::clone(&compared));
                 compared
             }
@@ -92,26 +95,48 @@ impl<'r, 'a> Components<'r, 'a> {
     }
 
     /// The local changes between two schemas, each with why it fails closed
-    /// (beneath a region the walk closed), and the relevant edges.
-    fn local_changes(&self, old: &Value, new: &Value) -> (Vec<Local>, Vec<RefEdge>) {
+    /// (beneath a region the walk closed), and the relevant edges. With
+    /// `overlaid`, also what the root keywords a respelling rule reads report
+    /// with the rules off (`plain_root_keywords`), when a rule applied: what a
+    /// use sees through an overlay that voids the rule.
+    fn local_changes(
+        &self,
+        old: &Value,
+        new: &Value,
+        overlaid: bool,
+    ) -> (Vec<Local>, Option<Vec<Local>>, Vec<RefEdge>) {
         let (mut edges, mut members, mut closed) = (Vec::new(), Vec::new(), Vec::new());
         let (mut old, mut new) =
             self.resolver
                 .localize_for_diff(old, new, &mut edges, &mut members, &mut closed);
         canonicalize_schema_value(&mut old);
         canonicalize_schema_value(&mut new);
+        let closed = ClosedRegions::new(closed);
+        let locals = |changes: Vec<ValueChange>| -> Vec<Local> {
+            changes
+                .into_iter()
+                .map(|change| {
+                    let reason = closed.at(&change.pointer);
+                    (change, reason)
+                })
+                .collect()
+        };
+        let plain = overlaid
+            .then(|| super::plain_root_keywords(&old, &new))
+            .flatten()
+            .map(|mut plain| {
+                plain.extend(
+                    members
+                        .iter()
+                        .filter(|change| root_rule(&change.pointer).is_some())
+                        .cloned(),
+                );
+                locals(plain)
+            });
         let mut changes = value_changes(&old, &new);
         // Changes inside `required`/`enum` members that hold references.
         changes.extend(members);
-        let closed = ClosedRegions::new(closed);
-        let changes = changes
-            .into_iter()
-            .map(|change| {
-                let reason = closed.at(&change.pointer);
-                (change, reason)
-            })
-            .collect();
-        (changes, self.relevant(edges))
+        (locals(changes), plain, self.relevant(edges))
     }
 
     /// Compares every component pair the recorded uses reach, once each, and
@@ -142,12 +167,15 @@ impl<'r, 'a> Components<'r, 'a> {
         // many reference paths reach them.
         let mut pair_targets: Targets = Vec::new();
         let mut pair_changes: Vec<Vec<Local>> = Vec::new();
+        // Per pair: its changes as seen through an overlay that voids the
+        // respelling rules at its root, when they differ from `pair_changes`.
+        let mut pair_plain: Vec<Option<Vec<Local>>> = Vec::new();
         let mut next = 0;
         while next < pairs.len() {
             let (old, new) = pairs.get_index(next).expect("interned");
             let old_val = self.resolver.old.component_value_rc(old);
             let new_val = self.resolver.new.component_value_rc(new);
-            let (changes, edges) = self.local_changes(&old_val, &new_val);
+            let (changes, plain, edges) = self.local_changes(&old_val, &new_val, true);
             // A reference retargeted to a differently named component is a
             // change even when the two shapes match: generated clients and
             // typed consumers depend on the name. Review either way.
@@ -169,6 +197,7 @@ impl<'r, 'a> Components<'r, 'a> {
                 );
             }
             pair_changes.push(changes);
+            pair_plain.push(plain);
             pair_targets.push(
                 edges
                     .into_iter()
@@ -184,8 +213,51 @@ impl<'r, 'a> Components<'r, 'a> {
             uses: self.uses,
         };
 
+        // One list per pair: its changes, then what the root keywords report
+        // with a respelling rule off. `Seen` says which uses a record is for.
+        // Only records under `enum`, `const` and `nullable` at the root can
+        // differ between the two views.
+        let pair_records: Vec<Vec<(&Local, Seen)>> =
+            pair_changes
+                .iter()
+                .zip(&pair_plain)
+                .map(|(changes, plain)| {
+                    let Some(plain) = plain else {
+                        return changes.iter().map(|local| (local, Seen::All)).collect();
+                    };
+                    let by_pointer = |locals: &'_ mut dyn Iterator<Item = &'_ Local>| {
+                        let mut map: HashMap<String, Vec<Local>> = HashMap::new();
+                        for local in locals {
+                            map.entry(local.0.pointer.clone())
+                                .or_default()
+                                .push(local.clone());
+                        }
+                        map
+                    };
+                    let holds = |map: &HashMap<String, Vec<Local>>, local: &Local| {
+                        map.get(&local.0.pointer)
+                            .is_some_and(|same| same.contains(local))
+                    };
+                    let off = by_pointer(&mut plain.iter());
+                    let on = by_pointer(
+                        &mut changes
+                            .iter()
+                            .filter(|local| root_rule(&local.0.pointer).is_some()),
+                    );
+                    changes
+                        .iter()
+                        .map(|local| match root_rule(&local.0.pointer) {
+                            Some(rule) if !holds(&off, local) => (local, Seen::On(rule)),
+                            _ => (local, Seen::All),
+                        })
+                        .chain(plain.iter().filter(|local| !holds(&on, local)).filter_map(
+                            |local| Some((local, Seen::Off(root_rule(&local.0.pointer)?))),
+                        ))
+                        .collect()
+                })
+                .collect();
         let mut changed: Vec<usize> = (0..components.pairs.len())
-            .filter(|&index| !pair_changes[index].is_empty())
+            .filter(|&index| !pair_records[index].is_empty())
             .collect();
         changed.sort_by_cached_key(|&index| {
             let (old, new) = components.pairs.get_index(index).expect("interned");
@@ -208,7 +280,7 @@ impl<'r, 'a> Components<'r, 'a> {
             // pair's own changes fail closed; the retarget record (first,
             // when the names differ) is not inside either entry.
             let unparsed = self.resolver.old.is_unparsed(old) || self.resolver.new.is_unparsed(new);
-            for (position, (change, closed)) in pair_changes[index].iter().enumerate() {
+            for (position, ((change, closed), seen)) in pair_records[index].iter().enumerate() {
                 let retarget = old != new && position == 0;
                 let fail_closed = if retarget {
                     None
@@ -217,7 +289,7 @@ impl<'r, 'a> Components<'r, 'a> {
                 } else {
                     *closed
                 };
-                let reaching = components.reach.uses_of(index, &change.pointer);
+                let reaching = components.reach.uses_of(index, &change.pointer, *seen);
                 for direction in [Direction::Request, Direction::Response] {
                     // Plain uses keep the directional verdict; uses reaching
                     // the pair through `not` are a separate, Review record.
@@ -272,9 +344,26 @@ impl ComponentReach {
         self.pairs
             .get_index_of(&(name.to_owned(), name.to_owned()))
             .into_iter()
-            .flat_map(|index| self.reach.uses_of(index, pointer))
+            .flat_map(|index| self.reach.uses_of(index, pointer, Seen::All))
             .map(|(index, _)| &self.uses[index])
     }
+}
+
+/// Which of a pair's reaching uses see one of its records: every use, or
+/// only those that reach its root with the respelling rule the record depends
+/// on in force (`On`) or voided by an overlay (`Off`,
+/// `RespelledRule::voided_by`).
+#[derive(Clone, Copy, PartialEq)]
+enum Seen {
+    All,
+    On(RespelledRule),
+    Off(RespelledRule),
+}
+
+/// The respelling rule that decides how a record at `pointer` is reported, if
+/// it is under a root keyword one reads.
+fn root_rule(pointer: &str) -> Option<RespelledRule> {
+    RespelledRule::of_keyword(&top_key(pointer)?)
 }
 
 /// One local change and why it fails closed, if it does.
@@ -387,8 +476,10 @@ impl Reach {
     /// Every use (index into the collector's `uses`, ascending) that sees a
     /// change at `pointer` in pair `target`, with whether it sees it through
     /// `not` (a use reaching the pair both ways is listed both ways).
-    fn uses_of(&self, target: usize, pointer: &str) -> Vec<(usize, bool)> {
+    fn uses_of(&self, target: usize, pointer: &str, seen: Seen) -> Vec<(usize, bool)> {
         match self {
+            // No overlay anywhere: nothing is seen through one.
+            Reach::Reverse { .. } if matches!(seen, Seen::Off(_)) => Vec::new(),
             Reach::Reverse {
                 pair_sources,
                 use_sources,
@@ -401,6 +492,11 @@ impl Reach {
                 let mut uses: Vec<(usize, bool)> = reached[target]
                     .iter()
                     .filter(|(_, mask, _)| key.as_ref().is_none_or(|key| !mask.contains(key)))
+                    .filter(|(_, mask, _)| match seen {
+                        Seen::All => true,
+                        Seen::On(rule) => !rule.voided_by(mask),
+                        Seen::Off(rule) => rule.voided_by(mask),
+                    })
                     .map(|(use_index, _, negated)| (*use_index, *negated))
                     .collect();
                 uses.sort_unstable();

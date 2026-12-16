@@ -1,0 +1,3 @@
+[
+{"change": {"before": "a", "op": "removed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/const", "severity": "review", "use": "POST /x response:200"}
+]

@@ -86,7 +86,7 @@ Depth-truncation rows, schema read blocks, page notices, and index/Skill notices
 
 Vimanam tracks generated files in a hash manifest inside the output directory and runs preflight checks before writing:
 
-- **Symlink rejection**: refuses to write into or through symlinked output paths or managed subdirectories.
+- **Symlink rejection**: refuses a symlinked output directory or a symlink inside the managed tree. A symlink above the output directory, such as `/tmp` on macOS, is allowed.
 - **Unmanaged collision protection**: refuses to overwrite files you added manually or generated pages you edited by hand.
 - **Scoped cleanup**: removes only unchanged, obsolete files owned by previous Vimanam runs — never performs a directory-wide wipe.
 

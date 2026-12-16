@@ -36,6 +36,8 @@ Pointer tokens never contain `~` or `/`, so a pointer is
 `"/" ++ tokens joined by "/"` (the Rust test checks this).
 -/
 import VimanamProofs.EnumReport
+import VimanamProofs.EnumConst
+import VimanamProofs.NullBranch
 import OracleExport.Gen
 
 namespace Vimanam.Oracle.Severity
@@ -242,6 +244,80 @@ def enumCases : List Json :=
         toJson (sevName (requestSeverity p k)), toJson (sevName (responseSeverity p k))]
     case (toJson #[enumJson o, enumJson n]) (toJson out.toArray)
 
+/-- A reported change as `[pointer, tag, request verdict, response verdict]`. -/
+def ratedJson (out : List (Pointer × Kind)) : Json :=
+  toJson (out.map fun (p, k) =>
+    let tag := match k with
+      | .added _ => "added"
+      | .removed _ => "removed"
+      | .changed _ _ => "changed"
+    toJson #[toJson ("/" ++ "/".intercalate p), toJson tag,
+      toJson (sevName (requestSeverity p k)), toJson (sevName (responseSeverity p k))]).toArray
+
+/-- The schema object an `EnumConst.Spec` stands for. -/
+def enumConstJson (s : EnumConst.Spec) : Json :=
+  Json.mkObj ((match s.const with
+      | some c => [("const", toJson c)]
+      | none => []) ++
+    (match s.enum with
+      | some xs => [("enum", toJson xs.toArray)]
+      | none => []))
+
+def enumConstSpecs : List EnumConst.Spec :=
+  (none :: ([[], [0], [1], [0, 1], [1, 2]] : List (List Nat)).map some).flatMap fun e =>
+    ([none, some 0, some 1, some 3] : List (Option Nat)).map fun c => ⟨e, c⟩
+
+def enumConstCases : List Json :=
+  enumConstSpecs.flatMap fun o => enumConstSpecs.map fun n =>
+    case (toJson #[enumConstJson o, enumConstJson n]) (ratedJson (EnumConst.report o n))
+
+/-- The schema object a `NullBranch.Spec` stands for: `type: "string"` for
+`hasType`, `allOf: [{}]` for `otherRejecting`, and an `anyOf` whose first
+branch constrains strings only. -/
+def nullBranchJson (s : NullBranch.Spec) : Json :=
+  Json.mkObj ((match s.nullable with
+      | some b => [("nullable", toJson b)]
+      | none => []) ++
+    (match s.anyOf with
+      | some true => [("anyOf", toJson #[Json.mkObj [("minLength", toJson (1 : Nat))],
+          Json.mkObj [("type", toJson "null")]])]
+      | some false => [("anyOf", toJson #[Json.mkObj [("minLength", toJson (1 : Nat))]])]
+      | none => []) ++
+    (match s.oneOf with
+      | some true => [("oneOf", toJson #[Json.mkObj [("minLength", toJson (1 : Nat))],
+          Json.mkObj [("type", toJson "null")]])]
+      | some false => [("oneOf", toJson #[Json.mkObj [("minLength", toJson (1 : Nat))]])]
+      | none => []) ++
+    (if s.hasType then [("type", toJson "string")] else []) ++
+    (if s.otherRejecting then [("allOf", toJson #[Json.mkObj []])] else []))
+
+def nullBranchSpecs (oneOfs : List (Option Bool)) : List NullBranch.Spec :=
+  ([none, some true, some false] : List (Option Bool)).flatMap fun nu =>
+    ([none, some true, some false] : List (Option Bool)).flatMap fun ao =>
+      oneOfs.flatMap fun oo =>
+        [false, true].flatMap fun ht => [false, true].map fun rj => ⟨nu, ao, oo, ht, rj⟩
+
+/-- Every pair without a `oneOf`, then a third of the pairs in which exactly
+one side writes one (the weak witness), in both directions. -/
+def nullBranchPairs : List (NullBranch.Spec × NullBranch.Spec) :=
+  let plain := nullBranchSpecs [none]
+  let withOneOf := nullBranchSpecs [some true, some false]
+  -- Every third one-sided pair, by position: enough to pair each spec with
+  -- a dozen partners without tripling the vector file.
+  let third (ps : List (NullBranch.Spec × NullBranch.Spec)) :=
+    (ps.zipIdx.filter fun (_, i) => i % 3 == 0).map (·.1)
+  plain.flatMap (fun o => plain.map fun n => (o, n)) ++
+  third (plain.flatMap fun o => withOneOf.map fun n => (o, n)) ++
+  third (withOneOf.flatMap fun o => plain.map fun n => (o, n)) ++
+  -- The same `oneOf` on both sides: no record stands for the keyword.
+  withOneOf.map (fun o => (o, { o with nullable := none })) ++
+  withOneOf.map (fun o => ({ o with nullable := none }, o))
+
+def nullBranchCases : List Json :=
+  nullBranchPairs.map fun (o, n) =>
+    case (toJson #[nullBranchJson o, nullBranchJson n])
+      (ratedJson (NullBranch.report o n ++ NullBranch.oneOfReport o.oneOf n.oneOf))
+
 def seed : UInt64 := 0x5EEDD1FF
 
 def vectors : Vectors :=
@@ -260,7 +336,9 @@ def vectors : Vectors :=
         "component: [direction, negated, pointer, kind, unparsed]; the pointer is relative to the component; unparsed (#188) applies failClosed; the retarget record ([\"$ref\"], changed other other), the root with every kind, then the first 100 random pairs, for each direction and negated flag.",
         "severity_on: [surface, change], where a schema change is [tag, pointer, kind]; both surfaces for the three schema variants over every fixed pointer and for every structural change, so the surface delegation and the rows that do not move are both pinned.",
         "Changed with equal values is not emitted: diff_values never produces one, and a schema-position Val is the assertion class, so the boolean-ness a keyword row would read from it is not representable. The retarget record (changed other other) is emitted explicitly.",
-        "enum_report: the enum keyword of a root schema, old and new each absent (null) or a list of distinct integers; output is [pointer, kind, request verdict, response verdict] per reported change, in order."
+        "enum_report: the enum keyword of a root schema, old and new each absent (null) or a list of distinct integers; output is [pointer, kind, request verdict, response verdict] per reported change, in order.",
+        "enum_const: [old, new] schema objects holding only enum and const (EnumConst.Spec); output is [pointer, tag, request verdict, response verdict] per reported change, in order.",
+        "null_branch: [old, new] schema objects built from NullBranch.Spec (type: \"string\" for hasType, allOf: [{}] for otherRejecting); oneOf with or without the null branch); output is the records at /nullable, then the record at /oneOf itself, as [pointer, tag, request verdict, response verdict]."
       ]
       fns := [
         { lean := "Severity.namedTypeSeverity", rust := "contract::named_type_severity",
@@ -284,7 +362,11 @@ def vectors : Vectors :=
         { lean := "Severity.severity", rust := "diff::severity(ComponentSchemaChanged)",
           cases := componentCases (randomPairs.take 100) },
         { lean := "EnumReport.report", rust := "diff::value::diff_values on an enum keyword",
-          cases := enumCases }
+          cases := enumCases },
+        { lean := "EnumConst.report", rust := "diff::value::diff_values on enum and const",
+          cases := enumConstCases },
+        { lean := "NullBranch.report", rust := "diff::value::diff_values on the nullable keyword",
+          cases := nullBranchCases }
       ]
     }
 

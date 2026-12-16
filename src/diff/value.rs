@@ -563,7 +563,7 @@ pub(crate) fn diff_set_member(
 ) {
     let mut path = set_pointer.to_string();
     push_segment(&mut path, &set_element_segment(member));
-    diff_nodes(old, new, Node::Opaque, &mut path, out);
+    diff_nodes(old, new, Node::Opaque, false, &mut path, out);
 }
 
 /// One `required`/`enum` member rewritten without changing what it resolves
@@ -625,7 +625,83 @@ fn push_segment(path: &mut String, segment: &str) -> usize {
 /// at the extra indices (`/allOf/2`) and a shorter one `Removed`. Scalars that
 /// differ are `Changed`.
 pub(crate) fn diff_values(old: &Value, new: &Value, path: &mut String, out: &mut Vec<ValueChange>) {
-    diff_nodes(old, new, Node::Schema, path, out);
+    diff_nodes(old, new, Node::Schema, false, path, out);
+}
+
+/// One of the two [`Respelled`] rules, as a component's root is seen by its
+/// uses.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum RespelledRule {
+    /// `enum`/`const` read as one value set.
+    ValueSets,
+    /// `nullable` skipped when both sides admit `null`.
+    Nullability,
+}
+
+impl RespelledRule {
+    /// The rule that decides how the root keyword `key` is reported.
+    pub(crate) fn of_keyword(key: &str) -> Option<Self> {
+        match key {
+            "enum" | "const" => Some(Self::ValueSets),
+            "nullable" => Some(Self::Nullability),
+            _ => None,
+        }
+    }
+
+    /// Whether sibling keywords beside a `$ref` (an edge's mask) void this
+    /// rule at the root of the component it points at. The rule reads the
+    /// object the component declares, but the schema in force there is the
+    /// overlay merged over it. A sibling `enum` or `const` replaces the one
+    /// the component's own was read with, so it voids the value-set rule (any
+    /// other sibling is in force on both sides alike and leaves equal sets
+    /// equal). A sibling that can reject `null`, or that decides it
+    /// (`nullable`, `anyOf`), voids the nullability rule.
+    pub(crate) fn voided_by(self, mask: &[String]) -> bool {
+        mask.iter().any(|key| match self {
+            Self::ValueSets => matches!(key.as_str(), "enum" | "const"),
+            Self::Nullability => {
+                matches!(key.as_str(), "nullable" | "anyOf")
+                    || NULL_REJECTING.contains(&key.as_str())
+            }
+        })
+    }
+}
+
+/// When [`diff_values`] applies a [`Respelled`] rule at the root of this pair:
+/// what it reports there with both rules off, the keywords the rules read
+/// (`enum`, `const`, `nullable`) compared one by one. Every other record is
+/// the same either way. For the root of a shared component as a use sees it
+/// through an overlay ([`RespelledRule::voided_by`]).
+pub(crate) fn plain_root_keywords(old: &Value, new: &Value) -> Option<Vec<ValueChange>> {
+    let (old, new) = (object_form(old), object_form(new));
+    let (Value::Object(old), Value::Object(new)) = (old.as_ref(), new.as_ref()) else {
+        return None;
+    };
+    let respelled = Respelled::of(old, new);
+    if respelled.value_sets.is_none()
+        && !(respelled.nullability && old.get("nullable") != new.get("nullable"))
+    {
+        return None;
+    }
+    let keywords = |schema: &Map<String, Value>| {
+        Value::Object(
+            schema
+                .iter()
+                .filter(|(key, _)| RespelledRule::of_keyword(key).is_some())
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect(),
+        )
+    };
+    let mut out = Vec::new();
+    diff_nodes(
+        &keywords(old),
+        &keywords(new),
+        Node::Schema,
+        true,
+        &mut String::new(),
+        &mut out,
+    );
+    Some(out)
 }
 
 /// [`diff_values`] starting at an opaque node (matching how `diff_values` walks
@@ -637,10 +713,19 @@ pub(crate) fn diff_opaque_values(
     path: &mut String,
     out: &mut Vec<ValueChange>,
 ) {
-    diff_nodes(old, new, Node::Opaque, path, out);
+    diff_nodes(old, new, Node::Opaque, false, path, out);
 }
 
-fn diff_nodes(old: &Value, new: &Value, node: Node, path: &mut String, out: &mut Vec<ValueChange>) {
+/// `plain` turns the [`Respelled`] rules off at this node only; children are
+/// always compared with them on.
+fn diff_nodes(
+    old: &Value,
+    new: &Value,
+    node: Node,
+    plain: bool,
+    path: &mut String,
+    out: &mut Vec<ValueChange>,
+) {
     if old == new {
         return;
     }
@@ -692,12 +777,29 @@ fn diff_nodes(old: &Value, new: &Value, node: Node, path: &mut String, out: &mut
     }
     match (walk_old.as_ref(), walk_new.as_ref()) {
         (Value::Object(old_map), Value::Object(new_map)) => {
+            let respelled = if node == Node::Schema && !plain {
+                Respelled::of(old_map, new_map)
+            } else {
+                Respelled::default()
+            };
+            if let Some((old_values, new_values)) = &respelled.value_sets {
+                // `const: v` is `enum: [v]`: one side spells its value set with
+                // a different keyword, so the sets are compared as an `enum`.
+                let mark = push_segment(path, "enum");
+                diff_members(old_values, new_values, path, out);
+                path.truncate(mark);
+            }
             for (key, old_child) in old_map {
+                if respelled.skips(key) {
+                    continue;
+                }
                 let child = node.child(key);
                 let mark = push_segment(path, key);
                 match (new_map.get(key), empty_counterpart(child, old_child)) {
-                    (Some(new_child), _) => diff_nodes(old_child, new_child, child, path, out),
-                    (None, Some(empty)) => diff_nodes(old_child, &empty, child, path, out),
+                    (Some(new_child), _) => {
+                        diff_nodes(old_child, new_child, child, false, path, out)
+                    }
+                    (None, Some(empty)) => diff_nodes(old_child, &empty, child, false, path, out),
                     (None, None) => out.push(ValueChange {
                         pointer: path.clone(),
                         kind: ValueChangeKind::Removed(old_child.clone()),
@@ -706,13 +808,13 @@ fn diff_nodes(old: &Value, new: &Value, node: Node, path: &mut String, out: &mut
                 path.truncate(mark);
             }
             for (key, new_child) in new_map {
-                if old_map.contains_key(key) {
+                if old_map.contains_key(key) || respelled.skips(key) {
                     continue;
                 }
                 let child = node.child(key);
                 let mark = push_segment(path, key);
                 match empty_counterpart(child, new_child) {
-                    Some(empty) => diff_nodes(&empty, new_child, child, path, out),
+                    Some(empty) => diff_nodes(&empty, new_child, child, false, path, out),
                     None => out.push(ValueChange {
                         pointer: path.clone(),
                         kind: ValueChangeKind::Added(new_child.clone()),
@@ -730,7 +832,14 @@ fn diff_nodes(old: &Value, new: &Value, node: Node, path: &mut String, out: &mut
                 let segment = index.to_string();
                 let child = node.child(&segment);
                 let mark = push_segment(path, &segment);
-                diff_nodes(&old_items[index], &new_items[index], child, path, out);
+                diff_nodes(
+                    &old_items[index],
+                    &new_items[index],
+                    child,
+                    false,
+                    path,
+                    out,
+                );
                 path.truncate(mark);
             }
             for (index, item) in old_items.iter().enumerate().skip(common) {
@@ -761,13 +870,173 @@ fn diff_nodes(old: &Value, new: &Value, node: Node, path: &mut String, out: &mut
     }
 }
 
+/// Keywords of one schema object pair that are spelled differently but admit
+/// the same instances, so the key walk reports nothing for them (#261, #266).
+/// Each rule reads two keywords together, which no single keyword row can do.
+#[derive(Default)]
+struct Respelled<'a> {
+    /// `enum` and `const` are compared as the finite set of values they admit
+    /// instead of keyword by keyword: the two sides use different keywords
+    /// (`enum: [v]` ↔ `const: v`), or a side writes a `const` beside an `enum`
+    /// and the two narrow each other, so neither keyword row describes the
+    /// change. The sets are the members to
+    /// compare; equal sets report nothing.
+    value_sets: Option<(Vec<&'a Value>, Vec<&'a Value>)>,
+    /// Both sides positively admit `null` ([`admits_null`]): the usual case
+    /// is `nullable: true` on one side and a `{"type": "null"}` branch of
+    /// `anyOf` on the other, the OpenAPI 3.0 → 3.1 migration of a nullable
+    /// wrapper. `NullBranch.lean` proves the dropped record could only have
+    /// said that `null` came or went (`skip_sound`). Also set when a side's
+    /// witness is a one-sided `oneOf` branch ([`may_admit_null`]): whether
+    /// `null` is admitted cannot be told, and the `/oneOf` record that is
+    /// always reported then is the Review verdict for it.
+    nullability: bool,
+}
+
+impl<'a> Respelled<'a> {
+    fn of(old: &'a Map<String, Value>, new: &'a Map<String, Value>) -> Self {
+        let shape = |schema: &Map<String, Value>| {
+            (schema.contains_key("enum"), schema.contains_key("const"))
+        };
+        // One and the same keyword on both sides: its row already says it.
+        // Both keywords on a side narrow each other, so no row alone does.
+        let value_sets = if shape(old) == shape(new) && shape(old) != (true, true) {
+            None
+        } else {
+            admitted_values(old).zip(admitted_values(new))
+        };
+        Respelled {
+            value_sets,
+            nullability: (admits_null(old) || may_admit_null(old, new))
+                && (admits_null(new) || may_admit_null(new, old)),
+        }
+    }
+
+    fn skips(&self, key: &str) -> bool {
+        match key {
+            "enum" | "const" => self.value_sets.is_some(),
+            "nullable" => self.nullability,
+            _ => false,
+        }
+    }
+}
+
+/// The finite set of values the `enum` and `const` keywords of one schema
+/// object admit: the `enum` members, narrowed to the `const` value when both
+/// are written. `None` when neither keyword is present, when `enum` is not an
+/// array, or when a value holds a `$ref` (a member that is a reference is
+/// compared inside the member, #186).
+fn admitted_values(schema: &Map<String, Value>) -> Option<Vec<&Value>> {
+    let members = match schema.get("enum") {
+        Some(Value::Array(members)) => Some(members),
+        Some(_) => return None,
+        None => None,
+    };
+    let constant = schema.get("const");
+    let values: Vec<&Value> = match (members, constant) {
+        (None, None) => return None,
+        (Some(members), None) => members.iter().collect(),
+        (None, Some(constant)) => vec![constant],
+        (Some(members), Some(constant)) => members
+            .iter()
+            .filter(|member| values_equal(member, constant))
+            .collect(),
+    };
+    let written = members.into_iter().flatten().chain(constant);
+    if written.into_iter().any(holds_ref) {
+        return None;
+    }
+    Some(values)
+}
+
+fn holds_ref(value: &Value) -> bool {
+    match value {
+        Value::Object(map) => map.contains_key("$ref") || map.values().any(holds_ref),
+        Value::Array(items) => items.iter().any(holds_ref),
+        _ => false,
+    }
+}
+
+/// Keywords that can reject `null` whatever else the object says. Every other
+/// keyword constrains one instance type (`minLength`, `properties`, ...) or is
+/// an annotation, so it lets `null` through.
+const NULL_REJECTING: [&str; 10] = [
+    "type",
+    "enum",
+    "const",
+    "allOf",
+    "oneOf",
+    "not",
+    "$ref",
+    "if",
+    "$dynamicRef",
+    "$recursiveRef",
+];
+
+/// Whether one schema object positively admits `null`
+/// (`NullBranch.lean`'s `positive`): it writes `nullable: true`, or it writes
+/// an `anyOf` with a branch that is exactly `{"type": "null"}` and no keyword
+/// that could still reject `null`.
+fn admits_null(schema: &Map<String, Value>) -> bool {
+    if schema.get("nullable") == Some(&Value::Bool(true)) {
+        return true;
+    }
+    has_null_branch(schema, "anyOf") && !NULL_REJECTING.iter().any(|key| schema.contains_key(*key))
+}
+
+/// Whether `schema` may admit `null` through a `oneOf` branch that only it
+/// writes (`NullBranch.lean`'s `weak`). `oneOf: [X, {"type": "null"}]` admits
+/// `null` unless `X` does too, which cannot be told here (`X` is usually a
+/// reference). So the `nullable` keyword cannot be rated either way, and it
+/// need not be: `other` has no `oneOf`, so the walk reports this one whole at
+/// `/oneOf`, which is Review in both directions
+/// (`NullBranch.weak_skip_is_review`). Nothing else in `schema` may reject
+/// `null`.
+fn may_admit_null(schema: &Map<String, Value>, other: &Map<String, Value>) -> bool {
+    !other.contains_key("oneOf")
+        && has_null_branch(schema, "oneOf")
+        && (!schema.contains_key("anyOf") || has_null_branch(schema, "anyOf"))
+        && !NULL_REJECTING
+            .iter()
+            .any(|key| *key != "oneOf" && schema.contains_key(*key))
+}
+
+/// Whether `key` (`anyOf`/`oneOf`) has a branch that is `{"type": "null"}`.
+fn has_null_branch(schema: &Map<String, Value>, key: &str) -> bool {
+    schema
+        .get(key)
+        .and_then(Value::as_array)
+        .is_some_and(|branches| branches.iter().any(is_null_type))
+}
+
+fn is_null_type(branch: &Value) -> bool {
+    // Annotations beside `type` assert nothing. The legacy path strips them
+    // before the walk (`canonicalize_schema_value`); the v2 type facts keep
+    // `deprecated`, and must read the branch the same way.
+    matches!(branch, Value::Object(map)
+        if map.get("type") == Some(&Value::String("null".into()))
+            && map.keys().all(|key| key == "type" || is_annotation(key)))
+}
+
+fn is_annotation(key: &str) -> bool {
+    key.starts_with("x-") || crate::utils::ANNOTATION_KEYS.contains(&key)
+}
+
 /// Set difference for `required`/`enum`: members only in `old` are `Removed`,
 /// members only in `new` are `Added`, each addressed as `<path>/<member>`.
 /// Membership is [`values_equal`], so `enum: [1]` → `[1.0]` moves nothing.
 fn diff_sets(old: &Value, new: &Value, path: &mut String, out: &mut Vec<ValueChange>) {
-    let old_items = old.as_array().map(Vec::as_slice).unwrap_or_default();
-    let new_items = new.as_array().map(Vec::as_slice).unwrap_or_default();
+    let old_items: Vec<&Value> = old.as_array().into_iter().flatten().collect();
+    let new_items: Vec<&Value> = new.as_array().into_iter().flatten().collect();
+    diff_members(&old_items, &new_items, path, out);
+}
 
+fn diff_members(
+    old_items: &[&Value],
+    new_items: &[&Value],
+    path: &mut String,
+    out: &mut Vec<ValueChange>,
+) {
     for item in old_items
         .iter()
         .filter(|item| !new_items.iter().any(|other| values_equal(item, other)))
@@ -775,7 +1044,7 @@ fn diff_sets(old: &Value, new: &Value, path: &mut String, out: &mut Vec<ValueCha
         let mark = push_segment(path, &set_element_segment(item));
         out.push(ValueChange {
             pointer: path.clone(),
-            kind: ValueChangeKind::Removed(item.clone()),
+            kind: ValueChangeKind::Removed((*item).clone()),
         });
         path.truncate(mark);
     }
@@ -786,7 +1055,7 @@ fn diff_sets(old: &Value, new: &Value, path: &mut String, out: &mut Vec<ValueCha
         let mark = push_segment(path, &set_element_segment(item));
         out.push(ValueChange {
             pointer: path.clone(),
-            kind: ValueChangeKind::Added(item.clone()),
+            kind: ValueChangeKind::Added((*item).clone()),
         });
         path.truncate(mark);
     }
@@ -795,7 +1064,7 @@ fn diff_sets(old: &Value, new: &Value, path: &mut String, out: &mut Vec<ValueCha
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::diff::test_support::{added, changed, removed};
+    use crate::diff::test_support::{added, changed, removed, request, response};
     use crate::diff::value_changes;
     use serde_json::json;
 
@@ -863,6 +1132,202 @@ mod tests {
             value_changes(&json!({"required": ["a"]}), &json!({})),
             vec![removed("/required/a", json!("a"))]
         );
+    }
+
+    /// #261: `enum: [v]` and `const: v` admit the same values, so swapping
+    /// one for the other (or writing both) is no change in either direction.
+    #[test]
+    fn enum_and_const_naming_one_value_set_are_the_same_assertion() {
+        let spellings = [
+            json!({"type": "string", "enum": ["sip"]}),
+            json!({"type": "string", "const": "sip"}),
+            json!({"type": "string", "enum": ["sip"], "const": "sip"}),
+            json!({"type": "string", "enum": ["sip", "tcp"], "const": "sip"}),
+        ];
+        for old in &spellings {
+            for new in &spellings {
+                assert_eq!(value_changes(old, new), vec![], "{old} -> {new}");
+            }
+        }
+        // Numbers are members by value, and `null` is a value.
+        assert_eq!(
+            value_changes(&json!({"enum": [1]}), &json!({"const": 1.0})),
+            vec![]
+        );
+        assert_eq!(
+            value_changes(&json!({"enum": [null]}), &json!({"const": null})),
+            vec![]
+        );
+    }
+
+    /// When the keywords differ and the value sets differ too, the change is
+    /// reported as the `enum` members that moved, with the `enum` verdicts.
+    #[test]
+    fn enum_and_const_naming_different_value_sets_report_members() {
+        let narrowed = value_changes(&json!({"enum": ["a", "b"]}), &json!({"const": "a"}));
+        assert_eq!(narrowed, vec![removed("/enum/b", json!("b"))]);
+        assert_eq!(request(narrowed[0].clone()), Severity::Breaking);
+        assert_eq!(response(narrowed[0].clone()), Severity::NonBreaking);
+
+        let widened = value_changes(&json!({"const": "a"}), &json!({"enum": ["a", "b"]}));
+        assert_eq!(widened, vec![added("/enum/b", json!("b"))]);
+        assert_eq!(request(widened[0].clone()), Severity::NonBreaking);
+
+        assert_eq!(
+            value_changes(&json!({"enum": ["a"]}), &json!({"const": "b"})),
+            vec![removed("/enum/a", json!("a")), added("/enum/b", json!("b"))]
+        );
+        // A `const` that contradicts its `enum` admits nothing.
+        assert_eq!(
+            value_changes(
+                &json!({"enum": ["a"]}),
+                &json!({"enum": ["a"], "const": "b"})
+            ),
+            vec![removed("/enum/a", json!("a"))]
+        );
+    }
+
+    /// The same keywords on both sides keep their own rows: the value-set rule
+    /// only applies when one side spells the set with a different keyword.
+    #[test]
+    fn enum_and_const_rows_are_unchanged_when_the_keywords_match() {
+        assert_eq!(
+            value_changes(&json!({"const": "a"}), &json!({"const": "b"})),
+            vec![changed("/const", json!("a"), json!("b"))]
+        );
+        assert_eq!(
+            value_changes(
+                &json!({"type": "string"}),
+                &json!({"type": "string", "const": "a"})
+            ),
+            vec![added("/const", json!("a"))]
+        );
+        assert_eq!(
+            value_changes(
+                &json!({"type": "string"}),
+                &json!({"type": "string", "enum": ["a"]})
+            ),
+            vec![added("/enum", json!(["a"]))]
+        );
+        // Not a schema position: a property named `enum` or `const` is a field.
+        assert_eq!(
+            value_changes(
+                &json!({"properties": {"enum": {"type": "string"}}}),
+                &json!({"properties": {"const": {"type": "string"}}})
+            ),
+            vec![
+                removed("/properties/enum", json!({"type": "string"})),
+                added("/properties/const", json!({"type": "string"}))
+            ]
+        );
+        // A reference inside the value is compared as written.
+        let reference = json!({"$ref": "#/components/schemas/V"});
+        assert_eq!(
+            value_changes(&json!({"enum": [reference]}), &json!({"const": reference})),
+            vec![
+                removed("/enum", json!([reference])),
+                added("/const", reference.clone())
+            ]
+        );
+    }
+
+    /// #266: `nullable: true` beside `allOf` becomes a `{"type": "null"}`
+    /// branch of `anyOf`/`oneOf` in OpenAPI 3.1. Both sides admit `null`, so
+    /// the `nullable` keyword itself reports nothing.
+    #[test]
+    fn nullable_moved_into_a_null_branch_is_not_a_nullability_change() {
+        let wrapper = json!({"nullable": true, "allOf": [{"type": "string"}]});
+        let branches = json!({"anyOf": [{"type": "string"}, {"type": "null"}]});
+        for (old, new) in [(&wrapper, &branches), (&branches, &wrapper)] {
+            let changes = value_changes(old, new);
+            assert!(
+                changes.iter().all(|change| change.pointer != "/nullable"),
+                "{old} -> {new}: {changes:?}"
+            );
+            assert_eq!(changes.len(), 2, "the composition rewrite stays for review");
+        }
+    }
+
+    /// A sibling keyword that can still reject `null` voids the branch as a
+    /// witness (`NullBranch.firstRule_unsound`): `type: string` beside the
+    /// `anyOf` refuses `null`, so the removal is real and stays Breaking.
+    #[test]
+    fn a_null_branch_beside_a_rejecting_keyword_is_no_witness() {
+        let removed_nullable = removed("/nullable", json!(true));
+        let old = json!({"type": "string", "nullable": true});
+        for sibling in [
+            json!({"type": "string"}),
+            json!({"enum": ["a"]}),
+            json!({"const": "a"}),
+            json!({"allOf": [{"type": "string"}]}),
+            json!({"oneOf": [{"type": "string"}]}),
+            json!({"not": {"type": "null"}}),
+            json!({"$ref": ""}),
+            json!({"if": {"type": "null"}}),
+        ] {
+            let mut new = json!({"anyOf": [{"minLength": 1}, {"type": "null"}]});
+            new.as_object_mut()
+                .unwrap()
+                .extend(sibling.as_object().unwrap().clone());
+            let changes = value_changes(&old, &new);
+            assert!(changes.contains(&removed_nullable), "{new}: {changes:?}");
+        }
+        // The same `oneOf` on both sides leaves no record to stand for the
+        // `nullable` change, so its own row applies.
+        let one_of = json!({"oneOf": [{}, {"type": "null"}]});
+        let mut nullable_one_of = one_of.clone();
+        nullable_one_of["nullable"] = json!(true);
+        assert_eq!(
+            value_changes(&nullable_one_of, &one_of),
+            vec![removed_nullable.clone()]
+        );
+        // A keyword that only constrains another type lets `null` through.
+        let harmless = json!({"minLength": 1, "anyOf": [{"type": "string"}, {"type": "null"}]});
+        assert!(!value_changes(&old, &harmless).contains(&removed_nullable));
+    }
+
+    /// `oneOf: [X, {"type": "null"}]` admits `null` unless `X` does too, which
+    /// is not known here. When only one side writes the `oneOf`, the
+    /// `nullable` keyword is not rated: the `/oneOf` record is reported and is
+    /// Review in both directions, so the rewrite is neither Breaking nor
+    /// silent.
+    #[test]
+    fn nullable_moved_into_a_one_sided_one_of_branch_is_left_to_review() {
+        let wrapper = json!({"nullable": true, "allOf": [{"type": "string"}]});
+        let branches = json!({"oneOf": [{"type": "string"}, {"type": "null"}]});
+        for (old, new) in [(&wrapper, &branches), (&branches, &wrapper)] {
+            let changes = value_changes(old, new);
+            assert!(changes.iter().all(|change| change.pointer != "/nullable"));
+            let one_of = changes
+                .iter()
+                .find(|change| change.pointer == "/oneOf")
+                .expect("the one-sided oneOf is reported whole");
+            assert_eq!(request(one_of.clone()), Severity::Review);
+            assert_eq!(response(one_of.clone()), Severity::Review);
+        }
+    }
+
+    /// Without a branch that admits `null`, or with `nullable: false`, the
+    /// `nullable` row still applies.
+    #[test]
+    fn nullable_removed_without_a_null_branch_is_still_reported() {
+        let wrapper = json!({"nullable": true, "allOf": [{"type": "string"}]});
+        let removed_nullable = removed("/nullable", json!(true));
+        for new in [
+            json!({"anyOf": [{"type": "string"}, {"type": "integer"}]}),
+            json!({"anyOf": [{"type": "string"}, {"type": "null", "minLength": 1}]}),
+            json!({"allOf": [{"type": "string"}]}),
+        ] {
+            let changes = value_changes(&wrapper, &new);
+            assert!(changes.contains(&removed_nullable), "{new}: {changes:?}");
+        }
+        assert_eq!(request(removed_nullable), Severity::Breaking);
+        let not_nullable = json!({"nullable": false, "allOf": [{"type": "string"}]});
+        let changes = value_changes(
+            &not_nullable,
+            &json!({"anyOf": [{"type": "string"}, {"type": "null"}]}),
+        );
+        assert!(changes.contains(&removed("/nullable", json!(false))));
     }
 
     #[test]
@@ -1189,8 +1654,6 @@ mod tests {
 
     #[test]
     fn assertion_ignores_value_positions() {
-        use crate::diff::test_support::{request, response};
-
         // A boolean in a value position stays data.
         let default_bool = value_changes(
             &json!({"properties": {"a": {"default": true}}}),

@@ -1,0 +1,3 @@
+[
+{"change": {"before": [{"minLength": 1}, {"type": "null"}], "op": "removed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/p/anyOf", "severity": "review", "use": "POST /x response:200"}
+]

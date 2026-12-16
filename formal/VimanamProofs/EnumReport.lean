@@ -22,7 +22,11 @@ decimal text, `set_element_segment`); the payload of each change is
 ## Boundary
 
 One `enum` keyword at the schema root, with no other keyword changing. Nested
-positions follow from `locate` and are not restated. Duplicate members are
+positions follow from `locate` and are not restated. Neither side writes a
+`const`: beside one, or against one, `enum` and `const` are compared as the
+value set they accept together (`value::Respelled`, #261), which `RefDiffWalk`'s
+`respelled` states; with no `const` that rule never applies and this is the
+whole report. Duplicate members are
 outside the model (canonicalisation keeps them; the oracle generates none).
 
 Members are natural numbers, so the model cannot express a *respelling* of one:

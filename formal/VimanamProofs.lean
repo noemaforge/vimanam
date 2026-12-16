@@ -1,6 +1,8 @@
 import VimanamProofs.Severity
 import VimanamProofs.Direction
 import VimanamProofs.EnumReport
+import VimanamProofs.EnumConst
+import VimanamProofs.NullBranch
 import VimanamProofs.History
 import VimanamProofs.RefDiff
 

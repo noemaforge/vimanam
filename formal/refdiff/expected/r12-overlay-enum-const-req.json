@@ -1,0 +1,3 @@
+[
+{"change": {"before": "a", "op": "removed"}, "dir": "request", "neg": false, "owner": {"new": "X", "old": "X"}, "ptr": "/const", "severity": "non_breaking", "use": "POST /x body"}
+]

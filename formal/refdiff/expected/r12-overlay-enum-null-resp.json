@@ -1,0 +1,5 @@
+[
+{"change": {"after": [{"minLength": 1}, {"type": "null"}], "op": "added"}, "dir": "response", "neg": false, "owner": {"new": "X", "old": "X"}, "ptr": "/anyOf", "severity": "review", "use": "POST /x response:200"},
+{"change": {"before": [{"minLength": 1}], "op": "removed"}, "dir": "response", "neg": false, "owner": {"new": "X", "old": "X"}, "ptr": "/allOf", "severity": "review", "use": "POST /x response:200"},
+{"change": {"before": true, "op": "removed"}, "dir": "response", "neg": false, "owner": {"new": "X", "old": "X"}, "ptr": "/nullable", "severity": "non_breaking", "use": "POST /x response:200"}
+]

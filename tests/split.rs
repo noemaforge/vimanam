@@ -504,6 +504,30 @@ fn symlink_output_and_managed_parents_are_rejected() {
     assert!(tree(&actual).is_empty());
 }
 
+/// #264: a symlink above the output directory is the caller's own (`/tmp` and
+/// `/var` are symlinks on macOS) and must not stop the tree being written.
+#[cfg(unix)]
+#[test]
+fn symlinked_directory_above_the_output_is_allowed() {
+    use std::os::unix::fs::symlink;
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().canonicalize().unwrap();
+    let actual = root.join("actual");
+    fs::create_dir(&actual).unwrap();
+    let link = root.join("link");
+    symlink(&actual, &link).unwrap();
+    let directory = link.join("docs");
+    command(REFS, &directory, "endpoint").assert().success();
+    assert!(actual.join("docs").join("index.md").exists());
+    // A second run reads the manifest through the same link and stays clean.
+    command(REFS, &directory, "endpoint").assert().success();
+    // `link/..` resolves through the link, to the parent of what it points
+    // at: with a `..` in the path every ancestor is still checked.
+    let through = link.join("..").join("elsewhere");
+    command(REFS, &through, "endpoint").assert().failure();
+    assert!(!root.join("elsewhere").exists());
+}
+
 #[test]
 fn operation_edit_changes_only_affected_endpoint_and_navigation() {
     let temporary = tempfile::tempdir().unwrap();

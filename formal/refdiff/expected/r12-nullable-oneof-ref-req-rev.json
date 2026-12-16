@@ -1,0 +1,4 @@
+[
+{"change": {"after": [{"$ref": "#/components/schemas/V"}], "op": "added"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/p/allOf", "severity": "review", "use": "POST /x body"},
+{"change": {"before": [{"$ref": "#/components/schemas/V"}, {"type": "null"}], "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/p/oneOf", "severity": "review", "use": "POST /x body"}
+]

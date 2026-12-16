@@ -33,6 +33,8 @@ python3 -I scripts/formal/check-model-drift.py
 | `VimanamProofs/Severity.lean` | The table encoding only: `severity`, the request and response schema tables, `became`, and the pointer grammar (`Node`, `locate`, `under_not`). Re-reading the Rust touches this file. |
 | `VimanamProofs/Direction.lean` | The specification (`effect`, `noop`) and the direction theorems over `Severity.lean`. Reads no Rust of its own. |
 | `VimanamProofs/EnumReport.lean` | What `diff_values` reports for an `enum` keyword, and the direction theorems for the verdicts it then gets. |
+| `VimanamProofs/EnumConst.lean` | `enum` and `const` of one schema object as the value set they admit together (#261): the two comparison modes, and the theorems that a respelling is silent and no real change is hidden. |
+| `VimanamProofs/NullBranch.lean` | When the `nullable` keyword is skipped because both sides positively admit `null` (#266), proved sound whatever the other keywords decide, with the first, unsound version of the rule as a finding. |
 | `VimanamProofs/History.lean` | The pre-#175 tables and reporting, and the findings they violate. Reads no current Rust. |
 | `VimanamProofs/Protobuf.lean` | The protobuf rules (`src/contract/protobuf.rs`): the rule table, the composite diff on a fragment of protobuf, and the `--breaking` gate. Re-reading the Rust touches this file. |
 | `VimanamProofs/ProtobufCompat.lean` | The specification (wire and source hazards) and the theorems over `Protobuf.lean`. Reads no Rust of its own. |
@@ -97,17 +99,17 @@ to pointers through `locate` and `under_not`; nothing uses `native_decide`.
 
 ## What is proved
 
-**191 theorems, and they are not one kind of guarantee.** A reader deciding
+**219 theorems, and they are not one kind of guarantee.** A reader deciding
 whether the model covers their concern needs to know which is which, so the
 count is always split:
 
 | Kind | Count | What it is |
 | --- | --- | --- |
-| Specification theorems | 110 | A property stated from *outside* the code: the direction guarantees over `effect` and `boolSchemaEffect` (requests are contravariant, responses covariant, no narrowing silently accepted), `EnumReport`'s reporting of an `enum` keyword, the protobuf wire and source hazards, the removal overlay, and the pointer analogue of `component_matches_inline`. These can be false, and that is the point: they are written from JSON Schema or protobuf semantics, not from the table. |
-| Table pins | 11 | A `decide`-proved restatement of a row of a rule table: `removal_breaking_addition_not`, `parameter_schema_is_request`, `parameter_required_like_schema_required`, `operation_id`, the four media-type rows and their swap, `named_type_issue204`, `doc_rows`. A pin fails when the row moves, which is worth having, but it cannot disagree with the table, because it *is* the table. |
-| Findings | 9 | `History.lean`: statements about a superseded table that the current one violates (#169, #175, #184). They are the evidence that the guarantees above are not vacuous. |
-| Proof lemmas | 61 | The machinery: membership over the finite tables (`forall_of_check`, `forall_of_check_at`), the pointer-grammar append lemmas, the class-table facts the direction theorems split on, and the protobuf fragment's well-formedness. |
-| **Total** | **191** | |
+| Specification theorems | 120 | A property stated from *outside* the code: the direction guarantees over `effect` and `boolSchemaEffect` (requests are contravariant, responses covariant, no narrowing silently accepted), `EnumReport`'s reporting of an `enum` keyword, the protobuf wire and source hazards, the removal overlay, and the pointer analogue of `component_matches_inline`. These can be false, and that is the point: they are written from JSON Schema or protobuf semantics, not from the table. |
+| Table pins | 18 | A `decide`-proved restatement of a row of a rule table: `removal_breaking_addition_not`, `parameter_schema_is_request`, `parameter_required_like_schema_required`, `operation_id`, the four media-type rows and their swap, `named_type_issue204`, `doc_rows`. A pin fails when the row moves, which is worth having, but it cannot disagree with the table, because it *is* the table. |
+| Findings | 11 | `History.lean`: statements about a superseded table that the current one violates (#169, #175, #184), and the two in `NullBranch.lean` (#266: `migration_was_breaking`, and `firstRule_unsound`, the rule as first written for that fix). They are the evidence that the guarantees above are not vacuous. |
+| Proof lemmas | 70 | The machinery: membership over the finite tables (`forall_of_check`, `forall_of_check_at`), the pointer-grammar append lemmas, the class-table facts the direction theorems split on, and the protobuf fragment's well-formedness. |
+| **Total** | **219** | |
 
 `Direction.lean`, over the table in `Severity.lean` (`diff::severity`, `request_schema_severity`,
 `response_schema_severity`, `locate`, `under_not`, `schema_position`):
@@ -163,7 +165,48 @@ count is always split:
 | `request_widening_not_breaking` | When the new `enum` admits everything the old one did, no reported request change is Breaking. |
 | `member_added`, `member_removed` | The verdicts of one member added or removed, at any member. |
 
+`EnumConst.lean` (`diff_values` on `enum` and `const` together, #261). `admits`
+is the meaning of the two keywords and mentions neither comparison mode:
+
+| Theorem | Rust behaviour |
+| --- | --- |
+| `sets_silent_iff` | When the sides use different keywords, or a side writes both, nothing is reported exactly when the two sides admit the same values. |
+| `request_narrowing_breaking` | In either mode, a value the old keywords admitted and the new ones refuse yields a Breaking request record. |
+| `response_widening_flagged` | In either mode, a value only the new keywords admit yields a response record that is not Non-breaking. |
+| `sets_request_widening_not_breaking`, `sets_response_narrowing_nonBreaking` | In value-set mode a pure request widening is never Breaking and a pure response narrowing is Non-breaking throughout. |
+| `enum_to_const_silent`, `const_to_enum_silent`, `redundant_const_silent` | The three #261 reports. |
+
+`NullBranch.lean` (`diff_values` on the `nullable` keyword, #266). `u` is what
+the unmodelled keywords decide about `null`, quantified over:
+
+| Theorem | Rust behaviour |
+| --- | --- |
+| `skip_sound` | When both sides positively admit `null`, both admit it whatever the other keywords decide, so the skipped record said nothing. |
+| `weak_skip_is_review` | When the keyword is skipped on the strength of a one-sided `oneOf` branch, the `oneOf` keyword is reported whole and is Review in both directions. |
+| `null_change_reported` | If `null` could be admitted on one side and refused on the other, the keyword keeps its own row or the pair carries that Review record. |
+| `dropped_nullable_still_breaking` | `nullable: true` dropped with no `null` branch on the new side is still reported. |
+| `strict_difference_is_visible` | Under the OpenAPI 3.0.3 reading (`nullable` only lifts a `type` in the same object) a skipped pair that differs about `null` differs in which other keywords it writes, so their rows report it. |
+| `migration_silent`, `migration_back_silent`, `oneOf_migration_review` | The 3.0 ↔ 3.1 wrapper migration reports no `nullable` change; spelled with `oneOf`, it is left to review. |
+
+The nullable model assumes, and says so, that its list of keywords that can
+reject `null` is complete and that `nullable: true` admits `null` whatever its
+siblings say. Both models describe one schema object as it is in force; at the
+root of a component reached through a `$ref` with sibling keywords that object
+is the overlay, and the Rust turns a rule off there when the overlay writes a
+keyword it reads
+(`RespelledRule::voided_by`; harness cases `r12-overlay-*`).
+
+Both models are replayed through the Rust (`EnumConst.report`: 576 pairs;
+`NullBranch.report`: 3,168 pairs, in `oracle/Severity.json`).
+
 ## Findings
+
+* `NullBranch.firstRule_unsound` (#266): the rule as first written for this fix
+  looked only for a `{"type": "null"}` branch. A sibling `type: string` still
+  rejects `null`, so the rule dropped a real narrowing; the rule now requires
+  that no keyword that could reject `null` is written beside the branch.
+* `NullBranch.migration_was_breaking` (#266): 2.7.0 reported the wrapper
+  migration as `nullable: true` removed, Breaking for a request.
 
 Against earlier tables (`History.lean`), each the guarantee above that the
 old Rust violates:
@@ -223,6 +266,44 @@ record shape decides whether it applies (see
 `boolSchema_class_pair_is_the_only_rated_one`). `schemaPosition` is the single
 position predicate both halves of the model use, index rule included, and the
 oracle pins it (`schemaPosition` on every `locate` vector).
+
+### Respelled keywords (#261, #266)
+
+Two more equivalences read two keywords of one schema object together, which no
+keyword row can do. They live in the walk (`RefDiffWalk.lean`: `respelled`,
+`admittedValues`, `admitsNull`; the Rust is `value::Respelled`), and the
+harness cases `formal/refdiff/cases/r12-*` pin them in both directions:
+
+- **`enum` and `const`.** When the two sides spell their value set with
+  different keywords, or a side writes a `const` beside an `enum`, each side's
+  admitted set is its `enum` members narrowed to its `const`, and the two sets
+  are compared as an `enum` (records at `/enum/<member>`, rated by the
+  `enum_element` rows). `enum: [v]` ↔ `const: v` is therefore no fact. One and
+  the same keyword on both sides keeps its own row, and a value holding a
+  reference is compared as written.
+- **`nullable` and a `null` branch.** When both sides positively admit `null`
+  (`nullable: true`, or an `anyOf` branch that is exactly `{"type": "null"}`
+  with no keyword beside it that could reject `null`: `type`, `enum`, `const`,
+  `allOf`, `oneOf`, `not`, `$ref`, `if`, `$dynamicRef`, `$recursiveRef`), the
+  `nullable` keyword is not walked. The composition keywords are still
+  compared, so the rewrite stays a Review change. A `oneOf` branch is a weaker
+  witness, because `oneOf` rejects `null` when another branch admits it too:
+  when only one side writes the `oneOf` (and nothing else there could reject
+  `null`), the keyword is not walked either, and the one-sided `/oneOf` record
+  is the Review verdict for it.
+- **Overlays.** At the root of a component, a use that reaches it through a
+  `$ref` with a sibling keyword a rule reads sees the root keywords compared
+  one by one for that rule (`walkPlain`, `voidsSets`, `voidsNull`;
+  `Components::finish` keeps both reports of `enum`, `const` and `nullable`
+  and `Seen` says which uses get which). A sibling `enum` or `const` voids the
+  value-set rule; a sibling that can reject or decide `null` voids the
+  nullability rule.
+
+`EnumConst.lean` and `NullBranch.lean` prove the two rules against the meaning
+of the keywords (see the theorem tables above); the walk transcribes them.
+`Severity.lean`'s tables are unchanged: these rules decide which records exist,
+not how a record is rated, and `EnumReport.lean`'s boundary (no `const` on
+either side) is where the first rule never applies.
 
 A webhook (#167) is an operation whose identity is `webhooks/NAME` and whose
 direction is inverted: `severityOn .webhook` swaps the three schema tables and

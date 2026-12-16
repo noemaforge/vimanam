@@ -1,0 +1,4 @@
+[
+{"change": {"after": "a", "op": "added"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/p/enum/a", "severity": "review", "use": "POST /x response:200"},
+{"change": {"before": "b", "op": "removed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/p/enum/b", "severity": "non_breaking", "use": "POST /x response:200"}
+]
