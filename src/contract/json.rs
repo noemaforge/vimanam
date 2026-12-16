@@ -78,6 +78,7 @@ impl JsonWarning {
     /// The stderr line for this warning: the legacy `vimanam: warning: ` prefix
     /// for OpenAPI warnings, and the plain `vimanam: ` prefix for GraphQL
     /// warnings (whose `message` matches the conversion warning text).
+    #[cfg(feature = "cli")]
     pub(crate) fn stderr_line(&self) -> String {
         match self.code.as_str() {
             "duplicate_graphql_member" => format!("vimanam: {}", self.message),
