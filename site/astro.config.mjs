@@ -91,6 +91,7 @@ export default defineConfig({
           label: 'Diffing & automation',
           items: [
             { label: 'Contract diff & Git refs', slug: 'diff' },
+            { label: 'History timeline', slug: 'history' },
             { label: 'Neutral JSON contract v2', slug: 'json-contracts' },
             { label: 'CI pipelines & Rust library', slug: 'ci-and-library' },
           ],

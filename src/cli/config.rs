@@ -290,6 +290,98 @@ pub enum Commands {
     ///
     /// Example: `vimanam surface openapi.yaml`
     Surface(Box<SurfaceArgs>),
+    /// Walk Git history between two refs and emit a dated JSON timeline of
+    /// contract changes with first-seen refs, de-duplicated summaries, and
+    /// per-step endpoint/token series
+    ///
+    /// Refs can be tags (default), commits touching the spec, or an explicit
+    /// comma-separated list. Each selected spec is materialized and parsed once
+    /// and reused for its adjacent pairs; each step's `changes` matches
+    /// `vimanam diff --format json` for that pair. Parse/missing errors are
+    /// recorded per step and the walk continues.
+    ///
+    /// Example: `vimanam history --spec api/openapi.yaml --from-ref v1 --to-ref HEAD`
+    History(Box<HistoryArgs>),
+}
+
+/// Arguments of the `history` subcommand (#246).
+#[derive(Args, Debug)]
+pub struct HistoryArgs {
+    /// Older range endpoint (inclusive baseline)
+    #[arg(long, value_name = "REF")]
+    pub from_ref: String,
+
+    /// Newer range endpoint (inclusive final point)
+    #[arg(long, value_name = "REF")]
+    pub to_ref: String,
+
+    /// Repository-relative spec path at --to-ref; follows renames backward.
+    /// Omit only when --to-ref has exactly one tracked OpenAPI candidate
+    #[arg(long, value_name = "PATH", value_hint = ValueHint::FilePath)]
+    pub spec: Option<PathBuf>,
+
+    /// Ref selection: `tags` (default), `commits` touching the spec, or a
+    /// comma-separated explicit ref list (oldest first)
+    #[arg(long, value_name = "SELECTOR", default_value = "tags")]
+    pub refs: String,
+
+    /// Protobuf import root; Git history roots must be repository-relative
+    #[arg(short = 'I', long = "proto-path", value_name = "DIR", value_hint = ValueHint::DirPath)]
+    pub proto_paths: Vec<PathBuf>,
+
+    /// Output format (history is JSON-only; Markdown is rejected with status 1)
+    #[arg(long, value_enum, default_value_t = DiffFormatArg::Json)]
+    pub format: DiffFormatArg,
+
+    /// JSON contract version (history requires contract 2 / vc2 IDs)
+    #[arg(long, value_parser = clap::value_parser!(u8).range(1..=2), default_value_t = 2)]
+    pub contract: u8,
+
+    /// OpenAPI only: exclude operations whose vendor extension matches KEY=VALUE
+    #[arg(long = "exclude-extension", value_name = "KEY=VALUE")]
+    pub exclude_extensions: Vec<String>,
+
+    /// OpenAPI only: attach selected x-* operation vendor extensions as metadata
+    #[arg(long = "include-extensions", value_name = "KEY[,...]")]
+    pub include_extensions: Vec<String>,
+
+    /// OpenAPI only: report moved operations as removed plus added
+    #[arg(long)]
+    pub exact_paths: bool,
+
+    /// Report description/comment changes as review facts (all formats)
+    #[arg(long)]
+    pub report_descriptions: bool,
+
+    /// Apply the deprecation notice policy per step using the pair's commit
+    /// dates as old-snapshot/evaluation dates
+    #[arg(long, value_name = "DAYS", value_parser = clap::value_parser!(u32).range(1..))]
+    pub deprecation_notice_days: Option<u32>,
+
+    /// Compatibility dimensions for protobuf --fail-on-breaking (OpenAPI unchanged)
+    #[arg(long, value_enum, default_value_t = BreakingArg::All)]
+    pub breaking: BreakingArg,
+
+    /// Exit with status 3 after writing the timeline when any emitted change is
+    /// breaking (protobuf scoped by --breaking)
+    #[arg(long)]
+    pub fail_on_breaking: bool,
+
+    /// Emit only steps whose target commit UTC date is on or after YYYY-MM-DD
+    #[arg(long, value_name = "YYYY-MM-DD", value_parser = super::removal_policy::CalendarDate::parse)]
+    pub(super) since: Option<super::removal_policy::CalendarDate>,
+
+    /// Emit only breaking changes in each step (summaries recomputed)
+    #[arg(long)]
+    pub breaking_only: bool,
+
+    /// Maximum deduplicated timeline points including both endpoints
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..), default_value_t = 200)]
+    pub max_refs: u32,
+
+    /// Write the JSON timeline to FILE instead of stdout
+    #[arg(short, long, value_name = "FILE", value_hint = ValueHint::FilePath)]
+    pub output: Option<PathBuf>,
 }
 
 /// Arguments of the `diff` subcommand. It has its own `-o/--output` because

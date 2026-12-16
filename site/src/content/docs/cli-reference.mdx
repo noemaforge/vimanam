@@ -12,12 +12,13 @@ This reference covers every top-level command, subcommand, flag, and exit code i
 ```text
 vimanam [OPTIONS] <FILE>
 vimanam diff [OPTIONS] [OLD] [NEW]
+vimanam history [OPTIONS] --from-ref <REF> --to-ref <REF>
 vimanam surface [OPTIONS] <FILE>
 vimanam completions <SHELL>
 vimanam man [--out-dir <DIR>]
 ```
 
-Conversion flags cannot be combined with subcommands (`diff`, `surface`, `completions`, `man`).
+Conversion flags cannot be combined with subcommands (`diff`, `history`, `surface`, `completions`, `man`).
 
 ## Conversion flags (`vimanam [OPTIONS] <FILE>`)
 
@@ -129,6 +130,33 @@ coordinate = "/properties/id/type" # optional exact native coordinate
 - `expires` is inclusive through that UTC calendar date; a later evaluation date (from `--evaluation-date` or the current UTC date) expires the entry, which stops applying and warns. IDs that match no change warn stale. Warnings go to stderr (`vimanam: warning: ...`) and, for v2 JSON, to top-level `warnings` with `spec: "accept"` and `pointer` equal to the accept entry ID; Markdown includes `> **Warning:**` blocks; v1 JSON has no `warnings` array. `--strict-accept` fails when any active entry is expired, stale, or scope-mismatched: the full report is written and flushed first, then the command exits `1` (taking precedence over `--fail-on-breaking` exit `3`).
 - Accepted changes remain in every output: v2/v1 JSON records carry `accepted: true` and `accept_reason`, `summary.accepted` counts them by severity (totals still include them), and Markdown marks rows `(accepted)` and lists them in an `## Accepted changes (N)` table. Accepted IDs are excluded from both `vc1_` and `vc2_` hashes. Removal policy runs before acceptance; accepted counts use the effective post-policy severity.
 
+## Subcommand: `vimanam history`
+
+Walk Git refs between `--from-ref` and `--to-ref` and emit a dated JSON timeline of contract changes. JSON-only; requires `--contract 2`; ignores accept files. See [History timeline](../history/) for the worked example and output envelope.
+
+| Flag | Default | Description |
+|---|---|---|
+| `--from-ref <REF>` | — | Older range endpoint (inclusive baseline); must be an ancestor of `--to-ref` |
+| `--to-ref <REF>` | — | Newer range endpoint (inclusive final point) |
+| `--spec <PATH>` | auto (OpenAPI) | Repository-relative path at `--to-ref`; follows renames backward. Required for Protobuf/GraphQL; OpenAPI may omit when `--to-ref` has one candidate |
+| `--refs <SELECTOR>` | `tags` | `tags`, `commits` touching the spec lineage, or a comma-separated explicit ref list (oldest first) |
+| `-I, --proto-path <DIR>` | — | Protobuf import root (repeatable; must stay repository-relative) |
+| `--format <json>` | `json` | JSON timeline output (`markdown` is rejected with status 1) |
+| `--contract <2>` | `2` | JSON contract version (history requires v2 / `vc2_` IDs) |
+| `--exclude-extension <KEY=VALUE>` | — | OpenAPI-only: exclude operations matching vendor extension before diffing |
+| `--include-extensions <KEY[,...]>` | — | OpenAPI-only: attach selected `x-*` operation extensions to changes |
+| `--exact-paths` | `false` | OpenAPI-only: disable moved-operation pairing |
+| `--report-descriptions` | `false` | Report description/comment changes as review facts |
+| `--deprecation-notice-days <DAYS>` | — | Apply the deprecation notice policy per pair using the pair's UTC commit dates as old-snapshot/evaluation dates |
+| `--breaking <all\|wire\|source>` | `all` | Protobuf-only scope for `--fail-on-breaking`; rejected for GraphQL |
+| `--fail-on-breaking` | `false` | Exit with status 3 after writing/flushing the timeline if any emitted change breaks under the gate |
+| `--since <YYYY-MM-DD>` | — | Emit only steps whose target commit UTC date is on or after this date |
+| `--breaking-only` | `false` | Emit only `severity: "breaking"` changes per step; summaries and first-seen keys cover emitted changes |
+| `--max-refs <N>` | `200` | Maximum final deduplicated timeline points including both endpoints |
+| `-o, --output <FILE>` | stdout | Write the JSON timeline to `<FILE>` (not created on validation/ref errors) |
+
+Each step's `changes` array matches `vimanam diff --from-ref A --to-ref B --format json` byte-for-byte (run `diff` without a matching accept file; pass `--spec <path at B>` and derived policy dates for parity). Step/top-level `summary` is a history-only de-duplicated view over #241 `same_edit_as` links; `changes` still contains every fact.
+
 ## Subcommand: `vimanam surface`
 
 Emit the standalone neutral Contract v2 JSON envelope for one OpenAPI, Protobuf or GraphQL input. Its `contract` field equals `.new.contract` of `vimanam diff <FILE> <FILE> --format json` for the same input and flags.
@@ -162,9 +190,9 @@ vimanam man --out-dir <DIR>
 
 | Code | Meaning |
 |---:|---|
-| `0` | Success (or `diff --fail-on-breaking` with no non-accepted breaking changes) |
-| `1` | CLI error, invalid spec, missing selector/file, manifest collision, unsupported syntax, conflicting surface flags, invalid extension flags, surface `--contract 1`, `--report-descriptions` without `--contract 2` (rejected before input/output for JSON and Markdown), accept-file read/parse/validation error (no output created), or `--strict-accept` failure after the report is written and flushed (do not delete `-o` output on this exit) |
-| `2` | Usage error (unknown flag, missing required argument, invalid flag value) |
-| `3` | `diff --fail-on-breaking` detected one or more non-accepted breaking changes (full output written) |
+| `0` | Success (or `diff`/`history --fail-on-breaking` with no breaking changes under the gate; `history` also exits `0` when per-step parse/missing/lineage/diff errors are recorded) |
+| `1` | CLI error, invalid spec, missing selector/file, manifest collision, unsupported syntax, conflicting surface flags, invalid extension flags, surface `--contract 1`, history Markdown format or `--contract 1`, history non-ancestor range/missing `--spec`/invalid refs/format-scoped flags, `--report-descriptions` without `--contract 2` (rejected before input/output for JSON and Markdown), accept-file read/parse/validation error (no output created), or `--strict-accept` failure after the report is written and flushed (do not delete `-o` output on this exit) |
+| `2` | Usage error (unknown flag, missing required argument, invalid flag value, including invalid history `--since`/`--max-refs`/`--deprecation-notice-days`/`--contract` values) |
+| `3` | `diff`/`history --fail-on-breaking` detected one or more breaking changes (full output written and flushed first) |
 
 `vimanam surface` exits `0` on success, `1` for input/adaptation errors and rejected Markdown-only flags, and `2` for CLI usage errors (missing `<FILE>`, unknown or `diff`-only flags, invalid values, or Markdown-only flags placed before `surface`); it never emits exit `3`.

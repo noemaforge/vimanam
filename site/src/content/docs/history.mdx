@@ -1,0 +1,238 @@
+---
+title: "Contract history timeline"
+description: "Walk Git refs for an OpenAPI, Protobuf or GraphQL spec and emit a deterministic dated JSON timeline of changes with vc2 IDs, first-seen dates, and de-duplicated summaries."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+`vimanam history` answers "what broke between these two refs, and when?" in one
+deterministic run. It walks tags, commits that touched the spec, or an explicit
+ref list, diffs each consecutive pair with the existing `vimanam diff` engine,
+and emits a JSON timeline.
+
+```bash
+vimanam history --spec openapi/spec3.json \
+  --from-ref v2024.06.01 --to-ref HEAD \
+  --refs tags --format json
+```
+
+History output is JSON-only (`--format json` is the default; `--format
+markdown` is rejected with status 1) and requires `--contract 2` so every fact
+has a `vc2_` ID. It never reads accept files: neither `--accept` nor the
+default `.vimanam/accept.toml` in the current directory is loaded, so output is
+independent of wall-clock accept expiry.
+
+## Worked example
+
+```bash
+# Tags in the range (default --refs tags)
+vimanam history --spec api/openapi.yaml --from-ref v1.0.0 --to-ref v3.0.0
+
+# Commits that touched the spec lineage (including renames)
+vimanam history --spec api/openapi.yaml --from-ref v1.0.0 --to-ref HEAD \
+  --refs commits --format json -o timeline.json
+
+# Explicit ref list, oldest first
+vimanam history --spec schema.graphql --from-ref A --to-ref D \
+  --refs A,release-2024-06,refs/tags/tags,D --format json
+
+# Protobuf sources resolve imports from each commit's tree
+vimanam history --spec proto/api.proto -I proto --from-ref v1 --to-ref HEAD \
+  --refs tags --format json
+
+# Only changes whose target commit date is on/after 2024-06-01, breaking only
+vimanam history --spec api/openapi.yaml --from-ref v1.0.0 --to-ref HEAD \
+  --since 2024-06-01 --breaking-only --format json
+```
+
+The output envelope (`schema_version: 1`) has one entry per timeline point:
+
+```json
+{
+  "schema_version": 1,
+  "generator": {"name": "vimanam", "version": "2.6.0"},
+  "spec": "api/openapi.yaml",
+  "format": "openapi",
+  "selection": "tags",
+  "from_ref": "v1.0.0",
+  "to_ref": "v3.0.0",
+  "summary": {"steps": 3, "changes": 4, "breaking": 1, "non_breaking": 2, "review": 1},
+  "first_seen": {
+    "vc2_...": {"ref": "v2.0.0", "commit": "…", "commit_date": "2024-06-01T12:00:00Z"}
+  },
+  "steps": [
+    {
+      "ref": "v1.0.0",
+      "commit": "…",
+      "commit_date": "2024-01-01T12:00:00Z",
+      "path": "api/openapi.yaml",
+      "spec_sha256": "…",
+      "endpoints": 123,
+      "estimated_tokens": 4567,
+      "summary": {
+        "operations_added": 0, "operations_removed": 0, "operations_changed": 0,
+        "breaking": 0, "non_breaking": 0, "review": 0
+      },
+      "changes": []
+    },
+    {
+      "ref": "v2.0.0",
+      "commit": "…",
+      "commit_date": "2024-06-01T12:00:00Z",
+      "path": "api/openapi.yaml",
+      "spec_sha256": "…",
+      "endpoints": 130,
+      "estimated_tokens": 4800,
+      "base_ref": "v1.0.0",
+      "base_commit": "…",
+      "summary": {
+        "operations_added": 1, "operations_removed": 0, "operations_changed": 2,
+        "breaking": 1, "non_breaking": 2, "review": 1
+      },
+      "changes": [ /* exact v2 Change records from vimanam diff --format json */ ]
+    }
+  ]
+}
+```
+
+- **Step metadata:** `ref` is the tag short name, full commit SHA (`--refs
+  commits`), supplied ref (`--refs A,B,...`), or endpoint label; `commit` is
+  the full resolved OID; `commit_date` is the committer timestamp in UTC
+  (`YYYY-MM-DDTHH:MM:SSZ`). `path` is the actual historical path after rename
+  following; `spec_sha256` is the hash of the exact committed bytes.
+- **Series:** `endpoints` counts operations in the parsed spec;
+  `estimated_tokens` is the same `chars / 4` heuristic as `--stats` over a
+  lightweight default-detail (`summary`, no schemas) render of that spec. It
+  is an estimate, not a tokenizer count.
+- **Pair parity:** `changes` is the exact `changes` array `vimanam diff
+  --from-ref A --to-ref B --format json` emits for the same pair and flags
+  (same `vc2_` IDs, field order, `same_edit_as`, `uses`, `native`). For a
+  renamed pair, parity uses `--spec <path at B>`; for policy runs pass the same
+  flags and derived dates (see below). Parity assumes `diff` is run without a
+  matching accept file (history ignores accept files).
+- **`base_ref`/`base_commit`:** present exactly when a pair diff completed
+  (including an empty diff) and name the previous valid point used as the old
+  side. If `--since` hides earlier steps, a later step can name a base point
+  not present in the filtered output; this is intentional so the pair can be
+  reproduced with `diff`.
+- **`first_seen`:** a map keyed by `vc2_` ID. Every ID present in any emitted
+  step's `changes` (including linked facts omitted from summary counts) has an
+  entry with the earliest point in the full walked timeline where it appeared.
+  If the same ID recurs, the earliest full-walk appearance wins. `first_seen`
+  values are not affected by `--since`/`--breaking-only`, while keys are
+  restricted to emitted changes.
+
+## De-duplicated summaries
+
+Step `summary` and the top-level `summary` are history-only views over the
+`same_edit_as` links added in #241:
+
+- The counted set drops every change with a non-empty `same_edit_as` (the
+  independent named-type `surface_changed` fact linked to its component fact).
+  Multi-direction component facts remain separate counted facts; if one type
+  fact links several component facts, the type fact is removed and each
+  component fact remains counted.
+- `breaking`/`non_breaking`/`review` count the counted set; operation counts
+  (`operations_added`/`removed`/`changed`) use the same neutral summary logic
+  as diff over the pair's surfaces for the counted set.
+- `changes` still contains every fact, including linked named-type facts, so
+  `changes.len()` can exceed `breaking + non_breaking + review`. The invariant
+  is `summary.breaking + summary.non_breaking + summary.review == counted
+  changes` (and equals top-level `summary.changes` for the unique counted set).
+- Top-level `summary` iterates emitted steps and changes in order, skips
+  `same_edit_as`-linked facts, and counts each distinct `vc2_` ID once at its
+  first emitted occurrence (that occurrence's severity wins if the same ID
+  recurs with a different severity). `--since` can change which occurrence is
+  first emitted.
+- `vimanam diff` itself keeps per-fact summary counts (#241 unchanged).
+
+## Ref selection
+
+- **Range:** `--from-ref` must be an ancestor of `--to-ref` (equal commits are
+  allowed). Commits are ordered oldest-first in Git topological order.
+- **`--refs tags` (default):** all tags whose peeled commit is in the range
+  plus the `from` commit, ordered by commit position then tag name. Annotated
+  tags are peeled recursively; tags not pointing to a commit are skipped. Tags
+  at endpoint commits are represented by the endpoint labels.
+- **`--refs commits`:** commits in the range touching the spec lineage anchored
+  at `--spec` in `--to-ref`, using the same rename-aware edge engine as
+  `materialize_follow`. A deletion/restoration is selected; a restored spec
+  starts a new lineage baseline so diffs never cross the deletion gap. For
+  Protobuf `.proto` sources, every `.proto` under the repository root is
+  tracked because the resolver's root set always includes the repository root
+  (plus `-I` roots and the entry parent); this guarantees import-only changes
+  are included, at the cost of possible empty-diff steps when an unrelated
+  `.proto` changes. Use `--refs tags`/explicit refs or a narrow `-I` scope if
+  the default `--max-refs` is exceeded. GraphQL Git refs are single-file only
+  (SDL directories are file-input-only).
+- **Explicit list:** `--refs REF1,REF2,...` (any value other than exact `tags`
+  or `commits`) resolves each ref; refs must lie in the range and be ordered
+  oldest to newest. Endpoint refs are accepted and collapsed with the endpoint
+  label. A tag literally named `tags` or `commits` is addressable as
+  `refs/tags/tags` / `refs/tags/commits`.
+- **Deduplication and cap:** selected points with the same resolved commit are
+  collapsed deterministically (endpoint label wins; `from == to` yields one
+  point labelled with `--from-ref`). `--max-refs N` (default 200) caps the
+  final deduplicated point list including both endpoints; exceeding it fails
+  with status 1 before parsing or creating output.
+
+## Parsing, errors and recovery
+
+Each distinct point is materialized and parsed once per run and reused for both
+adjacent pairs. Per-point errors are data: they are reported on stderr, written
+to the step's `error` object, and the walk continues (exit 0 unless
+`--fail-on-breaking` trips). Error codes are `spec_missing`, `spec_lineage`,
+`parse_error`, `format_mismatch`, and `diff_error`. Every step always has
+`summary` (zero counts on baseline/error steps) and `changes` (`[]` on
+baseline/error); `path`/`spec_sha256` are present only when bytes were
+materialized (parse errors have both), `endpoints`/`estimated_tokens` only when
+parsed, and `base_*` only when a pair diff completed.
+
+- **Deleted and restored:** the deletion point is `spec_missing`; the restored
+  point starts a new baseline (no cross-gap diff), and later points diff from
+  it. If the restored point fails to parse, the pre-deletion baseline is still
+  cleared and the next valid point becomes the baseline.
+- **Reused filename after rename / ambiguous lineage:** a path renamed away and
+  re-created under the same name is never silently compared with the old file;
+  it is a `spec_lineage` step error. Ambiguous merge history is also
+  `spec_lineage`.
+- **Format changes:** per-point format detection uses the same path/bytes
+  sniffing as `diff` without parsing. A format mismatch is a `format_mismatch`
+  step and becomes the new format baseline; a `diff_error` (for example
+  duplicate entity IDs) keeps the previous baseline.
+- **Progress:** stderr gets one progress line per walked point
+  (`vimanam: history: i/N <ref> (<short commit>)`) and deterministic error
+  notices; stdout is pure JSON.
+
+## Filters, policy dates, and exit codes
+
+- `--since YYYY-MM-DD` (UTC calendar date) emits only steps whose target commit
+  date is on or after that date. Earlier points are still parsed as needed for
+  the first emitted pair's baseline; `first_seen` values remain true earliest
+  appearances.
+- `--breaking-only` filters each step's `changes` to `severity: "breaking"`
+  (neutral severity, independent of `--breaking`); steps remain (possibly with
+  empty changes), and summaries/first-seen keys cover emitted changes.
+- `--deprecation-notice-days DAYS` derives each pair's notice dates from the
+  pair's UTC commit dates (old point date as old-snapshot date, new point date
+  as evaluation date); no wall clock is used. To reproduce a step with `diff`,
+  pass the same `--deprecation-notice-days` plus `--old-snapshot-date` and
+  `--evaluation-date` derived from those commits.
+- `--report-descriptions`, `--include-extensions`, `--exclude-extension`,
+  `--exact-paths`, and `-I/--proto-path` follow `diff` semantics. OpenAPI-only
+  flags require all materialized points to be OpenAPI; `--breaking
+  wire|source` is rejected for GraphQL (as in `diff`) and scopes only the
+  Protobuf `--fail-on-breaking` gate.
+- Invalid clap values (`--since`, `--max-refs`, `--deprecation-notice-days`,
+  `--contract`, unknown `--format`) are usage errors (exit 2). Runtime
+  validation (Markdown format, contract 1, non-ancestor range, missing or
+  escaping `--spec`, invalid refs, format-scoped flags) exits 1 before output
+  creation. `--fail-on-breaking` writes/flushes the full timeline first, then
+  exits 3 if any emitted change breaks under the gate (Protobuf uses
+  `--breaking`; OpenAPI/GraphQL use `severity == breaking`). With
+  `--breaking-only --breaking wire`, source-only breaking facts remain in the
+  output while the wire gate does not exit 3.
+
+Same repository, refs, and options produce the same JSON bytes: no wall clock,
+no absolute paths, UTC committer dates, ordered vectors, and a sorted
+`first_seen` map.

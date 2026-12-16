@@ -3,6 +3,7 @@
 mod accept;
 mod config;
 mod diff_inputs;
+mod history;
 mod removal_policy;
 use crate::{costs, diff, markdown, parser, report, selection, stats};
 pub use config::Cli;
@@ -911,6 +912,7 @@ pub fn run<W: Write>(cli: &Cli, output: &mut W, notice: &mut dyn FnMut(&str)) ->
         }
         Some(Commands::Diff(args)) => return run_diff(args, output, notice),
         Some(Commands::Surface(args)) => return run_surface(args, output, notice),
+        Some(Commands::History(args)) => return history::run_history(args, output, notice),
         None => {}
     }
 

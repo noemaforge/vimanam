@@ -61,6 +61,8 @@ struct Session {
     /// Path-limited regular-file lookups per (commit, path).
     entries: HashMap<(String, PathBuf), Option<Entry>>,
     edges: HashMap<(String, String), Vec<u8>>,
+    /// Committer timestamps (`%ct`) per full commit ID.
+    commit_times: HashMap<String, i64>,
     /// Answer path lookups from one full listing per commit (set when the
     /// caller will need full listings anyway, such as protobuf imports).
     full_listings: bool,
@@ -89,6 +91,20 @@ pub struct MaterializedSpec {
     pub path: PathBuf,
     /// Exact blob bytes, reusable for hashing and `parse_openapi_bytes`.
     pub bytes: Vec<u8>,
+}
+
+/// Typed result of following one committed path backward across history (#246).
+#[cfg(feature = "cli")]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum FollowOutcome {
+    /// The path was found at the target commit (possibly renamed).
+    Found(MaterializedSpec),
+    /// The target commit has no path for this lineage (for example a deletion).
+    MissingAtTarget,
+    /// The same path was deleted and later re-added without a rename away.
+    DeletedAndReadded,
+    /// Ambiguous history, reused filename after rename, or another lineage error.
+    LineageError(String),
 }
 
 impl Repository {
@@ -307,6 +323,486 @@ impl Repository {
         bail!(
             "Spec lineage has no path at {target_ref:?} (file added/deleted, rename not detected, or history incomplete); supply an explicit path"
         )
+    }
+
+    /// Validate a repository-relative path for history point materialization.
+    #[cfg(feature = "cli")]
+    pub(crate) fn validate_history_path(path: &Path) -> Result<()> {
+        validate_path(path)
+    }
+
+    /// Whether `ancestor` is an ancestor of `descendant` (equal commits count).
+    #[cfg(feature = "cli")]
+    pub(crate) fn history_is_ancestor(&self, ancestor: &str, descendant: &str) -> Result<bool> {
+        let ancestor = self.resolve(ancestor)?;
+        let descendant = self.resolve(descendant)?;
+        let output = run(
+            &self.root,
+            [
+                "merge-base",
+                "--is-ancestor",
+                ancestor.as_str(),
+                descendant.as_str(),
+            ],
+        )?;
+        match output.status.code() {
+            Some(0) => Ok(true),
+            Some(1) => Ok(false),
+            _ => bail!(
+                "Git could not check ancestry of {ancestor} and {descendant}: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            ),
+        }
+    }
+
+    /// Resolve a ref expression to a full commit OID for history selection.
+    #[cfg(feature = "cli")]
+    pub(crate) fn history_resolve(&self, reference: &str) -> Result<String> {
+        self.resolve(reference)
+    }
+
+    /// Commits in `<from>..<to>`, oldest first in topological order.
+    #[cfg(feature = "cli")]
+    pub(crate) fn history_range(&self, from: &str, to: &str) -> Result<Vec<String>> {
+        let from = self.resolve(from)?;
+        let to = self.resolve(to)?;
+        let range = format!("{from}..{to}");
+        let bytes = self.git(
+            ["rev-list", "--reverse", "--topo-order", &range],
+            "read history range",
+        )?;
+        Ok(std::str::from_utf8(&bytes)?
+            .lines()
+            .filter(|line| !line.is_empty())
+            .map(str::to_owned)
+            .collect())
+    }
+
+    /// Tags whose peeled commit is in the range plus the `from` endpoint.
+    /// Returns `(short tag name, full commit OID)` pairs.
+    #[cfg(feature = "cli")]
+    pub(crate) fn history_tags(
+        &self,
+        from: &str,
+        range: &[String],
+    ) -> Result<Vec<(String, String)>> {
+        let from_commit = self.resolve(from)?;
+        let allowed: BTreeSet<String> = range.iter().cloned().chain([from_commit]).collect();
+        let bytes = checked(
+            &self.root,
+            ["for-each-ref", "--format=%(refname)", "refs/tags"],
+            "list tags",
+        )?;
+        let mut tags = Vec::new();
+        for full in std::str::from_utf8(&bytes)?.lines() {
+            if full.is_empty() {
+                continue;
+            }
+            let Ok(commit) = self.resolve(full) else {
+                // Tags that do not peel to a commit are not timeline points.
+                continue;
+            };
+            if !allowed.contains(&commit) {
+                continue;
+            }
+            let label = full.strip_prefix("refs/tags/").unwrap_or(full).to_owned();
+            tags.push((label, commit));
+        }
+        Ok(tags)
+    }
+
+    /// Committer timestamp (`%ct`) for a resolved commit, cached per session.
+    #[cfg(feature = "cli")]
+    pub(crate) fn history_commit_time(&self, commit: &str) -> Result<i64> {
+        if let Some(time) = self.session().commit_times.get(commit).copied() {
+            return Ok(time);
+        }
+        let bytes = self.git(["show", "-s", "--format=%ct", commit], "read commit date")?;
+        let text = std::str::from_utf8(&bytes)?.trim();
+        let time = text
+            .parse::<i64>()
+            .with_context(|| format!("Git returned an invalid commit timestamp: {text:?}"))?;
+        self.session().commit_times.insert(commit.to_owned(), time);
+        Ok(time)
+    }
+
+    /// Commits in `<from>..<to>` touching the spec lineage anchored at `path`
+    /// in `to`. For protobuf `.proto` sources every `.proto` under the
+    /// repository root is tracked (the resolver root set always includes the
+    /// repository root). Returns oldest-first commit OIDs.
+    #[cfg(feature = "cli")]
+    pub(crate) fn history_touching_commits(
+        &self,
+        from: &str,
+        to: &str,
+        path: &Path,
+        proto: bool,
+    ) -> Result<Vec<String>> {
+        let from_commit = self.resolve(from)?;
+        let to_commit = self.resolve(to)?;
+        let range = format!("{from_commit}..{to_commit}");
+        let bytes = self.git(
+            ["rev-list", "--reverse", "--topo-order", "--parents", &range],
+            "read history range",
+        )?;
+        let mut nodes = Vec::new();
+        for line in std::str::from_utf8(&bytes)?.lines() {
+            if line.is_empty() {
+                continue;
+            }
+            nodes.push(
+                line.split_whitespace()
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>(),
+            );
+        }
+        let allowed: BTreeSet<String> = nodes
+            .iter()
+            .map(|node| node[0].clone())
+            .chain([from_commit.clone()])
+            .collect();
+        let mut edges = Vec::new();
+        for node in &nodes {
+            for parent in node[1..].iter().filter(|p| allowed.contains(*p)) {
+                edges.push((parent.clone(), node[0].clone()));
+            }
+        }
+        self.prefetch_edges(&edges);
+
+        if proto {
+            let mut selected = Vec::new();
+            for node in &nodes {
+                let child = &node[0];
+                let mut touched = false;
+                for parent in node[1..].iter().filter(|p| allowed.contains(*p)) {
+                    let changes = self.edge_changes(parent, child)?;
+                    if edge_touches_proto(&changes, path)? {
+                        touched = true;
+                        break;
+                    }
+                }
+                if touched {
+                    selected.push(child.clone());
+                }
+            }
+            return Ok(selected);
+        }
+
+        if self.git(
+            ["rev-parse", "--is-shallow-repository"],
+            "check shallow history",
+        )? == b"false\n"
+            && let Some(selected) = self.history_linear_commits(&from_commit, &to_commit, path)?
+        {
+            return Ok(selected);
+        }
+
+        // Merge-aware fallback: propagate tracked paths backward over the
+        // cached parent-edge rename records and select every commit whose edge
+        // changes a tracked path.
+        let mut paths_at: HashMap<String, BTreeSet<PathBuf>> = HashMap::new();
+        paths_at
+            .entry(to_commit.clone())
+            .or_default()
+            .insert(path.to_path_buf());
+        let mut selected = BTreeSet::new();
+        for node in nodes.iter().rev() {
+            let child = &node[0];
+            let child_paths = paths_at.get(child).cloned().unwrap_or_default();
+            if child_paths.is_empty() {
+                continue;
+            }
+            for parent in node[1..].iter().filter(|p| allowed.contains(*p)) {
+                let changes = self.edge_changes(parent, child)?;
+                for tracked in &child_paths {
+                    if let Some(parent_path) = map_path(&changes, tracked, false)? {
+                        if edge_touches_path(&changes, tracked)? {
+                            selected.insert(child.clone());
+                        }
+                        paths_at
+                            .entry(parent.clone())
+                            .or_default()
+                            .insert(parent_path);
+                    } else if edge_has_status(&changes, tracked, b"A")? {
+                        selected.insert(child.clone());
+                    }
+                }
+            }
+        }
+        Ok(nodes
+            .iter()
+            .map(|node| node[0].clone())
+            .filter(|commit| selected.contains(commit))
+            .collect())
+    }
+
+    /// Linear-history fast path for commits touching a path, verified against
+    /// the full parent-edge rename rules just like `follow_linear`.
+    #[cfg(feature = "cli")]
+    fn history_linear_commits(
+        &self,
+        base: &str,
+        tip: &str,
+        path: &Path,
+    ) -> Result<Option<Vec<String>>> {
+        let range = format!("{base}..{tip}");
+        let history = self.git(
+            ["rev-list", "--topo-order", "--parents", &range, "--"],
+            "read linear history",
+        )?;
+        let mut edges = BTreeMap::new();
+        let mut expected = tip;
+        for line in std::str::from_utf8(&history)?.lines() {
+            let fields = line.split_whitespace().collect::<Vec<_>>();
+            if fields.len() != 2 || fields[0] != expected {
+                return Ok(None);
+            }
+            edges.insert(fields[0], fields[1]);
+            expected = fields[1];
+        }
+        if expected != base {
+            return Ok(None);
+        }
+        let args = [
+            OsStr::new("log"),
+            OsStr::new("--follow"),
+            OsStr::new("--format=%H"),
+            OsStr::new("--no-decorate"),
+            OsStr::new("--no-show-signature"),
+            OsStr::new("--name-status"),
+            OsStr::new("-z"),
+            OsStr::new("--no-ext-diff"),
+            OsStr::new("--no-textconv"),
+            OsStr::new("-M50%"),
+            OsStr::new("-l0"),
+            OsStr::new(&range),
+            OsStr::new("--"),
+            path.as_os_str(),
+        ];
+        let history = checked(&self.root, args, "read file history")?;
+        let Some(changes) = log_changes(&history, &edges) else {
+            return Ok(None);
+        };
+        let verify = changes
+            .iter()
+            .map(|(child, _)| (edges[child].to_owned(), (*child).to_owned()))
+            .collect::<Vec<_>>();
+        self.prefetch_edges(&verify);
+        let mut historical = path.to_path_buf();
+        let mut selected = Vec::new();
+        for (child, changes) in changes {
+            let parent = edges[child];
+            let edge = self.edge_changes(parent, child)?;
+            match map_path(&changes, &historical, false)? {
+                Some(mapped) => {
+                    if map_path(&edge, &historical, false)? != Some(mapped.clone())
+                        || !edge_touches_path(&edge, &historical)?
+                    {
+                        return Ok(None);
+                    }
+                    selected.push(child.to_owned());
+                    historical = mapped;
+                }
+                None => {
+                    if !edge_has_status(&edge, &historical, b"A")? {
+                        return Ok(None);
+                    }
+                    selected.push(child.to_owned());
+                }
+            }
+        }
+        selected.reverse();
+        Ok(Some(selected))
+    }
+
+    /// Typed rename-following materialization used by history (#246).
+    #[cfg(feature = "cli")]
+    pub(crate) fn follow_outcome(
+        &self,
+        path: impl AsRef<Path>,
+        path_ref: &str,
+        target_ref: &str,
+    ) -> Result<FollowOutcome> {
+        let path = path.as_ref();
+        validate_path(path)?;
+        let anchor = self.resolve(path_ref)?;
+        if let Err(err) = self.at_commit(&anchor, path) {
+            return Ok(FollowOutcome::LineageError(err.to_string()));
+        }
+        let target = self.resolve(target_ref)?;
+        if anchor == target {
+            return Ok(match self.at_commit(&target, path) {
+                Ok(spec) => FollowOutcome::Found(spec),
+                Err(_) => FollowOutcome::MissingAtTarget,
+            });
+        }
+        let bases = run(&self.root, ["merge-base", "--all", &anchor, &target])?;
+        if !bases.status.success() {
+            return Ok(FollowOutcome::LineageError(format!(
+                "Git could not find common history for {path_ref:?} and {target_ref:?} (check shallow clone history): {}",
+                String::from_utf8_lossy(&bases.stderr).trim()
+            )));
+        }
+        let bases = std::str::from_utf8(&bases.stdout)?
+            .lines()
+            .collect::<Vec<_>>();
+        if bases.len() != 1 {
+            return Ok(FollowOutcome::LineageError(format!(
+                "Ambiguous Git history: expected one merge base for {path_ref:?} and {target_ref:?}, found {}",
+                bases.len()
+            )));
+        }
+        let primary = bases[0];
+        if primary == target
+            && let Some(historical_path) = self.follow_linear(&target, &anchor, path)?
+            && let Ok(snapshot) = self.at_commit(&target, &historical_path)
+        {
+            return Ok(FollowOutcome::Found(snapshot));
+        }
+        let anchored = match self.trace(
+            primary,
+            &anchor,
+            BTreeSet::from([path.to_path_buf()]),
+            false,
+        ) {
+            Ok(state) => state,
+            Err(err) => return Ok(FollowOutcome::LineageError(err.to_string())),
+        };
+        if anchored.paths.len() > 1 {
+            return Ok(FollowOutcome::LineageError(
+                unique(anchored.paths, path_ref).unwrap_err().to_string(),
+            ));
+        }
+        if let Some(base_path) = anchored.paths.into_iter().next() {
+            let target_state = match self.trace(primary, &target, BTreeSet::from([base_path]), true)
+            {
+                Ok(state) => state,
+                Err(err) => return Ok(FollowOutcome::LineageError(err.to_string())),
+            };
+            if target_state.paths.len() > 1 {
+                return Ok(FollowOutcome::LineageError(
+                    unique(target_state.paths, target_ref)
+                        .unwrap_err()
+                        .to_string(),
+                ));
+            }
+            if let Some(target_path) = target_state.paths.into_iter().next() {
+                return Ok(match self.at_commit(&target, &target_path) {
+                    Ok(spec) => FollowOutcome::Found(spec),
+                    Err(err) => FollowOutcome::LineageError(err.to_string()),
+                });
+            }
+        }
+
+        let mut candidates = Vec::new();
+        let anchor_history =
+            self.git(["rev-list", "--topo-order", &anchor], "read shared history")?;
+        let target_history = self.git(["rev-list", &target], "read shared history")?;
+        let target_commits = std::str::from_utf8(&target_history)?
+            .lines()
+            .collect::<BTreeSet<_>>();
+        candidates.extend(
+            std::str::from_utf8(&anchor_history)?
+                .lines()
+                .filter(|commit| target_commits.contains(commit) && *commit != primary)
+                .map(str::to_owned),
+        );
+        for base in candidates {
+            let anchor_state =
+                match self.trace(&base, &anchor, BTreeSet::from([path.to_path_buf()]), false) {
+                    Ok(state) => state,
+                    Err(err) => return Ok(FollowOutcome::LineageError(err.to_string())),
+                };
+            if anchor_state.paths.len() > 1 {
+                return Ok(FollowOutcome::LineageError(
+                    unique(anchor_state.paths, path_ref)
+                        .unwrap_err()
+                        .to_string(),
+                ));
+            }
+            let Some(base_path) = anchor_state.paths.into_iter().next() else {
+                continue;
+            };
+            let target_state = match self.trace(&base, &target, BTreeSet::from([base_path]), true) {
+                Ok(state) => state,
+                Err(err) => return Ok(FollowOutcome::LineageError(err.to_string())),
+            };
+            if target_state.paths.len() > 1 {
+                return Ok(FollowOutcome::LineageError(
+                    unique(target_state.paths, target_ref)
+                        .unwrap_err()
+                        .to_string(),
+                ));
+            }
+            if let Some(target_path) = target_state.paths.into_iter().next() {
+                return Ok(match self.at_commit(&target, &target_path) {
+                    Ok(spec) => FollowOutcome::Found(spec),
+                    Err(err) => FollowOutcome::LineageError(err.to_string()),
+                });
+            }
+        }
+
+        if self.lookup(&target, path)?.is_some() {
+            if self.classify_deleted_readded(&target, &anchor, path)? {
+                Ok(FollowOutcome::DeletedAndReadded)
+            } else {
+                Ok(FollowOutcome::LineageError(format!(
+                    "Spec lineage has no path at {target_ref:?} (file added/deleted, rename not detected, or history incomplete); supply an explicit path"
+                )))
+            }
+        } else {
+            Ok(FollowOutcome::MissingAtTarget)
+        }
+    }
+
+    /// Distinguish same-path `D` then `A` from rename-away/reuse on the range
+    /// from `older` to `newer`.
+    #[cfg(feature = "cli")]
+    fn classify_deleted_readded(&self, older: &str, newer: &str, path: &Path) -> Result<bool> {
+        let range = format!("{older}..{newer}");
+        let bytes = self.git(
+            ["rev-list", "--reverse", "--topo-order", "--parents", &range],
+            "inspect spec lineage",
+        )?;
+        let mut nodes = Vec::new();
+        let mut allowed = BTreeSet::from([older.to_owned()]);
+        for line in std::str::from_utf8(&bytes)?.lines() {
+            if line.is_empty() {
+                continue;
+            }
+            let fields = line
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect::<Vec<_>>();
+            allowed.insert(fields[0].clone());
+            nodes.push(fields);
+        }
+        let mut deleted = false;
+        let mut added = false;
+        let mut renamed_away = false;
+        for node in nodes {
+            let child = &node[0];
+            for parent in node[1..].iter().filter(|p| allowed.contains(*p)) {
+                let changes = self.edge_changes(parent, child)?;
+                let mut fields = changes.split(|b| *b == 0).filter(|f| !f.is_empty());
+                while let Some(status) = fields.next() {
+                    let name = path_bytes(fields.next().context("Invalid Git change record")?)?;
+                    if status.starts_with(b"R") {
+                        let destination =
+                            path_bytes(fields.next().context("Invalid Git rename record")?)?;
+                        if name == path {
+                            renamed_away = true;
+                        }
+                        let _ = destination;
+                    } else if status == b"D" && name == path {
+                        deleted = true;
+                    } else if status == b"A" && name == path {
+                        added = true;
+                    }
+                }
+            }
+        }
+        Ok(!renamed_away && deleted && added)
     }
 
     fn resolve(&self, reference: &str) -> Result<String> {
@@ -1000,6 +1496,60 @@ fn map_path(bytes: &[u8], path: &Path, forward: bool) -> Result<Option<PathBuf>>
         }
     }
     Ok(Some(path.to_path_buf()))
+}
+
+fn edge_has_status(bytes: &[u8], path: &Path, wanted: &[u8]) -> Result<bool> {
+    let mut fields = bytes.split(|b| *b == 0).filter(|f| !f.is_empty());
+    while let Some(status) = fields.next() {
+        let name = path_bytes(fields.next().context("Invalid Git change record")?)?;
+        if status.starts_with(b"R") {
+            let _ = path_bytes(fields.next().context("Invalid Git rename record")?)?;
+        }
+        if status == wanted && name == path {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn edge_touches_path(bytes: &[u8], path: &Path) -> Result<bool> {
+    let mut fields = bytes.split(|b| *b == 0).filter(|f| !f.is_empty());
+    while let Some(status) = fields.next() {
+        let name = path_bytes(fields.next().context("Invalid Git change record")?)?;
+        if status.starts_with(b"R") {
+            let destination = path_bytes(fields.next().context("Invalid Git rename record")?)?;
+            if name == path || destination == path {
+                return Ok(true);
+            }
+        } else if matches!(status, b"A" | b"D" | b"M" | b"T") && name == path {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn edge_touches_proto(bytes: &[u8], entry: &Path) -> Result<bool> {
+    let is_proto = |path: &Path| {
+        path == entry
+            || path
+                .extension()
+                .and_then(OsStr::to_str)
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("proto"))
+    };
+    let mut fields = bytes.split(|b| *b == 0).filter(|f| !f.is_empty());
+    while let Some(status) = fields.next() {
+        let name = path_bytes(fields.next().context("Invalid Git change record")?)?;
+        if is_proto(&name) {
+            return Ok(true);
+        }
+        if status.starts_with(b"R") {
+            let destination = path_bytes(fields.next().context("Invalid Git rename record")?)?;
+            if is_proto(&destination) {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
 }
 
 fn validate_path(path: &Path) -> Result<()> {
