@@ -163,6 +163,8 @@ fn change(kind: ChangeKind, pointer: &str, severity: Severity, impacts: Vec<Stri
         uses: Vec::new(),
         same_edit_as: Vec::new(),
         extensions: None,
+        accepted: false,
+        accept_reason: None,
     }
 }
 

@@ -55,6 +55,11 @@ The parser normalises a 3.1 `type` array before comparison: `type: ["string"]`
 folds to `"string"` and reports nothing, and adding `"null"` folds to
 `nullable: true`, which the nullable rows rate Non-breaking for a request and
 Breaking for a response.
+
+The legacy-row → v2-fact index map returned by `compare_aligned` and the CLI
+accept-file overlay (`--accept`, `--strict-accept`) are outside this model.
+Acceptance is post-processing that sets context fields on facts; it changes
+neither the severity/removal rule tables nor their verdicts.
 -/
 
 namespace Vimanam.Severity

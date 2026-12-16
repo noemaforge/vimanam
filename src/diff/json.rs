@@ -66,6 +66,13 @@ pub struct JsonDiff {
     pub deltas: Option<JsonDeltas>,
 }
 
+impl JsonDiff {
+    /// Whether any breaking record remains unaccepted.
+    pub fn has_breaking(&self) -> bool {
+        self.summary.breaking > self.summary.accepted.breaking
+    }
+}
+
 /// Identity of the binary/library that produced the document.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct JsonGenerator {
@@ -88,6 +95,26 @@ pub struct JsonSide {
     pub file_sha256: String,
 }
 
+/// Counts of changes accepted by an accept-file entry, by severity. Shared by
+/// the v1 and v2 JSON summaries; omitted from both when all three are zero.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AcceptedSummary {
+    /// Accepted breaking changes.
+    pub breaking: usize,
+    /// Accepted non-breaking changes.
+    pub non_breaking: usize,
+    /// Accepted changes needing review.
+    pub review: usize,
+}
+
+impl AcceptedSummary {
+    /// Whether no accepted change is counted in any severity.
+    pub fn is_zero(&self) -> bool {
+        self.breaking == 0 && self.non_breaking == 0 && self.review == 0
+    }
+}
+
 /// Counts matching the human-readable diff summary. The severity counts
 /// count records, so a shared-component change counts once per affected
 /// operation schema (the Markdown summary counts it once per direction).
@@ -105,6 +132,14 @@ pub struct JsonSummary {
     pub non_breaking: usize,
     /// Number of changes requiring usage-specific review.
     pub review: usize,
+    /// Accepted changes by severity; omitted when all zero.
+    #[serde(default, skip_serializing_if = "AcceptedSummary::is_zero")]
+    pub accepted: AcceptedSummary,
+}
+
+/// Whether a boolean is false, for `skip_serializing_if` on additive flags.
+pub(crate) fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 /// One endpoint-attributed contract change with a stable ID.
@@ -120,6 +155,14 @@ pub struct JsonChange {
     pub severity: JsonSeverity,
     /// Insertion-ordered contract detail fields for this change kind.
     pub details: JsonDetails,
+    /// Context, not identity: this record was accepted by an accept-file
+    /// entry. Omitted when false and excluded from the `vc1_` ID.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub accepted: bool,
+    /// Context, not identity: reason from the matching accept entry. Omitted
+    /// when absent and excluded from the `vc1_` ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accept_reason: Option<String>,
 }
 
 /// Exact HTTP method/path identity used by the diff.
@@ -367,6 +410,7 @@ pub fn to_json(diff: &SpecDiff, deltas: Option<&Deltas>, old_sha: &str, new_sha:
             breaking: count(JsonSeverity::Breaking),
             non_breaking: count(JsonSeverity::NonBreaking),
             review: count(JsonSeverity::Review),
+            accepted: AcceptedSummary::default(),
         },
         changes,
         deltas: json_deltas(deltas),
@@ -471,6 +515,8 @@ fn record(
         kind,
         severity: level.into(),
         details,
+        accepted: false,
+        accept_reason: None,
     };
     record.id = change_id(&record);
     record
@@ -1404,6 +1450,8 @@ mod tests {
             kind: JsonChangeKind::EndpointAdded,
             details: JsonDetails(serde_json::Map::new()),
             severity: JsonSeverity::Breaking,
+            accepted: false,
+            accept_reason: None,
         };
         let mut with_review = JsonChange {
             id: String::new(),
@@ -1411,6 +1459,8 @@ mod tests {
             kind: JsonChangeKind::EndpointAdded,
             details: JsonDetails(serde_json::Map::new()),
             severity: JsonSeverity::Review,
+            accepted: false,
+            accept_reason: None,
         };
         assert_eq!(change_id(&with_breaking), change_id(&with_review));
 

@@ -51,6 +51,12 @@ message, enum or oneof, proto3 (presence and syntax changes), options other
 than `deprecated` and `allow_alias`, explicit `json_name`s and defaults,
 file and package changes and renamed files, the bundled-file filter, Editions
 (rejected before diffing), and how descriptors are compiled or decoded.
+
+The CLI accept-file overlay (`--accept`, `--strict-accept`) is post-processing
+outside adapter fact classification: `cli::run_diff` excludes accepted facts
+with `!c.accepted && breaking_gate(c, scope)`, while `fails`/`breakingGate`
+model the pre-accept gate with no accept file. Acceptance changes neither
+`Severity`, `impacts`, nor `breaking_gate`.
 -/
 
 import VimanamProofs.Severity

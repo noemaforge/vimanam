@@ -1,5 +1,6 @@
 //! Integration tests for the vimanam CLI.
 
+mod accept;
 mod common;
 mod conversion;
 mod costs;

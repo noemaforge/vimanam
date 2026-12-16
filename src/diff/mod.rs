@@ -124,6 +124,7 @@ pub(crate) use operations::value_changes;
 // `openapi` feature.
 #[cfg(any(feature = "cli", test))]
 pub(crate) use operations::version_normalized_path;
+pub(crate) use render::write_accepted_changes;
 pub use render::write_diff;
 #[cfg(feature = "cli")]
 pub(crate) use render::{write_diff_v2, write_removal_policy_diff};

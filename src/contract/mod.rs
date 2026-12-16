@@ -333,12 +333,20 @@ pub struct Change {
     /// Excluded from [`change_id`] and omitted when empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extensions: Option<ChangeExtensions>,
+    /// Context, not identity: this fact was accepted by an accept-file entry.
+    /// Excluded from [`change_id`] and omitted when false.
+    #[serde(default, skip_serializing_if = "crate::diff::json::is_false")]
+    pub accepted: bool,
+    /// Context, not identity: reason from the matching accept entry. Excluded
+    /// from [`change_id`] and omitted when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accept_reason: Option<String>,
 }
 
 impl Change {
     /// Recompute the stable ID. Severity, impacts, native display details,
-    /// `uses` and `same_edit_as` are excluded; subject, neutral kind and fact
-    /// details are hashed.
+    /// `uses`, `same_edit_as`, `extensions`, `accepted` and `accept_reason` are
+    /// excluded; subject, neutral kind and fact details are hashed.
     pub fn refresh_id(&mut self) {
         self.id = change_id(self);
     }
@@ -751,6 +759,8 @@ fn push(
         uses: Vec::new(),
         same_edit_as: Vec::new(),
         extensions: None,
+        accepted: false,
+        accept_reason: None,
     };
     change.refresh_id();
     changes.push(change);

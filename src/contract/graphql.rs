@@ -2404,6 +2404,8 @@ impl Facts<'_> {
             uses: Vec::new(),
             same_edit_as: Vec::new(),
             extensions: None,
+            accepted: false,
+            accept_reason: None,
         };
         change.refresh_id();
         self.changes.push(change);
@@ -3294,7 +3296,22 @@ pub fn write_diff(
     old: &Document,
     new: &Document,
 ) -> Result<()> {
+    write_diff_with_warnings(writer, changes, report, old, new, &[])
+}
+
+/// [`write_diff`] with CLI accept-entry warning lines rendered after the title.
+pub(crate) fn write_diff_with_warnings(
+    writer: &mut impl std::io::Write,
+    changes: &[Change],
+    report: bool,
+    old: &Document,
+    new: &Document,
+    accept_warnings: &[String],
+) -> Result<()> {
     writeln!(writer, "# GraphQL schema changes\n")?;
+    for message in accept_warnings {
+        writeln!(writer, "> **Warning:** {message}.\n")?;
+    }
     if changes.is_empty() {
         writeln!(writer, "No contract changes.\n")?;
     }
@@ -3318,15 +3335,20 @@ pub fn write_diff(
             if let NativeLocation::Graphql { coordinate } = &c.native {
                 writeln!(
                     writer,
-                    "- `{coordinate}` — `{}` ({}): `{}`",
+                    "- `{coordinate}` — `{}` ({}): `{}`{}",
                     c.native_kind,
                     serde_json::to_value(c.kind)?.as_str().unwrap_or_default(),
-                    crate::diff::json::canonical_json(&c.details)
+                    crate::diff::json::canonical_json(&c.details),
+                    if c.accepted { " (accepted)" } else { "" }
                 )?;
             }
         }
         writeln!(writer)?;
     }
+    crate::diff::write_accepted_changes(writer, changes, |c| match &c.native {
+        NativeLocation::Graphql { coordinate } => coordinate.clone(),
+        _ => "-".to_string(),
+    })?;
     if report {
         let root_fields = |d: &Document| -> usize {
             d.roots
