@@ -38,7 +38,7 @@ jobs:
         id: vimanam
         uses: noemaforge/vimanam-action@2f1bd08566347dff7484e4606884a349736d07fe # v2
         with:
-          version: v2.7.0
+          version: v2.7.1
           mode: breaking-check
           spec: api/openapi.yaml
           report: true
@@ -74,7 +74,7 @@ coordinate = "/properties/id/type" # optional exact native coordinate
 ```yaml
 - uses: noemaforge/vimanam-action@2f1bd08566347dff7484e4606884a349736d07fe # v2
   with:
-    version: v2.7.0
+    version: v2.7.1
     mode: breaking-check
     spec: api/openapi.yaml
     report: true
@@ -94,7 +94,7 @@ coordinate = "/properties/id/type" # optional exact native coordinate
 ```yaml
 - uses: noemaforge/vimanam-action@2f1bd08566347dff7484e4606884a349736d07fe # v2
   with:
-    version: v2.7.0
+    version: v2.7.1
     mode: docs
     spec: api/openapi.yaml
     output: docs/api-map.md
@@ -111,7 +111,7 @@ Use this after checkout when `docs/api-map.md` is tracked in Git. For CLI flags 
 ```yaml
 - uses: noemaforge/vimanam-action@2f1bd08566347dff7484e4606884a349736d07fe # v2
   with:
-    version: v2.7.0
+    version: v2.7.1
     mode: breaking-check
     spec: proto/service.proto
     proto-path: proto

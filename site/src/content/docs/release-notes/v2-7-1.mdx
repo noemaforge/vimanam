@@ -1,0 +1,90 @@
+---
+title: "Vimanam 2.7.1"
+description: "Fixes three defects in 2.7.0: equivalent enum and const rewrites rated Breaking, the nullable wrapper migration rated Breaking, and split or Skill output refused under a symlinked directory."
+sidebar:
+  label: "2.7.1"
+  order: -4
+---
+
+import { Aside, Badge } from '@astrojs/starlight/components';
+
+Vimanam 2.7.1 was released on 2026-12-17. It fixes three defects in 2.7.0. Two made `vimanam diff` rate schema rewrites that accept the same values as Breaking, and one made `--split` and `--output-mode skill` refuse an output directory under `/tmp` on macOS.
+
+Existing `ve2_` entity IDs are preserved. The findings the two diff fixes remove or replace no longer exist under their old `vc2_` and `vc1_` IDs, and every other finding keeps its ID. Change IDs normally move only in minor releases; this patch release moves them because the findings were themselves the defect, and the [ID release policy](../../json-contracts/) now covers that case. Conversion output is unchanged. See the [2.7.1 changelog](https://github.com/noemaforge/vimanam/blob/main/CHANGELOG.md#271---2026-12-17) for the complete list.
+
+## Equivalent `enum` and `const` rewrites
+
+<Badge text="Enhancement" variant="note" />
+
+`enum: ["sip"]` rewritten as `const: "sip"` accepts the same value, but 2.7.0 reported one keyword removed and the other added, and rated the request side Breaking ([#261](https://github.com/noemaforge/vimanam/issues/261)). `diff` now reads the two keywords as the set of values they allow:
+
+- **Same values:** nothing is reported, in either direction. This includes a `const` added beside an `enum` that already allows only that value.
+- **Different values:** the change is reported per value at `/enum/<value>`, rated as an `enum` change. Removing a value from a request is Breaking, and adding one is Non-breaking.
+- **Same keyword on both sides:** an `enum` compared with an `enum`, or a `const` with a `const`, is reported as before.
+
+On the OpenAI spec pair in the [benchmarks](../../benchmarks/v2-7-1-vs-v2-7/#verdict-changes-on-the-openai-pair), breaking findings drop from 14 to the 4 real ones: 122 findings are removed and none is added.
+
+## Nullable wrapper migration
+
+<Badge text="Enhancement" variant="note" />
+
+The usual OpenAPI 3.0 to 3.1 rewrite of a nullable reference moves `nullable: true` into a `null` branch:
+
+```yaml
+# 3.0
+nullable: true
+allOf:
+  - $ref: '#/components/schemas/Address'
+
+# 3.1
+anyOf:
+  - $ref: '#/components/schemas/Address'
+  - type: 'null'
+```
+
+2.7.0 reported `nullable` removed and rated the request side Breaking ([#266](https://github.com/noemaforge/vimanam/issues/266)). `diff` no longer reports a `nullable` change when both sides accept `null`. The `allOf` to `anyOf` rewrite still appears as a Needs review change.
+
+The rule applies only when nothing beside the `anyOf` could still reject `null`, such as a sibling `type`, `enum` or `$ref`. With one, the `nullable` change is reported as before.
+
+## `nullable` moved into a `oneOf` branch
+
+<Badge text="Behavior change" variant="caution" />
+
+`oneOf: [X, {"type": "null"}]` rejects `null` when `X` also accepts it, and `diff` does not evaluate the other branches. When `nullable: true` on one side faces a `oneOf` with a `null` branch that only the other side writes, `diff` no longer rates the `nullable` change. The added or removed `oneOf` appears as a Needs review change for you to judge. 2.7.0 rated the request side Breaking.
+
+## References with sibling keywords
+
+<Badge text="Behavior change" variant="caution" />
+
+Where a `$ref` has sibling keywords, the schema that applies is the two merged. The rules above read the referenced schema on its own, so a sibling can make them wrong for that one use. `diff` turns a rule off for such a use and compares the referenced schema's own `enum`, `const` or `nullable` keyword by keyword, as 2.7.0 did:
+
+- A sibling `enum` or `const` turns off the `enum` and `const` rule.
+- A sibling that decides or can reject `null` (`nullable`, `anyOf`, `type`, `enum`, `const`, `allOf`, `oneOf`, `not`, `if`) turns off the `nullable` rules.
+
+Other uses of the same schema are unaffected. See [Equivalent spellings are not changes](../../diff/#equivalent-spellings-are-not-changes).
+
+## Split and Skill output under a symlinked directory
+
+<Badge text="Enhancement" variant="note" />
+
+`--split` and `--output-mode skill` refused any output directory with a symlink above it. On macOS that includes `/tmp` and `/var`, so `-o /tmp/docs` failed ([#264](https://github.com/noemaforge/vimanam/issues/264)). Vimanam now checks only the output directory and what is inside it.
+
+These are still refused:
+
+- An output directory that is itself a symlink.
+- A symlink inside the tree Vimanam manages.
+- Any symlinked directory above an output path that contains `..`.
+
+## Formal models
+
+<Badge text="Enhancement" variant="note" />
+
+Two new Lean models, `EnumConst.lean` and `NullBranch.lean`, prove the `enum`, `const` and `nullable` rules against the meaning of the keywords. `cargo test` replays 3,744 vectors generated from them through the Rust. The models also record that a first version of the `nullable` rule was wrong: it ignored sibling keywords such as `type` that can reject the `null` branch. See [Vimanam hearts Lean](../../vimanam-hearts-lean/).
+
+## Before you upgrade
+
+<Aside type="caution" title="Check CI gates and suppression lists">
+  - **Breaking counts can drop.** A gate that failed on 2.7.0 only because of an equivalent `enum` and `const` rewrite or the nullable wrapper migration passes on 2.7.1.
+  - **Suppression lists.** If you key a list on `vc2_` or `vc1_` IDs for findings at `/enum`, `/const` or `/nullable`, some of those findings no longer exist or are reported at `/enum/<value>` instead. Regenerate the list.
+  - **Accept files.** An accept entry written for one of the removed findings is no longer needed.
+</Aside>

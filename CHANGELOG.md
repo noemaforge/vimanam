@@ -10,9 +10,15 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
 
 ## [Unreleased]
 
+## [2.7.1] - 2026-12-17
+
 **Change ID impact:** existing `ve2_` IDs are preserved. The facts the first two
 fixes below remove or replace no longer exist under their old `vc1_`/`vc2_`
-IDs; every other fact keeps its ID.
+IDs; every other fact keeps its ID. This is a patch release that moves IDs:
+the facts were themselves the defect, introduced in 2.7.0. The release policy
+in `docs/neutral-contract-v2.md` now says when a patch release may do that.
+Regenerate suppression lists and accept files keyed on findings at `/enum`,
+`/const` or `/nullable`.
 
 ### Fixed
 
@@ -35,16 +41,16 @@ IDs; every other fact keeps its ID.
   a `$ref` with a sibling keyword that decides or can reject `null` sees the
   `nullable` keyword compared as before; likewise a sibling `enum` or `const`
   turns the `enum`/`const` rule above off for that use.
+- `--split` and `--output-mode skill` no longer refuse an output directory below a
+  symlinked directory, such as `/tmp` or `/var` on macOS (#264). A symlinked
+  output directory, a symlink inside the tree Vimanam manages, and any
+  symlinked ancestor of a path that contains `..` are still refused.
 
 ### Added
 
 - Formal models `EnumConst.lean` and `NullBranch.lean` prove the two rules
   above against the meaning of the keywords, and 3,744 vectors generated from
   them are replayed through the Rust in `cargo test`.
-- `--split` and `--output-mode skill` accept an output directory below a
-  symlinked directory, such as `/tmp` or `/var` on macOS (#264). A symlinked
-  output directory, a symlink inside the tree Vimanam manages, and any
-  symlinked ancestor of a path that contains `..` are still refused.
 
 ## [2.7.0] - 2026-12-16
 
@@ -1474,7 +1480,8 @@ already on `main`; only the version bump was missing.
 - Initial release: OpenAPI 2.0 (Swagger) JSON to Markdown with grouping,
   filtering, sorting, and detail levels
 
-[Unreleased]: https://github.com/noemaforge/vimanam/compare/v2.7.0...HEAD
+[Unreleased]: https://github.com/noemaforge/vimanam/compare/v2.7.1...HEAD
+[2.7.1]: https://github.com/noemaforge/vimanam/compare/v2.7.0...v2.7.1
 [2.7.0]: https://github.com/noemaforge/vimanam/compare/v2.6.0...v2.7.0
 [2.6.0]: https://github.com/noemaforge/vimanam/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/noemaforge/vimanam/compare/v2.4.0...v2.5.0

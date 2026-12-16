@@ -30,8 +30,8 @@ A proof assistant only helps if the Rust implementation can't drift away from th
   code={`flowchart LR
     subgraph Lean["Lean 4 (v4.36.0, no Mathlib)"]
         SPEC["Semantic specs<br/>Direction.lean &amp; ProtobufCompat.lean"]
-        MOD["Rule &amp; graph models<br/>Severity, EnumReport, Protobuf, RefDiff"]
-        AX["155 theorems<br/>check-axiom-audit.sh"]
+        MOD["Rule &amp; graph models<br/>Severity, EnumReport, EnumConst, NullBranch, Protobuf, RefDiff"]
+        AX["219 theorems<br/>check-axiom-audit.sh"]
     end
     subgraph Bridge["Differential &amp; drift gates"]
         ORA["lake exe oracle<br/>8,974 JSON test vectors"]
@@ -54,7 +54,7 @@ A proof assistant only helps if the Rust implementation can't drift away from th
     SRC -. normalized digest .-> DRIFT`}
 />
 
-- **Independent specifications**: `Direction.lean` defines narrowing, widening, and no-op edits from JSON Schema rules, then proves request narrowing and response widening rules over `Severity.lean`. `ProtobufCompat.lean` defines binary wire hazards and source hazards, then proves exact gate equivalence on message and enum fragments. The `check-axiom-audit.sh` script verifies that all 155 theorems use only standard Lean axioms (`propext`, `Quot.sound`, and `Classical.choice`), with zero `sorry` or `admit` tokens.
+- **Independent specifications**: `Direction.lean` defines narrowing, widening, and no-op edits from JSON Schema rules, then proves request narrowing and response widening rules over `Severity.lean`. `ProtobufCompat.lean` defines binary wire hazards and source hazards, then proves exact gate equivalence on message and enum fragments. The `check-axiom-audit.sh` script verifies that all 219 theorems use only standard Lean axioms (`propext`, `Quot.sound`, and `Classical.choice`), with zero `sorry` or `admit` tokens.
 - **Oracle vector replay**: `lake exe oracle` exports `8,974` test cases (`3,830` OpenAPI severity cases, `5,074` Protocol Buffers cases, and `70` removal-policy cases) into `formal/oracle/*.json`. During `cargo test`, `formal_oracle.rs` runs those inputs through the real Rust functions, and an exhaustive `variants!` macro fails compilation if a new `ChangeKind` lacks coverage.
 - **Differential and negative harnesses**: `RefDiff.lean` is an executable reference model for `$ref` graph diffing. In CI, `refdiff-harness.py` compares the compiled release binary against `RefDiff.lean` on 302 spec pairs (`182` pinned cases plus seeds from 1 through 60 in both directions). Next, `check-refdiff-negative.sh` runs 31 mutation checks that corrupt records and verify CI rejects each mutation, and `check-removal-policy.py` checks 63 deprecation pairs.
 - **Source digest tracking**: `formal/models.toml` records SHA-256 digests of the normalized Rust functions that each Lean file models. Renaming a tracked Rust item fails `check-model-drift.py` in CI. Editing its logic prints a warning that names the exact items to re-verify.
@@ -75,7 +75,9 @@ A proof assistant only helps if the Rust implementation can't drift away from th
 
 You can see the result in the external benchmarks. On OpenAI `a01e367..373f26a`, Vimanam `2.6.0` reports four breaking changes with zero false positives, compared with 18 false positives in `oasdiff 1.43.0` and 62 in `openapi-changes 0.4.4`. Across all 31 Stripe, GitHub GraphQL, and OpenTelemetry release pairs, Vimanam records zero ungrounded findings. See [v2.6 vs external tools](/benchmarks/v2-6-external-tools/) to compare all six baseline tools.
 
-The models check that the Rust follows the rule table. They do not check that a rule is the right one. `2.7.0` added a separate verdict row for `const`, and on that same OpenAI pair it rates an equivalent request-side `enum: [v]` to `const: v` rewrite as breaking, which adds 10 false positives ([#261](https://github.com/noemaforge/vimanam/issues/261)). The model and the Rust agree with each other there; the rule itself needs to compare the accepted values. See [v2.7 vs external tools](/benchmarks/v2-7-external-tools/).
+The models check that the Rust follows the rule table. They do not check that a rule is the right one. `2.7.0` added a separate verdict row for `const`, and on that same OpenAI pair it rated an equivalent request-side `enum: [v]` to `const: v` rewrite as breaking, which added 10 false positives ([#261](https://github.com/noemaforge/vimanam/issues/261)). The model and the Rust agreed with each other there; the rule itself was wrong.
+
+`2.7.1` fixes the rule, and this time the model states what the rule has to mean. `EnumConst.lean` defines the set of values the two keywords accept and proves that nothing is reported exactly when both sides accept the same values. `NullBranch.lean` does the same for the `nullable` wrapper migration ([#266](https://github.com/noemaforge/vimanam/issues/266)). Writing that second model found a bug before release: the first version of the rule skipped the `nullable` change whenever the new side had a `null` branch, but a sibling `type: string` rejects that branch. The model keeps the wrong rule as a counterexample (`firstRule_unsound`). See [v2.7.1 vs external tools](/benchmarks/v2-7-1-external-tools/).
 
 ## How Lean unlocked faster diffs
 
@@ -124,7 +126,7 @@ Install `elan` so it picks up the pinned toolchain in [`formal/lean-toolchain`](
 # Build all Lean models and theorems with warnings treated as errors
 (cd formal && lake build --wfail)
 
-# Audit all 155 theorems to confirm standard axioms only and zero sorry tokens
+# Audit all 219 theorems to confirm standard axioms only and zero sorry tokens
 scripts/formal/check-axiom-audit.sh
 
 # Confirm committed oracle vectors and pinned RefDiff outputs match the Lean models

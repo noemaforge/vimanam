@@ -1,0 +1,68 @@
+---
+title: "v2.7.1 vs v2.7.0 upgrade benchmarks"
+description: "Same-machine diff timing, memory, verdict changes, and release binary sizes for Vimanam 2.7.1 and 2.7.0."
+---
+
+Vimanam 2.7.1 is a bug-fix release. It changes `vimanam diff` verdict rules and relaxes the symlink check for split output. Nothing in parsing or rendering changed, so the expectation is that diff timings match 2.7.0 within run-to-run noise. The data below agrees with that.
+
+## OpenAPI
+
+Across the 15 consecutive Stripe release pairs, the Markdown medians ranged from **100.8–186.2 ms** (series median **132.6 ms**) on v2.7.0 to **100.8–189.0 ms** (series median **132.7 ms**) on v2.7.1. The v2.7.0 and v2.7.1 sample ranges overlap on all 15 pairs for Markdown, and the per-pair ratio of medians runs from 0.95× to 1.11×. Full-surface v2 JSON medians are within 0.97–1.05× of each other. Peak resident memory differs by at most 0.9 MiB on any case. The timing script ran each case five times per binary and records peak resident memory and the SHA-256 of the output.
+
+| Pair and output | v2.7.0 ms (min–max) | v2.7.1 ms (min–max) | v2.7.0 peak MiB | v2.7.1 peak MiB |
+|---|---:|---:|---:|---:|
+| OpenAI `a01e367..373f26a`, Markdown | 95.2 (88.4–101.3) | 88.9 (84.0–95.1) | 92.7 | 92.2 |
+| OpenAI `a01e367..373f26a`, v1 JSON | 95.1 (88.8–95.1) | 82.6 (76.5–82.7) | 92.4 | 92.0 |
+| OpenAI `a01e367..373f26a`, v2 JSON with surfaces | 245.3 (234.2–288.7) | 232.8 (226.5–238.2) | 158.4 | 157.5 |
+| Stripe `5237fa0` self-diff, Markdown | 82.6 (81.9–88.8) | 82.6 (76.4–88.9) | 101.9 | 101.9 |
+| Stripe `5237fa0` self-diff, v1 JSON | 82.6 (76.2–82.8) | 81.5 (76.3–88.7) | 101.8 | 101.9 |
+| Stripe `5237fa0` self-diff, v2 JSON with surfaces | 430.9 (420.3–520.8) | 436.5 (426.7–462.8) | 304.5 | 304.5 |
+| Stripe `30d3391..c8faccb`, Markdown | 182.7 (175.9–188.2) | 189.0 (176.2–195.5) | 137.7 | 137.8 |
+| Stripe `30d3391..c8faccb`, v1 JSON | 570.0 (562.2–570.6) | 570.1 (564.4–576.9) | 270.9 | 270.6 |
+| Stripe `30d3391..c8faccb`, v2 JSON with surfaces | 512.8 (501.4–520.7) | 520.6 (506.9–545.9) | 333.5 | 333.2 |
+
+Of the 54 timed cases (18 comparisons in three output formats), the two versions' sample ranges overlap on 52. The two that do not overlap both have v2.7.1 lower: OpenAI v1 JSON (88.8–95.1 ms against 76.5–82.7 ms), where the v2.7.1 output is also much smaller (17,111 bytes against 103,901), and Stripe `d5d11f6..af5309c` v2 JSON (493.2–531.2 ms against 464.6–475.9 ms), where the two outputs have the same size. With five runs per case and 54 cases, this capture does not establish a speed difference between the versions.
+
+The Markdown reports for all 15 Stripe release pairs and both zero-change Stripe comparisons are byte-identical between the two versions. The timing script flags every JSON output as different, because diff JSON carries `generator.version`. With that field removed, v1 JSON and v2 JSON (`--omit-surfaces`) are identical between 2.7.0 and 2.7.1 on all 15 Stripe release pairs. The OpenAI Markdown report is the one Markdown output that differs.
+
+### Verdict changes on the OpenAI pair
+
+The OpenAI report is where the two versions disagree, and the difference is the two fixes in this release.
+
+| Output | v2.7.0 (breaking / non-breaking / review) | v2.7.1 (breaking / non-breaking / review) |
+|---|---|---|
+| v1 JSON records | 13 / 71 / 54 | 4 / 12 / 4 |
+| v2 JSON facts | 14 / 76 / 64 | 4 / 18 / 10 |
+
+OpenAI commit `2a24dea` rewrote single-value `{"enum": ["list"]}` properties as `{"const": "list"}`. Both spellings accept exactly the same value. v2.7.0 reported the rewrite as one keyword removed and one keyword added, and rated the added `const` on a request Breaking. v2.7.1 reads `enum` and `const` as the set of values they allow, so an equivalent rewrite reports nothing, and a real difference is reported per value at `/enum/<value>`.
+
+The second fix covers nullability. A schema written as `nullable: true` with `allOf` and then rewritten as `anyOf` with a `{"type": "null"}` branch accepts the same values, and v2.7.1 no longer reports a `nullable` change for it.
+
+By change ID, 118 v1 records and 122 v2 facts that v2.7.0 reported are absent on v2.7.1, and v2.7.1 reports no ID that v2.7.0 did not. The extra breaking findings described on the [v2.7 vs v2.6 page](../v2-7-vs-v2-6/) are gone. The 4 breaking findings that remain are the real `notification_channel` break (OpenAI commit `5532232`), the same 4 that v2.6.0 reported on this pair. `--fail-on-breaking` still exits 3.
+
+The OpenAI Markdown report went from 36,661 to 8,574 bytes. The release-history accuracy check compares operation verdicts against the public specs and other tools; see [external accuracy results](../v2-7-1-external-tools/#accuracy-on-public-release-histories). Render timings for 2.7.1 are on the [v2.7.1 benchmarks page](../v2-7-1/).
+
+## GraphQL and Protobuf
+
+The same five comparisons produced identical JSON `changes` arrays on both versions. All four multi-sample interquartile ranges overlap across versions, and so do the three samples of the synthetic repository case. Values are median wall-clock milliseconds with the indicated interval in parentheses.
+
+| Comparison | v2.7.0 (ms) | v2.7.1 (ms) | Interval |
+|---|---:|---:|---|
+| SpaceX Land SDL diff (0a482d1 -> 64a7fa9) | 14.19 (13.40–15.42) | 14.94 (13.50–15.33) | Q1–Q3 |
+| GitHub GraphQL SDL Git-ref diff (a6de3c1 -> 597478f) | 403.92 (401.37–408.58) | 395.33 (390.49–410.53) | Q1–Q3 |
+| GitHub GraphQL Introspection Git-ref diff (a6de3c1 -> 597478f) | 456.35 (455.62–458.91) | 449.83 (445.09–456.41) | Q1–Q3 |
+| OpenTelemetry `trace.proto` Git-ref diff | 267.14 (253.48–273.78) | 260.23 (255.49–265.85) | Q1–Q3 |
+| Synthetic 200-file Protobuf Git-ref diff (four reachable files) | 234.61 (219.18–239.24) | 244.39 (221.27–255.26) | Min–max |
+
+2.7.1 does not change the GraphQL or Protobuf adapters, and these timings show no difference between the versions.
+
+## Build provenance
+
+Both ARM64 binaries were built with `cargo build --release --locked` and Rust 1.96.1 on an Apple M3 Pro running macOS 26.7.3. The baseline is a build of the `v2.7.0` tag, with the same SHA-256 as the candidate measured on the 2.7.0 pages. The candidate was built on the 2.7.1 release branch.
+
+| Build | Bytes | SHA-256 |
+|---|---:|---|
+| v2.7.0 | 11,970,544 | `6a8b2e9dbb0263ed7c6d41da115f873d6d4232f64253ee3d724bfbac4c45ae5e` |
+| v2.7.1 | 11,976,592 | `9cf519f4695bfa85844a202577f121ddbc4e8bf1d0060b15a105952a74428d54` |
+
+The captures include raw samples and output SHA-256 values. [Public benchmark data](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-v271-results.json), [OpenAPI timing data](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-diff-refs-v271-results.json), [reproduction instructions](https://github.com/noemaforge/vimanam/blob/main/scripts/README.md#v271-benchmarks).

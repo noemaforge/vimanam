@@ -269,6 +269,48 @@ Protobuf diffs. The strict v2.4 offline context replay was not comparable for
 this release: it stopped at an OpenAI context mismatch because v2.7.0 renders
 metadata and schema fields absent from v2.6.0.
 
+### v2.7.1 benchmarks
+
+2.7.1 is a patch release: it changes `diff` verdict rules for `enum`/`const`
+and `nullable` respellings and a symlink check for split output, and nothing in
+parsing or rendering. The captures compare a build of the `v2.7.0` tag
+(the same binary, by SHA-256, as the 2.7.0 candidate above) with the 2.7.1
+release build, on the same macOS ARM64 machine with Rust 1.96.1, Hyperfine
+2.0.0 and the same pinned corpus revisions. Tool versions, binary hashes and
+raw samples are recorded in the result files. Run the captures in sequence on
+an otherwise idle machine:
+
+```bash
+uv run --with 'tiktoken==0.14.0' python3 scripts/benchmark-public.py \
+  --baseline "$BASELINE" --candidate "$CANDIDATE" --corpus "$CORPUS" --runs 10 \
+  --output scripts/benchmark-v271-results.json
+python3 scripts/benchmark-diff-refs.py --baseline "$BASELINE" --binary "$CANDIDATE" \
+  --allow-different --corpus "$CORPUS" --runs 5 \
+  --output scripts/benchmark-diff-refs-v271-results.json
+python3 scripts/benchmark-diff-accuracy.py --binary "$CANDIDATE" --corpus "$CORPUS" \
+  --output scripts/benchmark-diff-accuracy-v271-results.json
+for format in graphql protobuf; do
+  python3 scripts/benchmark-diff-accuracy-formats.py "$format" \
+    --binary "$CANDIDATE" --corpus "$CORPUS" \
+    --output "scripts/benchmark-diff-accuracy-$format-v271-results.json"
+done
+```
+
+`benchmark-diff-refs.py` reports every JSON output as different from 2.7.0,
+because diff JSON carries `generator.version`. With that field removed, the
+outputs differ only on the OpenAI pair, where the `enum`/`const` fix applies.
+The offline context replay was not run for this release.
+
+The three ignored local specs were timed as for 2.7.0 (two warmups, ten runs
+per binary) into `scripts/benchmark-local-openapi-v271-results.json`. All three
+outputs are byte-identical between the two versions. Medians were 6.34→6.45 ms,
+21.13→24.55 ms and 29.30→28.52 ms; the middle pair's samples overlap, and a
+20-run repeat of it gave equal means (26.3 ms each).
+
+The benchmark corpus lives under `/tmp`, which the system may clean. If a clone
+no longer opens, set it aside and repeat the [corpus](#corpus) steps; the
+benchmarks read pinned revisions, so a fresh clone gives the same inputs.
+
 ## `compare-baseline.sh`
 
 Runs a released vimanam binary and a fresh build of the working tree over the same matrix of CLI invocations, then compares stdout, stderr, exit code and any files or directories written, byte for byte. Use it to prove a refactor changes no behaviour, or to see exactly which outputs an intentional change affects.
