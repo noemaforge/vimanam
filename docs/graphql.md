@@ -71,9 +71,17 @@ vimanam surface introspection.json
 | SDL / introspection descriptions | `attributes.description` (`string \| null`) on services, types, directives, operations, fields, arguments, and enum values |
 
 Entity IDs hash the schema coordinate (`ve2_`), so descriptions and declaration
-order never change them, and description-only edits never emit diff facts. Native locations carry the coordinate. A root type
-renamed through `schema { query: … }` changes its operation coordinates and is
-reported as removal plus addition.
+order never change them, and description-only edits emit no diff facts by
+default. With `--report-descriptions`, description changes are reported as
+review `description_changed` facts (`enum_value_description_changed` on enum
+values) on `Type` (including root types and custom directives), `Field`,
+`Argument` (field and directive arguments), root `Operation`, and enum `Value`
+entities. The root type description is reported once on the root `Type`, never
+also on `Service`; root `Operation` and their `Argument` facts increment
+`operations_changed`, while `Type`/`Field`/`Value` (including the root `Type`)
+and directive/input-field facts do not. Native locations carry the coordinate.
+A root type renamed through `schema { query: … }` changes its operation
+coordinates and is reported as removal plus addition.
 
 ## Rules
 
@@ -108,8 +116,13 @@ Impacts are `source`. Native rule names appear in `native_kind`.
 | Type added to a union | review | `UNION_MEMBER_ADDED` |
 | Default value changed | review | `ARG_DEFAULT_CHANGED`, `INPUT_FIELD_DEFAULT_CHANGED` |
 | Relay connection controls changed | review | `RELAY_CONNECTION_CONTROLS_CHANGED` |
+| Description changed with `--report-descriptions` | review | `DESCRIPTION_CHANGED` (`enum_value_description_changed` on enum values) |
 
-Description-only changes are not reported. A removed type or directive does not
+Description-only changes are not reported by default. With
+`--report-descriptions` they are review facts (`description_changed`;
+`enum_value_description_changed` on enum values) with native kind
+`DESCRIPTION_CHANGED` and `impacts: ["source"]`; see the mapping section for
+subject scope and `operations_changed` rules. A removed type or directive does not
 also list its members or arguments; a removed root type also lists its removed
 operations. Directive rules apply uniformly to both executable and type-system
 directives, and directive arguments follow the standard `ARG_*` rules at

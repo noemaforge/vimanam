@@ -12,7 +12,12 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
 
 **Change ID impact:** Existing `ve2_` entity IDs are preserved, and existing
 facts outside the intentional fact-construction changes below keep their IDs
-(**Change ID impact: None** for them). The following fact-construction changes
+(**Change ID impact: None** for them). Opt-in `--report-descriptions` adds new
+`description_changed` and `enum_value_description_changed` review facts whose
+`vc2_` IDs hash their before/after text in `details` (changing wording changes
+that new fact's ID); default output without the flag and all existing
+`ve2_`/`vc1_`/`vc2_` IDs are unchanged, and v1 output stays frozen. The
+following fact-construction changes
 move `vc2_` IDs (and the corresponding `vc1_` IDs where a v1 record is replaced
 or removed) for the affected facts; suppression lists keyed on the old IDs need
 the new ones:
@@ -65,6 +70,29 @@ IDs are unchanged (**Change ID impact: None** for that change).
 
 ### Added
 
+- **Opt-in description change facts** (`diff --report-descriptions`, #247):
+  OpenAPI, Protobuf and GraphQL descriptions/comments are reported as review
+  `description_changed` and `enum_value_description_changed` facts with
+  `before`/`after` text, without affecting exit codes or default output bytes.
+  OpenAPI splits protoc-gen-openapiv2 ` - VALUE: text` enum descriptions per
+  surviving enum value (with strict fallback to a whole-description fact), walks
+  non-surface JSON Schema keywords under the owning subject, and reports
+  operation-local fields/values and multi-media `requestBody` descriptions with
+  exact native locations. Protobuf compares comments on surviving entities only
+  when their defining file has `source_code_info` locations on both sides (so
+  `.pb` without source info and mixed descriptor sets skip those entities) and
+  filters bundled files; GraphQL covers types, fields, arguments, root
+  operations and enum values with root-type deduplication. `--report-descriptions`
+  requires `--contract 2` (rejected before input/output for JSON and Markdown);
+  `--omit-surfaces`, `--accept`, `--report`, `--include-extensions`,
+  `--deprecation-notice-days`, and Git-ref inputs work unchanged. OpenAPI
+  Markdown lists the facts under an adjusted independent-facts heading only when
+  the flag is on. No Library API breaks: additions are
+  `contract::DiffOptions`, `contract::ChangeKind::{DescriptionChanged,
+  EnumValueDescriptionChanged}`, `openapi::diff_with_options`,
+  `json::openapi_with_options`, `protobuf::diff_with_options`, and
+  `graphql::diff_with_options`; existing APIs default the option off and are
+  unchanged.
 - **Standalone Contract v2 JSON surface** `vimanam surface <FILE>` (#238): a
   deterministic single-spec envelope (`schema_version`, `generator`,
   `file_sha256`, `contract`, optional `warnings`) for OpenAPI 2.0/3.x JSON/YAML,
@@ -118,7 +146,13 @@ intentional fact-construction ID moves). Code that builds these types as struct
 literals or matches all their fields without `..` must be updated; code that
 only reads fields or matches with `..` is unaffected. The
 `contract::json::JsonSurface` addition and its constructor are additive and
-introduce no library API break.
+introduce no library API break. The opt-in description additions —
+`contract::DiffOptions`, the new `#[non_exhaustive]` `contract::ChangeKind`
+variants `DescriptionChanged`/`EnumValueDescriptionChanged`,
+`openapi::diff_with_options`, `json::openapi_with_options`,
+`protobuf::diff_with_options`, and `graphql::diff_with_options` — are also
+additive: existing APIs keep their signatures and default the option off, so
+there are no Library API breaks for #247.
 
 - `Schema` gained `k31: Schema31Field`, a boxed `Schema31` holding the 15
   typed fields — `const_value`, `prefix_items`, `pattern_properties`,
@@ -172,6 +206,13 @@ introduce no library API break.
 
 ### Changed
 
+- **Description changes are opt-in** (#247): descriptions and comments remain
+  excluded from default `ve2_`/`vc2_` IDs and diff facts (operation `summary`,
+  `title`, `example`, `x-*` stay ignored even with the flag), while
+  `--report-descriptions` adds review `description_changed` /
+  `enum_value_description_changed` facts. OpenAPI Markdown keeps its existing
+  independent-facts heading and prose unless description facts are present, and
+  v1 JSON/Markdown with `--contract 1` are unchanged without the flag.
 - **Linked OpenAPI type facts** (#241): an independent named-type
   `surface_changed` fact for the same own-schema edit carries `same_edit_as`
   with the sorted, deduplicated IDs of the normal `component_schema_changed`

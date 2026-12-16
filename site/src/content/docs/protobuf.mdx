@@ -42,7 +42,7 @@ When `source_code_info` is present (always generated for `.proto` inputs and ret
 - Scalar fields, repeated fields, singular message fields, singular enum fields, and `map<K, V>` fields (paired with `Field #N`, JSON name, `oneof`, and presence metadata in Markdown), plus extensions in v2 JSON
 - Enums and individual enum values
 
-File and package metadata entities always carry `attributes.description: null` (as do entities from binary descriptor sets built without `--include_source_info`). Neutral contract v2 identities (`ve2_`) and diff facts (`vc2_`) ignore comments, source locations, and declaration order, so adding or editing `.proto` comments never triggers a false diff.
+File and package metadata entities always carry `attributes.description: null` (as do entities from binary descriptor sets built without `--include_source_info`). Neutral contract v2 identities (`ve2_`) and default diff facts (`vc2_`) ignore comments, source locations, and declaration order, so adding or editing `.proto` comments never triggers a false diff by default. With `--report-descriptions`, comment changes are reported as review `description_changed`/`enum_value_description_changed` facts when both sides' entity defining files carry `source_code_info` locations; mixed descriptor sets skip entities whose defining file lacks source info on either side.
 
 ## Compare versions and scope wire vs source gates
 

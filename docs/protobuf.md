@@ -57,7 +57,14 @@ comments (detached comments excluded) are surfaced in Markdown and as
 `attributes.description` (`string | null`) on v2 JSON entities (services, RPCs,
 messages, oneofs, fields, extensions, enums and enum values; `null` on file and
 package metadata entities and when `source_code_info` is absent) without
-altering neutral entity IDs or diff facts. The existing
+altering neutral entity IDs or default diff facts. With
+`--report-descriptions`, comment changes on surviving entities become review
+`description_changed` facts (`enum_value_description_changed` on enum values)
+when both sides' entity defining files carry `source_code_info` locations;
+entities whose defining file lacks source info on either side (for example
+`.pb` descriptors built without `--include_source_info`, or the affected files
+in a mixed descriptor set) are skipped instead of producing false removals.
+The existing
 selection, schema-depth, budget and protected split/Skill-tree machinery applies.
 Use `--operation-id example.v1.Service.List` as an alternative to `--operation`.
 Schemas use their fully qualified names, including nested types.
@@ -79,7 +86,9 @@ names. Fields retain their containing message plus field number, so a same-numbe
 rename remains a surviving wire identity. Enum value IDs additionally include the
 name to preserve distinct `allow_alias` labels. Native locations always retain
 full names and numbers. Entities and facts are sorted; comments, source-info,
-file order and declaration order do not alter identity or change IDs.
+file order and declaration order do not alter entity identity or default change
+IDs (opt-in `--report-descriptions` facts hash their comment text into their
+own new `vc2_` IDs; existing kinds' IDs are unchanged).
 Each descriptor file is represented by a `type` entity with `kind: file` and
 its file options. File additions/removals are provenance metadata and do not
 act as removed/added message APIs. File-option changes are compared once per
@@ -116,6 +125,7 @@ Changes needing review never trigger exit 3.
 | RPC streaming changes | Breaking wire (gRPC framing), source, JSON | `RPC_SAME_CLIENT_STREAMING`, `RPC_SAME_SERVER_STREAMING` |
 | New message, optional/repeated field, enum, enum label, oneof, service, RPC (or required field in a new message) | Non-breaking | `PROTOBUF_SURFACE_CHANGED` |
 | Effective defaults, deprecation, inferred pagination, file options, unknown/custom options | Review (`source` for defaults, deprecation, pagination) | `DEPRECATED_CHANGED`, `FILE_OPTIONS_CHANGED`, `RPC_PAGINATION_CHANGED`, `PROTOBUF_SURFACE_CHANGED` |
+| Description/comment changes with `--report-descriptions` | Review (`source`) | `DESCRIPTION_CHANGED`, `enum_value_description_changed` on enum values; per-entity defining-file source-info guard skips entities whose defining file lacks source info on either side (`.pb` without source info and mixed descriptor files skip those entities); RPC `Operation` comment changes increment `operations_changed`, while message/enum/oneof/field/extension/value/service facts do not |
 
 These native names align with [Buf's rule vocabulary](https://buf.build/docs/breaking/rules/)
 where applicable; Vimanam does not claim to implement every Buf category/rule.
