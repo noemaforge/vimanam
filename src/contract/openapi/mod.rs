@@ -1,6 +1,7 @@
 //! OpenAPI adapter. Legacy endpoint diff rules are retained; independent named
 //! type facts inherit matching directional use verdicts when available.
 mod components;
+mod descriptions;
 mod extensions;
 mod facts;
 mod pagination;
@@ -179,10 +180,34 @@ pub fn diff_with_extensions(
     matching: diff::EndpointMatching,
     include_extensions: &[String],
 ) -> anyhow::Result<Vec<Change>> {
+    diff_with_options(
+        old,
+        new,
+        matching,
+        include_extensions,
+        DiffOptions::default(),
+    )
+}
+
+/// [`diff_with_extensions`] with opt-in comparison facts (`DiffOptions`).
+pub fn diff_with_options(
+    old: &ApiDocumentation,
+    new: &ApiDocumentation,
+    matching: diff::EndpointMatching,
+    include_extensions: &[String],
+    options: DiffOptions,
+) -> anyhow::Result<Vec<Change>> {
     let resolver = PairResolver::for_docs(old, new);
     let legacy = diff::diff_with_resolver(old, new, matching, &resolver);
-    diff_from_without_surfaces_with_extensions(old, new, &legacy, &resolver, include_extensions)
-        .map(|(changes, _)| changes)
+    diff_from_without_surfaces_with_extensions(
+        old,
+        new,
+        &legacy,
+        &resolver,
+        include_extensions,
+        options,
+    )
+    .map(|(changes, _)| changes)
 }
 
 /// [`diff_with`] over an already computed endpoint diff of the same specs, so
@@ -197,8 +222,15 @@ pub(crate) fn diff_from(
     legacy: &diff::SpecDiff,
     resolver: &PairResolver,
 ) -> anyhow::Result<Vec<Change>> {
-    diff_from_without_surfaces_with_extensions(old, new, legacy, resolver, &[])
-        .map(|(changes, _)| changes)
+    diff_from_without_surfaces_with_extensions(
+        old,
+        new,
+        legacy,
+        resolver,
+        &[],
+        DiffOptions::default(),
+    )
+    .map(|(changes, _)| changes)
 }
 
 /// [`diff_from_surfaces_with_extensions`] without building full [`Contract`]
@@ -210,6 +242,7 @@ pub(crate) fn diff_from_without_surfaces_with_extensions(
     legacy: &diff::SpecDiff,
     resolver: &PairResolver,
     include_extensions: &[String],
+    options: DiffOptions,
 ) -> anyhow::Result<(Vec<Change>, super::json::Summary)> {
     let (changes, summary, _) = diff_from_without_surfaces_with_extensions_with_legacy_map(
         old,
@@ -217,6 +250,7 @@ pub(crate) fn diff_from_without_surfaces_with_extensions(
         legacy,
         resolver,
         include_extensions,
+        options,
     )?;
     Ok((changes, summary))
 }
@@ -229,6 +263,7 @@ pub(crate) fn diff_from_without_surfaces_with_extensions_with_legacy_map(
     legacy: &diff::SpecDiff,
     resolver: &PairResolver,
     include_extensions: &[String],
+    options: DiffOptions,
 ) -> anyhow::Result<(Vec<Change>, super::json::Summary, LegacyFactMap)> {
     // Moved operations: (method, old path) -> new path.
     let moved: HashMap<(&str, &str), &str> = legacy
@@ -260,6 +295,9 @@ pub(crate) fn diff_from_without_surfaces_with_extensions_with_legacy_map(
     validate_unique_entity_ids(&old.services, old_endpoints, &new.services, &new.endpoints)?;
     let (mut changes, use_ops, legacy_fact_map) =
         compare_aligned(old, old_endpoints, new, legacy, resolver, &moved)?;
+    if options.report_descriptions {
+        changes.extend(descriptions::description_facts(old, old_endpoints, new));
+    }
     if !moved.is_empty() {
         restore_removal_sides_direct(&mut changes, old, new, &moved);
     }
@@ -278,9 +316,16 @@ pub(crate) fn diff_from_surfaces_with_extensions(
     legacy: &diff::SpecDiff,
     resolver: &PairResolver,
     include_extensions: &[String],
+    options: DiffOptions,
 ) -> anyhow::Result<(Vec<Change>, Contract, Contract)> {
-    let (changes, _) =
-        diff_from_without_surfaces_with_extensions(old, new, legacy, resolver, include_extensions)?;
+    let (changes, _) = diff_from_without_surfaces_with_extensions(
+        old,
+        new,
+        legacy,
+        resolver,
+        include_extensions,
+        options,
+    )?;
     let old_surface = adapt_with_extensions(old, include_extensions);
     let new_surface = adapt_with_extensions(new, include_extensions);
     Ok((changes, old_surface, new_surface))

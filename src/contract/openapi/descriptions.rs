@@ -1,0 +1,756 @@
+//! Opt-in description facts (`diff --report-descriptions`) for OpenAPI.
+//!
+//! The schema walker mirrors `surface.rs::schema_nodes` subject selection:
+//! `Field` and `Value` subjects are only created for the surface-created tree,
+//! while non-surface JSON Schema keywords stay on the current owning subject.
+
+use super::extensions::extensions_value;
+use super::surface::{escape, operation_coordinate, schema_value};
+use crate::contract::*;
+use crate::diff::json::canonical_json;
+use crate::{ApiDocumentation, Endpoint};
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SubjectKind {
+    Type,
+    Field,
+    Argument,
+    Result,
+}
+
+#[derive(Debug, Clone)]
+struct Subject {
+    kind: SubjectKind,
+    id: String,
+    coordinate: String,
+    method: Option<String>,
+    path: Option<String>,
+    parameter_in: Option<String>,
+    status: Option<String>,
+}
+
+fn openapi_native(
+    method: Option<&str>,
+    path: Option<&str>,
+    parameter_in: Option<String>,
+    status: Option<String>,
+    pointer: &str,
+) -> NativeLocation {
+    NativeLocation::Openapi {
+        method: method.map(str::to_owned),
+        path: path.map(str::to_owned),
+        parameter_in,
+        status,
+        pointer: pointer.into(),
+        resolved: false,
+    }
+}
+
+fn presence(description: Option<&str>) -> Value {
+    match description {
+        Some(text) => json!({"present": true, "value": text}),
+        None => json!({"present": false}),
+    }
+}
+
+fn description_details(pointer: &str, before: Option<&str>, after: Option<&str>) -> Value {
+    json!({
+        "pointer": pointer,
+        "before": presence(before),
+        "after": presence(after),
+    })
+}
+
+fn push_fact(
+    facts: &mut Vec<Change>,
+    subject: &str,
+    kind: ChangeKind,
+    details: Value,
+    native: NativeLocation,
+) {
+    let mut change = Change {
+        id: String::new(),
+        subject: subject.to_owned(),
+        kind,
+        severity: Severity::Review,
+        impacts: vec!["source".into()],
+        native,
+        native_kind: "surface_changed".into(),
+        details,
+        uses: Vec::new(),
+        same_edit_as: Vec::new(),
+        extensions: None,
+        accepted: false,
+        accept_reason: None,
+    };
+    change.refresh_id();
+    facts.push(change);
+}
+
+fn description_of(node: &Value) -> Option<&str> {
+    node.as_object()?.get("description")?.as_str()
+}
+
+fn non_empty_enum(node: &Value) -> Option<&[Value]> {
+    node.as_object()?
+        .get("enum")?
+        .as_array()
+        .map(Vec::as_slice)
+        .filter(|values| !values.is_empty())
+}
+
+/// Parse protoc-gen-openapiv2 per-value enum descriptions (` - VALUE: text`
+/// lines) into a map keyed by `canonical_json(enum value)`. Returns `None`
+/// unless the whole description matches the strict grammar.
+fn parse_enum_value_descriptions(
+    description: Option<&str>,
+    enum_values: &[Value],
+) -> Option<BTreeMap<String, String>> {
+    let description = description?;
+    if description.is_empty() {
+        return None;
+    }
+    let trimmed = if let Some(stripped) = description.strip_suffix("\r\n") {
+        stripped
+    } else if let Some(stripped) = description.strip_suffix('\n') {
+        stripped
+    } else {
+        description
+    };
+    let lines: Vec<&str> = trimmed
+        .split('\n')
+        .map(|line| line.strip_suffix('\r').unwrap_or(line))
+        .collect();
+
+    let mut tokens: Vec<(String, String)> = Vec::with_capacity(enum_values.len());
+    let mut keys_seen: BTreeSet<String> = BTreeSet::new();
+    for value in enum_values {
+        let key = canonical_json(value);
+        if !keys_seen.insert(key.clone()) {
+            return None;
+        }
+        let token = match value {
+            Value::String(text) => text.clone(),
+            _ => key.clone(),
+        };
+        if token.is_empty() || tokens.iter().any(|(existing, _)| existing == &token) {
+            return None;
+        }
+        tokens.push((token, key));
+    }
+
+    let mut parsed: BTreeMap<String, String> = BTreeMap::new();
+    for line in lines {
+        if line.trim().is_empty() {
+            return None;
+        }
+        let rest = line.strip_prefix(" - ")?;
+        let matches: Vec<&(String, String)> = tokens
+            .iter()
+            .filter(|(token, _)| {
+                rest.strip_prefix(token.as_str())
+                    .is_some_and(|tail| tail.starts_with(':'))
+            })
+            .collect();
+        if matches.len() != 1 {
+            return None;
+        }
+        let (token, key) = matches[0];
+        let after_colon = &rest[token.len() + 1..];
+        let text = if after_colon.is_empty() {
+            ""
+        } else if let Some(text) = after_colon.strip_prefix(' ') {
+            text
+        } else {
+            return None;
+        };
+        if parsed.contains_key(key) {
+            return None;
+        }
+        parsed.insert(key.clone(), text.to_owned());
+    }
+    if parsed.is_empty() {
+        return None;
+    }
+    Some(parsed)
+}
+
+fn emit_description_changed(
+    facts: &mut Vec<Change>,
+    subject: &Subject,
+    schema_pointer: &str,
+    node_rel: &str,
+    before: Option<&str>,
+    after: Option<&str>,
+) {
+    let details_pointer = if subject.kind == SubjectKind::Argument {
+        format!("/schema{node_rel}/description")
+    } else {
+        format!("{node_rel}/description")
+    };
+    let native = match subject.kind {
+        SubjectKind::Argument => openapi_native(
+            subject.method.as_deref(),
+            subject.path.as_deref(),
+            subject.parameter_in.clone(),
+            None,
+            &details_pointer,
+        ),
+        SubjectKind::Result => openapi_native(
+            subject.method.as_deref(),
+            subject.path.as_deref(),
+            None,
+            subject.status.clone(),
+            &details_pointer,
+        ),
+        SubjectKind::Type => openapi_native(
+            None,
+            None,
+            None,
+            None,
+            &format!("{}{}", subject.coordinate, details_pointer),
+        ),
+        SubjectKind::Field => {
+            if subject.method.is_some() {
+                openapi_native(
+                    subject.method.as_deref(),
+                    subject.path.as_deref(),
+                    None,
+                    None,
+                    &format!("{schema_pointer}/description"),
+                )
+            } else {
+                openapi_native(
+                    None,
+                    None,
+                    None,
+                    None,
+                    &format!("{}{}", subject.coordinate, details_pointer),
+                )
+            }
+        }
+    };
+    push_fact(
+        facts,
+        &subject.id,
+        ChangeKind::DescriptionChanged,
+        description_details(&details_pointer, before, after),
+        native,
+    );
+}
+
+fn emit_enum_value_description_changed(
+    facts: &mut Vec<Change>,
+    subject: &Subject,
+    root_coordinate: &str,
+    schema_pointer: &str,
+    key: &str,
+    before: Option<&str>,
+    after: Option<&str>,
+) {
+    let value_coordinate = format!("{root_coordinate}{schema_pointer}/enum/{key}");
+    let value_id = entity_id(Format::Openapi, EntityKind::Value, &value_coordinate);
+    let native = if subject.method.is_some() {
+        openapi_native(
+            subject.method.as_deref(),
+            subject.path.as_deref(),
+            None,
+            None,
+            &format!("{schema_pointer}/enum/{key}/description"),
+        )
+    } else {
+        openapi_native(
+            None,
+            None,
+            None,
+            None,
+            &format!("{value_coordinate}/description"),
+        )
+    };
+    push_fact(
+        facts,
+        &value_id,
+        ChangeKind::EnumValueDescriptionChanged,
+        description_details("/description", before, after),
+        native,
+    );
+}
+
+fn child_pointer(base: &str, suffix: &str) -> String {
+    format!("{base}/{suffix}")
+}
+
+#[allow(clippy::too_many_arguments)]
+fn compare_schema_pair(
+    facts: &mut Vec<Change>,
+    old_node: &Value,
+    new_node: &Value,
+    root_coordinate: &str,
+    schema_pointer: &str,
+    node_rel: &str,
+    subject: &Subject,
+    surface_created: bool,
+) {
+    let old_desc = description_of(old_node);
+    let new_desc = description_of(new_node);
+    let old_enum = if surface_created {
+        non_empty_enum(old_node)
+    } else {
+        None
+    };
+    let new_enum = if surface_created {
+        non_empty_enum(new_node)
+    } else {
+        None
+    };
+    let old_map = old_enum.and_then(|values| parse_enum_value_descriptions(old_desc, values));
+    let new_map = new_enum.and_then(|values| parse_enum_value_descriptions(new_desc, values));
+
+    if let (Some(old_map), Some(new_map)) = (&old_map, &new_map) {
+        let old_keys: BTreeSet<String> = old_enum
+            .expect("parsed enum")
+            .iter()
+            .map(canonical_json)
+            .collect();
+        let new_keys: BTreeSet<String> = new_enum
+            .expect("parsed enum")
+            .iter()
+            .map(canonical_json)
+            .collect();
+        for key in old_keys.intersection(&new_keys) {
+            let before = old_map.get(key).map(String::as_str);
+            let after = new_map.get(key).map(String::as_str);
+            if before != after {
+                emit_enum_value_description_changed(
+                    facts,
+                    subject,
+                    root_coordinate,
+                    schema_pointer,
+                    key,
+                    before,
+                    after,
+                );
+            }
+        }
+    } else if old_desc != new_desc {
+        emit_description_changed(
+            facts,
+            subject,
+            schema_pointer,
+            node_rel,
+            old_desc,
+            new_desc,
+        );
+    }
+
+    let (Some(old_obj), Some(new_obj)) = (old_node.as_object(), new_node.as_object()) else {
+        return;
+    };
+
+    // Surface-created tree edges: properties switch to a Field subject; other
+    // surface edges keep the current owning subject.
+    if let (Some(old_props), Some(new_props)) = (
+        old_obj.get("properties").and_then(Value::as_object),
+        new_obj.get("properties").and_then(Value::as_object),
+    ) {
+        for (name, old_prop) in old_props {
+            let Some(new_prop) = new_props.get(name) else {
+                continue;
+            };
+            let escaped = escape(name);
+            let child_schema_pointer = child_pointer(schema_pointer, &format!("properties/{escaped}"));
+            if surface_created {
+                let child_coordinate =
+                    format!("{root_coordinate}{child_schema_pointer}");
+                let field_id = entity_id(Format::Openapi, EntityKind::Field, &child_coordinate);
+                let field = Subject {
+                    kind: SubjectKind::Field,
+                    id: field_id,
+                    coordinate: child_coordinate,
+                    method: subject.method.clone(),
+                    path: subject.path.clone(),
+                    parameter_in: None,
+                    status: None,
+                };
+                compare_schema_pair(
+                    facts,
+                    old_prop,
+                    new_prop,
+                    root_coordinate,
+                    &child_schema_pointer,
+                    "",
+                    &field,
+                    true,
+                );
+            } else {
+                let child_rel = child_pointer(node_rel, &format!("properties/{escaped}"));
+                compare_schema_pair(
+                    facts,
+                    old_prop,
+                    new_prop,
+                    root_coordinate,
+                    &child_schema_pointer,
+                    &child_rel,
+                    subject,
+                    false,
+                );
+            }
+        }
+    }
+
+    if let (Some(old_items), Some(new_items)) = (old_obj.get("items"), new_obj.get("items")) {
+        let child_schema_pointer = child_pointer(schema_pointer, "items");
+        let child_rel = child_pointer(node_rel, "items");
+        compare_schema_pair(
+            facts,
+            old_items,
+            new_items,
+            root_coordinate,
+            &child_schema_pointer,
+            &child_rel,
+            subject,
+            surface_created,
+        );
+    }
+
+    for key in ["allOf", "oneOf", "anyOf"] {
+        if let (Some(old_items), Some(new_items)) = (
+            old_obj.get(key).and_then(Value::as_array),
+            new_obj.get(key).and_then(Value::as_array),
+        ) {
+            for (i, (old_item, new_item)) in old_items.iter().zip(new_items.iter()).enumerate() {
+                let child_schema_pointer = child_pointer(schema_pointer, &format!("{key}/{i}"));
+                let child_rel = child_pointer(node_rel, &format!("{key}/{i}"));
+                compare_schema_pair(
+                    facts,
+                    old_item,
+                    new_item,
+                    root_coordinate,
+                    &child_schema_pointer,
+                    &child_rel,
+                    subject,
+                    surface_created,
+                );
+            }
+        }
+    }
+
+    if old_obj.contains_key("additionalProperties") && new_obj.contains_key("additionalProperties")
+    {
+        let old_additional = &old_obj["additionalProperties"];
+        let new_additional = &new_obj["additionalProperties"];
+        let child_schema_pointer = child_pointer(schema_pointer, "additionalProperties");
+        let child_rel = child_pointer(node_rel, "additionalProperties");
+        compare_schema_pair(
+            facts,
+            old_additional,
+            new_additional,
+            root_coordinate,
+            &child_schema_pointer,
+            &child_rel,
+            subject,
+            surface_created,
+        );
+    }
+
+    // Non-surface schema maps: known JSON Schema keywords (typed or stored in
+    // `Schema.extensions`), always walked under the current owning subject and
+    // never surface-created.
+    for key in ["patternProperties", "definitions", "$defs", "dependentSchemas"] {
+        if let (Some(old_map), Some(new_map)) = (
+            old_obj.get(key).and_then(Value::as_object),
+            new_obj.get(key).and_then(Value::as_object),
+        ) {
+            for (name, old_child) in old_map {
+                let Some(new_child) = new_map.get(name) else {
+                    continue;
+                };
+                let escaped = escape(name);
+                let child_schema_pointer =
+                    child_pointer(schema_pointer, &format!("{key}/{escaped}"));
+                let child_rel = child_pointer(node_rel, &format!("{key}/{escaped}"));
+                compare_schema_pair(
+                    facts,
+                    old_child,
+                    new_child,
+                    root_coordinate,
+                    &child_schema_pointer,
+                    &child_rel,
+                    subject,
+                    false,
+                );
+            }
+        }
+    }
+
+    if let (Some(old_items), Some(new_items)) = (
+        old_obj.get("prefixItems").and_then(Value::as_array),
+        new_obj.get("prefixItems").and_then(Value::as_array),
+    ) {
+        for (i, (old_item, new_item)) in old_items.iter().zip(new_items.iter()).enumerate() {
+            let child_schema_pointer = child_pointer(schema_pointer, &format!("prefixItems/{i}"));
+            let child_rel = child_pointer(node_rel, &format!("prefixItems/{i}"));
+            compare_schema_pair(
+                facts,
+                old_item,
+                new_item,
+                root_coordinate,
+                &child_schema_pointer,
+                &child_rel,
+                subject,
+                false,
+            );
+        }
+    }
+
+    for key in [
+        "not",
+        "if",
+        "then",
+        "else",
+        "contains",
+        "propertyNames",
+        "contentSchema",
+        "schema",
+        "unevaluatedProperties",
+        "unevaluatedItems",
+    ] {
+        if old_obj.contains_key(key) && new_obj.contains_key(key) {
+            let old_child = &old_obj[key];
+            let new_child = &new_obj[key];
+            let child_schema_pointer = child_pointer(schema_pointer, key);
+            let child_rel = child_pointer(node_rel, key);
+            compare_schema_pair(
+                facts,
+                old_child,
+                new_child,
+                root_coordinate,
+                &child_schema_pointer,
+                &child_rel,
+                subject,
+                false,
+            );
+        }
+    }
+}
+
+fn compare_descriptions(
+    facts: &mut Vec<Change>,
+    subject_id: String,
+    old: Option<&str>,
+    new: Option<&str>,
+    native: NativeLocation,
+) {
+    if old != new {
+        push_fact(
+            facts,
+            &subject_id,
+            ChangeKind::DescriptionChanged,
+            description_details("/description", old, new),
+            native,
+        );
+    }
+}
+
+/// Compare descriptions on surviving OpenAPI services, operations, arguments,
+/// results, component types and nested schema nodes.
+pub(super) fn description_facts(
+    old: &ApiDocumentation,
+    old_endpoints: &[Endpoint],
+    new: &ApiDocumentation,
+) -> Vec<Change> {
+    let mut facts = Vec::new();
+
+    let new_services: HashMap<&str, &crate::models::Service> = new
+        .services
+        .iter()
+        .map(|service| (service.name.as_str(), service))
+        .collect();
+    for service in &old.services {
+        let Some(next) = new_services.get(service.name.as_str()) else {
+            continue;
+        };
+        let coordinate = format!("/services/{}", escape(&service.name));
+        let subject_id = entity_id(Format::Openapi, EntityKind::Service, &coordinate);
+        compare_descriptions(
+            &mut facts,
+            subject_id,
+            service.description.as_deref(),
+            next.description.as_deref(),
+            openapi_native(
+                None,
+                None,
+                None,
+                None,
+                &format!("{coordinate}/description"),
+            ),
+        );
+    }
+
+    let new_by_key: HashMap<(&str, &str), &Endpoint> = new
+        .endpoints
+        .iter()
+        .map(|endpoint| ((endpoint.method.as_str(), endpoint.path.as_str()), endpoint))
+        .collect();
+
+    for old_ep in old_endpoints {
+        let Some(new_ep) = new_by_key
+            .get(&(old_ep.method.as_str(), old_ep.path.as_str()))
+            .copied()
+        else {
+            continue;
+        };
+        let op_root = operation_coordinate(new_ep);
+        let op_id = entity_id(Format::Openapi, EntityKind::Operation, &op_root);
+        compare_descriptions(
+            &mut facts,
+            op_id,
+            old_ep.description.as_deref(),
+            new_ep.description.as_deref(),
+            openapi_native(
+                Some(&new_ep.method),
+                Some(&new_ep.path),
+                None,
+                None,
+                "/description",
+            ),
+        );
+
+        let new_params: HashMap<(&str, &str), &crate::models::Parameter> = new_ep
+            .parameters
+            .iter()
+            .map(|p| ((p.parameter_in.as_str(), p.name.as_str()), p))
+            .collect();
+        for old_p in &old_ep.parameters {
+            let Some(new_p) = new_params
+                .get(&(old_p.parameter_in.as_str(), old_p.name.as_str()))
+                .copied()
+            else {
+                continue;
+            };
+            let arg_path = format!(
+                "{op_root}/arguments/{}/{}",
+                escape(&new_p.parameter_in),
+                escape(&new_p.name)
+            );
+            let arg_id = entity_id(Format::Openapi, EntityKind::Argument, &arg_path);
+            compare_descriptions(
+                &mut facts,
+                arg_id.clone(),
+                old_p.description.as_deref(),
+                new_p.description.as_deref(),
+                openapi_native(
+                    Some(&new_ep.method),
+                    Some(&new_ep.path),
+                    Some(new_p.parameter_in.clone()),
+                    None,
+                    "/description",
+                ),
+            );
+            let old_value = old_p
+                .schema
+                .as_ref()
+                .map(schema_value)
+                .unwrap_or_else(|| extensions_value(&old_p.extensions));
+            let new_value = new_p
+                .schema
+                .as_ref()
+                .map(schema_value)
+                .unwrap_or_else(|| extensions_value(&new_p.extensions));
+            if old_value.is_null() || new_value.is_null() {
+                continue;
+            }
+            let subject = Subject {
+                kind: SubjectKind::Argument,
+                id: arg_id,
+                coordinate: arg_path.clone(),
+                method: Some(new_ep.method.clone()),
+                path: Some(new_ep.path.clone()),
+                parameter_in: Some(new_p.parameter_in.clone()),
+                status: None,
+            };
+            compare_schema_pair(
+                &mut facts,
+                &old_value,
+                &new_value,
+                &arg_path,
+                "",
+                "",
+                &subject,
+                true,
+            );
+        }
+
+        for (status, old_resp) in &old_ep.responses {
+            let Some(new_resp) = new_ep.responses.get(status) else {
+                continue;
+            };
+            let old_value = crate::markdown::response_schema(old_resp)
+                .map(schema_value)
+                .unwrap_or(Value::Null);
+            let new_value = crate::markdown::response_schema(new_resp)
+                .map(schema_value)
+                .unwrap_or(Value::Null);
+            if old_value.is_null() || new_value.is_null() {
+                continue;
+            }
+            let result_path = format!("{op_root}/results/{}", escape(status));
+            let result_id = entity_id(Format::Openapi, EntityKind::Result, &result_path);
+            let subject = Subject {
+                kind: SubjectKind::Result,
+                id: result_id,
+                coordinate: result_path.clone(),
+                method: Some(new_ep.method.clone()),
+                path: Some(new_ep.path.clone()),
+                parameter_in: None,
+                status: Some(status.clone()),
+            };
+            compare_schema_pair(
+                &mut facts,
+                &old_value,
+                &new_value,
+                &result_path,
+                "",
+                "",
+                &subject,
+                true,
+            );
+        }
+    }
+
+    for (name, old_schema) in &old.schemas {
+        let Some(new_schema) = new.schemas.get(name) else {
+            continue;
+        };
+        let old_value = schema_value(old_schema);
+        let new_value = schema_value(new_schema);
+        if old_value.is_null() || new_value.is_null() {
+            continue;
+        }
+        let coordinate = format!("/types/{}", escape(name));
+        let subject = Subject {
+            kind: SubjectKind::Type,
+            id: entity_id(Format::Openapi, EntityKind::Type, &coordinate),
+            coordinate: coordinate.clone(),
+            method: None,
+            path: None,
+            parameter_in: None,
+            status: None,
+        };
+        compare_schema_pair(
+            &mut facts,
+            &old_value,
+            &new_value,
+            &coordinate,
+            "",
+            "",
+            &subject,
+            true,
+        );
+    }
+
+    facts.sort_by(|a, b| a.subject.cmp(&b.subject).then(a.id.cmp(&b.id)));
+    facts
+}

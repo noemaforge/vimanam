@@ -2127,7 +2127,8 @@ fn with_description(mut attrs: Value, description: Option<&str>) -> Value {
 /// their root service; named types, custom directives (`@name`), fields,
 /// arguments (`Type.field(arg:)` and `@name(arg:)`), input fields and enum
 /// values use schema coordinates. Descriptions are surfaced in
-/// `attributes.description` and never enter identities or diff facts.
+/// `attributes.description` and never enter identities or default diff facts;
+/// opt-in description facts are emitted by [`diff_with_options`].
 pub fn adapt(doc: &Document) -> Contract {
     let mut entities = vec![];
     for (kind, root) in &doc.roots {
@@ -2382,9 +2383,41 @@ struct Facts<'a> {
     old: &'a Document,
     new: &'a Document,
     changes: Vec<Change>,
+    report_descriptions: bool,
 }
 
 impl Facts<'_> {
+    fn description(
+        &mut self,
+        entity_kind: EntityKind,
+        coordinate: &str,
+        old: Option<&str>,
+        new: Option<&str>,
+    ) {
+        if !self.report_descriptions || old == new {
+            return;
+        }
+        let kind = if entity_kind == EntityKind::Value {
+            ChangeKind::EnumValueDescriptionChanged
+        } else {
+            ChangeKind::DescriptionChanged
+        };
+        let presence = |description: Option<&str>| match description {
+            Some(text) => json!({"present": true, "value": text}),
+            None => json!({"present": false}),
+        };
+        self.push(
+            entity_kind,
+            coordinate,
+            (kind, "DESCRIPTION_CHANGED", Severity::Review),
+            json!({
+                "pointer": "/description",
+                "before": presence(old),
+                "after": presence(new),
+            }),
+        );
+    }
+
     fn push(
         &mut self,
         entity_kind: EntityKind,
@@ -2483,6 +2516,7 @@ impl Facts<'_> {
                 );
                 continue;
             };
+            self.description(entity_kind, &c, o.description.as_deref(), n.description.as_deref());
             if o.ty != n.ty {
                 let compat = input_compat(&o.ty, &n.ty, n.default.is_some());
                 let same_named_shape = o.ty.strip_non_null() == n.ty.strip_non_null();
@@ -2569,6 +2603,7 @@ impl Facts<'_> {
                 );
                 continue;
             };
+            self.description(entity_kind, &c, o.description.as_deref(), n.description.as_deref());
             if o.ty != n.ty {
                 let compat = output_compat(&o.ty, &n.ty);
                 let only_nullability = o.ty.strip_non_null() == n.ty.strip_non_null();
@@ -2650,6 +2685,12 @@ impl Facts<'_> {
 
     fn named_type(&mut self, o: &TypeDef, n: &TypeDef, outputs: &BTreeSet<&str>) {
         let t = &o.name;
+        self.description(
+            EntityKind::Type,
+            t,
+            o.description.as_deref(),
+            n.description.as_deref(),
+        );
         let set_facts =
             |old: &[String], new: &[String], what: &str, removed: Severity, added: Severity| {
                 let mut facts = vec![];
@@ -2705,7 +2746,15 @@ impl Facts<'_> {
                     ),
                     json!({}),
                 ),
-                Some(x) => self.deprecation(EntityKind::Value, &c, &v.deprecation, &x.deprecation),
+                Some(x) => {
+                    self.description(
+                        EntityKind::Value,
+                        &c,
+                        v.description.as_deref(),
+                        x.description.as_deref(),
+                    );
+                    self.deprecation(EntityKind::Value, &c, &v.deprecation, &x.deprecation);
+                }
             }
         }
         for v in n
@@ -2748,6 +2797,12 @@ impl Facts<'_> {
 
     fn directive(&mut self, o: &DirectiveDef, n: &DirectiveDef) {
         let coordinate = format!("@{}", o.name);
+        self.description(
+            EntityKind::Type,
+            &coordinate,
+            o.description.as_deref(),
+            n.description.as_deref(),
+        );
         if o.repeatable != n.repeatable {
             let (native, severity) = if n.repeatable {
                 ("DIRECTIVE_REPEATABLE_ADDED", Severity::NonBreaking)
@@ -2799,12 +2854,23 @@ fn output_types(doc: &Document) -> BTreeSet<&str> {
 }
 
 /// Compare two schemas with the GraphQL compatibility policy. Facts are
-/// sorted by subject then ID; description-only changes produce no facts.
+/// sorted by subject then ID; description-only changes produce no facts unless
+/// [`DiffOptions::report_descriptions`] is enabled.
 pub fn diff(old: &Document, new: &Document) -> Result<Vec<Change>> {
+    diff_with_options(old, new, DiffOptions::default())
+}
+
+/// [`diff`] with opt-in comparison facts (`DiffOptions`).
+pub fn diff_with_options(
+    old: &Document,
+    new: &Document,
+    options: DiffOptions,
+) -> Result<Vec<Change>> {
     let mut facts = Facts {
         old,
         new,
         changes: vec![],
+        report_descriptions: options.report_descriptions,
     };
     for kind in ROOTS {
         let (o, n) = (old.roots.get(kind), new.roots.get(kind));

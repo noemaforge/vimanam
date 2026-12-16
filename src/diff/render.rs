@@ -321,11 +321,21 @@ pub(crate) fn write_diff_v2<W: Write>(
         .iter()
         .filter(|change| {
             change.kind == ChangeKind::PaginationChanged
+                || matches!(
+                    change.kind,
+                    ChangeKind::DescriptionChanged | ChangeKind::EnumValueDescriptionChanged
+                )
                 || (change.native_kind == "surface_changed"
                     && matches!(&change.native,
                 NativeLocation::Openapi { pointer, .. } if pointer.starts_with("/types/")))
         })
         .collect();
+    let has_description_facts = additional.iter().any(|change| {
+        matches!(
+            change.kind,
+            ChangeKind::DescriptionChanged | ChangeKind::EnumValueDescriptionChanged
+        )
+    });
     let omitted = |severity| {
         changes.iter().filter(|c| c.severity == severity).count()
             - additional.iter().filter(|c| c.severity == severity).count()
@@ -340,12 +350,24 @@ pub(crate) fn write_diff_v2<W: Write>(
     )?;
     if !additional.is_empty() {
         writeln!(writer)?;
-        writeln!(writer, "### Independent type and pagination facts")?;
-        writeln!(writer)?;
-        writeln!(
-            writer,
-            "These v2 facts are counted independently of the legacy tables and may describe the same schema edit as a component row above."
-        )?;
+        if has_description_facts {
+            writeln!(
+                writer,
+                "### Independent type, pagination, and description facts"
+            )?;
+            writeln!(writer)?;
+            writeln!(
+                writer,
+                "These v2 facts are counted independently of the legacy tables and may describe the same schema edit as a component row above. Operation-, service-, and enum-value description facts are also counted here and may describe the same edit as a component or operation row above."
+            )?;
+        } else {
+            writeln!(writer, "### Independent type and pagination facts")?;
+            writeln!(writer)?;
+            writeln!(
+                writer,
+                "These v2 facts are counted independently of the legacy tables and may describe the same schema edit as a component row above."
+            )?;
+        }
         writeln!(writer)?;
         writeln!(writer, "| Verdict | Change | Subject | Detail |")?;
         writeln!(writer, "|---------|--------|---------|--------|")?;

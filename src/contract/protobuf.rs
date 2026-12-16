@@ -1248,7 +1248,22 @@ pub(crate) fn number_reserved(entity: &Entity, number: i64) -> bool {
 }
 
 /// Compare native surfaces with adapter-owned source and wire verdicts.
+///
+/// Opt-in description facts (`DiffOptions::report_descriptions`) are emitted
+/// by a dedicated pass that sets `native_kind: "DESCRIPTION_CHANGED"` and
+/// `impacts: ["source"]` directly, bypassing `ProtobufAdapter::classify`
+/// (which would return `[]` impacts for the new kinds) and `native_kind`/`rule`
+/// (which would return `PROTOBUF_SURFACE_CHANGED`).
 pub fn diff(old: &Document, new: &Document) -> Result<Vec<Change>> {
+    diff_with_options(old, new, DiffOptions::default())
+}
+
+/// [`diff`] with opt-in comparison facts (`DiffOptions`).
+pub fn diff_with_options(
+    old: &Document,
+    new: &Document,
+    options: DiffOptions,
+) -> Result<Vec<Change>> {
     let old_doc = old;
     let new_doc = new;
     let old = adapt(old);
@@ -1556,6 +1571,9 @@ pub fn diff(old: &Document, new: &Document) -> Result<Vec<Change>> {
             ));
         }
     }
+    if options.report_descriptions {
+        append_description_facts(old_doc, new_doc, &old, &new, &mut changes);
+    }
     // Compilers bundle their own copies of `google/protobuf/*.proto`, so a
     // descriptor set from one protoc release compared with sources compiled by
     // protox (or another protoc) differs inside those files without any change
@@ -1577,6 +1595,137 @@ pub fn diff(old: &Document, new: &Document) -> Result<Vec<Change>> {
     changes.sort_by(|a, b| a.subject.cmp(&b.subject).then(a.id.cmp(&b.id)));
     changes.dedup_by(|a, b| a.id == b.id);
     Ok(changes)
+}
+
+/// Map each protobuf entity's symbol name to its defining file name.
+fn entity_home_files(doc: &Document) -> HashMap<String, String> {
+    let mut home = HashMap::new();
+    for m in doc.pool.all_messages() {
+        let file = m.parent_file().name().to_owned();
+        home.insert(m.full_name().to_owned(), file.clone());
+        for f in m.fields() {
+            home.insert(f.full_name().to_owned(), file.clone());
+        }
+        for o in m.oneofs() {
+            home.insert(o.full_name().to_owned(), file.clone());
+        }
+    }
+    for e in doc.pool.all_enums() {
+        let file = e.parent_file().name().to_owned();
+        home.insert(e.full_name().to_owned(), file.clone());
+        for v in e.values() {
+            home.insert(v.full_name().to_owned(), file.clone());
+        }
+    }
+    for s in doc.pool.services() {
+        let file = s.parent_file().name().to_owned();
+        home.insert(s.full_name().to_owned(), file.clone());
+        for rpc in s.methods() {
+            home.insert(rpc.full_name().to_owned(), file.clone());
+        }
+    }
+    for x in doc.pool.all_extensions() {
+        home.insert(x.full_name().to_owned(), x.parent_file().name().to_owned());
+    }
+    home
+}
+
+/// Files whose descriptors carry non-empty `source_code_info` locations.
+fn files_with_source_info(doc: &Document) -> std::collections::HashSet<String> {
+    doc.pool
+        .files()
+        .filter(|file| {
+            file.file_descriptor_proto()
+                .source_code_info
+                .as_ref()
+                .is_some_and(|info| !info.location.is_empty())
+        })
+        .map(|file| file.name().to_owned())
+        .collect()
+}
+
+/// Compare descriptions of surviving entities whose defining files carry
+/// source-info locations on both sides.
+fn append_description_facts(
+    old_doc: &Document,
+    new_doc: &Document,
+    old: &Contract,
+    new: &Contract,
+    changes: &mut Vec<Change>,
+) {
+    let old_home = entity_home_files(old_doc);
+    let new_home = entity_home_files(new_doc);
+    let old_sources = files_with_source_info(old_doc);
+    let new_sources = files_with_source_info(new_doc);
+    let new_by_id: HashMap<&str, &Entity> = new
+        .entities
+        .iter()
+        .map(|entity| (entity.id.as_str(), entity))
+        .collect();
+    for old_entity in &old.entities {
+        let Some(new_entity) = new_by_id.get(old_entity.id.as_str()).copied() else {
+            continue;
+        };
+        if old_entity.kind == EntityKind::Type
+            && matches!(
+                old_entity.attributes["kind"].as_str(),
+                Some("file" | "package")
+            )
+        {
+            continue;
+        }
+        if !matches!(
+            old_entity.kind,
+            EntityKind::Service
+                | EntityKind::Operation
+                | EntityKind::Type
+                | EntityKind::Field
+                | EntityKind::Value
+        ) {
+            continue;
+        }
+        let Some(old_file) = old_home.get(&old_entity.name) else {
+            continue;
+        };
+        let Some(new_file) = new_home.get(&new_entity.name) else {
+            continue;
+        };
+        if !old_sources.contains(old_file) || !new_sources.contains(new_file) {
+            continue;
+        }
+        let old_desc = old_entity
+            .attributes
+            .get("description")
+            .and_then(Value::as_str);
+        let new_desc = new_entity
+            .attributes
+            .get("description")
+            .and_then(Value::as_str);
+        if old_desc == new_desc {
+            continue;
+        }
+        let kind = if old_entity.kind == EntityKind::Value {
+            ChangeKind::EnumValueDescriptionChanged
+        } else {
+            ChangeKind::DescriptionChanged
+        };
+        let before = match old_desc {
+            Some(text) => json!({"present": true, "value": text}),
+            None => json!({"present": false}),
+        };
+        let after = match new_desc {
+            Some(text) => json!({"present": true, "value": text}),
+            None => json!({"present": false}),
+        };
+        changes.push(fact(
+            new_entity,
+            kind,
+            "DESCRIPTION_CHANGED",
+            json!({"pointer": "/description", "before": before, "after": after}),
+            &["source"],
+            Severity::Review,
+        ));
+    }
 }
 
 /// Files every protobuf compiler ships itself (well-known types and
