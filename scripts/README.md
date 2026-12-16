@@ -217,6 +217,11 @@ captures from before that work are retained as `*-v27-preperf-results.json`.
 Candidate output is byte-identical between the two, and the diff accuracy
 findings are unchanged. The re-run uses oasdiff 1.45.0 (1.44.0 before); the other
 comparison tools were already at their latest releases.
+The GraphQL accuracy capture was re-run once more after
+`benchmark-diff-accuracy-formats.py` learned the message shapes
+graphql-inspector 8 prints (`Object field Type.field was added`); before that,
+26 of its 52 lines were counted as unparsed and its three breaking coordinates
+were not matched. Vimanam's side of that capture is unchanged.
 `serde` 1.0.230 and `serde_json` 1.0.157 were already the latest versions Cargo
 selected for the Rust 1.96 compatibility floor, so they remain unchanged.
 

@@ -1,0 +1,68 @@
+---
+title: "v2.7 vs v2.6 upgrade benchmarks"
+description: "Same-machine diff timing, memory, verdict changes, and release binary sizes for Vimanam 2.7.0 and 2.6.0."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+## OpenAPI
+
+OpenAPI diffs are faster and use less memory on v2.7.0, because `diff` parses both specs through the same faster parse path that speeds up rendering. Across the 15 consecutive Stripe release pairs, the Markdown medians ranged from **158.5–249.0 ms** (series median **188.9 ms**) on v2.6.0 to **91.4–180.3 ms** (series median **128.9 ms**) on v2.7.0. Every v2.7.0 sample finished below every v2.6.0 sample on all 15 pairs, and peak resident memory fell by 29–35%. Full-surface v2 JSON was 1.12–1.28× faster with 8–11% lower peak memory. The timing script ran each case five times per binary and records peak resident memory and the SHA-256 of the output.
+
+| Pair and output | v2.6.0 ms (min–max) | v2.7.0 ms (min–max) | v2.6.0 peak MiB | v2.7.0 peak MiB |
+|---|---:|---:|---:|---:|
+| OpenAI `a01e367..373f26a`, Markdown | 105.0 (98.8–106.4) | 89.7 (83.7–91.4) | 113.5 | 92.6 |
+| OpenAI `a01e367..373f26a`, v1 JSON | 105.1 (98.7–106.4) | 83.8 (83.7–91.3) | 113.2 | 92.3 |
+| OpenAI `a01e367..373f26a`, v2 JSON with surfaces | 256.6 (255.1–264.1) | 234.1 (226.4–249.2) | 170.0 | 159.2 |
+| Stripe `5237fa0` self-diff, Markdown | 150.4 (144.0–151.0) | 82.0 (76.3–83.9) | 167.0 | 102.0 |
+| Stripe `5237fa0` self-diff, v1 JSON | 143.9 (133.8–148.0) | 76.4 (75.5–76.5) | 167.0 | 101.8 |
+| Stripe `5237fa0` self-diff, v2 JSON with surfaces | 503.1 (466.8–586.9) | 401.4 (398.1–406.2) | 336.9 | 304.5 |
+| Stripe `30d3391..c8faccb`, Markdown | 249.0 (241.4–249.1) | 180.3 (174.0–188.5) | 192.9 | 137.7 |
+| Stripe `30d3391..c8faccb`, v1 JSON | 637.3 (628.9–647.6) | 570.8 (568.4–576.6) | 315.3 | 270.4 |
+| Stripe `30d3391..c8faccb`, v2 JSON with surfaces | 607.8 (564.4–662.2) | 504.3 (496.8–545.3) | 368.6 | 333.3 |
+
+The Markdown reports for all 15 Stripe release pairs and both zero-change Stripe comparisons are byte-identical between the two versions.
+
+### Verdict changes on the OpenAI pair
+
+The OpenAI report is where the two versions disagree. v2.7.0 adds OpenAPI 3.1 and JSON Schema 2020-12 support, and with it `const` became a keyword with its own verdict row instead of a generic constraint rated Needs review.
+
+| Output | v2.6.0 (breaking / non-breaking / review) | v2.7.0 (breaking / non-breaking / review) |
+|---|---|---|
+| v1 JSON records | 4 / 21 / 113 | 13 / 71 / 54 |
+| v2 JSON facts | 4 / 26 / 124 | 14 / 76 / 64 |
+
+Most of the movement is from Needs review to Non-breaking, which is the intended effect: a response that gains a `const` narrows what the server sends, and a request that drops an `enum` widens what the server accepts.
+
+<Aside type="caution" title="Extra breaking findings on an equivalent rewrite">
+  OpenAI commit `2a24dea` rewrote single-value `{"enum": ["list"]}` properties as `{"const": "list"}`. Both spellings accept exactly the same value. v2.6.0 rated both halves of the rewrite Needs review. v2.7.0 rates the removed `enum` Non-breaking and the added `const` on a request Breaking, because it judges each keyword separately and does not recognise the pair as one equivalent constraint.
+
+  On this pair that adds 9 breaking v1 records and 10 breaking v2 facts (5 request components, each reported once as a component change and once as a named-type fact) on top of the 4 findings for the real `notification_channel` break. `--fail-on-breaking` exits 3 on both versions for this pair, so the gate result is the same, but the extra findings are false positives in 2.7.0.
+</Aside>
+
+The OpenAI Markdown report went from 37,374 to 36,661 bytes. The release-history accuracy check compares operation verdicts against the public specs and other tools; see [external accuracy results](../v2-7-external-tools/#accuracy-on-public-release-histories).
+
+## GraphQL and Protobuf
+
+The same five comparisons produced identical JSON `changes` arrays on both versions. All four multi-sample interquartile ranges overlap across versions, and so do the three samples of the synthetic repository case. Values are median wall-clock milliseconds with the indicated interval in parentheses.
+
+| Comparison | v2.6.0 (ms) | v2.7.0 (ms) | Interval |
+|---|---:|---:|---|
+| SpaceX Land SDL diff (0a482d1 -> 64a7fa9) | 14.78 (12.87–15.68) | 14.26 (14.14–14.51) | Q1–Q3 |
+| GitHub GraphQL SDL Git-ref diff (a6de3c1 -> 597478f) | 396.96 (390.00–404.56) | 392.60 (373.16–410.49) | Q1–Q3 |
+| GitHub GraphQL Introspection Git-ref diff (a6de3c1 -> 597478f) | 474.65 (447.49–478.62) | 441.20 (440.35–451.97) | Q1–Q3 |
+| OpenTelemetry `trace.proto` Git-ref diff | 258.14 (241.27–269.94) | 252.66 (243.52–259.71) | Q1–Q3 |
+| Synthetic 200-file Protobuf Git-ref diff (four reachable files) | 259.10 (258.45–259.65) | 250.88 (244.88–268.75) | Min–max |
+
+These corpora are small, so they do not exercise the Protobuf scaling fix in 2.7.0. That fix removes a quadratic pass over RPC request and response fields that only shows on schemas with thousands of RPCs; it is covered by a regression test that diffs a 1,500-RPC schema, not by a public timing corpus. The same release makes map-valued Protobuf options serialize in sorted key order, so v2 JSON surfaces are reproducible from run to run.
+
+## Build provenance
+
+Both ARM64 binaries were built with `cargo build --release --locked` and Rust 1.96.1 on an Apple M3 Pro running macOS 26.7.3. The baseline is a build of the `v2.6.0` tag. The candidate was built on the release branch from the source that was tagged `v2.7.0` (`8db7b85`).
+
+| Build | Bytes | SHA-256 |
+|---|---:|---|
+| v2.6.0 | 10,651,872 | `49d249bbe902c452609079db3ffdcca87ea6eeaf8d07596c821fca410a6bcd76` |
+| v2.7.0 | 11,970,544 | `6a8b2e9dbb0263ed7c6d41da115f873d6d4232f64253ee3d724bfbac4c45ae5e` |
+
+The captures include raw samples and output SHA-256 values. Earlier captures of the 2.7.0 candidate, taken before the dependency updates and before the performance work, are kept beside them as `*-v27-predeps-results.json` and `*-v27-preperf-results.json`. [Public benchmark data](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-v27-results.json), [OpenAPI timing data](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-diff-refs-v27-results.json), [reproduction instructions](https://github.com/noemaforge/vimanam/blob/main/scripts/README.md#v270-benchmarks).

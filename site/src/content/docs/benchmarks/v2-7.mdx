@@ -1,0 +1,63 @@
+---
+title: "v2.7 render and context benchmarks"
+description: "Full-render latency, CPU instructions, peak memory, and o200k_base token counts for Vimanam 2.7.0 against 2.6.0."
+---
+
+v2.7.0 renders large OpenAPI and GraphQL inputs faster than v2.6.0. Seven of the 14 full renders have interquartile ranges that sit entirely below v2.6.0's, and four of those (both Stripe renders and both GitHub GraphQL renders) have no overlap at all between the two versions' samples. The largest gains are Stripe JSON, from 113.68 ms to 46.06 ms, and GitHub introspection JSON, from 97.99 ms to 49.59 ms. The small specs and the Protobuf renders move by little more than a millisecond in either direction. See the [upgrade comparison](../v2-7-vs-v2-6/) for diff timings and verdict changes.
+
+## Full Markdown renders
+
+Each binary rendered the same input with `--detail full --include-schemas --no-report`. Hyperfine 2.0.0 ran ten timed samples after two warmups per binary on an Apple M3 Pro running macOS 26.7.3. Values are median milliseconds with the Q1–Q3 interval in parentheses.
+
+| Spec | v2.6.0 (ms) | v2.7.0 (ms) |
+|---|---:|---:|
+| Petstore OAS3 (JSON) | 7.99 (7.70–8.60) | 7.72 (7.20–8.05) |
+| Petstore OAS3 (YAML) | 8.47 (8.22–8.66) | 9.28 (8.66–9.64) |
+| OpenAI OpenAPI 3.0 (YAML) | 46.93 (45.54–47.64) | 38.78 (36.42–40.99) |
+| Stripe OpenAPI 3.0 (JSON) | 113.68 (110.70–114.55) | 46.06 (45.12–46.84) |
+| Stripe OpenAPI 3.0 (YAML) | 206.40 (201.89–209.40) | 161.79 (158.83–177.54) |
+| SpaceX Land (SDL) | 10.32 (9.77–11.23) | 10.22 (10.10–10.69) |
+| SpaceX Land (Introspection JSON) | 10.51 (9.80–11.60) | 8.16 (7.67–9.35) |
+| GitHub GraphQL API (SDL) | 68.17 (66.52–70.94) | 54.01 (51.54–56.75) |
+| GitHub GraphQL API (Introspection JSON) | 97.99 (94.80–98.30) | 49.59 (48.73–51.37) |
+| gRPC Health v1.20.0 (.proto) | 8.83 (7.60–9.38) | 7.54 (7.22–7.92) |
+| gRPC Health v1.20.0 (.pb descriptor) | 9.15 (8.54–9.48) | 8.74 (8.36–9.21) |
+| OTel Collector TraceService (.proto) | 10.91 (10.75–11.99) | 9.65 (9.44–10.18) |
+| OTel Collector MetricsService (.proto) | 10.98 (10.28–12.06) | 11.38 (10.62–11.79) |
+| OTel Collector LogsService (.proto) | 9.76 (9.53–10.55) | 9.52 (8.81–9.92) |
+
+The two Petstore renders were byte-identical across versions, and all five Protobuf renders produced identical byte counts. The OpenAI, Stripe, and GraphQL renders differ between versions, so those rows time two different outputs; the token counts below show how the sizes moved.
+
+### Instructions and memory on the large inputs
+
+Hyperfine also records retired CPU instructions and peak resident memory for each run. These are less sensitive to machine load than wall-clock time.
+
+| Spec | Instructions, v2.6.0 (M) | Instructions, v2.7.0 (M) | Peak RSS, v2.6.0 (MB) | Peak RSS, v2.7.0 (MB) |
+|---|---:|---:|---:|---:|
+| OpenAI OpenAPI 3.0 (YAML) | 476.1 | 390.8 | 26.0 | 21.0 |
+| Stripe OpenAPI 3.0 (JSON) | 1,452.9 | 494.9 | 125.2 | 57.6 |
+| Stripe OpenAPI 3.0 (YAML) | 2,828.4 | 2,242.7 | 123.3 | 87.4 |
+| GitHub GraphQL API (SDL) | 884.8 | 672.6 | 24.9 | 25.2 |
+| GitHub GraphQL API (Introspection JSON) | 1,302.8 | 539.4 | 44.8 | 46.5 |
+
+The gains come from four changes in 2.7.0: a linked `$ref` row reads its description directly instead of rebuilding the referenced schema, sibling keywords are overlaid on a `$ref` target with typed code rather than a JSON round trip, extraction moves values out of the parsed spec instead of cloning them, and GraphQL introspection JSON is parsed once instead of twice.
+
+## Context size
+
+These counts use `tiktoken` with `o200k_base`. A focused row contains one operation at depth 2, except the OpenTelemetry sample, which uses depth 3. Counts depend on which operation you choose. For GitHub and SpaceX Land, the full Markdown render is larger than the source SDL.
+
+| Input | Source | Full Markdown | Summary | Focused slice |
+|---|---:|---:|---:|---:|
+| OpenAI YAML | 281,146 | 155,403 | 1,059 | 1,331 |
+| Stripe JSON | 1,418,244 | 1,089,341 | 4,991 | 3,903 |
+| GitHub GraphQL SDL | 286,673 | 469,369 | 2,236 | 10,348 |
+| SpaceX Land SDL | 3,672 | 18,262 | 251 | 1,909 |
+| OpenTelemetry TraceService with imports | 6,696 | 9,371 | 66 | 1,405 |
+
+Against v2.6.0, the full OpenAI render grew by 3,236 tokens and the full Stripe render by 8,039, while the full GitHub GraphQL render shrank by 26,847. The OpenTelemetry row is unchanged.
+
+## Offline context replay
+
+The offline replay of the v2.4.0 Claude Code and Cursor CLI evaluation routes was not comparable for this release. The replay requires the candidate to reproduce the stored contexts exactly, and it stopped at the first OpenAI context because v2.7.0 renders metadata and schema fields that v2.6.0 did not. No replay figures are reported for v2.7.0, and no new model calls were made. For observed model accuracy, API token use, and cache costs, see the [original evaluation](../v2-4/).
+
+The raw files contain per-run timings, instruction counts, BPE counts, and binary SHA-256 hashes. [Public benchmark capture](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-v27-results.json), [reproduction instructions](https://github.com/noemaforge/vimanam/blob/main/scripts/README.md#v270-benchmarks).

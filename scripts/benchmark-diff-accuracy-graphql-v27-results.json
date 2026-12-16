@@ -24,10 +24,10 @@
     "by_level": {
      "safe": 17
     },
-    "unparsed_lines": 6,
+    "unparsed_lines": 0,
     "breaking_coordinates": 0,
     "ungrounded_findings": 0,
-    "changed_coordinates_not_reported": 19
+    "changed_coordinates_not_reported": 1
    },
    "agreement": {
     "breaking_in_both": 0,
@@ -55,10 +55,10 @@
     "by_level": {
      "safe": 2
     },
-    "unparsed_lines": 2,
+    "unparsed_lines": 0,
     "breaking_coordinates": 0,
     "ungrounded_findings": 0,
-    "changed_coordinates_not_reported": 2
+    "changed_coordinates_not_reported": 0
    },
    "agreement": {
     "breaking_in_both": 0,
@@ -86,10 +86,10 @@
     "by_level": {
      "safe": 16
     },
-    "unparsed_lines": 4,
+    "unparsed_lines": 0,
     "breaking_coordinates": 0,
     "ungrounded_findings": 0,
-    "changed_coordinates_not_reported": 13
+    "changed_coordinates_not_reported": 1
    },
    "agreement": {
     "breaking_in_both": 0,
@@ -117,10 +117,10 @@
     "by_level": {
      "safe": 3
     },
-    "unparsed_lines": 1,
+    "unparsed_lines": 0,
     "breaking_coordinates": 0,
     "ungrounded_findings": 0,
-    "changed_coordinates_not_reported": 2
+    "changed_coordinates_not_reported": 0
    },
    "agreement": {
     "breaking_in_both": 0,
@@ -148,10 +148,10 @@
     "by_level": {
      "safe": 2
     },
-    "unparsed_lines": 2,
+    "unparsed_lines": 0,
     "breaking_coordinates": 0,
     "ungrounded_findings": 0,
-    "changed_coordinates_not_reported": 2
+    "changed_coordinates_not_reported": 0
    },
    "agreement": {
     "breaking_in_both": 0,
@@ -179,18 +179,14 @@
     "by_level": {
      "breaking": 3
     },
-    "unparsed_lines": 3,
-    "breaking_coordinates": 0,
+    "unparsed_lines": 0,
+    "breaking_coordinates": 3,
     "ungrounded_findings": 0,
-    "changed_coordinates_not_reported": 7
+    "changed_coordinates_not_reported": 2
    },
    "agreement": {
-    "breaking_in_both": 0,
-    "breaking_vimanam_only": [
-     "@defer",
-     "Organization.verifiedDomainsList",
-     "User.verifiedDomainsList"
-    ],
+    "breaking_in_both": 3,
+    "breaking_vimanam_only": [],
     "breaking_inspector_only": []
    }
   },
@@ -215,10 +211,10 @@
      "dangerous": 7,
      "safe": 1
     },
-    "unparsed_lines": 7,
+    "unparsed_lines": 0,
     "breaking_coordinates": 0,
     "ungrounded_findings": 0,
-    "changed_coordinates_not_reported": 7
+    "changed_coordinates_not_reported": 0
    },
    "agreement": {
     "breaking_in_both": 0,
@@ -246,10 +242,10 @@
     "by_level": {
      "safe": 1
     },
-    "unparsed_lines": 1,
+    "unparsed_lines": 0,
     "breaking_coordinates": 0,
     "ungrounded_findings": 0,
-    "changed_coordinates_not_reported": 8
+    "changed_coordinates_not_reported": 0
    },
    "agreement": {
     "breaking_in_both": 0,
