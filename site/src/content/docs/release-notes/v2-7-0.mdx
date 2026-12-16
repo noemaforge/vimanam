@@ -1,0 +1,117 @@
+---
+title: "Vimanam 2.7.0"
+description: "OpenAPI 3.1 and JSON Schema 2020-12 support, a standalone contract surface command, accept files for known breaking changes, opt-in description facts, and faster conversions and diffs."
+sidebar:
+  label: "2.7.0"
+  order: -3
+---
+
+import { Aside, Badge } from '@astrojs/starlight/components';
+
+Vimanam 2.7.0 was released on 2026-12-16. It adds OpenAPI 3.1 and JSON Schema 2020-12 support, a `surface` command, accept files for known breaking changes, and opt-in description change facts. Large OpenAPI and GraphQL conversions and OpenAPI diffs are faster than in 2.6.0.
+
+Existing `ve2_` entity IDs are preserved. Some `vc2_` and `vc1_` change IDs move where OpenAPI schema facts are now built differently, and the Rust library API has breaking changes. See the [2.7.0 changelog](https://github.com/noemaforge/vimanam/blob/main/CHANGELOG.md#270---2026-12-16) for the complete list.
+
+## Rust library API
+
+<Badge text="Breaking change" variant="danger" />
+
+This release breaks the Rust library API in a minor version. The CLI is unaffected. Code that only reads fields, or matches with `..`, keeps compiling. Code that builds these types as struct literals or matches every field needs an update:
+
+- **`Schema`** gained `k31`, which holds the typed JSON Schema 2020-12 keywords. Read them through `Schema::k31()` and change them through `Schema::k31_mut()` or `Schema::k31_or_insert()`.
+- **`Endpoint`** gained `surface` and `servers`. **`ApiDocumentation`** gained `pointer_targets`, `summary`, `license` and `json_schema_dialect`. **`Parameter`** and **`Response`** gained `summary`.
+- **`EndpointRef`** gained `surface`. The new `OperationSurface` enum has `Path` and `Webhook` variants.
+- **`contract::Change`** gained `same_edit_as`, `accepted` and `accept_reason`. None of them is part of the change ID.
+- **`contract::json::Summary`**, **`diff::json::JsonChange`** and **`diff::json::JsonSummary`** gained accepted-change fields.
+- **`DocConfig`** gained `retrieval_hints` and `source_is_proto`.
+
+## OpenAPI 3.1 and JSON Schema 2020-12
+
+<Badge text="New" variant="success" />
+
+Vimanam now parses, renders and compares OpenAPI 3.1 documents: `webhooks`, boolean schemas, local JSON Pointer targets such as `$defs`, `const`, `prefixItems`, `patternProperties`, `dependentRequired`, `not`, `if`/`then`/`else`, `unevaluatedProperties` and `unevaluatedItems`, content annotations, numeric `exclusiveMinimum` and `exclusiveMaximum`, and schema-level `examples`.
+
+The 3.1 metadata additions are rendered in Markdown: `info.summary`, `info.license.identifier`, `jsonSchemaDialect`, path-level `servers`, `mutualTLS` security schemes, and `summary` or `description` overrides on a Reference Object. These are documentation only and produce no diff facts.
+
+## Standalone contract surface
+
+<Badge text="New" variant="success" />
+
+`vimanam surface <FILE>` writes the Contract v2 JSON surface of one spec without running a diff. It accepts OpenAPI JSON and YAML, `.proto` files and descriptor sets, and GraphQL SDL and introspection JSON. The `contract` value matches the `new.contract` that `vimanam diff FILE FILE --format json` produces for the same input, so entity IDs line up with diff output. See [JSON contracts](../../json-contracts/).
+
+## Accept known breaking changes
+
+<Badge text="New" variant="success" />
+
+`diff --accept FILE` reads a TOML file of change IDs you have decided to allow. Accepted changes stay visible in the report, marked as accepted, and no longer trip `--fail-on-breaking`. Without `--accept`, Vimanam reads `.vimanam/accept.toml` from the working directory when it exists.
+
+Each entry can carry a reason, a `path` or `coordinate` that narrows it, and an `expires` date. Expired entries, and entries that match nothing, produce a warning and do not apply. Add `--strict-accept` to exit 1 on those warnings. Accept files work for OpenAPI, Protobuf and GraphQL. See [Contract diff & Git refs](../../diff/).
+
+## Description change facts
+
+<Badge text="New" variant="success" />
+
+`diff --report-descriptions` reports changed descriptions and comments as Needs review facts, with the text before and after. It covers OpenAPI descriptions, Protobuf comments and GraphQL descriptions, including per-value enum descriptions. It requires Contract v2 and does not affect exit codes. Without the flag, descriptions stay out of the diff as before.
+
+## Redistributable Skill and split trees
+
+<Badge text="New" variant="success" />
+
+Generated trees used to embed retrieval commands that contained your local input path. Two flags make the output portable:
+
+- `--source-label <LABEL>` puts a fixed label in place of the input path, so committed output is identical across checkouts.
+- `--no-retrieval-hints` leaves the retrieval commands out and keeps the tables, links and truncation notices.
+
+See [Split trees & Skill mode](../../split-and-skills/).
+
+## Faster conversions and diffs
+
+<Badge text="Enhancement" variant="note" />
+
+Large OpenAPI and GraphQL inputs convert faster, and OpenAPI diffs are faster with less memory. On the same machine as the 2.6.0 measurements:
+
+| Workload | 2.6.0 | 2.7.0 |
+|---|---:|---:|
+| Stripe OpenAPI (JSON), full render | 113.68 ms | 46.06 ms |
+| GitHub GraphQL introspection JSON, full render | 97.99 ms | 49.59 ms |
+| Stripe release pairs, Markdown diff (range of 15 medians) | 158.5–249.0 ms | 91.4–180.3 ms |
+
+Small specs and Protobuf conversions are unchanged. See the [render benchmarks](../../benchmarks/v2-7/) and [upgrade benchmarks](../../benchmarks/v2-7-vs-v2-6/).
+
+Two Protobuf fixes come with this work:
+
+- **Diffs of very large schemas.** The RPC pagination check did repeated work for every RPC, which made a diff of a schema with about a thousand RPCs take seconds. It now takes a fraction of a second.
+- **Reproducible v2 JSON surfaces.** An option value holding a protobuf `map` serialized its keys in a different order on each run. Keys are now sorted. No fact or ID changes.
+
+## Linked named-type facts
+
+<Badge text="Enhancement" variant="note" />
+
+When one schema edit produces both a component fact and an independent named-type fact, the named-type fact now carries `same_edit_as` with the IDs of the matching component facts. Consumers can use it to avoid counting the same edit twice. Summary totals and existing IDs are unchanged.
+
+## OpenAPI verdict and fact changes
+
+<Badge text="Behavior change" variant="caution" />
+
+Several OpenAPI schema comparisons now report different facts. Where a fact's kind or pointer changes, its `vc2_` ID changes too, and so does the `vc1_` ID of a v1 record that is replaced:
+
+- **`const`** has its own verdict row. Adding `const` to a request is Breaking and removing it is Non-breaking.
+- **`additionalProperties`** written as an object is compared keyword by keyword. `true` to `{"type": "string"}` is now Breaking at `/additionalProperties/type` (was Needs review), `{}` written or dropped is Non-breaking (was Needs review), and `true` to `{}` reports nothing.
+- **`prefixItems`** elements take the verdict of the keyword that changed, and a `$ref` under `prefixItems` is reported once for the component.
+- **`not`** appearing or vanishing is reported once at the schema position that holds it.
+- **Number respelling** such as `1` to `1.0` is no longer reported.
+
+## YAML booleans
+
+<Badge text="Behavior change" variant="caution" />
+
+A quoted `"true"` or `"false"` is a string under YAML 1.2. Vimanam now rejects it in boolean fields such as `deprecated` and `nullable` instead of converting it. Remove the quotes in the spec.
+
+## Before you upgrade
+
+<Aside type="caution" title="Check CI gates, suppression lists and library code">
+  - **Equivalent `enum` and `const` rewrites are rated Breaking.** Rewriting a single-value request `enum: ["a"]` as `const: "a"` accepts the same value, but 2.7.0 reports the added `const` as Breaking. This is a known defect ([#261](https://github.com/noemaforge/vimanam/issues/261)). If a spec in your CI gate makes this rewrite, add the affected change IDs to an accept file until it is fixed.
+  - **Suppression lists.** If you key a list on `vc2_` or `vc1_` IDs for facts under `additionalProperties`, `prefixItems` or `not`, regenerate those IDs.
+  - **Severity counts.** The `const` and `additionalProperties` changes can move facts between Needs review, Non-breaking and Breaking.
+  - **Library users.** Update struct literals and exhaustive matches for the types listed above.
+</Aside>
