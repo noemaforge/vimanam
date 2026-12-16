@@ -28,6 +28,8 @@ vimanam diff old.pb new.pb --format json --report
 vimanam diff old.proto new.proto -I proto --fail-on-breaking --breaking wire
 vimanam diff old/proto/api.proto new/proto/api.proto --old-proto-path old/proto --new-proto-path new/proto
 vimanam diff --from-ref v1 --to-ref v2 --spec proto/api.proto -I proto --breaking source --fail-on-breaking
+vimanam surface proto/api.proto -I proto
+vimanam surface api.pb
 ```
 
 A shared `-I` list serves both sides of a file-pair diff, so two checkouts of
@@ -36,6 +38,15 @@ one tree would resolve both sides' imports from the first root. Repeatable
 list replaces `-I` for that side (a side without one keeps `-I`). They require
 `.proto` sources for OLD and NEW and are rejected with `--from-ref`/`--to-ref`
 (exit 1, before output is created).
+
+`vimanam surface <FILE>` emits the standalone Contract v2 JSON envelope for one
+protobuf input. A `.proto` input hashes its raw source bytes and uses `-I` for
+imports (compiled in pure Rust with no `protoc`; `-I` roots are searched before
+the entry file's directory, so sibling imports resolve without `-I`). A `.pb`
+or descriptor-set input hashes its raw descriptor bytes and ignores `-I`.
+`--include-extensions`/`--exclude-extension` are OpenAPI-only and are rejected
+with status 1 on protobuf; Markdown-only conversion flags passed after
+`surface` are rejected with status 1 before output is created.
 
 Operation IDs are fully qualified RPC names. Markdown uses native `RPC`, input
 message and `result` labels; messages show field numbers, JSON names, oneofs,

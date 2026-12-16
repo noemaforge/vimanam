@@ -53,13 +53,36 @@ Separately, `same_edit_as` (#241) is a new optional top-level context field on
 `contract::Change`, excluded from the `vc2_` hash; adding it moves no existing
 `vc2_` or `vc1_` ID (**Change ID impact: None** for that change).
 
+The standalone `vimanam surface` command reuses existing `ve2_` entity IDs and
+changes no `vc2_` IDs (**Change ID impact: None** for that change).
+
+### Added
+
+- **Standalone Contract v2 JSON surface** `vimanam surface <FILE>` (#238): a
+  deterministic single-spec envelope (`schema_version`, `generator`,
+  `file_sha256`, `contract`, optional `warnings`) for OpenAPI 2.0/3.x JSON/YAML,
+  Protobuf `.proto`/descriptor sets (pure Rust, `-I` honored), GraphQL SDL
+  files/directories and introspection JSON. `contract` matches `.new.contract`
+  of `vimanam diff FILE FILE --format json` for the same input and flags;
+  supports `-o`, `--include-extensions` and `--exclude-extension` (OpenAPI
+  only); rejects Markdown-only conversion flags with status 1 before creating
+  output; rejects `--contract 1` with status 1; accepts `--no-report` as a
+  no-op; warnings cover OpenAPI `unparsed_definition` and GraphQL
+  `duplicate_graphql_member` with `spec: "input"` and are also printed to
+  stderr.
+- **Library addition**: `contract::json::JsonSurface` and `JsonSurface::new`
+  (ungated; existing `adapt`/`diff` APIs unchanged and no library API breaks
+  from these additions).
+
 ### Library API breaks
 
 This release breaks the Rust library API in a minor version; the CLI and
 existing `ve2_` IDs are unaffected (see the Change ID impact above for the
 intentional fact-construction ID moves). Code that builds these types as struct
 literals or matches all their fields without `..` must be updated; code that
-only reads fields or matches with `..` is unaffected.
+only reads fields or matches with `..` is unaffected. The
+`contract::json::JsonSurface` addition and its constructor are additive and
+introduce no library API break.
 
 - `Schema` gained `k31: Schema31Field`, a boxed `Schema31` holding the 15
   typed fields — `const_value`, `prefix_items`, `pattern_properties`,
