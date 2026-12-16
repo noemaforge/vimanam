@@ -1,0 +1,1 @@
+vimanam: omitted nested schema expansion at depth 1 for Root.selected; retrieve full detail: vimanam 'tests/fixtures/schema_selection_oas3.json' --schema-field 'Root#/properties/selected' --schema-depth 2 --no-report

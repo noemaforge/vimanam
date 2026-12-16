@@ -6,7 +6,7 @@ use anyhow::{Context, Result, bail};
 use indexmap::IndexMap;
 
 use super::schema::{SchemaContext, render_schema_definitions, write_schema_table};
-use crate::models::{AdditionalProperties, ApiDocumentation, DocConfig, Schema};
+use crate::models::{AdditionalProperties, ApiDocumentation, DocConfig, Schema, is_proto_source};
 use crate::utils::resolve_schema_reference;
 
 pub(crate) fn active(config: &DocConfig) -> bool {
@@ -241,8 +241,11 @@ pub(super) fn render<W: Write>(
         super::split::escape(&doc.title)
     )?;
     let named = match config.schema_depth {
-        Some(depth) => format!(
+        Some(depth) if config.retrieval_hints => format!(
             "named-schema selectors retain complete schemas up to --schema-depth {depth}, with deeper branches replaced by retrieval commands"
+        ),
+        Some(depth) => format!(
+            "named-schema selectors retain complete schemas up to --schema-depth {depth}, with deeper branches omitted"
         ),
         None => "named-schema selectors retain complete schemas".to_string(),
     };
@@ -300,30 +303,35 @@ pub(super) fn render<W: Write>(
         ctx.protect_selection_path(protected_depth);
         writeln!(writer, "## {}\n", super::split::escape(&label))?;
         write_schema_table(writer, &selected, name, &mut ctx)?;
-        let source = config.source_path.as_deref().unwrap_or("spec.json");
-        let command = format!(
-            "vimanam {}{} --schema {} --no-report",
-            super::split::quote_shell(source),
-            super::split::proto_path_flags(source, &config.proto_paths),
-            super::split::quote_shell(name)
-        );
-        // A large named schema is itself auto-bounded (#160), so do not
-        // promise an unlimited read for it.
-        let threshold = super::schema::AUTO_SCHEMA_DEPTH_THRESHOLD;
-        let large = doc.schemas.get(name).is_some_and(|schema| {
-            super::schema::reachable_component_count(doc, [schema], threshold) > threshold
-        });
-        if large {
-            writeln!(
-                writer,
-                "\nRetrieve the named schema without field selection (it reaches more than {threshold} component schemas, so expansion is bounded at --schema-depth {} unless --schema-depth is passed):\n\n```sh\n{command}\n```\n",
-                super::schema::AUTO_SCHEMA_DEPTH
-            )?;
-        } else {
-            writeln!(
-                writer,
-                "\nRetrieve the complete named schema without selection/depth limits:\n\n```sh\n{command}\n```\n"
-            )?;
+        if config.retrieval_hints {
+            let source = config.source_path.as_deref().unwrap_or("spec.json");
+            let proto_enabled = config
+                .source_is_proto
+                .unwrap_or_else(|| is_proto_source(source));
+            let command = format!(
+                "vimanam {}{} --schema {} --no-report",
+                super::split::quote_shell(source),
+                super::split::proto_path_flags(proto_enabled, &config.proto_paths),
+                super::split::quote_shell(name)
+            );
+            // A large named schema is itself auto-bounded (#160), so do not
+            // promise an unlimited read for it.
+            let threshold = super::schema::AUTO_SCHEMA_DEPTH_THRESHOLD;
+            let large = doc.schemas.get(name).is_some_and(|schema| {
+                super::schema::reachable_component_count(doc, [schema], threshold) > threshold
+            });
+            if large {
+                writeln!(
+                    writer,
+                    "\nRetrieve the named schema without field selection (it reaches more than {threshold} component schemas, so expansion is bounded at --schema-depth {} unless --schema-depth is passed):\n\n```sh\n{command}\n```\n",
+                    super::schema::AUTO_SCHEMA_DEPTH
+                )?;
+            } else {
+                writeln!(
+                    writer,
+                    "\nRetrieve the complete named schema without selection/depth limits:\n\n```sh\n{command}\n```\n"
+                )?;
+            }
         }
     }
     ctx.set_active_selector(None);

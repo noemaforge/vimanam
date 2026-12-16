@@ -4,7 +4,9 @@ use std::collections::HashSet;
 
 use indexmap::IndexMap;
 
-use crate::models::{AdditionalProperties, ApiDocumentation, DocConfig, OperationSelector, Schema};
+use crate::models::{
+    AdditionalProperties, ApiDocumentation, DocConfig, OperationSelector, Schema, is_proto_source,
+};
 use crate::utils::{clean_for_id, resolve_schema_reference};
 
 use super::SCHEMA_DEPTH_LIMIT;
@@ -61,6 +63,10 @@ pub(crate) struct SchemaContext<'a> {
     pub(super) emitted_depths: IndexMap<String, usize>,
     pub(super) source_path: String,
     pub(super) proto_paths: Vec<String>,
+    /// Whether `vimanam ...` retrieval commands are emitted.
+    pub(super) hints: bool,
+    /// Whether retrieval commands include `-I` import-root flags.
+    pub(super) proto_enabled: bool,
     pub(super) current_schema: Option<String>,
     /// Active `--schema-field` selector for the subtree being rendered, if any.
     pub(super) active_selector: Option<String>,
@@ -107,6 +113,8 @@ impl<'a> SchemaContext<'a> {
             emitted_depths: IndexMap::new(),
             source_path: "spec.json".to_string(),
             proto_paths: Vec::new(),
+            hints: true,
+            proto_enabled: false,
             current_schema: None,
             active_selector: None,
             current_operation: None,
@@ -140,6 +148,10 @@ impl<'a> SchemaContext<'a> {
             .clone()
             .unwrap_or_else(|| "spec.json".into());
         ctx.proto_paths = config.proto_paths.clone();
+        ctx.hints = config.retrieval_hints;
+        ctx.proto_enabled = config
+            .source_is_proto
+            .unwrap_or_else(|| is_proto_source(&ctx.source_path));
         ctx.schema_names = config.schema_names.clone();
         ctx.schema_fields = config.schema_fields.clone();
         ctx.operation_selector = config.operation_selector.clone();
@@ -190,7 +202,7 @@ impl<'a> SchemaContext<'a> {
 
     /// This context's omissions as summarized stderr lines.
     pub(crate) fn take_omission_lines(&mut self) -> Vec<String> {
-        summarize_omissions(self.take_omissions())
+        summarize_omissions(self.take_omissions(), self.hints)
     }
 
     /// Records one rendered use of `reference`: a linked row (default mode), an
@@ -293,7 +305,7 @@ impl<'a> SchemaContext<'a> {
             super::super::split::quote_shell(&self.source_path)
         );
         command.push_str(&super::super::split::proto_path_flags(
-            &self.source_path,
+            self.proto_enabled,
             &self.proto_paths,
         ));
         let step = self.max_depth.map(|limit| limit.max(1));

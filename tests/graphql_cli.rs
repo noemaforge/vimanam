@@ -778,3 +778,254 @@ fn directive_changes_fail_on_breaking_in_markdown_and_json() {
     assert_eq!(omitted["summary"], parsed["summary"]);
     assert_eq!(omitted["changes"], parsed["changes"]);
 }
+
+fn write_dup_sdl(root: &Path, nested: bool) -> (std::path::PathBuf, std::path::PathBuf) {
+    let file_dir = if nested {
+        root.join("sub")
+    } else {
+        root.to_path_buf()
+    };
+    fs::create_dir_all(&file_dir).unwrap();
+    let file = file_dir.join("dup.graphql");
+    fs::write(&file, "type Query { x: Int x: Int }\n").unwrap();
+    (file, root.to_path_buf())
+}
+
+#[test]
+fn duplicate_sdl_warning_labels_under_flags() {
+    let t = tempfile::tempdir().unwrap();
+    let root_a = t.path().join("checkoutA");
+    let root_b = t.path().join("checkoutB");
+    for root in [&root_a, &root_b] {
+        fs::create_dir_all(root).unwrap();
+        write_dup_sdl(root, false);
+        let nested = root.join("nested");
+        fs::create_dir_all(&nested).unwrap();
+        write_dup_sdl(&nested, true);
+    }
+
+    let run = |input: &Path, extra: &[&str]| {
+        binary()
+            .arg(input)
+            .args(extra)
+            .args(["--no-report"])
+            .env_remove("RUST_LOG")
+            .output()
+            .unwrap()
+    };
+    let stderr =
+        |output: &std::process::Output| String::from_utf8_lossy(&output.stderr).into_owned();
+
+    // Single file.
+    let file_a = root_a.join("dup.graphql");
+    let default = run(&file_a, &[]);
+    assert!(default.status.success());
+    assert!(
+        stderr(&default).contains(&format!("in {}", file_a.display())),
+        "{}",
+        stderr(&default)
+    );
+    let labeled = run(&file_a, &["--source-label", "api"]);
+    assert!(labeled.status.success());
+    assert!(
+        stderr(&labeled).contains("in api (2 identical definitions)"),
+        "{}",
+        stderr(&labeled)
+    );
+    assert!(!stderr(&labeled).contains("checkoutA"));
+    let no_hints = run(&file_a, &["--no-retrieval-hints"]);
+    assert!(no_hints.status.success());
+    assert!(
+        stderr(&no_hints).contains("in dup.graphql (2 identical definitions)"),
+        "{}",
+        stderr(&no_hints)
+    );
+    assert!(!stderr(&no_hints).contains("checkoutA"));
+
+    // Directory input: nested file labels.
+    let dir_a = root_a.join("nested");
+    let default = run(&dir_a, &[]);
+    assert!(default.status.success());
+    assert!(
+        stderr(&default).contains(&format!("in {}", dir_a.join("sub/dup.graphql").display())),
+        "{}",
+        stderr(&default)
+    );
+    let labeled = run(&dir_a, &["--source-label", "api"]);
+    assert!(labeled.status.success());
+    assert!(
+        stderr(&labeled).contains("in api/sub/dup.graphql (2 identical definitions)"),
+        "{}",
+        stderr(&labeled)
+    );
+    assert!(!stderr(&labeled).contains("checkoutA"));
+    let no_hints = run(&dir_a, &["--no-retrieval-hints"]);
+    assert!(no_hints.status.success());
+    assert!(
+        stderr(&no_hints).contains("in sub/dup.graphql (2 identical definitions)"),
+        "{}",
+        stderr(&no_hints)
+    );
+    assert!(!stderr(&no_hints).contains("checkoutA"));
+
+    // Cross-checkout stderr is identical under either flag.
+    for extra in [vec!["--source-label", "api"], vec!["--no-retrieval-hints"]] {
+        for (a, b) in [
+            (root_a.join("dup.graphql"), root_b.join("dup.graphql")),
+            (root_a.join("nested"), root_b.join("nested")),
+        ] {
+            let out_a = run(&a, &extra);
+            let out_b = run(&b, &extra);
+            assert!(out_a.status.success());
+            assert!(out_b.status.success());
+            assert_eq!(stderr(&out_a), stderr(&out_b), "{extra:?} {a:?}");
+        }
+    }
+}
+
+#[test]
+fn graphql_parse_and_read_error_contexts_under_flags() {
+    let t = tempfile::tempdir().unwrap();
+    let root_a = t.path().join("checkoutA");
+    let root_b = t.path().join("checkoutB");
+    for root in [&root_a, &root_b] {
+        fs::create_dir_all(root.join("nested/sub")).unwrap();
+        fs::write(root.join("bad.graphql"), "type Query { x: }\n").unwrap();
+        fs::write(root.join("nested/sub/bad.graphql"), "type Query { x: }\n").unwrap();
+        fs::write(root.join("invalid-utf8.graphql"), [0xff, 0xfe, 0xfd]).unwrap();
+    }
+
+    let run = |input: &Path, extra: &[&str]| {
+        binary()
+            .arg(input)
+            .args(extra)
+            .args(["--no-report"])
+            .env_remove("RUST_LOG")
+            .output()
+            .unwrap()
+    };
+    let stderr =
+        |output: &std::process::Output| String::from_utf8_lossy(&output.stderr).into_owned();
+
+    // Parse error, single file.
+    let bad_a = root_a.join("bad.graphql");
+    let default = run(&bad_a, &[]);
+    assert_eq!(default.status.code(), Some(1));
+    assert!(
+        stderr(&default).contains(&format!("Failed to parse GraphQL schema: {bad_a:?}")),
+        "{}",
+        stderr(&default)
+    );
+    for (extra, expected) in [
+        (
+            vec!["--source-label", "api"],
+            "Failed to parse GraphQL schema: api",
+        ),
+        (
+            vec!["--no-retrieval-hints"],
+            "Failed to parse GraphQL schema: bad.graphql",
+        ),
+    ] {
+        let output = run(&bad_a, &extra);
+        assert_eq!(output.status.code(), Some(1));
+        let err = stderr(&output);
+        assert!(err.contains(expected), "{extra:?}: {err}");
+        assert!(!err.contains("checkoutA"), "{extra:?}: {err}");
+        assert_eq!(err, stderr(&run(&root_b.join("bad.graphql"), &extra)));
+    }
+
+    // Parse error inside a directory SDL file uses per-file labels.
+    let dir_a = root_a.join("nested");
+    for (extra, expected) in [
+        (
+            vec![],
+            format!(
+                "Invalid GraphQL SDL in {}",
+                dir_a.join("sub/bad.graphql").display()
+            ),
+        ),
+        (
+            vec!["--source-label", "api"],
+            "Invalid GraphQL SDL in api/sub/bad.graphql".to_string(),
+        ),
+        (
+            vec!["--no-retrieval-hints"],
+            "Invalid GraphQL SDL in sub/bad.graphql".to_string(),
+        ),
+    ] {
+        let output = run(&dir_a, &extra);
+        assert_eq!(output.status.code(), Some(1));
+        let err = stderr(&output);
+        assert!(err.contains(&expected), "{extra:?}: {err}");
+        if !extra.is_empty() {
+            assert!(!err.contains("checkoutA"), "{extra:?}: {err}");
+            assert_eq!(err, stderr(&run(&root_b.join("nested"), &extra)));
+        }
+    }
+
+    // Read error, single file (missing .graphql path).
+    let missing_a = root_a.join("missing.graphql");
+    let default = run(&missing_a, &[]);
+    assert_eq!(default.status.code(), Some(1));
+    assert!(
+        stderr(&default).contains(&format!("Failed to read GraphQL schema: {missing_a:?}")),
+        "{}",
+        stderr(&default)
+    );
+    for (extra, expected) in [
+        (
+            vec!["--source-label", "api"],
+            "Failed to read GraphQL schema: api",
+        ),
+        (
+            vec!["--no-retrieval-hints"],
+            "Failed to read GraphQL schema: missing.graphql",
+        ),
+    ] {
+        let output = run(&missing_a, &extra);
+        assert_eq!(output.status.code(), Some(1));
+        let err = stderr(&output);
+        assert!(err.contains(expected), "{extra:?}: {err}");
+        assert!(!err.contains("checkoutA"), "{extra:?}: {err}");
+        assert_eq!(err, stderr(&run(&root_b.join("missing.graphql"), &extra)));
+    }
+
+    // Read error inside a directory SDL file (invalid UTF-8).
+    let dir_parent_a = root_a.join("utf8dir");
+    let dir_parent_b = root_b.join("utf8dir");
+    for root in [&root_a, &root_b] {
+        fs::create_dir_all(root.join("utf8dir")).unwrap();
+        fs::write(
+            root.join("utf8dir/invalid-utf8.graphql"),
+            [0xff, 0xfe, 0xfd],
+        )
+        .unwrap();
+    }
+    let default = run(&dir_parent_a, &[]);
+    assert_eq!(default.status.code(), Some(1));
+    assert!(
+        stderr(&default).contains(&format!(
+            "Failed to read GraphQL SDL: {:?}",
+            dir_parent_a.join("invalid-utf8.graphql")
+        )),
+        "{}",
+        stderr(&default)
+    );
+    for (extra, expected) in [
+        (
+            vec!["--source-label", "api"],
+            "Failed to read GraphQL SDL: api/invalid-utf8.graphql".to_string(),
+        ),
+        (
+            vec!["--no-retrieval-hints"],
+            "Failed to read GraphQL SDL: invalid-utf8.graphql".to_string(),
+        ),
+    ] {
+        let output = run(&dir_parent_a, &extra);
+        assert_eq!(output.status.code(), Some(1));
+        let err = stderr(&output);
+        assert!(err.contains(&expected), "{extra:?}: {err}");
+        assert!(!err.contains("checkoutA"), "{extra:?}: {err}");
+        assert_eq!(err, stderr(&run(&dir_parent_b, &extra)));
+    }
+}

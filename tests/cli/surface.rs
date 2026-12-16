@@ -443,6 +443,8 @@ fn markdown_only_flags_fail_with_exit_1_before_creating_output() {
         vec!["--no-toc"],
         vec!["--stats"],
         vec!["--costs"],
+        vec!["--no-retrieval-hints"],
+        vec!["--source-label", "api"],
         // Combinations parse before runtime rejection.
         vec!["--detail", "full", "--max-tokens", "10"],
         vec!["--operation", "GET /x"],

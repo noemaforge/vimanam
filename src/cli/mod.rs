@@ -555,6 +555,19 @@ fn write_graphql_markdown<W: Write>(
     Ok(())
 }
 
+/// Rejects absolute protobuf import roots under `--source-label` before
+/// parsing or creating output: absolute `-I` paths would remain
+/// checkout-dependent in generated retrieval commands. The message is
+/// path-free so stderr stays identical across checkouts.
+fn validate_source_label_proto_paths(cli: &Cli) -> Result<()> {
+    if cli.source_label.is_some() && cli.proto_paths.iter().any(|path| path.is_absolute()) {
+        bail!(
+            "--source-label cannot be combined with an absolute --proto-path value; pass a repository-relative -I path or drop --source-label"
+        );
+    }
+    Ok(())
+}
+
 /// Rejects every hidden Markdown-only conversion flag passed on `surface`
 /// with status 1 before any input is read or output created.
 fn reject_markdown_only(args: &SurfaceArgs) -> Result<()> {
@@ -767,14 +780,30 @@ pub fn run<W: Write>(cli: &Cli, output: &mut W, notice: &mut dyn FnMut(&str)) ->
         bail!("missing input file; run `vimanam --help` for usage");
     };
 
+    validate_source_label_proto_paths(cli)?;
+
     // Build configuration
     let config = build_config(cli, notice);
 
     // Parse OpenAPI spec
     let api_doc = if crate::contract::graphql::is_input(input) {
+        use crate::contract::graphql::GraphqlLabel;
+        let label = if let Some(label) = &cli.source_label {
+            GraphqlLabel::Prefix(label)
+        } else if cli.no_retrieval_hints {
+            GraphqlLabel::Relative
+        } else {
+            GraphqlLabel::Path
+        };
         let mut warnings = vec![];
-        let document = crate::contract::graphql::Document::read_reporting(input, &mut warnings)
-            .with_context(|| format!("Failed to parse GraphQL schema: {input:?}"))?;
+        let document =
+            crate::contract::graphql::Document::read_reporting_labeled(input, label, &mut warnings)
+                .with_context(|| {
+                    format!(
+                        "Failed to parse GraphQL schema: {}",
+                        label.parse_context_label(input)
+                    )
+                })?;
         for warning in &warnings {
             notice(warning);
         }

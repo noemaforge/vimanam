@@ -171,6 +171,25 @@ pub struct Cli {
     #[arg(long)]
     pub no_report: bool,
 
+    /// Omit `vimanam ...` source-retrieval commands from depth-truncation rows,
+    /// schema read blocks, and split/Skill retrieval notices; schema tables and
+    /// links, structural truncation notices, hub navigation, and the output
+    /// manifest are unchanged. Conflicts with --source-label
+    #[arg(long, conflicts_with = "source_label")]
+    pub no_retrieval_hints: bool,
+
+    /// Substitute LABEL for the input file path in every generated `vimanam ...`
+    /// retrieval command (single-file truncation rows, --split and
+    /// --output-mode skill pages and notices), so committed output is identical
+    /// across checkout directories. LABEL is emitted single-quote shell-escaped
+    /// (`'` becomes `'\''`); it must not be empty or whitespace-only, contain
+    /// control characters, or start with `-`. Absolute `--proto-path` values are
+    /// rejected with `--source-label` (pre-output validation error, exit 1).
+    /// Conflicts with --no-retrieval-hints
+    #[arg(long, value_name = "LABEL", value_parser = parse_source_label,
+          conflicts_with = "no_retrieval_hints")]
+    pub source_label: Option<String>,
+
     /// Dry run: instead of Markdown, print a plain-text table of visible
     /// endpoints and estimated tokens (chars/4 by default, configurable via
     /// --token-estimator / --chars-per-token) per service at the configured
@@ -575,12 +594,16 @@ pub struct MarkdownOnlyArgs {
     pub stats: bool,
     #[arg(long, hide = true)]
     pub costs: bool,
+    #[arg(long, hide = true)]
+    pub no_retrieval_hints: bool,
+    #[arg(long, hide = true)]
+    pub source_label: Vec<String>,
 }
 
 impl MarkdownOnlyArgs {
     /// Canonical `--flag` spelling of the first Markdown-only flag present.
     pub fn first_present(&self) -> Option<&'static str> {
-        let values: [(&str, bool); 17] = [
+        let values: [(&str, bool); 18] = [
             ("--split", !self.split.is_empty()),
             ("--output-mode", !self.output_mode.is_empty()),
             (
@@ -601,13 +624,14 @@ impl MarkdownOnlyArgs {
             ("--max-tokens", !self.max_tokens.is_empty()),
             ("--token-estimator", !self.token_estimator.is_empty()),
             ("--chars-per-token", !self.chars_per_token.is_empty()),
+            ("--source-label", !self.source_label.is_empty()),
         ];
         for (name, present) in values {
             if present {
                 return Some(name);
             }
         }
-        let switches: [(&str, bool); 12] = [
+        let switches: [(&str, bool); 13] = [
             ("--method", self.method),
             ("--flat", self.flat),
             ("--exclude-deprecated", self.exclude_deprecated),
@@ -620,6 +644,7 @@ impl MarkdownOnlyArgs {
             ("--no-toc", self.no_toc),
             ("--stats", self.stats),
             ("--costs", self.costs),
+            ("--no-retrieval-hints", self.no_retrieval_hints),
         ];
         for (name, present) in switches {
             if present {
@@ -813,10 +838,16 @@ pub fn build_config(cli: &Cli, notice: &mut dyn FnMut(&str)) -> DocConfig {
         schema_depth: cli.schema_depth,
         schema_names: cli.schema_names.clone(),
         schema_fields: cli.schema_fields.clone(),
-        source_path: cli
+        source_path: cli.source_label.clone().or_else(|| {
+            cli.input
+                .as_ref()
+                .map(|path| path.to_string_lossy().into_owned())
+        }),
+        source_is_proto: cli
             .input
             .as_ref()
-            .map(|path| path.to_string_lossy().into_owned()),
+            .map(|path| crate::models::is_proto_source(&path.to_string_lossy())),
+        retrieval_hints: !cli.no_retrieval_hints,
         proto_paths: cli
             .proto_paths
             .iter()
@@ -871,6 +902,19 @@ pub fn build_config(cli: &Cli, notice: &mut dyn FnMut(&str)) -> DocConfig {
     }
 
     config
+}
+
+fn parse_source_label(value: &str) -> Result<String, String> {
+    if value.trim().is_empty() {
+        return Err("--source-label must not be empty or whitespace-only".to_string());
+    }
+    if value.chars().any(char::is_control) {
+        return Err("--source-label must not contain control characters".to_string());
+    }
+    if value.starts_with('-') {
+        return Err("--source-label must not start with '-'".to_string());
+    }
+    Ok(value.to_string())
 }
 
 fn parse_chars_per_token(raw: &str) -> Result<f64, String> {
@@ -985,6 +1029,8 @@ mod tests {
             token_estimator: TokenEstimatorArg::Default,
             chars_per_token: None,
             no_report: false,
+            no_retrieval_hints: false,
+            source_label: None,
             stats: false,
             costs: false,
         };
@@ -996,6 +1042,80 @@ mod tests {
         cli_basic.detail = DetailLevelArg::Basic;
         let config_basic = build_config(&cli_basic, &mut |_| {});
         assert_matches!(config_basic.detail_level, DetailLevel::Basic);
+    }
+
+    #[test]
+    fn parse_source_label_accepts_and_rejects_matrix() {
+        for good in [
+            "api",
+            "docs/api.json",
+            "dir\\api",
+            "a-b",
+            "my docs/'v1'",
+            "a\"b",
+            "a$b",
+            "a`b",
+            "a;b",
+            "a*b",
+            "a&b",
+            "a|b",
+            "a<b>c",
+            "a(b)c",
+            "a#b",
+            "~a",
+            " x ",
+        ] {
+            assert_eq!(parse_source_label(good).unwrap(), good, "{good:?}");
+        }
+        for bad in [
+            "",
+            "   ",
+            "\u{2003}",
+            "a\nb",
+            "a\rb",
+            "a\tb",
+            "\u{7f}",
+            "-x",
+            "-",
+            "--",
+            "--no-report",
+        ] {
+            assert!(parse_source_label(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn source_label_flag_round_trips_and_conflicts() {
+        for label in [
+            "api",
+            "docs/api.json",
+            "my docs/'v1'",
+            "a$b",
+            "a|b",
+            "a<b>c",
+            " x ",
+        ] {
+            let cli = Cli::try_parse_from(["vimanam", label, "--no-report"]).unwrap();
+            assert_eq!(cli.input, Some(PathBuf::from(label)), "{label:?}");
+            let cli = Cli::try_parse_from(["vimanam", "spec.json", "--source-label", label])
+                .unwrap_or_else(|e| panic!("{label:?}: {e}"));
+            assert_eq!(cli.source_label.as_deref(), Some(label), "{label:?}");
+            assert!(!cli.no_retrieval_hints);
+        }
+        assert!(
+            Cli::try_parse_from([
+                "vimanam",
+                "spec.json",
+                "--source-label",
+                "api",
+                "--no-retrieval-hints"
+            ])
+            .is_err()
+        );
+        // Attached leading-dash values reach the parser and are rejected.
+        assert!(Cli::try_parse_from(["vimanam", "spec.json", "--source-label=-x"]).is_err());
+        // Space form is rejected by clap as an unexpected argument.
+        assert!(Cli::try_parse_from(["vimanam", "spec.json", "--source-label", "-x"]).is_err());
     }
 
     #[test]
@@ -1057,6 +1177,8 @@ mod tests {
             (vec!["--no-toc"], "--no-toc"),
             (vec!["--operation", "GET /x"], "--operation"),
             (vec!["--split", "service", "-o", "out"], "--split"),
+            (vec!["--source-label", "api"], "--source-label"),
+            (vec!["--no-retrieval-hints"], "--no-retrieval-hints"),
         ] {
             let mut full = vec!["vimanam", "surface", "spec.json"];
             full.extend(argv);

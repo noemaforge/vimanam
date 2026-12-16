@@ -239,6 +239,97 @@ pub struct DirectiveDef {
 /// Root operation kinds.
 pub const ROOTS: [&str; 3] = ["query", "mutation", "subscription"];
 
+/// How a GraphQL input path is displayed in warnings, parse/read error
+/// contexts, and duplicate-member messages.
+#[derive(Debug, Clone, Copy)]
+#[cfg_attr(not(feature = "cli"), allow(dead_code))]
+pub(crate) enum GraphqlLabel<'a> {
+    /// Default: `path.display()` for a file, each file path for a directory;
+    /// read-error contexts keep `{path:?}` / `{file:?}` / `{dir:?}` Debug quoting.
+    Path,
+    /// `--source-label LABEL`: file -> `LABEL`; directory file ->
+    /// `LABEL/<relative>` (with `/` separators).
+    Prefix(&'a str),
+    /// `--no-retrieval-hints`: file -> file name or `"input"`; directory file
+    /// -> `<relative>` (with `/` separators).
+    Relative,
+}
+
+fn file_name_label(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "input".to_string())
+}
+
+fn relative_label(dir: &Path, file: &Path) -> Option<String> {
+    let relative = file.strip_prefix(dir).ok()?;
+    let parts: Vec<String> = relative
+        .components()
+        .filter_map(|component| match component {
+            std::path::Component::Normal(part) => Some(part.to_string_lossy().into_owned()),
+            _ => None,
+        })
+        .collect();
+    (!parts.is_empty()).then(|| parts.join("/"))
+}
+
+#[cfg_attr(not(feature = "cli"), allow(dead_code))]
+impl GraphqlLabel<'_> {
+    fn single_file_label(&self, path: &Path) -> String {
+        match self {
+            Self::Path => path.display().to_string(),
+            Self::Prefix(prefix) => (*prefix).to_string(),
+            Self::Relative => file_name_label(path),
+        }
+    }
+
+    fn single_file_error_label(&self, path: &Path) -> String {
+        match self {
+            Self::Path => format!("{path:?}"),
+            _ => self.single_file_label(path),
+        }
+    }
+
+    fn dir_file_label(&self, dir: &Path, file: &Path) -> String {
+        match self {
+            Self::Path => file.display().to_string(),
+            Self::Prefix(prefix) => {
+                format!(
+                    "{prefix}/{}",
+                    relative_label(dir, file).unwrap_or_else(|| "input".to_string())
+                )
+            }
+            Self::Relative => relative_label(dir, file).unwrap_or_else(|| "input".to_string()),
+        }
+    }
+
+    fn dir_file_error_label(&self, dir: &Path, file: &Path) -> String {
+        match self {
+            Self::Path => format!("{file:?}"),
+            _ => self.dir_file_label(dir, file),
+        }
+    }
+
+    fn empty_dir_error_label(&self, dir: &Path) -> String {
+        match self {
+            Self::Path => format!("{dir:?}"),
+            Self::Prefix(prefix) => (*prefix).to_string(),
+            Self::Relative => file_name_label(dir),
+        }
+    }
+
+    /// Input-level label for the CLI parse context
+    /// (`Failed to parse GraphQL schema: ...`).
+    pub(crate) fn parse_context_label(&self, path: &Path) -> String {
+        match self {
+            Self::Path => format!("{path:?}"),
+            Self::Prefix(prefix) => (*prefix).to_string(),
+            Self::Relative => file_name_label(path),
+        }
+    }
+}
+
 /// A dropped identical duplicate GraphQL member with its owner-member
 /// coordinate (`Query.x`, `Query.user.arg`, `@tag.name`, `@tag.FIELD`). The
 /// coordinate is the warning's owner-member coordinate, not a canonical
@@ -631,22 +722,51 @@ impl Document {
     /// anything but its description is still an error. The non-reporting
     /// constructors send these warnings to `log::warn!`.
     pub fn read_reporting(path: &Path, warnings: &mut Vec<String>) -> Result<Self> {
+        Self::read_reporting_labeled(path, GraphqlLabel::Path, warnings)
+    }
+
+    pub(crate) fn read_reporting_labeled(
+        path: &Path,
+        label: GraphqlLabel<'_>,
+        warnings: &mut Vec<String>,
+    ) -> Result<Self> {
         let mut structured = Vec::new();
-        let result = Self::read_reporting_structured(path, &mut structured);
+        let result = Self::read_reporting_labeled_structured(path, label, &mut structured);
         push_string_warnings(structured, warnings);
         result
     }
 
-    pub(crate) fn read_reporting_structured(
+    fn read_reporting_labeled_structured(
         path: &Path,
+        label: GraphqlLabel<'_>,
         warnings: &mut Vec<DuplicateWarning>,
     ) -> Result<Self> {
         if path.is_dir() {
-            return Self::from_sdl_reporting_structured(&read_sdl_dir(path)?, warnings);
+            let files = sdl_files(path)?;
+            anyhow::ensure!(
+                !files.is_empty(),
+                "No .graphql or .graphqls files in directory {}",
+                label.empty_dir_error_label(path)
+            );
+            let mut sources = Vec::with_capacity(files.len());
+            for file in files {
+                let text = std::fs::read_to_string(&file).with_context(|| {
+                    format!(
+                        "Failed to read GraphQL SDL: {}",
+                        label.dir_file_error_label(path, &file)
+                    )
+                })?;
+                sources.push((label.dir_file_label(path, &file), text));
+            }
+            return Self::from_sdl_reporting_structured(&sources, warnings);
         }
-        let bytes = std::fs::read(path)
-            .with_context(|| format!("Failed to read GraphQL schema: {path:?}"))?;
-        Self::from_bytes_reporting_structured(&bytes, &path.display().to_string(), warnings)
+        let bytes = std::fs::read(path).with_context(|| {
+            format!(
+                "Failed to read GraphQL schema: {}",
+                label.single_file_error_label(path)
+            )
+        })?;
+        Self::from_bytes_reporting_structured(&bytes, &label.single_file_label(path), warnings)
     }
 
     fn validate(&self) -> Result<()> {

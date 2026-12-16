@@ -244,3 +244,75 @@ fn focused_markdown_and_notices_match_the_cli() {
         output.stderr
     );
 }
+
+#[cfg(feature = "cli")]
+#[test]
+fn retrieval_hints_and_source_is_proto_library_parity() {
+    let path = "tests/fixtures/schema_selection_oas3.json";
+    let doc = parse_openapi(path).unwrap();
+
+    let mut config = DocConfig::unfiltered();
+    config.source_path = Some(path.into());
+    config.operation_selector = Some(vimanam::OperationSelector {
+        operations: Default::default(),
+        operation_ids: ["GetRoot".to_string()].into_iter().collect(),
+    });
+    config.schema_depth = Some(3);
+    config.retrieval_hints = false;
+    let mut body = Vec::new();
+    let mut notices = Vec::new();
+    generate_markdown_with_notices(&mut body, &doc, &config, &mut |s| {
+        notices.push(s.to_string())
+    })
+    .unwrap();
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_vimanam"))
+        .args([
+            path,
+            "--operation-id",
+            "GetRoot",
+            "--detail",
+            "full",
+            "--include-schemas",
+            "--schema-depth",
+            "3",
+            "--no-retrieval-hints",
+            "--no-report",
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(body, output.stdout);
+    assert_eq!(
+        format!("{}\n", notices.join("\n")).as_bytes(),
+        output.stderr
+    );
+
+    // `source_is_proto: None` keeps the legacy extension fallback for `-I`.
+    let proto_doc = parse_openapi("tests/fixtures/schema_refs_oas3.json").unwrap();
+    let render_with = |source_is_proto: Option<bool>, source_path: &str| {
+        let mut config = DocConfig {
+            source_path: Some(source_path.into()),
+            proto_paths: vec!["vendor".into()],
+            schema_depth: Some(0),
+            source_is_proto,
+            ..DocConfig::unfiltered()
+        };
+        config.schema_names = vec!["Pet".into()];
+        let mut body = Vec::new();
+        generate_markdown(&mut body, &proto_doc, &config).unwrap();
+        String::from_utf8(body).unwrap()
+    };
+    let legacy = render_with(None, "api.proto");
+    assert!(
+        legacy.contains("vimanam 'api.proto' -I 'vendor'"),
+        "{legacy}"
+    );
+    let disabled = render_with(Some(false), "api.proto");
+    assert!(
+        disabled.contains("vimanam 'api.proto' --schema 'Pet' --no-report"),
+        "{disabled}"
+    );
+    assert!(!disabled.contains("-I 'vendor'"), "{disabled}");
+    let enabled = render_with(Some(true), "api");
+    assert!(enabled.contains("vimanam 'api' -I 'vendor'"), "{enabled}");
+}

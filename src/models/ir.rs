@@ -117,8 +117,23 @@ pub struct DocConfig {
     pub schema_names: Vec<String>,
     /// Subtree selectors in `NAME#JSON_POINTER` form, retaining ancestor metadata.
     pub schema_fields: Vec<String>,
-    /// Source label used in retrieval commands; defaults to `spec.json`.
+    /// Token substituted for the input path in retrieval commands: the input
+    /// path as typed by default, or the `--source-label` value. Library callers
+    /// may leave `None` (renderers then fall back to `spec.json` or, in split
+    /// trees, the input path). Split trees honor this field for their source
+    /// token (previously they ignored it and always used the input path).
     pub source_path: Option<String>,
+    /// Whether the source input is a `.proto` file; controls `-I` import-root
+    /// flags in retrieval commands independently of the `source_path` label
+    /// (a label need not end in `.proto`). `None` preserves the pre-#239 legacy
+    /// fallback: each call site tests its emitted source token's extension for
+    /// `.proto` (schema contexts/selection: `source_path` or `spec.json`;
+    /// split: the `input` path). The CLI always sets `Some(actual_from_cli_input)`.
+    pub source_is_proto: Option<bool>,
+    /// Emit `vimanam ...` source-retrieval commands in depth-truncation rows,
+    /// schema read blocks, and split/Skill notices. On by default;
+    /// `--no-retrieval-hints` turns them off.
+    pub retrieval_hints: bool,
     /// Protobuf import roots repeated in source retrieval commands.
     pub proto_paths: Vec<String>,
     /// Include examples at full detail.
@@ -224,6 +239,14 @@ impl TokenEstimator {
     }
 }
 
+/// Whether `source` names a `.proto` input (ASCII case-insensitive extension).
+/// Shared by CLI config and the `source_is_proto: None` legacy fallback.
+pub(crate) fn is_proto_source(source: &str) -> bool {
+    std::path::Path::new(source)
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("proto"))
+}
+
 impl DocConfig {
     /// A configuration that covers the whole spec at the richest detail level:
     /// no filters, `--detail full --include-schemas`, default grouping and
@@ -245,6 +268,8 @@ impl DocConfig {
             schema_names: Vec::new(),
             schema_fields: Vec::new(),
             source_path: None,
+            source_is_proto: None,
+            retrieval_hints: true,
             proto_paths: Vec::new(),
             include_examples: false,
             include_auth: false,

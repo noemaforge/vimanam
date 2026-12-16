@@ -15,6 +15,7 @@ mod inline_schemas;
 mod neutral_json;
 mod openapi31;
 mod report;
+mod retrieval_hints;
 mod schema_selection;
 mod selection;
 mod stats;

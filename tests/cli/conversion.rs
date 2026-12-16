@@ -1044,7 +1044,7 @@ fn completions_conflicts_with_conversion_arguments() {
         .stderr(predicate::str::contains("cannot be used with"));
 }
 
-/// The 29 Markdown-only conversion flags plus `--contract` and `--no-report`
+/// The 31 Markdown-only conversion flags plus `--contract` and `--no-report`
 /// hidden on the `surface` subcommand.
 const HIDDEN_SURFACE_FLAGS: &[&str] = &[
     "split",
@@ -1076,6 +1076,8 @@ const HIDDEN_SURFACE_FLAGS: &[&str] = &[
     "no-toc",
     "stats",
     "costs",
+    "no-retrieval-hints",
+    "source-label",
     "contract",
     "no-report",
 ];
@@ -1190,6 +1192,80 @@ fn surface_help_and_all_six_shell_completions_omit_hidden_flags() {
             );
         }
         for name in HIDDEN_SURFACE_FLAGS {
+            let token = if shell == "fish" {
+                format!("-l {name}")
+            } else {
+                format!("--{name}")
+            };
+            assert!(
+                !section.contains(&token),
+                "{shell}: hidden {token} leaked into surface completion section"
+            );
+        }
+    }
+}
+
+#[test]
+fn retrieval_hint_flags_appear_in_top_level_help_man_and_completions() {
+    let help = vimanam()
+        .arg("--help")
+        .assert()
+        .success()
+        .stderr(predicate::str::is_empty())
+        .get_output()
+        .stdout
+        .clone();
+    let help = String::from_utf8(help).unwrap();
+    for flag in ["--no-retrieval-hints", "--source-label"] {
+        assert!(help.contains(flag), "top-level --help missing {flag}");
+    }
+
+    let man = vimanam()
+        .arg("man")
+        .assert()
+        .success()
+        .stderr(predicate::str::is_empty())
+        .get_output()
+        .stdout
+        .clone();
+    let man = String::from_utf8(man).unwrap();
+    for flag in ["no-retrieval-hints", "source-label"] {
+        let escaped = format!(r"\-\-{}", flag.replace('-', r"\-"));
+        assert!(
+            man.contains(&escaped),
+            "top-level man page missing {escaped}"
+        );
+        assert!(
+            man.replace("\\-", "-").contains(&format!("--{flag}")),
+            "top-level man page missing --{flag}"
+        );
+    }
+    assert!(!man.contains("vimanam\\-help"));
+
+    for shell in ["bash", "zsh", "fish", "nushell", "elvish", "powershell"] {
+        let script = vimanam()
+            .args(["completions", shell])
+            .assert()
+            .success()
+            .stderr(predicate::str::is_empty())
+            .get_output()
+            .stdout
+            .clone();
+        let script = String::from_utf8(script).unwrap();
+        for name in ["no-retrieval-hints", "source-label"] {
+            let token = if shell == "fish" {
+                format!("-l {name}")
+            } else {
+                format!("--{name}")
+            };
+            assert!(
+                script.contains(&token),
+                "{shell}: top-level completion missing {token}"
+            );
+        }
+        // Hidden declarations on `surface` must stay out of its scoped section.
+        let section = surface_completion_section(shell, &script);
+        for name in ["no-retrieval-hints", "source-label"] {
             let token = if shell == "fish" {
                 format!("-l {name}")
             } else {

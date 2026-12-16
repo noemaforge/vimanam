@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::diff::json::sha256_hex;
 use crate::models::SplitMode as SplitArg;
-use crate::models::{ApiDocumentation, DetailLevel, DocConfig, Endpoint};
+use crate::models::{ApiDocumentation, DetailLevel, DocConfig, Endpoint, is_proto_source};
 use crate::utils::{clean_for_id, resolve_schema_reference};
 
 use super::endpoint::write_endpoint;
@@ -106,11 +106,8 @@ pub(super) fn quote_shell(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
 }
 
-pub(super) fn proto_path_flags(input: &str, paths: &[String]) -> String {
-    if !Path::new(input)
-        .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("proto"))
-    {
+pub(super) fn proto_path_flags(is_proto: bool, paths: &[String]) -> String {
+    if !is_proto {
         return String::new();
     }
     paths
@@ -120,7 +117,8 @@ pub(super) fn proto_path_flags(input: &str, paths: &[String]) -> String {
 }
 
 fn retrieval(
-    input: &Path,
+    source: &str,
+    proto_enabled: bool,
     split: SplitArg,
     config: &DocConfig,
     endpoint: Option<&Endpoint>,
@@ -133,11 +131,10 @@ fn retrieval(
     let selection = endpoint
         .map(|ep| format!(" --operation {}", quote_shell(&endpoint_identity(ep))))
         .unwrap_or_default();
-    let source = input.to_string_lossy();
     format!(
         "vimanam {}{} --split {mode} -o ./vimanam-full --detail full --include-schemas --include-examples --include-auth{selection}",
-        quote_shell(&source),
-        proto_path_flags(&source, &config.proto_paths)
+        quote_shell(source),
+        proto_path_flags(proto_enabled, &config.proto_paths)
     )
 }
 
@@ -167,7 +164,8 @@ fn entry(endpoint: &Endpoint, target: &str) -> String {
 }
 
 fn page_notice(
-    input: &Path,
+    source: &str,
+    proto_enabled: bool,
     split: SplitArg,
     config: &DocConfig,
     endpoint: Option<&Endpoint>,
@@ -189,11 +187,18 @@ fn page_notice(
     if omitted.is_empty() {
         return String::new();
     }
-    format!(
-        "\n> This page omits {} under the requested options. Retrieve fuller detail (in a separate directory):\n\n```sh\n{}\n```\n\n",
-        omitted.join(", "),
-        retrieval(input, split, config, endpoint)
-    )
+    if config.retrieval_hints {
+        format!(
+            "\n> This page omits {} under the requested options. Retrieve fuller detail (in a separate directory):\n\n```sh\n{}\n```\n\n",
+            omitted.join(", "),
+            retrieval(source, proto_enabled, split, config, endpoint)
+        )
+    } else {
+        format!(
+            "\n> This page omits {} under the requested options.\n\n",
+            omitted.join(", ")
+        )
+    }
 }
 
 /// Generate every page before touching disk, then preflight the entire tree.
@@ -206,19 +211,47 @@ pub(crate) fn write_tree(
     overview_budget: Option<usize>,
     notice: &mut dyn FnMut(&str),
 ) -> Result<()> {
+    let source: String = config
+        .source_path
+        .clone()
+        .unwrap_or_else(|| input.to_string_lossy().into_owned());
+    let proto_enabled = config
+        .source_is_proto
+        .unwrap_or_else(|| is_proto_source(&input.to_string_lossy()));
     let (files, omissions) = match layout {
-        TreeLayout::Split(split) => {
-            render_tree(input, doc, config, split, overview_budget, notice)?
-        }
+        TreeLayout::Split(split) => render_tree(
+            &source,
+            proto_enabled,
+            doc,
+            config,
+            split,
+            overview_budget,
+            notice,
+        )?,
         TreeLayout::Skill => {
-            let (mut files, omissions) =
-                render_tree(input, doc, config, SplitArg::Endpoint, None, notice)?;
-            apply_skill_profile(&mut files, input, doc, config, overview_budget, notice)?;
+            let (mut files, omissions) = render_tree(
+                &source,
+                proto_enabled,
+                doc,
+                config,
+                SplitArg::Endpoint,
+                None,
+                notice,
+            )?;
+            apply_skill_profile(
+                &mut files,
+                &source,
+                proto_enabled,
+                doc,
+                config,
+                overview_budget,
+                notice,
+            )?;
             (files, omissions)
         }
     };
     write_files(output, &files)?;
-    for omission in super::schema::summarize_omissions(omissions) {
+    for omission in super::schema::summarize_omissions(omissions, config.retrieval_hints) {
         notice(&omission);
     }
     Ok(())
@@ -236,7 +269,8 @@ fn prediscover_emitted_depths(
 }
 
 fn render_tree(
-    input: &Path,
+    source: &str,
+    proto_enabled: bool,
     doc: &ApiDocumentation,
     config: &DocConfig,
     split: SplitArg,
@@ -279,7 +313,9 @@ fn render_tree(
                     &mut references,
                     &mut omissions,
                 )?;
-                body.extend(page_notice(input, split, config, Some(endpoint)).as_bytes());
+                body.extend(
+                    page_notice(source, proto_enabled, split, config, Some(endpoint)).as_bytes(),
+                );
                 files.insert(path, body);
             }
         }
@@ -335,7 +371,7 @@ fn render_tree(
                         &mut omissions,
                     )?;
                 }
-                body.extend(page_notice(input, split, config, None).as_bytes());
+                body.extend(page_notice(source, proto_enabled, split, config, None).as_bytes());
                 files.insert(path, body);
             }
         }
@@ -378,14 +414,16 @@ fn render_tree(
             body,
             "\n> Referenced schema details are in the linked schema files; they are omitted from this page.\n"
         )?;
-        writeln!(
-            body,
-            "Read this schema directly, or select a field subtree (replace FIELD with a source property; JSON-pointer escaping uses ~0/~1):\n\n```sh\nvimanam {} --schema {} --no-report\nvimanam {} --schema-field {} --no-report\n```\n",
-            quote_shell(&input.to_string_lossy()),
-            quote_shell(&name),
-            quote_shell(&input.to_string_lossy()),
-            quote_shell(&format!("{name}#/properties/FIELD"))
-        )?;
+        if config.retrieval_hints {
+            writeln!(
+                body,
+                "Read this schema directly, or select a field subtree (replace FIELD with a source property; JSON-pointer escaping uses ~0/~1):\n\n```sh\nvimanam {} --schema {} --no-report\nvimanam {} --schema-field {} --no-report\n```\n",
+                quote_shell(source),
+                quote_shell(&name),
+                quote_shell(source),
+                quote_shell(&format!("{name}#/properties/FIELD"))
+            )?;
+        }
         files.insert(format!("schemas/{}", schema_filename(&reference)), body);
     }
 
@@ -398,7 +436,13 @@ fn render_tree(
     header.push_str("[API details](api.md) contain the global description and usage guidance.\n\n");
     let omitted = doc.endpoints.len().saturating_sub(endpoints.len());
     if omitted > 0 {
-        header.push_str(&format!("> Filters/selectors omitted {omitted} operations from this tree; they are still present in the spec. Retrieve the complete tree without filters:\n\n```sh\n{}\n```\n\n", retrieval(input, split, config, None)));
+        if config.retrieval_hints {
+            header.push_str(&format!("> Filters/selectors omitted {omitted} operations from this tree; they are still present in the spec. Retrieve the complete tree without filters:\n\n```sh\n{}\n```\n\n", retrieval(source, proto_enabled, split, config, None)));
+        } else {
+            header.push_str(&format!(
+                "> Filters/selectors omitted {omitted} operations from this tree; they are still present in the spec.\n\n"
+            ));
+        }
     }
     if config.include_auth {
         for server in &doc.servers {
@@ -455,7 +499,8 @@ fn render_tree(
 /// Keeping estimates out of their target files avoids circular read costs.
 fn apply_skill_profile(
     files: &mut BTreeMap<String, Vec<u8>>,
-    input: &Path,
+    source: &str,
+    proto_enabled: bool,
     doc: &ApiDocumentation,
     config: &DocConfig,
     overview_budget: Option<usize>,
@@ -509,10 +554,16 @@ fn apply_skill_profile(
         schema_hub.push_str(&format!("- [{name}]({target}) — ~{} tokens\n", cost(path)));
     }
     if !files.keys().any(|path| path.starts_with("schemas/")) {
-        schema_hub.push_str(&format!(
-            "Schema tables are absent under these options or no component schemas were reached. Absence here does not mean the spec has no schemas. Retrieve full schema documentation:\n\n```sh\n{}\n```\n",
-            retrieval(input, SplitArg::Endpoint, config, None)
-        ));
+        if config.retrieval_hints {
+            schema_hub.push_str(&format!(
+                "Schema tables are absent under these options or no component schemas were reached. Absence here does not mean the spec has no schemas. Retrieve full schema documentation:\n\n```sh\n{}\n```\n",
+                retrieval(source, proto_enabled, SplitArg::Endpoint, config, None)
+            ));
+        } else {
+            schema_hub.push_str(
+                "Schema tables are absent under these options or no component schemas were reached. Absence here does not mean the spec has no schemas.\n",
+            );
+        }
     }
     let names: BTreeSet<&str> = endpoints
         .iter()
@@ -577,8 +628,13 @@ fn apply_skill_profile(
         doc.title
     );
     // JSON quoted strings are valid YAML scalars, including untrusted spec text.
+    let reduced_detail = if config.retrieval_hints {
+        "Reduced-detail pages explain omissions and give a command to retrieve fuller detail."
+    } else {
+        "Reduced-detail pages explain omissions."
+    };
     let mut header = format!(
-        "---\nname: {}\ndescription: {}\nversion: {}\n---\n\n# {}\n\nStart with this map. Choose a service hub or the operation directory, read the relevant endpoint, then follow schema links only as needed. Every read is optional and selected by the agent.\n\nThis map omits endpoint and schema content. Detail pages retain the requested **{}** level independently of this entry point's budget. Reduced-detail pages explain omissions and give a command to retrieve fuller detail. Missing documentation here does not mean a field or operation is absent from the spec.\n\nRead costs are approximate **{formula}**, rounded up, measured from the emitted individual file. They exclude linked files, which are separate reads.\n\n",
+        "---\nname: {}\ndescription: {}\nversion: {}\n---\n\n# {}\n\nStart with this map. Choose a service hub or the operation directory, read the relevant endpoint, then follow schema links only as needed. Every read is optional and selected by the agent.\n\nThis map omits endpoint and schema content. Detail pages retain the requested **{}** level independently of this entry point's budget. {reduced_detail} Missing documentation here does not mean a field or operation is absent from the spec.\n\nRead costs are approximate **{formula}**, rounded up, measured from the emitted individual file. They exclude linked files, which are separate reads.\n\n",
         serde_json::to_string(&name)?,
         serde_json::to_string(&description)?,
         serde_json::to_string(&doc.version)?,
@@ -604,7 +660,13 @@ fn apply_skill_profile(
     }
     let omitted = doc.endpoints.len().saturating_sub(endpoints.len());
     if omitted > 0 {
-        header.push_str(&format!("\n> Filters/selectors omitted {omitted} operations from this tree; they remain in the spec. Retrieve all operations without filters:\n\n```sh\n{}\n```\n", retrieval(input, SplitArg::Endpoint, config, None)));
+        if config.retrieval_hints {
+            header.push_str(&format!("\n> Filters/selectors omitted {omitted} operations from this tree; they remain in the spec. Retrieve all operations without filters:\n\n```sh\n{}\n```\n", retrieval(source, proto_enabled, SplitArg::Endpoint, config, None)));
+        } else {
+            header.push_str(&format!(
+                "\n> Filters/selectors omitted {omitted} operations from this tree; they remain in the spec.\n"
+            ));
+        }
     }
     let full = format!("{header}\n## Services\n\n{}", area_entries.concat());
     let budget = overview_budget.unwrap_or(1600);

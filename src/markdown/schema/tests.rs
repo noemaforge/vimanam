@@ -253,15 +253,18 @@ fn op_omission(operation: &str, field: &str, command: &str) -> Omission {
 #[test]
 fn field_cut_at_two_depths_counts_once() {
     assert_eq!(
-        summarize_omissions(vec![omission(2, "a", "c"), omission(3, "a", "c")]),
+        summarize_omissions(vec![omission(2, "a", "c"), omission(3, "a", "c")], true),
         ["vimanam: omitted nested schema expansion at depths 2-3 for a; retrieve full detail: c"]
     );
     assert_eq!(
-        summarize_omissions(vec![
-            omission(2, "a", "c"),
-            omission(3, "a", "c"),
-            omission(2, "b", "c"),
-        ]),
+        summarize_omissions(
+            vec![
+                omission(2, "a", "c"),
+                omission(3, "a", "c"),
+                omission(2, "b", "c"),
+            ],
+            true,
+        ),
         [
             "vimanam: omitted nested schema expansion at depths 2-3 for 2 fields (a, b); retrieve full detail: c"
         ]
@@ -271,11 +274,14 @@ fn field_cut_at_two_depths_counts_once() {
 #[test]
 fn same_path_in_different_operations_counts_per_operation() {
     assert_eq!(
-        summarize_omissions(vec![
-            op_omission("POST /a", "node", "c"),
-            op_omission("POST /b", "node", "c"),
-            op_omission("POST /b", "other", "c"),
-        ]),
+        summarize_omissions(
+            vec![
+                op_omission("POST /a", "node", "c"),
+                op_omission("POST /b", "node", "c"),
+                op_omission("POST /b", "other", "c"),
+            ],
+            true,
+        ),
         [
             "vimanam: omitted nested schema expansion at depth 2 for 3 fields across 2 operations (node, other); retrieve full detail: c"
         ]
@@ -285,26 +291,62 @@ fn same_path_in_different_operations_counts_per_operation() {
 #[test]
 fn single_omission_keeps_one_line_form() {
     assert_eq!(
-        summarize_omissions(vec![omission(2, "a.b", "cmd")]),
+        summarize_omissions(vec![omission(2, "a.b", "cmd")], true),
         ["vimanam: omitted nested schema expansion at depth 2 for a.b; retrieve full detail: cmd"]
     );
 }
 
 #[test]
 fn omissions_group_by_command_in_first_seen_order() {
-    let lines = summarize_omissions(vec![
-        omission(2, "a", "one"),
-        omission(3, "b", "two"),
-        omission(2, "c", "one"),
-        omission(4, "d", "one"),
-        omission(2, "a", "one"),
-        omission(2, "e", "one"),
-    ]);
+    let lines = summarize_omissions(
+        vec![
+            omission(2, "a", "one"),
+            omission(3, "b", "two"),
+            omission(2, "c", "one"),
+            omission(4, "d", "one"),
+            omission(2, "a", "one"),
+            omission(2, "e", "one"),
+        ],
+        true,
+    );
     assert_eq!(
         lines,
         [
             "vimanam: omitted nested schema expansion at depths 2-4 for 4 fields (a, c, d, ...); retrieve full detail: one",
             "vimanam: omitted nested schema expansion at depth 3 for b; retrieve full detail: two",
+        ]
+    );
+}
+
+#[test]
+fn no_hints_summaries_drop_command_but_keep_grouping() {
+    assert_eq!(
+        summarize_omissions(
+            vec![
+                omission(2, "a", "c"),
+                omission(3, "a", "c"),
+                omission(2, "b", "c"),
+            ],
+            false,
+        ),
+        ["vimanam: omitted nested schema expansion at depths 2-3 for 2 fields (a, b)"]
+    );
+    assert_eq!(
+        summarize_omissions(vec![omission(2, "a.b", "cmd")], false),
+        ["vimanam: omitted nested schema expansion at depth 2 for a.b"]
+    );
+    assert_eq!(
+        summarize_omissions(
+            vec![
+                op_omission("POST /a", "node", "one"),
+                op_omission("POST /b", "node", "one"),
+                omission(3, "other", "two"),
+            ],
+            false,
+        ),
+        [
+            "vimanam: omitted nested schema expansion at depth 2 for 2 fields across 2 operations (node)",
+            "vimanam: omitted nested schema expansion at depth 3 for other",
         ]
     );
 }
