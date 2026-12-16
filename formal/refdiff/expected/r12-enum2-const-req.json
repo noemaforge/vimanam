@@ -1,0 +1,3 @@
+[
+{"change": {"before": "b", "op": "removed"}, "dir": "request", "neg": false, "owner": {"new": "T", "old": "T"}, "ptr": "/properties/p/enum/b", "severity": "breaking", "use": "POST /x body"}
+]
