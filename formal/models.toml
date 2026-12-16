@@ -29,8 +29,8 @@
 
 [[model]]
 lean = "formal/VimanamProofs/Severity.lean"
-read_against = "d3df39f9be47"
-read_digest = "v1:sha256:273bb6eee31ee77ace02c825f88a36dbb102399397b7df2c7ea077f33e1a274a"
+read_against = "fdb44cf4a9e6"
+read_digest = "v1:sha256:0a4a3620f01330b3553c21dd0f2a6f58405428f2aabefe423fa4707d5bc16711"
 rust = [
   "src/cli/removal_policy.rs#CalendarDate",
   "src/cli/removal_policy.rs#Notice",
@@ -283,8 +283,8 @@ rust = []
 # `adapt` decide which attributes a fragment change touches.
 [[model]]
 lean = "formal/VimanamProofs/Protobuf.lean"
-read_against = "d3df39f9be47"
-read_digest = "v1:sha256:530372ab284afc74bb483b1ef5f580cc9eb259a06b2bd9ce99e94466f079e38c"
+read_against = "fdb44cf4a9e6"
+read_digest = "v1:sha256:827e09d637df11545e96f1f83d4a6addff519f70293cfc9f9f0c9310375ff9bd"
 rust = [
   "src/cli/removal_policy.rs#NumberedRemoval",
   "src/cli/removal_policy.rs#protobuf_removal",
