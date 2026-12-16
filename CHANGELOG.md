@@ -56,6 +56,8 @@ Separately, `same_edit_as` (#241) is a new optional top-level context field on
 The standalone `vimanam surface` command reuses existing `ve2_` entity IDs and
 changes no `vc2_` IDs (**Change ID impact: None** for that change).
 
+This retrieval-hint change does not touch the neutral contract (**Change ID impact: none for this change**).
+
 ### Added
 
 - **Standalone Contract v2 JSON surface** `vimanam surface <FILE>` (#238): a
@@ -74,6 +76,16 @@ changes no `vc2_` IDs (**Change ID impact: None** for that change).
 - **Library addition**: `contract::json::JsonSurface` and `JsonSurface::new`
   (ungated; existing `adapt`/`diff` APIs unchanged and no library API breaks
   from these additions).
+- **Redistributable retrieval hints** (#239): `--no-retrieval-hints` omits
+  `vimanam ...` source-retrieval commands from depth-truncation rows, schema
+  read blocks, and `--split` / `--output-mode skill` notices while keeping
+  schema tables, links, structural truncation notices, hub navigation, and the
+  output manifest; `--source-label <LABEL>` substitutes a fixed shell-escaped
+  label for the input path in every generated retrieval command so committed
+  output is identical across checkout directories. The flags conflict, GraphQL
+  duplicate-member warning and parse/read error labels follow the
+  label/no-hints display rules, and Skill hub read estimates reflect the
+  finalized bytes after suppression.
 
 ### Library API breaks
 
@@ -113,6 +125,14 @@ introduce no library API break.
   linked to component facts). Code that builds `Change` struct literals or
   matches all its fields without `..` must set or include it. Like `uses`, it
   is excluded from `change_id` and does not alter any existing `vc2_` ID.
+- `DocConfig` gained `retrieval_hints: bool` and `source_is_proto: Option<bool>`
+  (new fields on a non-`#[non_exhaustive]` struct; `source_path` now holds the
+  `--source-label` value when given; `source_is_proto: None` preserves legacy
+  extension-based `-I` detection, while `Some(bool)` overrides it). Split trees
+  now honor `DocConfig::source_path` for their source token (previously
+  ignored) while `source_is_proto: None` keeps the old input-path extension
+  test for `-I`. `Cli` also gained public fields `no_retrieval_hints` and
+  `source_label` (listed even though `cli` is `#[doc(hidden)]`) — #239.
 
 ### Changed
 

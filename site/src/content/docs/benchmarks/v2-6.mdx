@@ -42,7 +42,7 @@ These counts use `tiktoken` with `o200k_base`. A focused row contains one operat
 
 ## Offline context replay
 
-The 11 existing context tasks produced identical summaries, fixed slices, and oracle slices on v2.5.0 and v2.6.0. Replaying the stored Claude Code and Cursor CLI route choices generated identical prompts for all 66 historical routed trials, including 18 with follow-up requests, and reproduced historical answer-marker coverage and assertions. The two rerun binaries saw the same source paths. Generated retrieval commands include those paths, which can change token counts between machines or checkouts.
+The 11 existing context tasks produced identical summaries, fixed slices, and oracle slices on v2.5.0 and v2.6.0. Replaying the stored Claude Code and Cursor CLI route choices generated identical prompts for all 66 historical routed trials, including 18 with follow-up requests, and reproduced historical answer-marker coverage and assertions. The two rerun binaries saw the same source paths. Generated retrieval commands include those paths, which can change token counts between machines or checkouts. `--source-label` makes estimates checkout-independent; `--no-retrieval-hints` removes hint bytes from measured buffers.
 
 The model responses came from the v2.4.0 evaluation. For observed model accuracy, API token use, and cache costs, see the [original evaluation](../v2-4/). v2.6.0 used offline replay without new model calls.
 

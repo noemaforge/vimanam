@@ -66,10 +66,20 @@ When `index.md` exceeds `--overview-max-tokens`, Vimanam keeps `index.md` within
 Both `--split` and `--output-mode skill` work on OpenAPI, Protocol Buffers, and GraphQL inputs and work with your existing filters:
 
 - Filter operations with `--service-filter`, `--path-filter`, `--method-filter`, `--exclude-deprecated`, `--operation`, or `--operation-id`.
-- Cap deeply nested schema pages with `--schema-depth <N>` so shared schema files include explicit `--schema` retrieval commands for deeper branches.
+- By default, cap deeply nested schema pages with `--schema-depth <N>` so shared schema files include explicit `--schema` retrieval commands for deeper branches (pass `--no-retrieval-hints` to omit those commands while keeping the depth bound).
+
+## Redistributable trees: retrieval hints
+
+Depth-truncation rows, schema read blocks, page notices, and index/Skill notices normally include `vimanam ...` source-retrieval commands so a reader with the binary and source spec can recover fuller detail. Those commands embed the input path (and any `-I` import roots), which can leak CI checkout paths into committed artifacts or confuse agents that have neither the binary nor the spec.
+
+- Pass `--no-retrieval-hints` to omit the `vimanam ...` commands from truncation rows, schema read blocks, and split/Skill notices. Schema tables and types/requiredness, relative `schemas/...` links, structural truncation notices, hub navigation, read-cost lines, and the output manifest are unchanged; omission summaries on stderr keep their grouping and counts but drop the command suffix.
+- Pass `--source-label <LABEL>` to substitute a fixed label for the input path in every generated retrieval command, making committed output byte-identical across checkout directories. The label is single-quote shell-escaped (`'` becomes `'\''`) in fenced `sh` blocks and stderr commands, and table cells additionally escape `|` as `\|`. It must not be empty or whitespace-only, contain control characters, or start with `-` (usage error, exit 2).
+- `--no-retrieval-hints` and `--source-label` conflict with each other (exit 2). Both are accepted as no-ops for generated documentation when no hints would be emitted (plain default conversion); GraphQL duplicate-member warning labels still follow the label/no-hints display rules.
+- Under `--source-label`, absolute `-I, --proto-path` values are rejected before parsing or output (exit 1) with a path-free message; pass repository-relative `-I` paths. Relative `-I` values stay as typed. The `.proto` detection that controls `-I` emission comes from the actual input, not the label.
+- The split/Skill `schemas/*.md` `--schema`/`--schema-field` commands keep their existing behavior of omitting `-I` import roots; single-file and endpoint/service/tag commands include them for `.proto` inputs.
 
 <Aside type="caution" title="Conflicting flags">
-  `--split` and `--output-mode skill` conflict with each other and with `--max-tokens`, `--stats`, `--costs`, `--inline-schemas`, `--schema`, and `--schema-field`. Both require `-o <DIR>`.
+  `--split` and `--output-mode skill` conflict with each other and with `--max-tokens`, `--stats`, `--costs`, `--inline-schemas`, `--schema`, and `--schema-field`. Both require `-o <DIR>`. `--no-retrieval-hints` and `--source-label` conflict with each other.
 </Aside>
 
 ## Protect output directories with the hash manifest
