@@ -769,9 +769,16 @@ fn validate_relative(path: &str) -> Result<()> {
     Ok(())
 }
 
-fn check_no_symlinks(path: &Path) -> Result<()> {
-    // Check all ancestors, including ancestors above the output directory.
-    for ancestor in path.ancestors() {
+/// Refuses a symlink at `path` or at any directory between it and the output
+/// directory `root`, `root` included: the manifest cleanup must never write or
+/// delete through a link inside the tree it manages. Directories above `root`
+/// are the caller's own and may be symlinks (#264: `/tmp` and `/var` are on
+/// macOS).
+fn check_no_symlinks(root: &Path, path: &Path) -> Result<()> {
+    for ancestor in path
+        .ancestors()
+        .take_while(|ancestor| ancestor.starts_with(root))
+    {
         match fs::symlink_metadata(ancestor) {
             Ok(metadata) if metadata.file_type().is_symlink() => {
                 bail!("Refusing symlink output path: {}", ancestor.display())
@@ -793,12 +800,12 @@ fn write_files(output: &Path, files: &BTreeMap<String, Vec<u8>>) -> Result<()> {
     } else {
         std::env::current_dir()?.join(output)
     };
-    check_no_symlinks(&output)?;
+    check_no_symlinks(&output, &output)?;
     if output.exists() && !output.is_dir() {
         bail!("Split output must be a directory: {}", output.display());
     }
     let manifest_path = output.join(MANIFEST);
-    check_no_symlinks(&manifest_path)?;
+    check_no_symlinks(&output, &manifest_path)?;
     let previous: Manifest = if manifest_path.exists() {
         serde_json::from_slice(&fs::read(&manifest_path)?)
             .context("Invalid Vimanam output manifest")?
@@ -816,7 +823,7 @@ fn write_files(output: &Path, files: &BTreeMap<String, Vec<u8>>) -> Result<()> {
     for path in paths {
         validate_relative(path)?;
         let target = output.join(path);
-        check_no_symlinks(&target)?;
+        check_no_symlinks(&output, &target)?;
         if let Some(parent) = target.parent()
             && parent.exists()
             && !parent.is_dir()

@@ -224,6 +224,29 @@ record shape decides whether it applies (see
 position predicate both halves of the model use, index rule included, and the
 oracle pins it (`schemaPosition` on every `locate` vector).
 
+### Respelled keywords (#261, #266)
+
+Two more equivalences read two keywords of one schema object together, which no
+keyword row can do. They live in the walk (`RefDiffWalk.lean`: `respelled`,
+`admittedValues`, `admitsNull`; the Rust is `value::Respelled`), and the
+harness cases `formal/refdiff/cases/r12-*` pin them in both directions:
+
+- **`enum` and `const`.** When the two sides spell their value set with
+  different keywords, or a side writes a `const` beside an `enum`, each side's
+  admitted set is its `enum` members narrowed to its `const`, and the two sets
+  are compared as an `enum` (records at `/enum/<member>`, rated by the
+  `enum_element` rows). `enum: [v]` ↔ `const: v` is therefore no fact. One and
+  the same keyword on both sides keeps its own row, and a value holding a
+  reference is compared as written.
+- **`nullable` and a `null` branch.** When both sides say outright that `null`
+  is admitted (`nullable: true`, or an `anyOf`/`oneOf` branch that is exactly
+  `{"type": "null"}`), the `nullable` keyword is not walked. The composition
+  keywords are still compared, so the rewrite stays a Review change.
+
+`Severity.lean`'s tables are unchanged: these rules decide which records exist,
+not how a record is rated, and `EnumReport.lean`'s boundary (no `const` on
+either side) is where the first rule never applies.
+
 A webhook (#167) is an operation whose identity is `webhooks/NAME` and whose
 direction is inverted: `severityOn .webhook` swaps the three schema tables and
 inverts the two parameter requiredness rows, and `severityOn .path` is the old

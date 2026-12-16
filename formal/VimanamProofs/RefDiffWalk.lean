@@ -205,6 +205,76 @@ def setCmp (os ns : Side) (p : Pointer) (xs ys : List J) : W Unit := do
   for x in (xs.filter ys.contains).eraseDups do
     rawCmp .opaq (p ++ [setSegment x]) (os.inline [] x) (ns.inline [] x)
 
+/-! ### Respelled keywords (#261, #266)
+
+Two rules of `diff_nodes` read two keywords of one schema object together,
+which no keyword row can do (`value::Respelled`). -/
+
+/-- `value::admitted_values`: the finite set of values the `enum` and `const`
+keywords of one schema object admit, the `enum` members narrowed to the `const`
+value when both are written. `none` when neither is present, when `enum` is not
+an array, or when a value still holds a reference: an `enum` member is kept as
+written (#186), and `const` is inlined before it is compared. -/
+def admittedValues (s : Side) (kvs : List (String × J)) : Option (List J) :=
+  let c := (kvs.lookup "const").map (s.inline [])
+  if (c.map hasRef).getD false then none
+  else match kvs.lookup "enum", c with
+    | none, none => none
+    | none, some v => some [v]
+    | some (.arr xs), none => if xs.any hasRef then none else some xs
+    | some (.arr xs), some v => if xs.any hasRef then none else some (xs.filter (· == v))
+    | some _, _ => none
+
+/-- `value::is_null_type`: a branch that is exactly `{"type": "null"}`. -/
+def isNullType : J → Bool
+  | .obj [("type", .str "null")] => true
+  | _ => false
+
+/-- `value::admits_null`: the object says outright that `null` is admitted,
+by `nullable: true` or by a `{"type": "null"}` branch of `anyOf`/`oneOf`. -/
+def admitsNull (kvs : List (String × J)) : Bool :=
+  (match kvs.lookup "nullable" with
+   | some (.bool true) => true
+   | _ => false) ||
+  ["anyOf", "oneOf"].any fun k =>
+    match kvs.lookup k with
+    | some (.arr bs) => bs.any isNullType
+    | _ => false
+
+/-- `value::Respelled::of`. `valueSets` is set when the two sides spell their
+value set with different keywords (`enum: [v]` ↔ `const: v`), or when a side
+writes a `const` beside an `enum` (the two narrow each other): `const: v` is
+`enum: [v]`, so the sets are compared as an `enum` and the two keywords are
+not walked. One and the same keyword on both sides keeps its own row. `nullability` is set when both
+sides admit `null`, so a `nullable` that moved into a `{"type": "null"}`
+branch (the OpenAPI 3.0 → 3.1 migration of a nullable wrapper) is no change. -/
+structure Respelled where
+  valueSets : Option (List J × List J) := none
+  nullability : Bool := false
+
+def respelled (os ns : Side) (ok nk : List (String × J)) : Respelled :=
+  let shape (m : List (String × J)) := ((m.lookup "enum").isSome, (m.lookup "const").isSome)
+  { valueSets :=
+      if shape ok == shape nk && shape ok != (true, true) then none
+      else match admittedValues os ok, admittedValues ns nk with
+        | some a, some b => some (a, b)
+        | _, _ => none
+    nullability := admitsNull ok && admitsNull nk }
+
+/-- `value::Respelled::skips`. -/
+def Respelled.skips (r : Respelled) (k : String) : Bool :=
+  ((k == "enum" || k == "const") && r.valueSets.isSome) || (k == "nullable" && r.nullability)
+
+/-- The value sets compared as an `enum` at `p` (`value::diff_members`). -/
+def Respelled.emitSets (r : Respelled) (p : Pointer) : W Unit := do
+  match r.valueSets with
+  | some (a, b) =>
+    for x in a do
+      if !b.contains x then emit (p ++ ["enum", setSegment x]) (.removed x)
+    for y in b do
+      if !a.contains y then emit (p ++ ["enum", setSegment y]) (.added y)
+  | none => pure ()
+
 /-- An object's entries in key order. -/
 def byKey (kvs : List (String × J)) : List (String × J) :=
   kvs.mergeSort fun a b => decide (a.1 ≤ b.1)
@@ -254,9 +324,17 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
     let mask := so.map (·.1) ++ (sn.map (·.1)).filter (fun k => !(so.any (·.1 == k)))
     -- In key order, as everywhere: the expansion budget is spent in walk
     -- order, so both implementations must walk alike.
+    -- The effective objects the Rust compares (`local_maps` over
+    -- `old_effective`/`new_effective`), for the rules that read two keywords.
+    let eff (s : Side) (name : String) (sib : List (String × J)) : List (String × J) :=
+      sib ++ (sortDedup mask).filterMap fun k =>
+        if (sib.lookup k).isSome then none else (s.resolvedKey name k).map (k, ·)
+    let r := respelled os ns (eff os x so) (eff ns y sn)
+    r.emitSets p
     for k in sortDedup mask do
-      goOpt os ns chain (node.child k) (p ++ [k])
-        (so.lookup k <|> os.resolvedKey x k) (sn.lookup k <|> ns.resolvedKey y k)
+      if !r.skips k then
+        goOpt os ns chain (node.child k) (p ++ [k])
+          (so.lookup k <|> os.resolvedKey x k) (sn.lookup k <|> ns.resolvedKey y k)
     modify fun out => { out with hops := out.hops.push ⟨p, x, y, sortDedup mask⟩ }
   | some (x, so), none =>
     if n.isObj then
@@ -346,11 +424,14 @@ partial def plainCore (os ns : Side) (chain : List (Pointer × J × J)) (node : 
     (o n : J) : W Unit := do
   match o, n with
   | .obj ok, .obj nk =>
+    let r := if node == .schema then respelled os ns ok nk else {}
+    r.emitSets p
     -- In key order (`byKey`), as the Rust walks: see `spent`.
     for (k, ov) in byKey ok do
-      goOpt os ns chain (node.child k) (p ++ [k]) (some ov) (nk.lookup k)
+      if !r.skips k then
+        goOpt os ns chain (node.child k) (p ++ [k]) (some ov) (nk.lookup k)
     for (k, nv) in byKey nk do
-      if (ok.lookup k).isNone then
+      if (ok.lookup k).isNone && !r.skips k then
         goOpt os ns chain (node.child k) (p ++ [k]) none (some nv)
   | .arr xs, .arr ys =>
     match node with

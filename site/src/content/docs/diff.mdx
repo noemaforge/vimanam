@@ -108,6 +108,14 @@ A schema that moves between a `$ref` and an inline copy is compared field by fie
 
 A `definitions` entry that is not a valid schema (for example `"required": "id"` instead of `["id"]`) is still compared, as written, so a change inside it is reported. It fails closed: a change there that the rule tables would leave to review is breaking (also where the entry is expanded against an inline schema), so `--fail-on-breaking` trips on any change inside an invalid entry. The report starts with a `> **Warning:**` line naming the entry, the same warning goes to stderr, and `--format json` lists it under `warnings`. Markdown rendering leaves such an entry out, as before.
 
+## Equivalent spellings are not changes
+
+Some edits change how a schema is written without changing what it accepts. `diff` reports nothing for these:
+
+- `enum: ["sip"]` rewritten as `const: "sip"`, the reverse, or a `const` added beside an `enum` that already allows only that value. When the two sides use different keywords and the allowed values do differ, the change is reported per value at `/enum/<value>`.
+- `nullable: true` moved into a `{"type": "null"}` branch of `anyOf` or `oneOf`, the usual OpenAPI 3.0 to 3.1 rewrite of a nullable `allOf` wrapper. The `allOf` to `anyOf` rewrite itself still appears as a `review` change.
+- `nullable: true` written as a `type` array with `"null"`, a one-member `type` array, reordered `enum` or `required` lists, and `true`/`{}` or `false`/`{"not": {}}` boolean schemas.
+
 ## Every media type is compared
 
 A request body or response with several media types (`content` keys) is compared media type by media type. Media types match the way RFC 9110 compares them: the type, the subtype and parameter names case-insensitively, and ignoring whitespace around `;`. So `Application/JSON` is the same media type as `application/json`, a respelling reports nothing, and rows name a matched media type as the old spec writes it. A media type one side lacks is its own row:

@@ -1,0 +1,42 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "t",
+  "version": "1"
+ },
+ "paths": {
+  "/x": {
+   "post": {
+    "responses": {
+     "200": {
+      "description": "ok"
+     }
+    },
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/T"
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "T": {
+    "type": "object",
+    "properties": {
+     "p": {
+      "enum": [
+       "a"
+      ],
+      "const": "a"
+     }
+    }
+   }
+  }
+ }
+}

@@ -659,11 +659,17 @@ value is equal to the value of the keyword."
   the request verdict is Breaking (an old client sending `a` now fails) and the
   response verdict is Review (a client that matched `a` no longer sees it, and
   `b` is a value it may not know). [D]
-- Vimanam does **not** treat `const: X` and `enum: [X]` as the same document.
-  §6.1.3's "functionally equivalent" is about validation; nothing says the two
-  spellings compare equal, and a generated client distinguishes them. The
-  verdicts coincide for the one-member reading, which is why the two agree in
-  practice without being unified. [D]
+- `const: X` and `enum: [X]` admit the same instances (§6.1.3's "functionally
+  equivalent"), so swapping one for the other is no change (#261). When the two
+  sides of a schema object spell their value set with different keywords, or a
+  side writes a `const` beside an `enum` (the two narrow each other), the
+  keywords are not compared one by one: each side's admitted set is the `enum`
+  members, narrowed to the `const` value when both are written, and the sets
+  are compared as an `enum`, member by member at `/enum/<member>`, with the
+  `enum_element` verdicts. Equal sets report nothing. A pair that uses one and
+  the same keyword on both sides keeps that keyword's own row, so
+  `const: a → b` is still the `/const` change above. A value that holds a
+  `$ref` is compared as written. [D]
 
 ## `prefixItems`, and `items` beside it
 
@@ -1253,13 +1259,14 @@ per format; a document's `openapi` value never enters an ID, so re-releasing a
 
 No specification defines how to compare a 3.0 document with a 3.1 one, so every
 rule here is policy. Vimanam compares the documents **as written** and does not
-translate one version into the other. Four consequences, stated so that silence
+translate one version into the other. Five consequences, stated so that silence
 is not read as a guarantee:
 
 | 3.0 spelling | 3.1 spelling | Vimanam's reading |
 | --- | --- | --- |
 | `exclusiveMinimum: true` + `minimum: 5` | `exclusiveMinimum: 5` | a shape change at `/exclusiveMinimum` (Review). The effective bound is not computed, because the old form's meaning depends on the sibling `minimum`. |
 | `nullable: true` | `type: ["T", "null"]` | **unified**: the parser folds a `"null"` member into `nullable: true`, so the two spellings compare equal and the `nullable` rows apply. This is the one translation Vimanam performs, and it is why nullability verdicts are stable across versions. |
+| `nullable: true` + `allOf: [T]` | `anyOf: [T, {"type": "null"}]` (or `oneOf`) | the `nullable` keyword is **not** reported when both sides of the schema object say outright that `null` is admitted, one by `nullable: true` and the other by a branch that is exactly `{"type": "null"}` (#266). The `allOf` → `anyOf` rewrite itself is still reported (Review): the branches are not compared across keywords. Without such a branch the `nullable` rows apply as before. |
 | `example: X` | `examples: [X]` | `example` is an annotation and `examples` is compared, so the two spellings are *not* equal: a 3.0 `example` edit is silent while a 3.1 `examples` edit is Review. |
 | `$ref` is terminal | `$ref` is an applicator | siblings beside a `$ref` are always honoured, so a 3.0 document carrying an invalid sibling is read with 3.1 semantics. This is leniency, not conformance. |
 
@@ -1268,7 +1275,7 @@ effect: an absent `items` is an absent key on that side either way.
 
 Alternative considered and rejected: refusing to compare documents whose
 `openapi` major/minor differ. It is safe but useless — most migrations are
-exactly the comparison users want — and it would hide the four rows above
+exactly the comparison users want — and it would hide the five rows above
 instead of documenting them.
 
 # Neutral contract representation

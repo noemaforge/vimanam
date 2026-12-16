@@ -83,13 +83,14 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/EnumReport.lean"
-read_against = "4ea4a99eebf1"
-read_digest = "v1:sha256:b0583d76d8d19b0f790fd6be248a4ac17c0fd6ba09ad817dc886448cd40b81e1"
+read_digest = "v1:sha256:d84d87b8a10180c16d171e7885eb961de0f63169f837ab38fa2c2b2acd8fc523"
 rust = [
   "src/diff/value.rs#diff_values",
   "src/diff/value.rs#diff_nodes",
   "src/diff/value.rs#is_never",
   "src/diff/value.rs#diff_sets",
+  "src/diff/value.rs#diff_members",
+  "src/diff/value.rs#Respelled",
   "src/diff/value.rs#empty_counterpart",
   "src/diff/value.rs#set_element_segment",
   "src/diff/value.rs#push_segment",
@@ -193,14 +194,19 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffWalk.lean"
-read_against = "4ea4a99eebf1"
-read_digest = "v1:sha256:b0c17170a5300ef1eef88d99250357449211f66cd64cc56efbad6d2b242dda08"
+read_digest = "v1:sha256:b9c27b2b8507de90317472f6f8216afbfae5263a61bfbdad07774a8ed5e15a4f"
 rust = [
   "src/diff/operations.rs#value_changes",
   "src/diff/render.rs#required_member_pointer",
   "src/diff/value.rs#diff_values",
   "src/diff/value.rs#diff_nodes",
   "src/diff/value.rs#diff_sets",
+  "src/diff/value.rs#diff_members",
+  "src/diff/value.rs#Respelled",
+  "src/diff/value.rs#admitted_values",
+  "src/diff/value.rs#holds_ref",
+  "src/diff/value.rs#admits_null",
+  "src/diff/value.rs#is_null_type",
   "src/diff/value.rs#empty_counterpart",
   "src/diff/value.rs#pointer_of",
   "src/diff/value.rs#diff_set_member",
@@ -283,8 +289,7 @@ rust = []
 # `adapt` decide which attributes a fragment change touches.
 [[model]]
 lean = "formal/VimanamProofs/Protobuf.lean"
-read_against = "2fb058d18211"
-read_digest = "v1:sha256:035c8285678166cf5f33416f74dcbf7b9b7c25c852ea1971777f184ad2ce5cac"
+read_digest = "v1:sha256:403f6f5eeb41d2ce509bb1f1d2dac09ff00168abadb308156ba64dfdeda31765"
 rust = [
   "src/cli/removal_policy.rs#NumberedRemoval",
   "src/cli/removal_policy.rs#protobuf_removal",

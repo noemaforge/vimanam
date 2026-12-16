@@ -692,7 +692,22 @@ fn diff_nodes(old: &Value, new: &Value, node: Node, path: &mut String, out: &mut
     }
     match (walk_old.as_ref(), walk_new.as_ref()) {
         (Value::Object(old_map), Value::Object(new_map)) => {
+            let respelled = if node == Node::Schema {
+                Respelled::of(old_map, new_map)
+            } else {
+                Respelled::default()
+            };
+            if let Some((old_values, new_values)) = &respelled.value_sets {
+                // `const: v` is `enum: [v]`: one side spells its value set with
+                // a different keyword, so the sets are compared as an `enum`.
+                let mark = push_segment(path, "enum");
+                diff_members(old_values, new_values, path, out);
+                path.truncate(mark);
+            }
             for (key, old_child) in old_map {
+                if respelled.skips(key) {
+                    continue;
+                }
                 let child = node.child(key);
                 let mark = push_segment(path, key);
                 match (new_map.get(key), empty_counterpart(child, old_child)) {
@@ -706,7 +721,7 @@ fn diff_nodes(old: &Value, new: &Value, node: Node, path: &mut String, out: &mut
                 path.truncate(mark);
             }
             for (key, new_child) in new_map {
-                if old_map.contains_key(key) {
+                if old_map.contains_key(key) || respelled.skips(key) {
                     continue;
                 }
                 let child = node.child(key);
@@ -761,13 +776,122 @@ fn diff_nodes(old: &Value, new: &Value, node: Node, path: &mut String, out: &mut
     }
 }
 
+/// Keywords of one schema object pair that are spelled differently but admit
+/// the same instances, so the key walk reports nothing for them (#261, #266).
+/// Each rule reads two keywords together, which no single keyword row can do.
+#[derive(Default)]
+struct Respelled<'a> {
+    /// `enum` and `const` are compared as the finite set of values they admit
+    /// instead of keyword by keyword: the two sides use different keywords
+    /// (`enum: [v]` ↔ `const: v`), or a side writes a `const` beside an `enum`
+    /// and the two narrow each other, so neither keyword row describes the
+    /// change. The sets are the members to
+    /// compare; equal sets report nothing.
+    value_sets: Option<(Vec<&'a Value>, Vec<&'a Value>)>,
+    /// Both sides admit `null`, one through `nullable: true` and the other
+    /// through a `{"type": "null"}` branch of `anyOf`/`oneOf` (the usual
+    /// OpenAPI 3.0 → 3.1 migration of a nullable wrapper).
+    nullability: bool,
+}
+
+impl<'a> Respelled<'a> {
+    fn of(old: &'a Map<String, Value>, new: &'a Map<String, Value>) -> Self {
+        let shape = |schema: &Map<String, Value>| {
+            (schema.contains_key("enum"), schema.contains_key("const"))
+        };
+        // One and the same keyword on both sides: its row already says it.
+        // Both keywords on a side narrow each other, so no row alone does.
+        let value_sets = if shape(old) == shape(new) && shape(old) != (true, true) {
+            None
+        } else {
+            admitted_values(old).zip(admitted_values(new))
+        };
+        Respelled {
+            value_sets,
+            nullability: admits_null(old) && admits_null(new),
+        }
+    }
+
+    fn skips(&self, key: &str) -> bool {
+        match key {
+            "enum" | "const" => self.value_sets.is_some(),
+            "nullable" => self.nullability,
+            _ => false,
+        }
+    }
+}
+
+/// The finite set of values the `enum` and `const` keywords of one schema
+/// object admit: the `enum` members, narrowed to the `const` value when both
+/// are written. `None` when neither keyword is present, when `enum` is not an
+/// array, or when a value holds a `$ref` (a member that is a reference is
+/// compared inside the member, #186).
+fn admitted_values(schema: &Map<String, Value>) -> Option<Vec<&Value>> {
+    let members = match schema.get("enum") {
+        Some(Value::Array(members)) => Some(members),
+        Some(_) => return None,
+        None => None,
+    };
+    let constant = schema.get("const");
+    let values: Vec<&Value> = match (members, constant) {
+        (None, None) => return None,
+        (Some(members), None) => members.iter().collect(),
+        (None, Some(constant)) => vec![constant],
+        (Some(members), Some(constant)) => members
+            .iter()
+            .filter(|member| values_equal(member, constant))
+            .collect(),
+    };
+    let written = members.into_iter().flatten().chain(constant);
+    if written.into_iter().any(holds_ref) {
+        return None;
+    }
+    Some(values)
+}
+
+fn holds_ref(value: &Value) -> bool {
+    match value {
+        Value::Object(map) => map.contains_key("$ref") || map.values().any(holds_ref),
+        Value::Array(items) => items.iter().any(holds_ref),
+        _ => false,
+    }
+}
+
+/// Whether one schema object says outright that `null` is admitted:
+/// `nullable: true`, or an `anyOf`/`oneOf` branch that is exactly
+/// `{"type": "null"}`.
+fn admits_null(schema: &Map<String, Value>) -> bool {
+    if schema.get("nullable") == Some(&Value::Bool(true)) {
+        return true;
+    }
+    ["anyOf", "oneOf"].iter().any(|key| {
+        schema
+            .get(*key)
+            .and_then(Value::as_array)
+            .is_some_and(|branches| branches.iter().any(is_null_type))
+    })
+}
+
+fn is_null_type(branch: &Value) -> bool {
+    matches!(branch, Value::Object(map)
+        if map.len() == 1 && map.get("type") == Some(&Value::String("null".into())))
+}
+
 /// Set difference for `required`/`enum`: members only in `old` are `Removed`,
 /// members only in `new` are `Added`, each addressed as `<path>/<member>`.
 /// Membership is [`values_equal`], so `enum: [1]` → `[1.0]` moves nothing.
 fn diff_sets(old: &Value, new: &Value, path: &mut String, out: &mut Vec<ValueChange>) {
-    let old_items = old.as_array().map(Vec::as_slice).unwrap_or_default();
-    let new_items = new.as_array().map(Vec::as_slice).unwrap_or_default();
+    let old_items: Vec<&Value> = old.as_array().into_iter().flatten().collect();
+    let new_items: Vec<&Value> = new.as_array().into_iter().flatten().collect();
+    diff_members(&old_items, &new_items, path, out);
+}
 
+fn diff_members(
+    old_items: &[&Value],
+    new_items: &[&Value],
+    path: &mut String,
+    out: &mut Vec<ValueChange>,
+) {
     for item in old_items
         .iter()
         .filter(|item| !new_items.iter().any(|other| values_equal(item, other)))
@@ -775,7 +899,7 @@ fn diff_sets(old: &Value, new: &Value, path: &mut String, out: &mut Vec<ValueCha
         let mark = push_segment(path, &set_element_segment(item));
         out.push(ValueChange {
             pointer: path.clone(),
-            kind: ValueChangeKind::Removed(item.clone()),
+            kind: ValueChangeKind::Removed((*item).clone()),
         });
         path.truncate(mark);
     }
@@ -786,7 +910,7 @@ fn diff_sets(old: &Value, new: &Value, path: &mut String, out: &mut Vec<ValueCha
         let mark = push_segment(path, &set_element_segment(item));
         out.push(ValueChange {
             pointer: path.clone(),
-            kind: ValueChangeKind::Added(item.clone()),
+            kind: ValueChangeKind::Added((*item).clone()),
         });
         path.truncate(mark);
     }
@@ -795,7 +919,7 @@ fn diff_sets(old: &Value, new: &Value, path: &mut String, out: &mut Vec<ValueCha
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::diff::test_support::{added, changed, removed};
+    use crate::diff::test_support::{added, changed, removed, request, response};
     use crate::diff::value_changes;
     use serde_json::json;
 
@@ -863,6 +987,145 @@ mod tests {
             value_changes(&json!({"required": ["a"]}), &json!({})),
             vec![removed("/required/a", json!("a"))]
         );
+    }
+
+    /// #261: `enum: [v]` and `const: v` admit the same values, so swapping
+    /// one for the other (or writing both) is no change in either direction.
+    #[test]
+    fn enum_and_const_naming_one_value_set_are_the_same_assertion() {
+        let spellings = [
+            json!({"type": "string", "enum": ["sip"]}),
+            json!({"type": "string", "const": "sip"}),
+            json!({"type": "string", "enum": ["sip"], "const": "sip"}),
+            json!({"type": "string", "enum": ["sip", "tcp"], "const": "sip"}),
+        ];
+        for old in &spellings {
+            for new in &spellings {
+                assert_eq!(value_changes(old, new), vec![], "{old} -> {new}");
+            }
+        }
+        // Numbers are members by value, and `null` is a value.
+        assert_eq!(
+            value_changes(&json!({"enum": [1]}), &json!({"const": 1.0})),
+            vec![]
+        );
+        assert_eq!(
+            value_changes(&json!({"enum": [null]}), &json!({"const": null})),
+            vec![]
+        );
+    }
+
+    /// When the keywords differ and the value sets differ too, the change is
+    /// reported as the `enum` members that moved, with the `enum` verdicts.
+    #[test]
+    fn enum_and_const_naming_different_value_sets_report_members() {
+        let narrowed = value_changes(&json!({"enum": ["a", "b"]}), &json!({"const": "a"}));
+        assert_eq!(narrowed, vec![removed("/enum/b", json!("b"))]);
+        assert_eq!(request(narrowed[0].clone()), Severity::Breaking);
+        assert_eq!(response(narrowed[0].clone()), Severity::NonBreaking);
+
+        let widened = value_changes(&json!({"const": "a"}), &json!({"enum": ["a", "b"]}));
+        assert_eq!(widened, vec![added("/enum/b", json!("b"))]);
+        assert_eq!(request(widened[0].clone()), Severity::NonBreaking);
+
+        assert_eq!(
+            value_changes(&json!({"enum": ["a"]}), &json!({"const": "b"})),
+            vec![removed("/enum/a", json!("a")), added("/enum/b", json!("b"))]
+        );
+        // A `const` that contradicts its `enum` admits nothing.
+        assert_eq!(
+            value_changes(
+                &json!({"enum": ["a"]}),
+                &json!({"enum": ["a"], "const": "b"})
+            ),
+            vec![removed("/enum/a", json!("a"))]
+        );
+    }
+
+    /// The same keywords on both sides keep their own rows: the value-set rule
+    /// only applies when one side spells the set with a different keyword.
+    #[test]
+    fn enum_and_const_rows_are_unchanged_when_the_keywords_match() {
+        assert_eq!(
+            value_changes(&json!({"const": "a"}), &json!({"const": "b"})),
+            vec![changed("/const", json!("a"), json!("b"))]
+        );
+        assert_eq!(
+            value_changes(
+                &json!({"type": "string"}),
+                &json!({"type": "string", "const": "a"})
+            ),
+            vec![added("/const", json!("a"))]
+        );
+        assert_eq!(
+            value_changes(
+                &json!({"type": "string"}),
+                &json!({"type": "string", "enum": ["a"]})
+            ),
+            vec![added("/enum", json!(["a"]))]
+        );
+        // Not a schema position: a property named `enum` or `const` is a field.
+        assert_eq!(
+            value_changes(
+                &json!({"properties": {"enum": {"type": "string"}}}),
+                &json!({"properties": {"const": {"type": "string"}}})
+            ),
+            vec![
+                removed("/properties/enum", json!({"type": "string"})),
+                added("/properties/const", json!({"type": "string"}))
+            ]
+        );
+        // A reference inside the value is compared as written.
+        let reference = json!({"$ref": "#/components/schemas/V"});
+        assert_eq!(
+            value_changes(&json!({"enum": [reference]}), &json!({"const": reference})),
+            vec![
+                removed("/enum", json!([reference])),
+                added("/const", reference.clone())
+            ]
+        );
+    }
+
+    /// #266: `nullable: true` beside `allOf` becomes a `{"type": "null"}`
+    /// branch of `anyOf`/`oneOf` in OpenAPI 3.1. Both sides admit `null`, so
+    /// the `nullable` keyword itself reports nothing.
+    #[test]
+    fn nullable_moved_into_a_null_branch_is_not_a_nullability_change() {
+        let wrapper = json!({"nullable": true, "allOf": [{"type": "string"}]});
+        for key in ["anyOf", "oneOf"] {
+            let branches = json!({key: [{"type": "string"}, {"type": "null"}]});
+            for (old, new) in [(&wrapper, &branches), (&branches, &wrapper)] {
+                let changes = value_changes(old, new);
+                assert!(
+                    changes.iter().all(|change| change.pointer != "/nullable"),
+                    "{old} -> {new}: {changes:?}"
+                );
+                assert_eq!(changes.len(), 2, "the composition rewrite stays for review");
+            }
+        }
+    }
+
+    /// Without a branch that admits `null`, or with `nullable: false`, the
+    /// `nullable` row still applies.
+    #[test]
+    fn nullable_removed_without_a_null_branch_is_still_reported() {
+        let wrapper = json!({"nullable": true, "allOf": [{"type": "string"}]});
+        let removed_nullable = removed("/nullable", json!(true));
+        for new in [
+            json!({"anyOf": [{"type": "string"}, {"type": "integer"}]}),
+            json!({"anyOf": [{"type": "string"}, {"type": "null", "minLength": 1}]}),
+            json!({"allOf": [{"type": "string"}]}),
+        ] {
+            let changes = value_changes(&wrapper, &new);
+            assert!(changes.contains(&removed_nullable), "{new}: {changes:?}");
+        }
+        assert_eq!(request(removed_nullable), Severity::Breaking);
+        let not_nullable = json!({"nullable": false, "allOf": [{"type": "string"}]});
+        let changes = value_changes(
+            &not_nullable,
+            &json!({"anyOf": [{"type": "string"}, {"type": "null"}]}),
+        );
+        assert!(changes.contains(&removed("/nullable", json!(false))));
     }
 
     #[test]
@@ -1189,8 +1452,6 @@ mod tests {
 
     #[test]
     fn assertion_ignores_value_positions() {
-        use crate::diff::test_support::{request, response};
-
         // A boolean in a value position stays data.
         let default_bool = value_changes(
             &json!({"properties": {"a": {"default": true}}}),
