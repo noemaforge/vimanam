@@ -47,7 +47,7 @@ pub(crate) struct Omission {
 /// several fields sharing a command report their distinct count (a field is
 /// identified by its operation and path), depth range, the first few field
 /// paths, and how many operations contributed when more than one did.
-pub(crate) fn summarize_omissions(omissions: Vec<Omission>) -> Vec<String> {
+pub(crate) fn summarize_omissions(omissions: Vec<Omission>, hints: bool) -> Vec<String> {
     const EXAMPLES: usize = 3;
     let mut groups: IndexMap<String, Vec<Omission>> = IndexMap::new();
     for omission in omissions {
@@ -75,9 +75,14 @@ pub(crate) fn summarize_omissions(omissions: Vec<Omission>) -> Vec<String> {
                 .collect();
             let operations: HashSet<&str> =
                 group.iter().filter_map(|o| o.operation.as_deref()).collect();
+            let suffix = if hints {
+                format!("; retrieve full detail: {command}")
+            } else {
+                String::new()
+            };
             if let [single] = fields.as_slice() {
                 return format!(
-                    "vimanam: omitted nested schema expansion at {depth} for {}; retrieve full detail: {command}",
+                    "vimanam: omitted nested schema expansion at {depth} for {}{suffix}",
                     single.field
                 );
             }
@@ -102,7 +107,7 @@ pub(crate) fn summarize_omissions(omissions: Vec<Omission>) -> Vec<String> {
                 String::new()
             };
             format!(
-                "vimanam: omitted nested schema expansion at {depth} for {} fields{across} ({examples}); retrieve full detail: {command}",
+                "vimanam: omitted nested schema expansion at {depth} for {} fields{across} ({examples}){suffix}",
                 fields.len()
             )
         })
@@ -222,9 +227,15 @@ pub(super) fn push_cutoff_row(
         || schema.any_of.is_some();
     if expandable {
         let command = ctx.retrieval(schema.reference.as_deref(), depth);
-        description.push_str(&format!(
-            "; Omitted nested expansion at schema depth {depth}. Retrieve full detail: {command}"
-        ));
+        if ctx.hints {
+            description.push_str(&format!(
+                "; Omitted nested expansion at schema depth {depth}. Retrieve full detail: {command}"
+            ));
+        } else {
+            description.push_str(&format!(
+                "; Omitted nested expansion at schema depth {depth}."
+            ));
+        }
         let field = match (&ctx.body_label, field.is_empty()) {
             (Some(label), true) => label.clone(),
             _ => field.to_string(),

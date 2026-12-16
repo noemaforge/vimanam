@@ -13,7 +13,7 @@ pub use ir::{
     ApiDocumentation, DetailLevel, DocConfig, Endpoint, GroupBy, OperationRef, OperationSelector,
     OperationSurface, Service, SortMethod, TokenEstimator, UnparsedSchema,
 };
-pub(crate) use ir::{GRAPHQL_OPERATION_METHODS, SplitMode};
+pub(crate) use ir::{GRAPHQL_OPERATION_METHODS, SplitMode, is_proto_source};
 pub(crate) use schema::TYPE_UNION_SEPARATOR;
 pub use schema::{AdditionalProperties, Schema, Schema31, Schema31Field};
 pub use spec::{Encoding, Example, Header, License, MediaType, Parameter, Response};

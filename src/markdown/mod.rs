@@ -293,15 +293,26 @@ pub(crate) fn render_resolved<W: Write>(
             .map_or(0, |index| index + 1)
     };
     writer.write_all(&buffer[..split])?;
+    let hints = resolved.config.retrieval_hints;
     match resolved.bound {
-        Some(AutoBound::InlineRows) => write!(
+        Some(AutoBound::InlineRows) if hints => write!(
             writer,
             "\n> Schema expansion is bounded at --schema-depth {depth}: {}. Follow the per-row retrieval commands, pass --schema-depth N (0..=24) to choose another bound, or drop --inline-schemas to render each component schema once.\n",
             AutoBound::InlineRows.cause()
         )?,
-        _ => write!(
+        Some(AutoBound::InlineRows) => write!(
+            writer,
+            "\n> Schema expansion is bounded at --schema-depth {depth}: {}. Pass --schema-depth N (0..=24) to choose another bound, or drop --inline-schemas to render each component schema once.\n",
+            AutoBound::InlineRows.cause()
+        )?,
+        _ if hints => write!(
             writer,
             "\n> Schema expansion is bounded at --schema-depth {depth}: this selection reaches more than {} component schemas. Follow the per-row retrieval commands, or pass --schema-depth N (0..=24) to choose another bound.\n",
+            schema::AUTO_SCHEMA_DEPTH_THRESHOLD
+        )?,
+        _ => write!(
+            writer,
+            "\n> Schema expansion is bounded at --schema-depth {depth}: this selection reaches more than {} component schemas. Pass --schema-depth N (0..=24) to choose another bound.\n",
             schema::AUTO_SCHEMA_DEPTH_THRESHOLD
         )?,
     }
