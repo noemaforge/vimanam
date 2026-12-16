@@ -92,6 +92,7 @@
 
 mod body;
 mod components;
+pub(crate) use components::ComponentReach;
 mod deltas;
 mod extensions;
 #[cfg(test)]
@@ -639,6 +640,18 @@ pub(crate) fn diff_with_resolver(
     matching: EndpointMatching,
     resolver: &PairResolver,
 ) -> SpecDiff {
+    diff_with_component_reach(old, new, matching, resolver, false).0
+}
+
+/// Optionally retain the reaching uses for edits that the structural differ
+/// omits, such as OpenAPI descriptions.
+pub(crate) fn diff_with_component_reach(
+    old: &ApiDocumentation,
+    new: &ApiDocumentation,
+    matching: EndpointMatching,
+    resolver: &PairResolver,
+    retain_reach: bool,
+) -> (SpecDiff, Option<ComponentReach>) {
     let mut changes = Vec::new();
     let mut components = Components::new(resolver);
 
@@ -700,14 +713,16 @@ pub(crate) fn diff_with_resolver(
             });
         }
     }
-    changes.extend(components.finish());
+    let (component_changes, reach) = components.finish(retain_reach);
+    changes.extend(component_changes);
 
-    SpecDiff {
+    let spec = SpecDiff {
         old_title: old.title.clone(),
         old_version: old.version.clone(),
         new_title: new.title.clone(),
         new_version: new.version.clone(),
         changes,
         unparsed_definitions: unparsed_definitions(old, new),
-    }
+    };
+    (spec, reach)
 }

@@ -530,6 +530,28 @@ impl Document {
     ) -> Result<Self> {
         let value: Value =
             serde_json::from_slice(bytes).context("Invalid GraphQL introspection JSON")?;
+        Self::from_introspection_value(&value, warnings)
+    }
+
+    /// [`Document::from_introspection_value`], pushing a warning for each
+    /// identical duplicate member it drops.
+    #[cfg(feature = "cli")]
+    pub(crate) fn from_introspection_value_reporting(
+        value: &Value,
+        warnings: &mut Vec<String>,
+    ) -> Result<Self> {
+        let mut structured = Vec::new();
+        let result = Self::from_introspection_value(value, &mut structured);
+        push_string_warnings(structured, warnings);
+        result
+    }
+
+    /// Builds the document from an already parsed introspection result, so a
+    /// caller that parsed the JSON to recognise it does not parse it again.
+    fn from_introspection_value(
+        value: &Value,
+        warnings: &mut Vec<DuplicateWarning>,
+    ) -> Result<Self> {
         let schema = value
             .get("data")
             .and_then(|d| d.get("__schema"))
@@ -701,8 +723,8 @@ impl Document {
         label: &str,
         warnings: &mut Vec<DuplicateWarning>,
     ) -> Result<Self> {
-        if is_introspection_bytes(bytes) {
-            Self::from_introspection_reporting_structured(bytes, warnings)
+        if let Some(value) = introspection_value(bytes) {
+            Self::from_introspection_value(&value, warnings)
         } else {
             let text = std::str::from_utf8(bytes)
                 .with_context(|| format!("GraphQL SDL must be UTF-8: {label}"))?;
@@ -1299,15 +1321,35 @@ pub fn is_sdl_path(path: &Path) -> bool {
 /// level or under `data`). A substring check runs first so ordinary OpenAPI
 /// JSON is never parsed twice.
 pub fn is_introspection_bytes(bytes: &[u8]) -> bool {
-    if !bytes.windows(10).any(|w| w == b"\"__schema\"") {
-        return false;
+    introspection_value(bytes).is_some()
+}
+
+/// The parsed JSON when `bytes` are an introspection result (see
+/// [`is_introspection_bytes`]), for a caller that goes on to read it.
+pub(crate) fn introspection_value(bytes: &[u8]) -> Option<Value> {
+    memchr::memmem::find(bytes, b"\"__schema\"")?;
+    let value: Value = serde_json::from_slice(bytes).ok()?;
+    let is_introspection = value.get("__schema").is_some_and(Value::is_object)
+        || value
+            .get("data")
+            .and_then(|d| d.get("__schema"))
+            .is_some_and(Value::is_object);
+    is_introspection.then_some(value)
+}
+
+/// The bytes of a `.json` file input, exactly when [`is_input`] would read it
+/// to sniff for an introspection result: `None` for an SDL path, a directory,
+/// another extension or an unreadable file. Lets a caller sniff with
+/// [`is_introspection_bytes`] and parse the same bytes without a second read.
+#[cfg(feature = "cli")]
+pub(crate) fn read_json_input(path: &Path) -> Option<Vec<u8>> {
+    if is_sdl_path(path) || path.is_dir() {
+        return None;
     }
-    serde_json::from_slice::<Value>(bytes).is_ok_and(|v| {
-        v.get("__schema").is_some_and(Value::is_object)
-            || v.get("data")
-                .and_then(|d| d.get("__schema"))
-                .is_some_and(Value::is_object)
-    })
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("json"))
+        .then(|| std::fs::read(path).ok())
+        .flatten()
 }
 
 /// Whether a path is GraphQL input: an SDL file, a directory containing SDL

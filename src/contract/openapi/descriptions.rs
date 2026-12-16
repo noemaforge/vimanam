@@ -4,9 +4,12 @@
 //! `Field` and `Value` subjects are only created for the surface-created tree,
 //! while non-surface JSON Schema keywords stay on the current owning subject.
 
+use super::components::component_use_id;
 use super::extensions::extensions_value;
+use super::facts::UseOperationMap;
 use super::surface::{escape, operation_coordinate, schema_value};
 use crate::contract::*;
+use crate::diff::ComponentReach;
 use crate::diff::json::canonical_json;
 use crate::{ApiDocumentation, Endpoint};
 use serde_json::{Value, json};
@@ -101,28 +104,44 @@ fn non_empty_enum(node: &Value) -> Option<&[Value]> {
         .filter(|values| !values.is_empty())
 }
 
-/// Parse protoc-gen-openapiv2 per-value enum descriptions (` - VALUE: text`
-/// lines) into a map keyed by `canonical_json(enum value)`. Returns `None`
-/// unless the whole description matches the strict grammar.
+struct EnumDescriptions {
+    summary: Option<String>,
+    values: BTreeMap<String, String>,
+}
+
+/// Parse the optional enum comment and the generator's ` - VALUE: text`
+/// list. Any malformed entry invalidates the split for the entire enum.
 fn parse_enum_value_descriptions(
     description: Option<&str>,
     enum_values: &[Value],
-) -> Option<BTreeMap<String, String>> {
-    let description = description?;
-    if description.is_empty() {
-        return None;
+) -> Option<EnumDescriptions> {
+    fn bullet(index: usize, line: &str) -> Option<&str> {
+        // Some generators trim the leading space at the start of the description.
+        if index == 0
+            && let Some(rest) = line.strip_prefix("- ")
+        {
+            return Some(rest);
+        }
+        line.strip_prefix(" - ")
     }
-    let trimmed = if let Some(stripped) = description.strip_suffix("\r\n") {
-        stripped
-    } else if let Some(stripped) = description.strip_suffix('\n') {
-        stripped
+
+    let mut lines = description?.lines().enumerate().peekable();
+    let mut intro = Vec::new();
+    // Markdown bullets can appear in the summary. A value-list entry
+    // starts with a colon-delimited label, even when the label is invalid.
+    while let Some((_, line)) =
+        lines.next_if(|&(index, line)| bullet(index, line).is_none_or(|rest| !rest.contains(':')))
+    {
+        intro.push(line);
+    }
+    let summary = if intro.is_empty() {
+        None
     } else {
-        description
+        if !intro.pop()?.trim().is_empty() || intro.last()?.trim().is_empty() {
+            return None;
+        }
+        Some(intro.join("\n"))
     };
-    let lines: Vec<&str> = trimmed
-        .split('\n')
-        .map(|line| line.strip_suffix('\r').unwrap_or(line))
-        .collect();
 
     let mut tokens: Vec<(String, String)> = Vec::with_capacity(enum_values.len());
     let mut keys_seen: BTreeSet<String> = BTreeSet::new();
@@ -142,11 +161,8 @@ fn parse_enum_value_descriptions(
     }
 
     let mut parsed: BTreeMap<String, String> = BTreeMap::new();
-    for line in lines {
-        if line.trim().is_empty() {
-            return None;
-        }
-        let rest = line.strip_prefix(" - ")?;
+    while let Some((index, line)) = lines.next() {
+        let rest = bullet(index, line)?;
         let matches: Vec<&(String, String)> = tokens
             .iter()
             .filter(|(token, _)| {
@@ -164,15 +180,30 @@ fn parse_enum_value_descriptions(
         } else {
             after_colon.strip_prefix(' ')?
         };
-        if parsed.contains_key(key) {
+        let mut text = text.to_owned();
+        while let Some((_, line)) = lines.next_if(|&(index, line)| bullet(index, line).is_none()) {
+            // A paragraph break inside a comment needs more text after it.
+            if line.trim().is_empty()
+                && lines
+                    .peek()
+                    .is_none_or(|&(index, next)| bullet(index, next).is_some())
+            {
+                return None;
+            }
+            text.push('\n');
+            text.push_str(line);
+        }
+        if parsed.insert(key.clone(), text).is_some() {
             return None;
         }
-        parsed.insert(key.clone(), text.to_owned());
     }
     if parsed.is_empty() {
         return None;
     }
-    Some(parsed)
+    Some(EnumDescriptions {
+        summary,
+        values: parsed,
+    })
 }
 
 fn emit_description_changed(
@@ -307,6 +338,16 @@ fn compare_schema_pair(
     let new_map = new_enum.and_then(|values| parse_enum_value_descriptions(new_desc, values));
 
     if let (Some(old_map), Some(new_map)) = (&old_map, &new_map) {
+        if old_map.summary != new_map.summary {
+            emit_description_changed(
+                facts,
+                subject,
+                schema_pointer,
+                node_rel,
+                old_map.summary.as_deref(),
+                new_map.summary.as_deref(),
+            );
+        }
         let old_keys: BTreeSet<String> = old_enum
             .expect("parsed enum")
             .iter()
@@ -318,8 +359,8 @@ fn compare_schema_pair(
             .map(canonical_json)
             .collect();
         for key in old_keys.intersection(&new_keys) {
-            let before = old_map.get(key).map(String::as_str);
-            let after = new_map.get(key).map(String::as_str);
+            let before = old_map.values.get(key).map(String::as_str);
+            let after = new_map.values.get(key).map(String::as_str);
             if before != after {
                 emit_enum_value_description_changed(
                     facts,
@@ -556,6 +597,8 @@ pub(super) fn description_facts(
     old: &ApiDocumentation,
     old_endpoints: &[Endpoint],
     new: &ApiDocumentation,
+    reach: &ComponentReach,
+    use_ops: &mut UseOperationMap,
 ) -> Vec<Change> {
     let mut facts = Vec::new();
 
@@ -722,6 +765,7 @@ pub(super) fn description_facts(
             parameter_in: None,
             status: None,
         };
+        let start = facts.len();
         compare_schema_pair(
             &mut facts,
             &old_value,
@@ -732,6 +776,27 @@ pub(super) fn description_facts(
             &subject,
             true,
         );
+        // All edits under the same top-level key see the same reaching uses.
+        let mut uses_by_key = HashMap::new();
+        for fact in &mut facts[start..] {
+            let NativeLocation::Openapi { pointer, .. } = &fact.native else {
+                unreachable!("OpenAPI description fact");
+            };
+            let pointer = pointer
+                .strip_prefix(&coordinate)
+                .expect("named type owns this description fact");
+            let key = pointer.split('/').nth(1).unwrap_or_default();
+            let ids = uses_by_key.entry(key.to_owned()).or_insert_with(|| {
+                let mut ids: Vec<_> = reach
+                    .uses_of_named(name, pointer)
+                    .map(|use_| component_use_id(use_, use_ops))
+                    .collect();
+                ids.sort_unstable();
+                ids.dedup();
+                ids
+            });
+            fact.uses.clone_from(ids);
+        }
     }
 
     facts.sort_by(|a, b| a.subject.cmp(&b.subject).then(a.id.cmp(&b.id)));

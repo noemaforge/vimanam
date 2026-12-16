@@ -87,7 +87,7 @@ vimanam diff old.graphql new.graphql --context --max-tokens 2000 --fail-on-break
 - **[Vimanam ❤️ Lean](https://docs.vimanam.dev/vimanam-hearts-lean/)** — How Lean 4 proofs, differential oracles, and negative mutation harnesses shaped Vimanam's accuracy and speed
 - **[CI pipelines & Rust library](https://docs.vimanam.dev/ci-and-library/)** — [Vimanam Action v2](https://github.com/noemaforge/vimanam-action/releases/tag/v2) for Markdown generation and compatibility checks, plus Rust embedding with `default-features = false`
 - **[CLI reference](https://docs.vimanam.dev/cli-reference/)** — Complete options, subcommands (`diff`, `completions`, `man`), and exit codes
-- **[Benchmarks & v2.6 analysis](https://docs.vimanam.dev/benchmarks/)** — Render and diff timings against v2.5.0, offline context replay, BPE token counts, and breaking-change accuracy against `oasdiff`, `buf`, and `graphql-inspector` on public release histories
+- **[Benchmarks & published analysis](https://docs.vimanam.dev/benchmarks/)** — Render and diff timings, offline context replay, BPE token counts, and breaking-change accuracy against `oasdiff`, `buf`, and `graphql-inspector` on public release histories; the [v2.7.0 vs v2.6.0 capture](scripts/README.md#v270-benchmarks) includes local OpenAPI spec timings and accuracy artifacts
 
 ## Release history & license
 

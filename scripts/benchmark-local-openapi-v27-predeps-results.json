@@ -1,0 +1,269 @@
+{
+  "benchmark": "local OpenAPI/Swagger specs; full detail, schemas included, schema depth 2, report disabled, output /dev/null",
+  "environment": {
+    "platform": "macOS-26.7.3-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+    "hyperfine": "hyperfine 2.0.0",
+    "baseline_version": "vimanam 2.6.0",
+    "candidate_version": "vimanam 2.7.0",
+    "baseline_sha256": "49d249bbe902c452609079db3ffdcca87ea6eeaf8d07596c821fca410a6bcd76",
+    "candidate_sha256": "7756c3f10fa5a1313ada63cd329687957f3aa10547a4e69416397ed1b6169aa5",
+    "baseline_binary_bytes": 10651872,
+    "candidate_binary_bytes": 11877024,
+    "runs": 10,
+    "warmup": 2,
+    "arguments": [
+      "--detail",
+      "full",
+      "--include-schemas",
+      "--schema-depth",
+      "2",
+      "--no-report",
+      "-o",
+      "/dev/null"
+    ]
+  },
+  "specs": [
+    {
+      "name": "Swagger Petstore",
+      "path": "/Users/narayan/Documents/work/vimanam/swagger.json",
+      "size_bytes": 13843,
+      "sha256": "bb116730d391e330119c691f9b124d07b9afdea61b5a252345b577e9a4c2f98b",
+      "arguments": [
+        "--detail",
+        "full",
+        "--include-schemas",
+        "--schema-depth",
+        "2",
+        "--no-report",
+        "-o",
+        "/dev/null"
+      ],
+      "baseline": {
+        "median_seconds": 0.0065023120000000005,
+        "mean_seconds": 0.007118524899999999,
+        "stddev_seconds": 0.0016040398219065127,
+        "times_seconds": [
+          0.007026583,
+          0.00679375,
+          0.009492667,
+          0.0066485830000000004,
+          0.00624825,
+          0.006236459000000001,
+          0.010586458,
+          0.006356041000000001,
+          0.005719958000000001,
+          0.0060765
+        ],
+        "exit_codes": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "candidate": {
+        "median_seconds": 0.0065147295,
+        "mean_seconds": 0.006644979200000001,
+        "stddev_seconds": 0.0008746000714415194,
+        "times_seconds": [
+          0.006861417000000001,
+          0.007246166,
+          0.008560458,
+          0.006984083,
+          0.006010084000000001,
+          0.005912083,
+          0.005648583,
+          0.007031834000000001,
+          0.006027042000000001,
+          0.006168042
+        ],
+        "exit_codes": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "speedup_2_6_over_2_7": 0.998,
+      "baseline_output_bytes": 16819,
+      "baseline_output_sha256": "8f0d486fce7100f839cc2c01a11d1dbc5942bda546c0c8dd0813524c89e97d4f",
+      "candidate_output_bytes": 16905,
+      "candidate_output_sha256": "503184264b1bc44bba9378bb9c2578a2a179a4ab225d713c788aa2cd9e988ef6",
+      "outputs_byte_identical": false
+    },
+    {
+      "name": "OpenAPI JSON",
+      "path": "/Users/narayan/Documents/work/vimanam/openapi.json",
+      "size_bytes": 2883419,
+      "sha256": "e674c4ab686c1ba8120da78a98806e99e034e298f268db62a7c1487cd00ccb46",
+      "arguments": [
+        "--detail",
+        "full",
+        "--include-schemas",
+        "--schema-depth",
+        "2",
+        "--no-report",
+        "-o",
+        "/dev/null"
+      ],
+      "baseline": {
+        "median_seconds": 0.038703354,
+        "mean_seconds": 0.0392681708,
+        "stddev_seconds": 0.0034660864069293814,
+        "times_seconds": [
+          0.034815375,
+          0.036511583,
+          0.036860334,
+          0.042673542,
+          0.045986542000000005,
+          0.039331583,
+          0.0361725,
+          0.041475166,
+          0.038075125,
+          0.040779958000000005
+        ],
+        "exit_codes": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "candidate": {
+        "median_seconds": 0.04494377100000001,
+        "mean_seconds": 0.0443411669,
+        "stddev_seconds": 0.0034417752202219863,
+        "times_seconds": [
+          0.041615459,
+          0.043588166000000005,
+          0.047953667000000005,
+          0.04577425,
+          0.047324542000000004,
+          0.045521542000000005,
+          0.044366,
+          0.048832792,
+          0.038697292,
+          0.039737959
+        ],
+        "exit_codes": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "speedup_2_6_over_2_7": 0.861,
+      "baseline_output_bytes": 1846345,
+      "baseline_output_sha256": "c1c41b3e31278fc779c0c4593747add158264dab161c048f3fd65be18fc54823",
+      "candidate_output_bytes": 1846345,
+      "candidate_output_sha256": "c1c41b3e31278fc779c0c4593747add158264dab161c048f3fd65be18fc54823",
+      "outputs_byte_identical": true
+    },
+    {
+      "name": "OpenAPI v2 JSON",
+      "path": "/Users/narayan/Documents/work/vimanam/openapiv2.swagger.json",
+      "size_bytes": 3130302,
+      "sha256": "ded03b121070bb5a558218a62c7c79af0c8e9196f2f932c2523ff03dc2d434d6",
+      "arguments": [
+        "--detail",
+        "full",
+        "--include-schemas",
+        "--schema-depth",
+        "2",
+        "--no-report",
+        "-o",
+        "/dev/null"
+      ],
+      "baseline": {
+        "median_seconds": 0.0439623125,
+        "mean_seconds": 0.0446147874,
+        "stddev_seconds": 0.004876740110272006,
+        "times_seconds": [
+          0.04467825,
+          0.045654209,
+          0.047411916000000005,
+          0.050693333,
+          0.053859042,
+          0.04046525,
+          0.043246375000000004,
+          0.039525791000000005,
+          0.039748125,
+          0.040865583000000004
+        ],
+        "exit_codes": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "candidate": {
+        "median_seconds": 0.043486125,
+        "mean_seconds": 0.044070379199999996,
+        "stddev_seconds": 0.0018782955607429968,
+        "times_seconds": [
+          0.043157292,
+          0.043814958,
+          0.045465542000000005,
+          0.043896584,
+          0.044661666,
+          0.042516208,
+          0.048682,
+          0.043041584,
+          0.043060958,
+          0.042407
+        ],
+        "exit_codes": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "speedup_2_6_over_2_7": 1.011,
+      "baseline_output_bytes": 1952164,
+      "baseline_output_sha256": "b4d144e439bf373669ef830aa5033ac4b16b9cf9b5fdd2e6fec503361184eb49",
+      "candidate_output_bytes": 1949074,
+      "candidate_output_sha256": "25c7e4e369c5c0be125a61232240433aaf5290938180e6f97542bbb2b807d516",
+      "outputs_byte_identical": false
+    }
+  ]
+}

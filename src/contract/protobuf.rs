@@ -799,12 +799,112 @@ impl FileResolver for MemoryFileResolver {
         }
     }
 }
+thread_local! {
+    /// Type entity IDs already hashed while a [`TypeIdCache`] scope is open.
+    static TYPE_IDS: std::cell::RefCell<Option<HashMap<String, String>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Memoises type entity IDs for the duration of one adaptation or diff. Every
+/// field, enum value and RPC names its parent and referenced types by ID, so a
+/// large schema otherwise hashes the same few thousand names hundreds of
+/// thousands of times. The cache is dropped with the outermost scope.
+struct TypeIdCache {
+    outermost: bool,
+}
+
+impl TypeIdCache {
+    fn scope() -> Self {
+        let outermost = TYPE_IDS.with_borrow_mut(|cache| {
+            let outermost = cache.is_none();
+            cache.get_or_insert_with(HashMap::new);
+            outermost
+        });
+        Self { outermost }
+    }
+}
+
+impl Drop for TypeIdCache {
+    fn drop(&mut self) {
+        if self.outermost {
+            TYPE_IDS.with_borrow_mut(|cache| *cache = None);
+        }
+    }
+}
+
 fn id(kind: EntityKind, name: &str) -> String {
-    entity_id(Format::Protobuf, kind, name)
+    if kind != EntityKind::Type {
+        return entity_id(Format::Protobuf, kind, name);
+    }
+    TYPE_IDS.with_borrow_mut(|cache| match cache {
+        Some(cache) => match cache.get(name) {
+            Some(id) => id.clone(),
+            None => {
+                let id = entity_id(Format::Protobuf, kind, name);
+                cache.insert(name.to_owned(), id.clone());
+                id
+            }
+        },
+        None => entity_id(Format::Protobuf, kind, name),
+    })
 }
 fn options(mut message: DynamicMessage) -> Value {
     strip_source_retention(&mut message);
-    serde_json::to_value(message).unwrap_or(Value::Null)
+    let mut value = serde_json::to_value(&message).unwrap_or(Value::Null);
+    sort_map_fields(&message, &mut value);
+    value
+}
+/// Sorts the keys of every protobuf `map` field in a serialised message. A
+/// map's entries are unordered and prost-reflect holds them in a `HashMap`, so
+/// serialising one (an option such as an OpenAPI `extensions` map) otherwise
+/// puts its keys in a different order on every run. Message fields keep their
+/// declaration order.
+fn sort_map_fields(message: &DynamicMessage, value: &mut Value) {
+    let Value::Object(object) = value else {
+        return;
+    };
+    let set = message
+        .fields()
+        .map(|(field, held)| (field.json_name().to_owned(), held))
+        .chain(
+            message
+                .extensions()
+                .map(|(extension, held)| (format!("[{}]", extension.full_name()), held)),
+        );
+    for (key, held) in set {
+        if let Some(serialised) = object.get_mut(&key) {
+            sort_map_values(held, serialised);
+        }
+    }
+}
+fn sort_map_values(held: &prost_reflect::Value, serialised: &mut Value) {
+    match (held, serialised) {
+        (prost_reflect::Value::Message(message), serialised) => {
+            sort_map_fields(message, serialised);
+        }
+        (prost_reflect::Value::List(items), Value::Array(serialised)) => {
+            for (item, serialised) in items.iter().zip(serialised) {
+                sort_map_values(item, serialised);
+            }
+        }
+        (prost_reflect::Value::Map(entries), Value::Object(serialised)) => {
+            for (key, entry) in entries {
+                let key = match key {
+                    prost_reflect::MapKey::String(key) => key.clone(),
+                    prost_reflect::MapKey::Bool(key) => key.to_string(),
+                    prost_reflect::MapKey::I32(key) => key.to_string(),
+                    prost_reflect::MapKey::I64(key) => key.to_string(),
+                    prost_reflect::MapKey::U32(key) => key.to_string(),
+                    prost_reflect::MapKey::U64(key) => key.to_string(),
+                };
+                if let Some(serialised) = serialised.get_mut(&key) {
+                    sort_map_values(entry, serialised);
+                }
+            }
+            serialised.sort_keys();
+        }
+        _ => {}
+    }
 }
 /// `retention = RETENTION_SOURCE` read reflectively: prost-types predates the
 /// field, and a pool whose descriptor.proto lacks it has no source retention.
@@ -915,6 +1015,7 @@ fn type_name(kind: Kind) -> String {
 }
 /// Adapt all files, including imported and nested symbols, into a sorted neutral surface.
 pub fn adapt(doc: &Document) -> Contract {
+    let _type_ids = TypeIdCache::scope();
     let comments = SourceComments::from_pool(&doc.pool);
     let mut entities = vec![];
     let mut packages = std::collections::BTreeSet::new();
@@ -1264,11 +1365,32 @@ pub fn diff_with_options(
     new: &Document,
     options: DiffOptions,
 ) -> Result<Vec<Change>> {
-    let old_doc = old;
-    let new_doc = new;
-    let old = adapt(old);
-    let new = adapt(new);
-    let mut changes = compare(&old, &new, &ProtobufAdapter)?;
+    diff_with_surfaces(old, new, options).map(|(changes, _, _)| changes)
+}
+
+/// [`diff_with_options`], also returning the two adapted surfaces it compared,
+/// for a caller that reports them: adapting a large schema is most of a diff,
+/// so it is done once per side.
+pub(crate) fn diff_with_surfaces(
+    old: &Document,
+    new: &Document,
+    options: DiffOptions,
+) -> Result<(Vec<Change>, Contract, Contract)> {
+    let _type_ids = TypeIdCache::scope();
+    let old_surface = adapt(old);
+    let new_surface = adapt(new);
+    let changes = diff_adapted(old, new, &old_surface, &new_surface, options)?;
+    Ok((changes, old_surface, new_surface))
+}
+
+fn diff_adapted(
+    old_doc: &Document,
+    new_doc: &Document,
+    old: &Contract,
+    new: &Contract,
+    options: DiffOptions,
+) -> Result<Vec<Change>> {
+    let mut changes = compare(old, new, &ProtobufAdapter)?;
     let old_ids: std::collections::HashSet<_> =
         old.entities.iter().map(|e| e.id.as_str()).collect();
     for change in &mut changes {
@@ -1396,6 +1518,23 @@ pub fn diff_with_options(
         }
     }
     let new_by_id: HashMap<_, _> = new.entities.iter().map(|e| (&e.id, e)).collect();
+    /// The leaf names of each message's fields, by the message's entity ID.
+    fn fields_by_parent(contract: &Contract) -> HashMap<&str, Vec<&str>> {
+        let mut index: HashMap<&str, Vec<&str>> = HashMap::new();
+        for field in &contract.entities {
+            if field.kind == EntityKind::Field
+                && let Some(parent) = field.parent.as_deref()
+            {
+                index
+                    .entry(parent)
+                    .or_default()
+                    .push(field.name.rsplit('.').next().unwrap_or(""));
+            }
+        }
+        index
+    }
+    let old_fields = fields_by_parent(old);
+    let new_fields = fields_by_parent(new);
     let mut old_children: HashMap<&str, Vec<&Entity>> = HashMap::new();
     for entity in &old.entities {
         if let Some(parent) = entity.parent.as_deref() {
@@ -1497,32 +1636,27 @@ pub fn diff_with_options(
         if e.kind == EntityKind::Operation
             && let Some(next) = new_by_id.get(&e.id)
         {
-            let shape = |contract: &Contract, rpc: &Entity| {
-                let fields = |key: &str| {
-                    contract
-                        .entities
-                        .iter()
-                        .filter(|f| {
-                            f.kind == EntityKind::Field
-                                && f.parent
-                                    == Some(id(
-                                        EntityKind::Type,
-                                        rpc.attributes[key].as_str().unwrap_or(""),
-                                    ))
-                        })
-                        .map(|f| f.name.rsplit('.').next().unwrap_or(""))
-                        .collect::<Vec<_>>()
+            // The fields of an RPC's input and output messages come from an
+            // index built once per side: scanning every entity (and hashing
+            // an ID for each field) per RPC made a large schema's diff
+            // quadratic.
+            let shape = |fields_by_parent: &HashMap<&str, Vec<&str>>, rpc: &Entity| {
+                let has = |key: &str, name: &str| {
+                    let parent = id(EntityKind::Type, rpc.attributes[key].as_str().unwrap_or(""));
+                    fields_by_parent
+                        .get(parent.as_str())
+                        .is_some_and(|fields| fields.contains(&name))
                 };
-                fields("input").contains(&"page_size")
-                    && fields("input").contains(&"page_token")
-                    && fields("output").contains(&"next_page_token")
+                has("input", "page_size")
+                    && has("input", "page_token")
+                    && has("output", "next_page_token")
             };
-            if shape(&old, e) != shape(&new, next) {
+            if shape(&old_fields, e) != shape(&new_fields, next) {
                 changes.push(fact(
                     e,
                     ChangeKind::PaginationChanged,
                     "RPC_PAGINATION_CHANGED",
-                    json!({"before":shape(&old,e),"after":shape(&new,next),"inferred":true}),
+                    json!({"before":shape(&old_fields,e),"after":shape(&new_fields,next),"inferred":true}),
                     &["source"],
                     Severity::Review,
                 ));
@@ -1572,7 +1706,7 @@ pub fn diff_with_options(
         }
     }
     if options.report_descriptions {
-        append_description_facts(old_doc, new_doc, &old, &new, &mut changes);
+        append_description_facts(old_doc, new_doc, old, new, &mut changes);
     }
     // Compilers bundle their own copies of `google/protobuf/*.proto`, so a
     // descriptor set from one protoc release compared with sources compiled by
@@ -1582,8 +1716,8 @@ pub fn diff_with_options(
     // options and references to well-known types all live in user files and
     // stay reported. Inputs made solely of bundled files keep every finding.
     if has_user_files(old_doc) || has_user_files(new_doc) {
-        let old_bundled = bundled_entity_ids(old_doc, &old);
-        let new_bundled = bundled_entity_ids(new_doc, &new);
+        let old_bundled = bundled_entity_ids(old_doc, old);
+        let new_bundled = bundled_entity_ids(new_doc, new);
         changes.retain(|c| {
             let in_old = old_by_id.contains_key(&c.subject);
             let in_new = new_by_id.contains_key(&c.subject);

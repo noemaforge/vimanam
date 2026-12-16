@@ -335,6 +335,286 @@ fn assert_per_value(facts: &[Change], key: &str, before: Option<&str>, after: Op
 }
 
 #[test]
+fn openapi_generated_enum_summaries_and_wrapped_values() {
+    let ab = [json!("A"), json!("B")];
+    let old = "Export formats.\r\n\r\n - A: first\r\nwrapped\r\n\r\nMore detail.\r\n - B: two";
+    let new = "Export formats.\n\n - A: first\nedited\n\nMore detail.\n - B: two";
+    let facts = enum_pair(Some(old), Some(new), &ab, &ab);
+    assert_eq!(facts.len(), 1);
+    assert_per_value(
+        &facts,
+        "\"A\"",
+        Some("first\nwrapped\n\nMore detail."),
+        Some("first\nedited\n\nMore detail."),
+    );
+
+    let summary = "Supported formats.\n\n - A: first\nedited\n\nMore detail.\n - B: two";
+    let facts = enum_pair(Some(new), Some(summary), &ab, &ab);
+    assert_single_blob(&facts, Some("Export formats."), Some("Supported formats."));
+
+    let trimmed = "- A: first\nedited\n\nMore detail.\n - B: two";
+    let facts = enum_pair(Some(trimmed), Some(summary), &ab, &ab);
+    assert_single_blob(&facts, None, Some("Supported formats."));
+
+    let unknown = "Export formats.\n\n - A: first\nwrapped\n - UNKNOWN: two";
+    let facts = enum_pair(Some(old), Some(unknown), &ab, &ab);
+    assert_single_blob(&facts, Some(old), Some(unknown));
+
+    let added = format!("{new}\n - C: three");
+    let abc = [json!("A"), json!("B"), json!("C")];
+    assert!(enum_pair(Some(new), Some(&added), &ab, &abc).is_empty());
+    assert!(enum_pair(Some(&added), Some(new), &abc, &ab).is_empty());
+}
+
+#[test]
+fn openapi_generated_enum_summaries_keep_markdown_bullets() {
+    let a = [json!("A")];
+    let ab = [json!("A"), json!("B")];
+    for (summary, edited_summary) in [
+        ("- Choose one.", "- Select a mode."),
+        ("Modes.\n - Use one.", "Modes.\n - Pick one."),
+    ] {
+        let old = format!("{summary}\n\n - A: old");
+        let new = format!("{summary}\n\n - A: new");
+        let facts = enum_pair(Some(&old), Some(&new), &a, &a);
+        assert_eq!(facts.len(), 1);
+        assert_per_value(&facts, "\"A\"", Some("old"), Some("new"));
+
+        let added = format!("{old}\n - B: added");
+        assert!(enum_pair(Some(&old), Some(&added), &a, &ab).is_empty());
+
+        let edited = format!("{edited_summary}\n\n - A: old");
+        let facts = enum_pair(Some(&old), Some(&edited), &a, &a);
+        assert_single_blob(&facts, Some(summary), Some(edited_summary));
+
+        let unknown = format!("{summary}\n\n - UNKNOWN: text\n - A: old");
+        let duplicate = format!("{old}\n - A: repeated");
+        for malformed in [&unknown, &duplicate] {
+            let facts = enum_pair(Some(&old), Some(malformed), &a, &a);
+            assert_single_blob(&facts, Some(&old), Some(malformed));
+        }
+    }
+}
+
+#[test]
+fn openapi_description_uses_follow_shared_components_without_changing_ids() {
+    let (mut old, mut new) = issue_openapi_pair();
+    let baseline = openapi_desc(&old, &new);
+    for doc in [&mut old, &mut new] {
+        let enumeration = &mut doc["definitions"]["v1SpecVersion"];
+        enumeration["description"] = json!(format!(
+            "Export formats.\n\n{}",
+            enumeration["description"].as_str().unwrap()
+        ));
+        doc["definitions"]["v1ExportRequest"]["properties"]["next"] =
+            json!({"$ref":"#/definitions/v1ExportRequest"});
+        doc["paths"]["/formats"] = json!({"get":{"responses":{"200":{
+            "description":"OK", "schema":{"type":"array","items":{"$ref":"#/definitions/v1SpecVersion"}}
+        }}}});
+    }
+    let facts = openapi_desc(&old, &new);
+    assert_eq!(facts.len(), 4);
+    let request = contract::entity_id(
+        Format::Openapi,
+        EntityKind::Argument,
+        "/paths/~1v1~1exports/post/arguments/body/body",
+    );
+    let response = contract::entity_id(
+        Format::Openapi,
+        EntityKind::Result,
+        "/paths/~1v1~1exports/post/results/200",
+    );
+    let formats = contract::entity_id(
+        Format::Openapi,
+        EntityKind::Result,
+        "/paths/~1formats/get/results/200",
+    );
+    for (fact, original) in facts.iter().zip(&baseline) {
+        assert_eq!(fact.id, original.id);
+        let mut expected = vec![request.clone(), response.clone()];
+        if fact.kind == ChangeKind::EnumValueDescriptionChanged {
+            expected.push(formats.clone());
+        }
+        expected.sort();
+        assert_eq!(fact.uses, expected);
+    }
+
+    new["definitions"]["v1ExportRequest"]["description"] = json!("Export request.");
+    let facts = openapi_desc(&old, &new);
+    let owner = contract::entity_id(Format::Openapi, EntityKind::Type, "/types/v1ExportRequest");
+    let mut expected = vec![request, response];
+    expected.sort();
+    assert_eq!(find_fact(&facts, &owner, "/description").uses, expected);
+}
+
+#[test]
+fn openapi_description_uses_resolve_to_matched_request_bodies() {
+    let before =
+        json!({"type": "string", "enum": ["A", "B"], "description": " - A: before\n - B: same"});
+    let mut after = before.clone();
+    after["description"] = json!(" - A: after\n - B: same");
+
+    let swagger = |path: &str, name: &str, schema: &Value| {
+        json!({
+            "swagger": "2.0",
+            "info": {"title": "Demo", "version": "1"},
+            "paths": {path: {"post": {
+                "operationId": "create",
+                "parameters": [{"in": "body", "name": name, "schema": {"$ref": "#/definitions/Choice"}}],
+                "responses": {"200": {"description": "OK"}}
+            }}},
+            "definitions": {"Choice": schema}
+        })
+    };
+    let oas3 = |path: &str, media_type: &str, multiple: bool, schema: &Value| {
+        let mut content = json!({media_type: {"schema": {"$ref": "#/components/schemas/Choice"}}});
+        if multiple {
+            content["application/xml"] = json!({"schema": {"type": "string"}});
+        }
+        json!({
+            "openapi": "3.0.3",
+            "info": {"title": "Demo", "version": "1"},
+            "paths": {path: {"post": {
+                "operationId": "create",
+                "requestBody": {"content": content},
+                "responses": {"200": {"description": "OK"}}
+            }}},
+            "components": {"schemas": {"Choice": schema}}
+        })
+    };
+    for new_path in ["/v1/a", "/v2/a"] {
+        for (old, new, body) in [
+            (
+                swagger("/v1/a", "old", &before),
+                swagger(new_path, "new", &after),
+                "new",
+            ),
+            (
+                oas3("/v1/a", "application/json", false, &before),
+                oas3(new_path, "application/json", true, &after),
+                "requestBody (application~1json)",
+            ),
+            (
+                oas3("/v1/a", "application/json", true, &before),
+                oas3(new_path, "application/json", false, &after),
+                "requestBody",
+            ),
+            (
+                oas3("/v1/a", "application/json", true, &before),
+                oas3(new_path, "Application/JSON", true, &after),
+                "requestBody (Application~1JSON)",
+            ),
+        ] {
+            let document = json_contract::openapi_with_options(
+                &parse(&old),
+                &parse(&new),
+                None,
+                "old",
+                "new",
+                EndpointMatching::Moves,
+                &[],
+                opts(),
+            )
+            .unwrap();
+            let expected = contract::entity_id(
+                Format::Openapi,
+                EntityKind::Argument,
+                &format!(
+                    "/paths/{}/post/arguments/body/{body}",
+                    new_path.replace('/', "~1")
+                ),
+            );
+            assert!(
+                document
+                    .new
+                    .contract
+                    .entities
+                    .iter()
+                    .any(|entity| entity.id == expected)
+            );
+            let facts = only_description_facts(document.changes);
+            assert_eq!(facts.len(), 1);
+            assert_eq!(facts[0].kind, ChangeKind::EnumValueDescriptionChanged);
+            assert_eq!(facts[0].uses, [expected]);
+            assert_eq!(document.summary.operations_changed, 1);
+        }
+    }
+}
+
+#[test]
+fn openapi_description_uses_hide_overlaid_fields_and_enum_values() {
+    let mut old = json!({
+        "openapi": "3.1.0",
+        "info": {"title": "Demo", "version": "1"},
+        "paths": {},
+        "components": {"schemas": {
+            "Choice": {"type": "string", "enum": ["A", "B"], "description": " - A: before\n - B: same"},
+            "Root": {"type": "object", "description": "old root", "properties": {
+                "choice": {"$ref": "#/components/schemas/Choice", "description": "old field"}
+            }},
+            "Alias": {"$ref": "#/components/schemas/Root"},
+            "Nested": {"properties": {"alias": {"$ref": "#/components/schemas/Alias", "properties": {}}}}
+        }}
+    });
+    for (path, schema) in [
+        ("/plain", json!({"$ref": "#/components/schemas/Root"})),
+        (
+            "/masked",
+            json!({"$ref": "#/components/schemas/Root", "properties": {}}),
+        ),
+        (
+            "/alias",
+            json!({"$ref": "#/components/schemas/Alias", "properties": {}}),
+        ),
+        ("/nested", json!({"$ref": "#/components/schemas/Nested"})),
+        (
+            "/enum",
+            json!({"$ref": "#/components/schemas/Choice", "enum": ["Z"]}),
+        ),
+        (
+            "/both",
+            json!({"allOf": [
+                {"$ref": "#/components/schemas/Alias", "properties": {}},
+                {"$ref": "#/components/schemas/Root"}
+            ]}),
+        ),
+    ] {
+        old["paths"][path] = json!({"get": {"responses": {
+            "200": {"description": "OK", "content": {"application/json": {"schema": schema}}}
+        }}});
+    }
+    let mut new = old.clone();
+    let schemas = &mut new["components"]["schemas"];
+    schemas["Choice"]["description"] = json!(" - A: after\n - B: same");
+    schemas["Root"]["description"] = json!("new root");
+    schemas["Root"]["properties"]["choice"]["description"] = json!("new field");
+
+    let facts = openapi_desc(&old, &new);
+    assert_eq!(facts.len(), 3);
+    for fact in &facts {
+        let pointer = openapi_location(fact).4;
+        let paths: &[_] = match pointer {
+            "/types/Root/description" => &["alias", "both", "masked", "nested", "plain"],
+            "/types/Root/properties/choice/description"
+            | "/types/Choice/enum/\"A\"/description" => &["both", "plain"],
+            _ => panic!("unexpected description pointer {pointer}"),
+        };
+        let mut expected: Vec<_> = paths
+            .iter()
+            .map(|path| {
+                contract::entity_id(
+                    Format::Openapi,
+                    EntityKind::Result,
+                    &format!("/paths/~1{path}/get/results/200"),
+                )
+            })
+            .collect();
+        expected.sort_unstable();
+        assert_eq!(fact.uses, expected, "{pointer}");
+    }
+}
+
+#[test]
 fn openapi_enum_description_parser_matrix() {
     let ab = vec![json!("A"), json!("B")];
 
@@ -478,7 +758,7 @@ fn openapi_enum_description_parser_matrix() {
     );
     assert_single_blob(&facts, Some("prose"), Some(" - A: new"));
 
-    // Prose / continuation / unknown / duplicate / duplicate token / empty token.
+    // Prose without a blank separator, unknown, duplicate or empty tokens.
     let facts = enum_pair(
         Some("intro\n - A: old"),
         Some("intro\n - A: new"),
@@ -492,10 +772,12 @@ fn openapi_enum_description_parser_matrix() {
         &[json!("A")],
         &[json!("A")],
     );
-    assert_single_blob(
+    assert_eq!(facts.len(), 1);
+    assert_per_value(
         &facts,
-        Some(" - A: old\ncontinued"),
-        Some(" - A: new\ncontinued"),
+        "\"A\"",
+        Some("old\ncontinued"),
+        Some("new\ncontinued"),
     );
     let facts = enum_pair(
         Some(" - A: old\n - B: x"),
@@ -1261,7 +1543,7 @@ fn openapi_description_facts_are_review_and_summary_invariants() {
     .unwrap();
     assert_eq!(document.summary.operations_added, 0);
     assert_eq!(document.summary.operations_removed, 0);
-    assert_eq!(document.summary.operations_changed, 0);
+    assert_eq!(document.summary.operations_changed, 1);
     assert_eq!(document.summary.breaking, 0);
     assert_eq!(document.summary.non_breaking, 0);
     assert_eq!(document.summary.review, 4);
@@ -1273,7 +1555,7 @@ fn openapi_description_facts_are_review_and_summary_invariants() {
         change.severity == Severity::Review && change.impacts == vec!["source".to_string()]
     }));
 
-    // Operation-scoped description facts count their operation; component facts do not.
+    // Operation-scoped description facts count their operation; unreferenced types do not.
     let old_op = json!({
         "openapi": "3.0.3",
         "info": {"title": "Ops", "version": "1"},

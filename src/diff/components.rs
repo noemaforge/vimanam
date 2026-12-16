@@ -118,7 +118,7 @@ impl<'r, 'a> Components<'r, 'a> {
     /// returns their changes: per pair (in old-document then new-document
     /// component order), per change, one record per usage direction that
     /// reaches the pair.
-    pub(super) fn finish(self) -> Vec<Change> {
+    pub(super) fn finish(self, retain_reach: bool) -> (Vec<Change>, Option<ComponentReach>) {
         let mut pairs: IndexSet<(String, String)> = IndexSet::new();
         let intern = |edge: RefEdge, pairs: &mut IndexSet<(String, String)>| Target {
             to: pairs.insert_full(edge.names).0,
@@ -178,13 +178,17 @@ impl<'r, 'a> Components<'r, 'a> {
             next += 1;
         }
 
-        let reach = Reach::new(&pairs, &use_targets, &pair_targets);
+        let components = ComponentReach {
+            reach: Reach::new(&pairs, &use_targets, &pair_targets),
+            pairs,
+            uses: self.uses,
+        };
 
-        let mut changed: Vec<usize> = (0..pairs.len())
+        let mut changed: Vec<usize> = (0..components.pairs.len())
             .filter(|&index| !pair_changes[index].is_empty())
             .collect();
         changed.sort_by_cached_key(|&index| {
-            let (old, new) = pairs.get_index(index).expect("interned");
+            let (old, new) = components.pairs.get_index(index).expect("interned");
             (
                 self.resolver.old.position(old),
                 self.resolver.new.position(new),
@@ -195,7 +199,7 @@ impl<'r, 'a> Components<'r, 'a> {
 
         let mut out = Vec::new();
         for index in changed {
-            let (old, new) = pairs.get_index(index).expect("interned");
+            let (old, new) = components.pairs.get_index(index).expect("interned");
             let component = ComponentRef {
                 old: old.clone(),
                 new: new.clone(),
@@ -213,7 +217,7 @@ impl<'r, 'a> Components<'r, 'a> {
                 } else {
                     *closed
                 };
-                let reaching = reach.uses_of(index, &change.pointer);
+                let reaching = components.reach.uses_of(index, &change.pointer);
                 for direction in [Direction::Request, Direction::Response] {
                     // Plain uses keep the directional verdict; uses reaching
                     // the pair through `not` are a separate, Review record.
@@ -221,7 +225,7 @@ impl<'r, 'a> Components<'r, 'a> {
                         let uses: Vec<SchemaUse> = reaching
                             .iter()
                             .filter(|(_, through_not)| *through_not == negated)
-                            .map(|&(use_index, _)| &self.uses[use_index])
+                            .map(|&(use_index, _)| &components.uses[use_index])
                             .filter(|use_| use_.direction() == direction)
                             .cloned()
                             .collect();
@@ -243,7 +247,33 @@ impl<'r, 'a> Components<'r, 'a> {
                 }
             }
         }
-        out
+        (out, retain_reach.then_some(components))
+    }
+}
+
+/// The structural differ's reaching uses, optionally retained for the
+/// OpenAPI description pass.
+pub(crate) struct ComponentReach {
+    reach: Reach,
+    pairs: IndexSet<(String, String)>,
+    uses: Vec<SchemaUse>,
+}
+
+#[cfg(feature = "openapi")]
+impl ComponentReach {
+    /// Uses of an edit to a named component present on both sides. A
+    /// description fact combines request and response uses, including paths
+    /// through `not`, in one review fact.
+    pub(crate) fn uses_of_named(
+        &self,
+        name: &str,
+        pointer: &str,
+    ) -> impl Iterator<Item = &SchemaUse> {
+        self.pairs
+            .get_index_of(&(name.to_owned(), name.to_owned()))
+            .into_iter()
+            .flat_map(|index| self.reach.uses_of(index, pointer))
+            .map(|(index, _)| &self.uses[index])
     }
 }
 

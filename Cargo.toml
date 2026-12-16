@@ -1,6 +1,6 @@
 [package]
 name = "vimanam"
-version = "2.6.0"
+version = "2.7.0"
 edition = "2024"
 rust-version = "1.96"
 authors = ["Narayan SS <nrynss@users.noreply.github.com>"]
@@ -98,7 +98,7 @@ cli = [
 openapi = ["dep:memchr"]
 yaml = ["dep:serde-saphyr"]
 protobuf = ["dep:prost", "dep:prost-types", "dep:prost-reflect", "dep:protox"]
-graphql = ["dep:apollo-parser"]
+graphql = ["dep:apollo-parser", "dep:memchr"]
 gitrefs = []
 
 [dependencies]
@@ -117,14 +117,15 @@ serde = { version = "1.0", features = ["derive"] }
 # preserve_order keeps serde_json::Value object keys in spec order, so the
 # OpenAPI 2.0 `securityDefinitions` (read via the extensions map) and `$ref`
 # resolution preserve declaration order rather than sorting alphabetically.
-serde_json = { version = "1.0.157", features = ["preserve_order"] }
+serde_json = { version = "1.0.157", features = ["arbitrary_precision", "preserve_order"] }
 # Pure-Rust, unsafe-free YAML 1.2 deserializer with parsing budgets (#4)
 serde-saphyr = { version = "3.0", default-features = false, features = ["deserialize"], optional = true }
 
 # Insertion-order-preserving maps for deterministic output
 indexmap = { version = "2.14", features = ["serde"] }
 
-# SIMD substring search for the JSON `$ref` pre-scan (#167)
+# SIMD substring search for the JSON `$ref` pre-scan (#167) and the GraphQL
+# introspection sniff
 memchr = { version = "2.8", optional = true }
 
 # Error handling

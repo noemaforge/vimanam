@@ -310,7 +310,7 @@ pub(super) fn render_schema_definitions<W: Write>(
             None => rows.push(SchemaRow {
                 field: name.clone(),
                 type_name: "unknown".to_string(),
-                required: "-".to_string(),
+                required: "-",
                 description: format!("Unresolved schema reference: {reference}"),
             }),
         }

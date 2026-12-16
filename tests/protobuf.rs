@@ -1875,3 +1875,132 @@ message M {}
         "custom string error must not be quote-escaped: {edition_err}"
     );
 }
+
+/// A protobuf `map` has no entry order and is held in a hash map, so an option
+/// value containing one used to serialise its keys in a different order on
+/// every run (the v2 JSON surface was not reproducible). Keys are sorted, at
+/// every depth; message fields keep their declaration order.
+#[test]
+fn map_valued_options_serialize_in_sorted_key_order() {
+    let labels = [
+        "zeta", "alpha", "mu", "beta", "omega", "delta", "kappa", "eta",
+    ];
+    let entries: String = labels
+        .iter()
+        .map(|label| format!("labels: {{ key: \"{label}\" value: \"v\" }} "))
+        .collect();
+    let body = format!(
+        r#"import "google/protobuf/descriptor.proto";
+        message Inner {{ map<string, bool> flags = 1; string note = 2; }}
+        message Meta {{ string title = 3; map<string, string> labels = 1; map<int32, Inner> by_number = 2; }}
+        extend google.protobuf.MessageOptions {{ Meta meta = 50001; }}
+        message M {{
+          option (demo.meta) = {{
+            title: "t"
+            {entries}
+            by_number: {{ key: 30 value: {{ note: "n" flags: {{ key: "y" value: true }} flags: {{ key: "x" value: true }} flags: {{ key: "w" value: true }} flags: {{ key: "z" value: true }} flags: {{ key: "v" value: true }} flags: {{ key: "u" value: true }} }} }}
+            by_number: {{ key: 4 value: {{ note: "m" }} }}
+            by_number: {{ key: 100 value: {{ note: "o" }} }}
+          }};
+          int32 id = 1;
+        }}"#
+    );
+    let keys =
+        |value: &Value| -> Vec<String> { value.as_object().unwrap().keys().cloned().collect() };
+    let mut sorted: Vec<String> = labels.iter().map(|label| (*label).to_owned()).collect();
+    sorted.sort();
+    // Every document has its own randomly seeded maps: a handful of them
+    // cannot all come out sorted by chance.
+    for _ in 0..4 {
+        let contract = protobuf::adapt(&source(&body));
+        let message = contract
+            .entities
+            .iter()
+            .find(|e| e.name == "demo.M")
+            .expect("message entity");
+        let meta = &message.attributes["options"]["[demo.meta]"];
+        assert_eq!(keys(&meta["labels"]), sorted);
+        assert_eq!(keys(&meta["byNumber"]), ["100", "30", "4"]);
+        assert_eq!(
+            keys(&meta["byNumber"]["30"]["flags"]),
+            ["u", "v", "w", "x", "y", "z"]
+        );
+        // Declaration order, not key order, for a message's own fields.
+        assert_eq!(keys(meta), ["labels", "byNumber", "title"]);
+    }
+}
+
+fn list_rpc(index: usize, request_fields: &str) -> String {
+    format!(
+        "message ListRequest{index} {{ {request_fields} }} \
+         message ListResponse{index} {{ repeated string items = 1; string next_page_token = 2; }} \
+         service Service{index} {{ rpc List(ListRequest{index}) returns (ListResponse{index}); }} "
+    )
+}
+
+const PAGED: &str = "int32 page_size = 1; string page_token = 2;";
+
+#[test]
+fn rpc_pagination_change_is_a_review_fact() {
+    let unpaged = "int32 page_size = 1;";
+    let changes = compare(&list_rpc(0, unpaged), &list_rpc(0, PAGED));
+    let pagination: Vec<&Change> = changes
+        .iter()
+        .filter(|c| c.native_kind == "RPC_PAGINATION_CHANGED")
+        .collect();
+    assert_eq!(pagination.len(), 1, "{changes:#?}");
+    assert_eq!(pagination[0].kind, ChangeKind::PaginationChanged);
+    assert_eq!(pagination[0].severity, Severity::Review);
+    assert_eq!(
+        pagination[0].details,
+        json!({"before": false, "after": true, "inferred": true})
+    );
+    // The same shape on both sides is no fact.
+    assert!(
+        compare(&list_rpc(0, PAGED), &list_rpc(0, PAGED))
+            .iter()
+            .all(|c| c.native_kind != "RPC_PAGINATION_CHANGED")
+    );
+}
+
+/// The pagination check reads each RPC's input and output fields from an index
+/// built once per side. It used to scan every entity, hashing an ID per field,
+/// for every RPC: quadratic, and seconds on a schema with a thousand RPCs.
+#[test]
+fn rpc_pagination_check_scales_with_many_rpcs() {
+    const RPCS: usize = 1500;
+    let schema = |changed: usize| -> String {
+        (0..RPCS)
+            .map(|index| {
+                list_rpc(
+                    index,
+                    if index == changed {
+                        "int32 page_size = 1;"
+                    } else {
+                        PAGED
+                    },
+                )
+            })
+            .collect()
+    };
+    let old = source(&schema(RPCS));
+    let new = source(&schema(RPCS / 2));
+    let started = std::time::Instant::now();
+    let changes = protobuf::diff(&old, &new).unwrap();
+    let elapsed = started.elapsed();
+    let pagination: Vec<&Change> = changes
+        .iter()
+        .filter(|c| c.native_kind == "RPC_PAGINATION_CHANGED")
+        .collect();
+    assert_eq!(pagination.len(), 1, "{pagination:#?}");
+    assert!(
+        matches!(&pagination[0].native, vimanam::contract::NativeLocation::Protobuf { full_name, .. }
+            if full_name == &format!("demo.Service{}.List", RPCS / 2)),
+        "{:?}",
+        pagination[0].native
+    );
+    assert!(
+        elapsed < std::time::Duration::from_secs(20),
+        "diff of {RPCS} RPCs took {elapsed:?}"
+    );
+}

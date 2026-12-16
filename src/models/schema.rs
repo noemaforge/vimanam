@@ -761,6 +761,57 @@ impl Schema {
             && self.extensions.is_empty()
     }
 
+    /// Whether a typed keyword other than the `title`/`description`
+    /// annotations and `$ref` is set. Keep in step with [`Self::has_no_keywords`]
+    /// and the `Serialize` impl: this is every key they cover except those
+    /// three and the `extensions` map.
+    pub(crate) fn has_structural_keywords(&self) -> bool {
+        self.schema_type.is_some()
+            || self.format.is_some()
+            || self.properties.is_some()
+            || self.items.is_some()
+            || self.required.is_some()
+            || self.all_of.is_some()
+            || self.one_of.is_some()
+            || self.any_of.is_some()
+            || self.enum_values.is_some()
+            || self.nullable.is_some()
+            || self.additional_properties.is_some()
+            || !self.k31.is_empty()
+    }
+
+    /// Lays `sibling`'s keywords over `self`: every keyword `sibling` sets
+    /// replaces this schema's, the rest are kept, and `$ref` is left alone.
+    /// This is the #181 overlay of a `$ref`'s siblings on its target, and it
+    /// equals merging the two serialized objects key by key and parsing the
+    /// result (each keyword is one top-level key). Keep in step with the
+    /// `Serialize` impl when a keyword is added.
+    pub(crate) fn overlay(&mut self, sibling: &Schema) {
+        macro_rules! lay {
+            ($target:expr, $source:expr; $($field:ident),+ $(,)?) => {
+                $(if $source.$field.is_some() {
+                    $target.$field.clone_from(&$source.$field);
+                })+
+            };
+        }
+        lay!(self, sibling;
+            title, description, schema_type, format, properties, items, required,
+            all_of, one_of, any_of, enum_values, nullable, additional_properties,
+        );
+        if let Some(keywords) = sibling.k31() {
+            let merged = self.k31_or_insert();
+            lay!(merged, keywords;
+                const_value, prefix_items, pattern_properties, dependent_required, not,
+                if_schema, then_schema, else_schema, unevaluated_properties,
+                unevaluated_items, content_encoding, content_media_type, examples,
+                exclusive_minimum, exclusive_maximum,
+            );
+        }
+        for (key, value) in &sibling.extensions {
+            self.extensions.insert(key.clone(), value.clone());
+        }
+    }
+
     /// The boxed 3.1 typed keywords, or `None` when none is set (allocated but
     /// empty storage reads as `None`).
     pub fn k31(&self) -> Option<&Schema31> {

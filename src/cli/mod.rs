@@ -213,9 +213,8 @@ fn run_diff<W: Write>(
         ensure_openapi_extension_flags(args)?;
         let old = old_input.protobuf(args.old_proto_roots())?;
         let new = new_input.protobuf(args.new_proto_roots())?;
-        let mut changes = crate::contract::protobuf::diff_with_options(&old, &new, options)?;
-        let old_surface = crate::contract::protobuf::adapt(&old);
-        let new_surface = crate::contract::protobuf::adapt(&new);
+        let (mut changes, old_surface, new_surface) =
+            crate::contract::protobuf::diff_with_surfaces(&old, &new, options)?;
         if let Some(policy) = policy {
             policy.apply_native(&mut changes, &old_surface, &new_surface);
         }
@@ -289,7 +288,13 @@ fn run_diff<W: Write>(
         diff::EndpointMatching::Moves
     };
     let resolver = crate::resolve::PairResolver::for_docs(&old, &new);
-    let spec_diff = diff::diff_with_resolver(&old, &new, matching, &resolver);
+    let (spec_diff, reach) = diff::diff_with_component_reach(
+        &old,
+        &new,
+        matching,
+        &resolver,
+        options.report_descriptions,
+    );
     for entry in &spec_diff.unparsed_definitions {
         notice(&format!("vimanam: warning: {entry}"));
     }
@@ -311,7 +316,7 @@ fn run_diff<W: Write>(
                     &spec_diff,
                     &resolver,
                     &include_extensions,
-                    options,
+                    reach.as_ref(),
                 )?;
             Some(OpenApiNeutral::WithoutSurfaces(
                 Box::new(document),
@@ -328,7 +333,7 @@ fn run_diff<W: Write>(
                     &spec_diff,
                     &resolver,
                     &include_extensions,
-                    options,
+                    reach.as_ref(),
                 )?,
             )))
         } else {
@@ -870,9 +875,129 @@ fn create_output_file(path: &Path) -> Result<File> {
     File::create(path).with_context(|| format!("Failed to create output file: {:?}", path))
 }
 
+/// Parses the conversion input into the renderer IR: a GraphQL schema (SDL,
+/// or the introspection result the caller already parsed), a Protobuf source
+/// or descriptor set, otherwise OpenAPI (from `json_bytes` when the caller
+/// already read the file).
+fn parse_input(
+    cli: &Cli,
+    input: &Path,
+    is_graphql: bool,
+    json_bytes: &Option<Vec<u8>>,
+    introspection: &Option<serde_json::Value>,
+    notice: &mut dyn FnMut(&str),
+) -> Result<ApiDocumentation> {
+    let api_doc = if is_graphql {
+        use crate::contract::graphql::GraphqlLabel;
+        let label = if let Some(label) = &cli.source_label {
+            GraphqlLabel::Prefix(label)
+        } else if cli.no_retrieval_hints {
+            GraphqlLabel::Relative
+        } else {
+            GraphqlLabel::Path
+        };
+        let mut warnings = vec![];
+        // An introspection result was parsed to recognise it: read that value
+        // rather than the file again.
+        let document = match introspection {
+            Some(value) => crate::contract::graphql::Document::from_introspection_value_reporting(
+                value,
+                &mut warnings,
+            ),
+            None => crate::contract::graphql::Document::read_reporting_labeled(
+                input,
+                label,
+                &mut warnings,
+            ),
+        }
+        .with_context(|| {
+            format!(
+                "Failed to parse GraphQL schema: {}",
+                label.parse_context_label(input)
+            )
+        })?;
+        for warning in &warnings {
+            notice(warning);
+        }
+        crate::contract::graphql::documentation(&document)
+    } else if crate::contract::protobuf::is_input(input) {
+        crate::contract::protobuf::documentation(&crate::contract::protobuf::Document::read(
+            input,
+            &cli.proto_paths,
+        )?)
+    } else {
+        match json_bytes {
+            Some(bytes) => {
+                let extension = input
+                    .extension()
+                    .and_then(|extension| extension.to_str())
+                    .unwrap_or_default();
+                crate::parser::parse_openapi_bytes(bytes, extension, Some(input))
+            }
+            None => parse_openapi(input),
+        }
+        .with_context(|| format!("Failed to parse OpenAPI file: {input:?}"))?
+    };
+    Ok(api_doc)
+}
+
+/// A value whose destructor is skipped when the process is about to exit.
+/// Freeing a parsed multi-megabyte document node by node is a measurable part
+/// of a conversion, and the operating system reclaims the memory at exit
+/// anyway. Only plain data goes in here: nothing that must flush or close.
+struct HeldToExit<T> {
+    value: Option<T>,
+    skip_drop: bool,
+}
+
+impl<T> HeldToExit<T> {
+    fn new(value: T, skip_drop: bool) -> Self {
+        Self {
+            value: Some(value),
+            skip_drop,
+        }
+    }
+}
+
+impl<T> std::ops::Deref for HeldToExit<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        self.value.as_ref().expect("held until dropped")
+    }
+}
+
+impl<T> Drop for HeldToExit<T> {
+    fn drop(&mut self) {
+        if self.skip_drop {
+            std::mem::forget(self.value.take());
+        }
+    }
+}
+
 /// Execute parsed CLI arguments; return whether breaking changes require exit 3.
 /// Console output is written only to `output`; diagnostics go to `notice`.
 pub fn run<W: Write>(cli: &Cli, output: &mut W, notice: &mut dyn FnMut(&str)) -> Result<bool> {
+    run_with(cli, output, notice, false)
+}
+
+/// [`run`] for a caller that exits as soon as it returns (the `vimanam`
+/// binary): the parsed input is left for the operating system to reclaim
+/// instead of being freed first. Output is flushed exactly as [`run`] does.
+pub fn run_final<W: Write>(
+    cli: &Cli,
+    output: &mut W,
+    notice: &mut dyn FnMut(&str),
+) -> Result<bool> {
+    run_with(cli, output, notice, true)
+}
+
+fn run_with<W: Write>(
+    cli: &Cli,
+    output: &mut W,
+    notice: &mut dyn FnMut(&str),
+    exiting: bool,
+) -> Result<bool> {
     // Subcommands short-circuit the conversion pipeline. The match is
     // exhaustive so a new `Commands` variant fails to compile here instead of
     // falling through to the "missing input file" error below.
@@ -927,37 +1052,27 @@ pub fn run<W: Write>(cli: &Cli, output: &mut W, notice: &mut dyn FnMut(&str)) ->
     // Build configuration
     let config = build_config(cli, notice);
 
-    // Parse OpenAPI spec
-    let api_doc = if crate::contract::graphql::is_input(input) {
-        use crate::contract::graphql::GraphqlLabel;
-        let label = if let Some(label) = &cli.source_label {
-            GraphqlLabel::Prefix(label)
-        } else if cli.no_retrieval_hints {
-            GraphqlLabel::Relative
-        } else {
-            GraphqlLabel::Path
-        };
-        let mut warnings = vec![];
-        let document =
-            crate::contract::graphql::Document::read_reporting_labeled(input, label, &mut warnings)
-                .with_context(|| {
-                    format!(
-                        "Failed to parse GraphQL schema: {}",
-                        label.parse_context_label(input)
-                    )
-                })?;
-        for warning in &warnings {
-            notice(warning);
-        }
-        crate::contract::graphql::documentation(&document)
-    } else if crate::contract::protobuf::is_input(input) {
-        crate::contract::protobuf::documentation(&crate::contract::protobuf::Document::read(
-            input,
-            &cli.proto_paths,
-        )?)
-    } else {
-        parse_openapi(input).with_context(|| format!("Failed to parse OpenAPI file: {input:?}"))?
+    // A `.json` input is read once: the GraphQL introspection sniff and the
+    // OpenAPI parser share the bytes.
+    let json_bytes = crate::contract::graphql::read_json_input(input);
+    let introspection = HeldToExit::new(
+        json_bytes
+            .as_deref()
+            .and_then(crate::contract::graphql::introspection_value),
+        exiting,
+    );
+    let is_graphql = match &json_bytes {
+        Some(_) => introspection.is_some(),
+        None => crate::contract::graphql::is_input(input),
     };
+
+    // Parse the input
+    let api_doc = HeldToExit::new(
+        parse_input(cli, input, is_graphql, &json_bytes, &introspection, notice)?,
+        exiting,
+    );
+    drop(json_bytes);
+    drop(introspection);
 
     // A selector naming no operation in the spec is a mistake, not an empty
     // document: fail before any output (or output file) is produced.
@@ -1016,8 +1131,11 @@ pub fn run<W: Write>(cli: &Cli, output: &mut W, notice: &mut dyn FnMut(&str)) ->
 
         info!("Documentation written to: {:?}", output_path);
     } else {
-        // Write to stdout
-        write_output(output, &api_doc, &config, notice)?;
+        // Write to stdout through one buffer: the views write line by line,
+        // and a line-buffered stdout would turn each line into a system call.
+        let mut buffered = BufWriter::with_capacity(DIFF_BUF_CAPACITY, &mut *output);
+        write_output(&mut buffered, &api_doc, &config, notice)?;
+        buffered.flush().context("Failed to write documentation")?;
     }
     warn_filtered_out_selectors(&api_doc, &config, notice);
 
