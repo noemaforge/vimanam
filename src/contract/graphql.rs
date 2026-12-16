@@ -239,6 +239,17 @@ pub struct DirectiveDef {
 /// Root operation kinds.
 pub const ROOTS: [&str; 3] = ["query", "mutation", "subscription"];
 
+/// A dropped identical duplicate GraphQL member with its owner-member
+/// coordinate (`Query.x`, `Query.user.arg`, `@tag.name`, `@tag.FIELD`). The
+/// coordinate is the warning's owner-member coordinate, not a canonical
+/// GraphQL schema coordinate.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DuplicateWarning {
+    pub coordinate: String,
+    /// Warning text without the leading `vimanam: ` prefix.
+    pub message: String,
+}
+
 /// Parsed GraphQL schema. Built-in scalars, built-in directives, and `__`
 /// introspection types are excluded so SDL and introspection inputs describe
 /// the same surface.
@@ -274,6 +285,16 @@ impl Document {
     pub fn from_sdl_reporting(
         sources: &[(String, String)],
         warnings: &mut Vec<String>,
+    ) -> Result<Self> {
+        let mut structured = Vec::new();
+        let result = Self::from_sdl_reporting_structured(sources, &mut structured);
+        push_string_warnings(structured, warnings);
+        result
+    }
+
+    pub(crate) fn from_sdl_reporting_structured(
+        sources: &[(String, String)],
+        warnings: &mut Vec<DuplicateWarning>,
     ) -> Result<Self> {
         let mut types: BTreeMap<String, (TypeDef, String)> = BTreeMap::new();
         let mut directives: BTreeMap<String, (DirectiveDef, String)> = BTreeMap::new();
@@ -406,6 +427,16 @@ impl Document {
     /// [`Document::from_introspection`], pushing a warning for each identical
     /// duplicate member it drops (see [`Document::read_reporting`]).
     pub fn from_introspection_reporting(bytes: &[u8], warnings: &mut Vec<String>) -> Result<Self> {
+        let mut structured = Vec::new();
+        let result = Self::from_introspection_reporting_structured(bytes, &mut structured);
+        push_string_warnings(structured, warnings);
+        result
+    }
+
+    pub(crate) fn from_introspection_reporting_structured(
+        bytes: &[u8],
+        warnings: &mut Vec<DuplicateWarning>,
+    ) -> Result<Self> {
         let value: Value =
             serde_json::from_slice(bytes).context("Invalid GraphQL introspection JSON")?;
         let schema = value
@@ -568,12 +599,23 @@ impl Document {
         label: &str,
         warnings: &mut Vec<String>,
     ) -> Result<Self> {
+        let mut structured = Vec::new();
+        let result = Self::from_bytes_reporting_structured(bytes, label, &mut structured);
+        push_string_warnings(structured, warnings);
+        result
+    }
+
+    pub(crate) fn from_bytes_reporting_structured(
+        bytes: &[u8],
+        label: &str,
+        warnings: &mut Vec<DuplicateWarning>,
+    ) -> Result<Self> {
         if is_introspection_bytes(bytes) {
-            Self::from_introspection_reporting(bytes, warnings)
+            Self::from_introspection_reporting_structured(bytes, warnings)
         } else {
             let text = std::str::from_utf8(bytes)
                 .with_context(|| format!("GraphQL SDL must be UTF-8: {label}"))?;
-            Self::from_sdl_reporting(&[(label.to_owned(), text.to_owned())], warnings)
+            Self::from_sdl_reporting_structured(&[(label.to_owned(), text.to_owned())], warnings)
         }
     }
 
@@ -589,12 +631,22 @@ impl Document {
     /// anything but its description is still an error. The non-reporting
     /// constructors send these warnings to `log::warn!`.
     pub fn read_reporting(path: &Path, warnings: &mut Vec<String>) -> Result<Self> {
+        let mut structured = Vec::new();
+        let result = Self::read_reporting_structured(path, &mut structured);
+        push_string_warnings(structured, warnings);
+        result
+    }
+
+    pub(crate) fn read_reporting_structured(
+        path: &Path,
+        warnings: &mut Vec<DuplicateWarning>,
+    ) -> Result<Self> {
         if path.is_dir() {
-            return Self::from_sdl_reporting(&read_sdl_dir(path)?, warnings);
+            return Self::from_sdl_reporting_structured(&read_sdl_dir(path)?, warnings);
         }
         let bytes = std::fs::read(path)
             .with_context(|| format!("Failed to read GraphQL schema: {path:?}"))?;
-        Self::from_bytes_reporting(&bytes, &path.display().to_string(), warnings)
+        Self::from_bytes_reporting_structured(&bytes, &path.display().to_string(), warnings)
     }
 
     fn validate(&self) -> Result<()> {
@@ -1581,6 +1633,12 @@ fn sdl_type(t: &cst::Definition) -> Result<TypeDef> {
     }
 }
 
+fn push_string_warnings(structured: Vec<DuplicateWarning>, warnings: &mut Vec<String>) {
+    for warning in structured {
+        warnings.push(format!("vimanam: {}", warning.message));
+    }
+}
+
 /// Runs a reporting constructor and sends its warnings to `log::warn!`.
 fn logged<T>(parse: impl FnOnce(&mut Vec<String>) -> Result<T>) -> Result<T> {
     let mut warnings = vec![];
@@ -1602,7 +1660,7 @@ fn dedupe<T>(
     what: &str,
     owner: &str,
     label: &str,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<DuplicateWarning>,
 ) -> Result<()> {
     // Kept members with how many identical definitions each had.
     let mut kept: Vec<(T, usize)> = Vec::with_capacity(items.len());
@@ -1621,10 +1679,13 @@ fn dedupe<T>(
     }
     for (item, count) in &kept {
         if *count > 1 {
-            warnings.push(format!(
-                "vimanam: ignoring identical duplicate GraphQL {what} {owner}.{} in {label} ({count} identical definitions)",
-                key(item)
-            ));
+            let coordinate = format!("{owner}.{}", key(item));
+            warnings.push(DuplicateWarning {
+                message: format!(
+                    "ignoring identical duplicate GraphQL {what} {coordinate} in {label} ({count} identical definitions)"
+                ),
+                coordinate,
+            });
         }
     }
     *items = kept.into_iter().map(|(item, _)| item).collect();
@@ -1640,7 +1701,7 @@ fn dedupe_fields(
     fields: &mut Vec<FieldDef>,
     owner: &str,
     label: &str,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<DuplicateWarning>,
 ) -> Result<()> {
     for f in fields.iter_mut() {
         let coordinate = format!("{owner}.{}", f.name);
@@ -1677,7 +1738,11 @@ fn dedupe_fields(
 }
 
 /// Applies [`dedupe`] to every member list of one type definition.
-fn dedupe_members(def: &mut TypeDef, label: &str, warnings: &mut Vec<String>) -> Result<()> {
+fn dedupe_members(
+    def: &mut TypeDef,
+    label: &str,
+    warnings: &mut Vec<DuplicateWarning>,
+) -> Result<()> {
     let owner = def.name.clone();
     let owner = owner.as_str();
     dedupe_fields(&mut def.fields, owner, label, warnings)?;
@@ -1723,7 +1788,7 @@ fn dedupe_members(def: &mut TypeDef, label: &str, warnings: &mut Vec<String>) ->
 fn dedupe_directive_members(
     def: &mut DirectiveDef,
     label: &str,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<DuplicateWarning>,
 ) -> Result<()> {
     let owner = format!("@{}", def.name);
     dedupe(
@@ -1769,7 +1834,7 @@ fn apply_extension(
     types: &mut BTreeMap<String, (TypeDef, String)>,
     label: &str,
     extension: &cst::Definition,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<DuplicateWarning>,
 ) -> Result<()> {
     use cst::Definition as X;
     let (name, kind) = match extension {
@@ -3165,4 +3230,152 @@ pub fn write_diff(
     }
     writer.flush()?;
     Ok(())
+}
+
+#[cfg(test)]
+mod structured_warning_tests {
+    use super::*;
+
+    fn structured_sdl(text: &str) -> Vec<DuplicateWarning> {
+        let mut warnings = Vec::new();
+        Document::from_sdl_reporting_structured(
+            &[("schema.graphql".into(), text.into())],
+            &mut warnings,
+        )
+        .unwrap();
+        warnings
+    }
+
+    #[test]
+    fn structured_warnings_cover_every_duplicate_kind() {
+        let cases = [
+            ("type Query { x: Int x: Int }", "Query.x", "field"),
+            (
+                "type Query { x(a: Int, a: Int): Int }",
+                "Query.x.a",
+                "argument",
+            ),
+            (
+                "type Query { x: Int } directive @tag(name: String, name: String) on FIELD_DEFINITION",
+                "@tag.name",
+                "argument",
+            ),
+            (
+                "type Query { x: Int } input F { a: Int a: Int }",
+                "F.a",
+                "input field",
+            ),
+            ("type Query { x: E } enum E { A A }", "E.A", "enum value"),
+            (
+                "type Query { x: A } interface Node { id: ID } type A implements Node & Node { id: ID }",
+                "A.Node",
+                "interface",
+            ),
+            (
+                "type Query { x: U } type A { id: ID } union U = A | A",
+                "U.A",
+                "union member",
+            ),
+            (
+                "type Query { x: Int } directive @tag on FIELD | FIELD",
+                "@tag.FIELD",
+                "directive location",
+            ),
+        ];
+        for (text, coordinate, what) in cases {
+            let warnings = structured_sdl(text);
+            assert_eq!(warnings.len(), 1, "{text}: {warnings:?}");
+            assert_eq!(warnings[0].coordinate, coordinate, "{text}");
+            assert_eq!(
+                warnings[0].message,
+                format!(
+                    "ignoring identical duplicate GraphQL {what} {coordinate} in schema.graphql (2 identical definitions)"
+                ),
+                "{text}"
+            );
+            assert!(
+                !warnings[0].message.starts_with("vimanam: "),
+                "{text}: structured message must not carry the stderr prefix"
+            );
+        }
+    }
+
+    #[test]
+    fn structured_coordinate_does_not_parse_prose_labels() {
+        #[derive(Debug)]
+        struct Item {
+            name: String,
+        }
+        let mut_items = || vec![Item { name: "x".into() }, Item { name: "x".into() }];
+        let mut warnings = Vec::new();
+        let mut items = mut_items();
+        dedupe(
+            &mut items,
+            |i| &i.name,
+            |_, _| true,
+            "field",
+            "Query",
+            "schema in dir.graphql",
+            &mut warnings,
+        )
+        .unwrap();
+        assert_eq!(
+            warnings,
+            [DuplicateWarning {
+                coordinate: "Query.x".into(),
+                message: "ignoring identical duplicate GraphQL field Query.x in schema in dir.graphql (2 identical definitions)".into(),
+            }]
+        );
+
+        // Unusual `what` and label text (format-drift style) cannot shift the
+        // structured coordinate; it is built directly from owner and key.
+        let mut warnings = Vec::new();
+        let mut items = mut_items();
+        dedupe(
+            &mut items,
+            |i| &i.name,
+            |_, _| true,
+            "field in odd text",
+            "@scope",
+            "label with in and ) and (2",
+            &mut warnings,
+        )
+        .unwrap();
+        assert_eq!(warnings[0].coordinate, "@scope.x");
+        assert_eq!(
+            warnings[0].message,
+            "ignoring identical duplicate GraphQL field in odd text @scope.x in label with in and ) and (2 (2 identical definitions)"
+        );
+    }
+
+    #[test]
+    fn public_reporting_wrappers_prefix_and_keep_partial_warnings_on_error() {
+        // A warning in Query is recorded before the duplicate type fails.
+        let text = "type Query { x: Int x: Int } type Query { y: Int }";
+        let mut warnings = Vec::new();
+        let err =
+            Document::from_sdl_reporting(&[("dup.graphql".into(), text.into())], &mut warnings)
+                .unwrap_err();
+        assert!(err.to_string().contains("Duplicate GraphQL type Query"));
+        assert_eq!(
+            warnings,
+            [
+                "vimanam: ignoring identical duplicate GraphQL field Query.x in dup.graphql (2 identical definitions)"
+            ]
+        );
+        let mut structured = Vec::new();
+        let err = Document::from_sdl_reporting_structured(
+            &[("dup.graphql".into(), text.into())],
+            &mut structured,
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("Duplicate GraphQL type Query"));
+        assert_eq!(
+            structured,
+            [DuplicateWarning {
+                coordinate: "Query.x".into(),
+                message: "ignoring identical duplicate GraphQL field Query.x in dup.graphql (2 identical definitions)".into(),
+            }]
+        );
+    }
 }

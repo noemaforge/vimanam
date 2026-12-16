@@ -4,7 +4,7 @@ use super::{Change, Contract, Severity};
 use crate::diff::Deltas;
 use crate::diff::json::{JsonDeltas, JsonGenerator};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 /// One side of a neutral comparison, including its full usable surface.
 #[derive(Debug, Serialize, Deserialize)]
@@ -60,14 +60,73 @@ pub struct JsonDiff {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JsonWarning {
     /// What kind of problem: `unparsed_definition` (a `definitions` entry
-    /// that is not a valid schema, compared as written).
+    /// that is not a valid schema) or `duplicate_graphql_member` (an identical
+    /// duplicate GraphQL member dropped with a warning).
     pub code: String,
-    /// `old` or `new`.
+    /// `old` or `new` in a diff envelope, or `input` in a standalone surface.
     pub spec: String,
-    /// Where in that spec, as a JSON pointer.
+    /// Where in that spec: a JSON pointer for OpenAPI
+    /// (`/definitions/<name>`), or, for GraphQL duplicate-member warnings, the
+    /// warning's owner-member coordinate (`Query.x`, `Query.user.arg`,
+    /// `@tag.name`, `@tag.FIELD`) — not a canonical GraphQL schema coordinate.
     pub pointer: String,
     /// A readable description.
     pub message: String,
+}
+
+/// Standalone single-spec Contract v2 envelope (`vimanam surface`).
+///
+/// Top-level key order is `schema_version`, `generator`, `file_sha256`,
+/// `contract`, then `warnings` (omitted when empty).
+#[derive(Debug, Serialize, Deserialize)]
+pub struct JsonSurface {
+    /// Always 2.
+    pub schema_version: u8,
+    /// Generator identity.
+    pub generator: JsonGenerator,
+    /// Raw input SHA-256.
+    pub file_sha256: String,
+    /// Adapted contract.
+    pub contract: Contract,
+    /// Problems with the input that adaptation worked around. Omitted when
+    /// there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<JsonWarning>,
+}
+
+impl JsonSurface {
+    /// Build a standalone envelope with schema version 2 and the current
+    /// generator identity.
+    pub fn new(
+        contract: Contract,
+        file_sha256: impl Into<String>,
+        warnings: Vec<JsonWarning>,
+    ) -> Self {
+        Self {
+            schema_version: 2,
+            generator: JsonGenerator {
+                name: "vimanam".into(),
+                version: env!("CARGO_PKG_VERSION").into(),
+            },
+            file_sha256: file_sha256.into(),
+            contract,
+            warnings,
+        }
+    }
+}
+
+/// Rejects duplicate entity IDs in an adapted surface, across every entity
+/// kind (stricter than the OpenAPI diff validator, which checks services,
+/// operations and arguments).
+#[cfg_attr(not(feature = "cli"), allow(dead_code))]
+pub(crate) fn validate_unique_entity_ids(contract: &Contract) -> anyhow::Result<()> {
+    let mut seen = HashSet::with_capacity(contract.entities.len());
+    for entity in &contract.entities {
+        if !seen.insert(entity.id.as_str()) {
+            anyhow::bail!("Duplicate contract entity ID: {}", entity.id);
+        }
+    }
+    Ok(())
 }
 impl JsonDiff {
     /// Whether the adapter classified any fact as breaking.
@@ -943,5 +1002,134 @@ mod tests {
             "{full_err}"
         );
         assert_eq!(fast_err, full_err);
+    }
+
+    #[test]
+    fn validate_unique_entity_ids_rejects_duplicate_service_operation_argument_ids() {
+        let base = parse(&json!({
+            "openapi": "3.0.3",
+            "info": {"title": "Test", "version": "1"},
+            "paths": {"/widgets": {"get": {"operationId": "list", "parameters": [], "responses": {"200": {"description": "ok"}}}}}
+        }));
+        let duplicate_contracts = {
+            let mut dup_service = base.clone();
+            dup_service.services.push(dup_service.services[0].clone());
+            let mut dup_op = base.clone();
+            let mut second_op = dup_op.endpoints[0].clone();
+            second_op.method = second_op.method.to_lowercase();
+            dup_op.endpoints.push(second_op);
+            let mut with_param = parse(&json!({
+                "openapi": "3.0.3",
+                "info": {"title": "P", "version": "1"},
+                "paths": {"/x": {"get": {
+                    "parameters": [{"name": "id", "in": "query", "schema": {"type": "string"}}],
+                    "responses": {"200": {"description": "ok"}}
+                }}}
+            }));
+            let dup_p = with_param.endpoints[0].parameters[0].clone();
+            with_param.endpoints[0].parameters.push(dup_p);
+            [dup_service, dup_op, with_param]
+        };
+        for doc in duplicate_contracts {
+            let contract = crate::contract::openapi::adapt(&doc);
+            let err = validate_unique_entity_ids(&contract)
+                .unwrap_err()
+                .to_string();
+            assert!(
+                err.starts_with("Duplicate contract entity ID: ve2_"),
+                "{err}"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod surface_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn minimal_contract() -> Contract {
+        Contract {
+            format: super::super::Format::Openapi,
+            title: "T".into(),
+            version: "1".into(),
+            entities: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn json_surface_new_serializes_key_order_and_roundtrips() {
+        let surface = JsonSurface::new(minimal_contract(), "abc123", Vec::new());
+        assert_eq!(surface.schema_version, 2);
+        assert_eq!(surface.generator.name, "vimanam");
+        assert_eq!(surface.generator.version, env!("CARGO_PKG_VERSION"));
+        assert_eq!(surface.file_sha256, "abc123");
+        let value = serde_json::to_value(&surface).unwrap();
+        let keys: Vec<_> = value.as_object().unwrap().keys().cloned().collect();
+        assert_eq!(
+            keys,
+            ["schema_version", "generator", "file_sha256", "contract"]
+        );
+        let parsed: JsonSurface = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&parsed).unwrap(), value);
+
+        let warning = JsonWarning {
+            code: "unparsed_definition".into(),
+            spec: "input".into(),
+            pointer: "/definitions/Bad".into(),
+            message: "message".into(),
+        };
+        let surface = JsonSurface::new(minimal_contract(), "abc123", vec![warning.clone()]);
+        let value = serde_json::to_value(&surface).unwrap();
+        let keys: Vec<_> = value.as_object().unwrap().keys().cloned().collect();
+        assert_eq!(
+            keys,
+            [
+                "schema_version",
+                "generator",
+                "file_sha256",
+                "contract",
+                "warnings"
+            ]
+        );
+        let warning_value = &value["warnings"][0];
+        let warning_keys: Vec<_> = warning_value.as_object().unwrap().keys().cloned().collect();
+        assert_eq!(warning_keys, ["code", "spec", "pointer", "message"]);
+        let parsed: JsonSurface = serde_json::from_value(value).unwrap();
+        assert_eq!(parsed.warnings, vec![warning]);
+    }
+
+    #[test]
+    fn validate_unique_entity_ids_rejects_any_duplicate_kind() {
+        let mut contract = minimal_contract();
+        let entity = |id: &str, kind: super::super::EntityKind| super::super::Entity {
+            id: id.into(),
+            kind,
+            name: "n".into(),
+            parent: None,
+            services: vec![],
+            native: super::super::NativeLocation::Openapi {
+                method: None,
+                path: None,
+                parameter_in: None,
+                status: None,
+                pointer: "/x".into(),
+                resolved: false,
+            },
+            attributes: json!({}),
+            references: vec![],
+            extensions: Default::default(),
+        };
+        contract
+            .entities
+            .push(entity("ve2_dup", super::super::EntityKind::Service));
+        validate_unique_entity_ids(&contract).unwrap();
+        contract
+            .entities
+            .push(entity("ve2_dup", super::super::EntityKind::Value));
+        let err = validate_unique_entity_ids(&contract)
+            .unwrap_err()
+            .to_string();
+        assert_eq!(err, "Duplicate contract entity ID: ve2_dup");
     }
 }

@@ -52,6 +52,20 @@ fn code_span(text: &str) -> String {
     format!("{fence}{pad}{text}{pad}{fence}")
 }
 
+/// Single-input wording for a standalone surface warning (no old/new side).
+#[cfg_attr(not(feature = "cli"), allow(dead_code))]
+pub(crate) fn input_warning_message(name: &str, error: &str) -> String {
+    let error: String = error
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    let pointer = super::value::pointer_of(&["definitions".to_string(), name.to_string()]);
+    format!(
+        "{} in the input spec is not a valid schema ({error}); it was kept as written and is not included as a contract type",
+        code_span(&pointer)
+    )
+}
+
 impl std::fmt::Display for UnparsedDefinition {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let error: String = self

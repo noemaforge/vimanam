@@ -129,6 +129,8 @@ pub use render::write_diff;
 pub(crate) use render::{write_diff_v2, write_removal_policy_diff};
 pub use severity::severity;
 pub use unparsed::UnparsedDefinition;
+#[cfg_attr(not(feature = "cli"), allow(unused_imports))]
+pub(crate) use unparsed::input_warning_message;
 #[cfg(test)]
 pub(crate) use value::under_not;
 pub(crate) use value::{
