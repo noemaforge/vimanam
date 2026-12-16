@@ -159,7 +159,12 @@ INSPECTOR_PATTERNS = [
     (re.compile(rf"^Enum value ({NAME}) was (?:added to|removed from) enum ({NAME})"), lambda m: f"{m[2]}.{m[1]}"),
     (re.compile(rf"^Field ({NAME})\.({NAME}) "), lambda m: f"{m[1]}.{m[2]}"),
     (re.compile(rf"^Type ({NAME}) was (?:added|removed)"), lambda m: m[1]),
-    (re.compile(rf"^Directive ({NAME}) was (?:added|removed)"), lambda m: f"@{m[1]}"),
+    (re.compile(rf"^Directive @?({NAME}) was (?:added|removed)"), lambda m: f"@{m[1]}"),
+    # graphql-inspector 8 names the coordinate directly.
+    (re.compile(rf"^(?:Object|Interface) field ({NAME})\.({NAME}) was (?:added|removed)"), lambda m: f"{m[1]}.{m[2]}"),
+    (re.compile(rf"^Input field ({NAME})\.({NAME}) "), lambda m: f"{m[1]}.{m[2]}"),
+    (re.compile(rf"^Enum value ({NAME})\.({NAME}) "), lambda m: f"{m[1]}.{m[2]}"),
+    (re.compile(rf"^Argument ({NAME})\.({NAME})\(({NAME}):\)"), lambda m: f"{m[1]}.{m[2]}({m[3]}:)"),
 ]
 
 
