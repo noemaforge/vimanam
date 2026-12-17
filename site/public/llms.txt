@@ -1,0 +1,33 @@
+# Vimanam
+
+> Vimanam is a Rust CLI and library for turning OpenAPI, Protocol Buffers, and GraphQL contracts into focused Markdown, agent skill trees, and deterministic contract diffs.
+
+Base URL: https://docs.vimanam.dev/
+
+## Start here
+
+- [Quickstart](quickstart/): Generate an API overview, a focused slice, and a breaking-change diff.
+- [Installation and completions](installation/): Install Vimanam and configure shell completions and manual pages.
+- [CLI reference](cli-reference/): Look up flags, subcommands, conflicts, and exit codes.
+
+## Generate documentation and agent context
+
+- [Token budgets and selection](llm-context/): Estimate costs, select operations or schemas, and control traversal depth.
+- [Split trees and Skill mode](split-and-skills/): Generate linked Markdown files or a navigable skill tree.
+- [OpenAPI and Swagger](openapi/): Convert specifications, select endpoints, and link schemas.
+- [Protocol Buffers and gRPC](protobuf/): Process proto2 or proto3 schemas and distinguish wire and source compatibility.
+- [GraphQL SDL and introspection](graphql/): Process SDL or introspection JSON and compare schema changes.
+
+## Compare contracts and automate checks
+
+- [Contract diff and Git refs](diff/): Compare contract versions from files or Git revisions and configure breaking-change gates.
+- [Contract history](history/): Walk Git history and produce a dated change timeline.
+- [Neutral JSON contract v2](json-contracts/): Read stable entity and change IDs, locations, and verdicts.
+- [Neutral JSON schema contract in Markdown](https://raw.githubusercontent.com/noemaforge/vimanam/main/docs/neutral-contract-v2.md): Read the detailed format, identity, and compatibility rules.
+- [CI pipelines and Rust library](ci-and-library/): Run Vimanam in GitHub Actions or embed the core crate.
+
+## Optional
+
+- [Release notes](release-notes/): Check changes and upgrade guidance for each release.
+- [Benchmarks](benchmarks/): Find performance and context-accuracy methodology and results.
+- [Formal verification](vimanam-hearts-lean/): See how Lean proofs and differential tests verify selected diff rules.

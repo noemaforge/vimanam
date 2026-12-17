@@ -15,6 +15,7 @@ export default defineConfig({
         alt: 'Vimanam',
       },
       head: [
+        { tag: 'link', attrs: { rel: 'describedby', href: '/llms.txt' } },
         {
           tag: 'link',
           attrs: {
