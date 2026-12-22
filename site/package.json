@@ -1,7 +1,7 @@
 {
   "name": "vimanam-docs",
   "type": "module",
-  "version": "2.7.1",
+  "version": "2.8.0",
   "private": true,
   "description": "Documentation site for Vimanam, a fast Rust CLI and library for API documentation, LLM context budgets, and cross-format contract diffing.",
   "scripts": {

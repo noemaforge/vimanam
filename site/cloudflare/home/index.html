@@ -112,7 +112,7 @@
               </li>
               <li class="bp-lean-node">
                 <strong>Lean 4 formal suite</strong>
-                <span><code>155</code> theorems, <code>8,974</code> oracle vectors, and <code>31</code> negative mutation checks</span>
+                <span><code>219</code> theorems, <code>8,974</code> oracle vectors, and <code>31</code> negative mutation checks</span>
               </li>
             </ul>
           </div>
@@ -155,7 +155,7 @@
     <section class="ledger" aria-labelledby="ledger-title">
       <div class="section-head">
         <h2 id="ledger-title">Measured on real public specifications</h2>
-        <p class="section-lead">Every release runs reproducible benchmarks and accuracy audits on pinned OpenAI, Stripe, GitHub GraphQL, and OpenTelemetry commits. <a class="inline-link" href="https://docs.vimanam.dev/benchmarks/">Explore the v2.7.1 benchmark suite</a>.</p>
+        <p class="section-lead">Every release runs reproducible benchmarks and accuracy audits on pinned OpenAI, Stripe, GitHub GraphQL, and OpenTelemetry commits. <a class="inline-link" href="https://docs.vimanam.dev/benchmarks/">Explore the v2.8.0 benchmark suite</a>.</p>
       </div>
 
       <div class="ledger-wrap">
@@ -163,7 +163,7 @@
           <thead>
             <tr>
               <th scope="col">Workload</th>
-              <th scope="col">Vimanam 2.7.1</th>
+              <th scope="col">Vimanam 2.8.0</th>
               <th scope="col">External baseline comparison</th>
             </tr>
           </thead>
@@ -173,15 +173,15 @@
                 <strong>OpenAI 4.9 MB OpenAPI diff</strong>
                 <span><code>a01e367..373f26a</code> · Markdown &amp; v2 JSON</span>
               </td>
-              <td class="num"><code>90.5 ms</code> · <code>0</code> false positives</td>
-              <td><code>11.9x</code> faster than <code>oasdiff 1.45.0</code> (<code>1,077 ms</code>, <code>18</code> false positives) and <code>13.1x</code> faster than <code>openapi-changes 0.4.4</code> (<code>1,181 ms</code>, <code>62</code> false positives)</td>
+              <td class="num"><code>91.8 ms</code> · <code>0</code> false positives</td>
+              <td><code>11.3x</code> faster than <code>oasdiff 1.46.0</code> (<code>1,041 ms</code>, <code>18</code> false positives) and <code>8.0x</code> faster than <code>openapi-changes 0.5.0</code> (<code>737 ms</code>, <code>62</code> false positives)</td>
             </tr>
             <tr>
               <td>
                 <strong>Stripe 7.9 MB cyclic <code>$ref</code> history</strong>
                 <span>15 consecutive releases · 97-node cycle</span>
               </td>
-              <td class="num"><code>132.7 ms</code> median · <code>2,609</code> v2 facts</td>
+              <td class="num"><code>134.8 ms</code> median · <code>2,609</code> v2 facts</td>
               <td>Compacts <code>355,343</code> per-use v1 records by <code>136x</code> while matching all <code>4,710</code> breaking operation-pairs with <code>0</code> ungrounded findings</td>
             </tr>
             <tr>
@@ -197,8 +197,8 @@
                 <strong>OpenTelemetry <code>.proto</code> Git-ref diff</strong>
                 <span><code>40cb2e5..d31f7ac</code> · pure Rust, no <code>protoc</code></span>
               </td>
-              <td class="num"><code>225.9 ms</code> · <code>9.7 MB</code> RSS</td>
-              <td><code>2.40x</code> faster than <code>buf breaking 1.76.0</code> (<code>542.1 ms</code>, <code>57.7 MB</code> RSS) with <code>11/11</code> wire-breaking agreement across 8 releases</td>
+              <td class="num"><code>232.6 ms</code> · <code>9.5 MB</code> RSS</td>
+              <td><code>2.48x</code> faster than <code>buf breaking 1.76.0</code> (<code>575.9 ms</code>, <code>57.6 MB</code> RSS) with <code>11/11</code> wire-breaking agreement across 8 releases</td>
             </tr>
           </tbody>
         </table>
@@ -227,7 +227,7 @@
     </section>
   </main>
   <footer class="shell footer">
-    <span>Vimanam v2.7.1 · Apache 2.0</span>
+    <span>Vimanam v2.8.0 · Apache 2.0</span>
     <nav aria-label="Footer navigation">
       <a href="https://vimanam.dev/nasca/">Nasca</a>
       <a href="https://docs.vimanam.dev/vimanam-hearts-lean/">Vimanam ❤️ Lean</a>

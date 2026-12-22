@@ -10,6 +10,8 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-22
+
 **Change ID impact:** existing `ve2_` and `vc2_` IDs are preserved. With
 `--exclude-extension`, facts about types and tags that only excluded operations
 use are no longer reported (#270). When an operation becomes excluded, or stops
@@ -27,7 +29,8 @@ recorded without a name gets its own IDs.
 - Conversion accepts `--exclude-extension KEY=VALUE` (OpenAPI only), as `diff`,
   `history` and `surface` do (#240). It applies to every output mode, including
   `--stats`, `--costs`, `--split` and Skill trees, and generated retrieval
-  commands that render operations repeat it. A filter that matches no operation is reported on stderr.
+  commands that render operations repeat it. A filter that matches no operation
+  is reported on stderr.
 - `--include-operation "METHOD PATH"` and `--include-operation-id ID` keep an
   operation that `--method-filter` would leave out (#240), for example every
   `GET` plus one `POST`. The other filters still apply to it.
@@ -64,8 +67,8 @@ recorded without a name gets its own IDs.
 - `--exclude-extension` in `diff`, `history` and `surface` also takes out the
   component types that only excluded operations use (#270). An internal endpoint
   used to announce itself through a `type_added` fact for its schemas. A type
-  that a remaining operation uses, or that no operation uses, is still compared. A
-  hierarchy with a `discriminator` stays whole when a remaining operation uses
+  that a remaining operation uses, or that no operation uses, is still compared.
+  A hierarchy with a `discriminator` stays whole when a remaining operation uses
   any part of it.
 - `history --refs tags` resolves all tags with two `git` calls instead of
   starting a process for each tag in the repository (#271).
@@ -1551,7 +1554,8 @@ already on `main`; only the version bump was missing.
 - Initial release: OpenAPI 2.0 (Swagger) JSON to Markdown with grouping,
   filtering, sorting, and detail levels
 
-[Unreleased]: https://github.com/noemaforge/vimanam/compare/v2.7.1...HEAD
+[Unreleased]: https://github.com/noemaforge/vimanam/compare/v2.8.0...HEAD
+[2.8.0]: https://github.com/noemaforge/vimanam/compare/v2.7.1...v2.8.0
 [2.7.1]: https://github.com/noemaforge/vimanam/compare/v2.7.0...v2.7.1
 [2.7.0]: https://github.com/noemaforge/vimanam/compare/v2.6.0...v2.7.0
 [2.6.0]: https://github.com/noemaforge/vimanam/compare/v2.5.0...v2.6.0

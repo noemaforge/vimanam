@@ -1,0 +1,99 @@
+---
+title: "Vimanam 2.8.0"
+description: "Leaves internal operations and the types only they use out of conversions and diffs, keeps chosen operations past a method filter, reports vendor extension changes, and speeds up history in repositories with many tags."
+sidebar:
+  label: "2.8.0"
+  order: -5
+---
+
+import { Aside, Badge } from '@astrojs/starlight/components';
+
+Vimanam 2.8.0 was released on 2026-12-22. It is about specs that mix public and internal operations: `--exclude-extension` now works when you convert a spec, and everywhere it works it also takes out the types only the excluded operations use.
+
+Existing `ve2_` entity IDs and `vc2_` change IDs are preserved. Diffs that use `--exclude-extension`, and specs whose shared components refer to one another, can report different findings; see [Before you upgrade](#before-you-upgrade). The Rust library API has breaking changes. See the [2.8.0 changelog](https://github.com/noemaforge/vimanam/blob/main/CHANGELOG.md#280---2026-12-22) for the complete list.
+
+## Rust library API
+
+<Badge text="Breaking change" variant="danger" />
+
+The CLI is unaffected. Code that builds these types as struct literals needs the new fields:
+
+- **`DocConfig`** gained `method_exceptions` and `applied_extension_exclusions`. Set them to `None` and `Vec::new()`.
+- **`ApiDocumentation`** gained `source`. Set it to `SourceText::default()`.
+
+`contract::ChangeKind` has a new variant, `ExtensionChanged`. The enum is `#[non_exhaustive]`, so existing matches keep compiling. The new function `diff::exclude_extensions_pair` filters two documents together. Use it instead of filtering each side on its own, which reports a type as added or removed when it is internal on one side and unused on the other.
+
+## Leave internal operations out of generated docs
+
+<Badge text="New" variant="success" />
+
+Conversion accepts `--exclude-extension KEY=VALUE`, as `diff`, `history` and `surface` already did ([#240](https://github.com/noemaforge/vimanam/issues/240)):
+
+```bash
+vimanam openapi.yaml --exclude-extension x-internal=true --detail full --include-schemas -o api.md
+```
+
+It applies to every output mode, including `--stats`, `--costs`, `--split` and Skill trees. The retrieval commands Vimanam writes into the output repeat the filter, so an agent that follows one gets the same view. A filter that matches no operation is reported on stderr. The flag is OpenAPI only.
+
+## Keep an operation past the method filter
+
+<Badge text="New" variant="success" />
+
+`--include-operation "METHOD PATH"` and `--include-operation-id ID` keep an operation that `--method-filter` would leave out. This documents every `GET` plus one `POST`:
+
+```bash
+vimanam openapi.yaml --method-filter GET --include-operation "POST /search" -o api.md
+```
+
+The other filters still apply to that operation. See [Token budgets & selection](../../llm-context/).
+
+## See when an extension changes
+
+<Badge text="New" variant="success" />
+
+An endpoint going from internal to public used to be reported only if something else on it changed too ([#272](https://github.com/noemaforge/vimanam/issues/272)). Name the extension with `--include-extensions`, and v2 JSON from `diff` and `history` now reports the change itself:
+
+```bash
+vimanam diff old.yaml new.yaml --format json --include-extensions x-internal
+```
+
+The finding is an `extension_changed` fact that carries the value before and after. It is always rated Needs review and never fails `--fail-on-breaking`. See [OpenAPI vendor extensions](../../diff/#openapi-vendor-extensions-x-internal-filtering--metadata).
+
+## `history` in repositories with many tags
+
+<Badge text="Enhancement" variant="note" />
+
+`history --refs tags` started a `git` process for every tag in the repository, including tags outside the range ([#271](https://github.com/noemaforge/vimanam/issues/271)). It now resolves all of them with two. In a generated repository with 2,500 tags, 12 of them in range, a run went from 57.3 to 2.3 seconds. With 100 tags it went from 4.2 to 2.4 seconds. See the [upgrade benchmarks](../../benchmarks/v2-8-vs-v2-7-1/#history-in-repositories-with-many-tags).
+
+## References between shared components
+
+<Badge text="Enhancement" variant="note" />
+
+Three kinds of OpenAPI spec lost part of an operation, in Markdown and in diffs. They are now read in full:
+
+- **A shared component that refers to another one.** A parameter, request body, response or path item under `components` that is itself a `$ref` is followed to the end. Vimanam followed only the first reference, so a request body went missing or a parameter had no name.
+- **Fields beside a path item's `$ref`.** Operations, parameters and servers written next to the `$ref` are kept. When both sides declare the same field, the one nearest the path wins.
+- **Percent-encoded names.** A `$ref` such as `#/parameters/filter%5Bname%5D` finds the parameter named `filter[name]`.
+
+## `--exclude-extension` also excludes types and tags
+
+<Badge text="Behavior change" variant="caution" />
+
+In `diff`, `history` and `surface`, `--exclude-extension` removed the operations but kept their component types, so a new internal endpoint still announced itself through `type_added` facts for its schemas ([#270](https://github.com/noemaforge/vimanam/issues/270)). Types and tags that only excluded operations use are now taken out as well. These stay:
+
+- A type that any remaining operation uses, directly or through another type.
+- A type that no operation uses.
+- Every type in a hierarchy with a `discriminator`, when a remaining operation uses any part of it.
+
+<Aside type="caution" title="Internal subtypes of a public type stay visible">
+  If a public operation returns `Pet`, and `Pet` has a `discriminator`, then an `AdminDog` that extends it is still documented and compared, even if only internal operations use it. A value of type `Pet` may be any of its subtypes, and a spec does not say which ones are internal.
+</Aside>
+
+## Before you upgrade
+
+<Aside type="caution" title="Check CI gates that filter by extension">
+  - **Fewer findings with `--exclude-extension`.** Facts about types and tags that only excluded operations use are gone. An accept entry written for one of them is no longer needed.
+  - **An operation that changes sides.** When an operation becomes excluded, or stops being excluded, between the two specs, the types and tags only it uses are reported as removed or added along with it.
+  - **New findings for some specs.** If your spec uses one of the three reference forms above, operations that were incomplete are now complete, and a diff can report changes it used to miss, including Breaking ones. Expect a one-time change in committed docs.
+  - **Library users.** Add the new fields to struct literals of the types listed above.
+</Aside>
