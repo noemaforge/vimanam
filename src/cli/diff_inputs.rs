@@ -11,6 +11,7 @@ use protox::file::{ChainFileResolver, File as ProtoxFile, FileResolver, GoogleFi
 
 use super::{config::DiffArgs, file_extension, removal_policy::OpenApiEvidence};
 use crate::{
+    diff::ExtensionFilter,
     gitrefs::{MaterializedSpec, Repository},
     models::ApiDocumentation,
     parser::parse_openapi_bytes_observed,
@@ -252,15 +253,19 @@ impl Input {
         compile_with_resolver(resolver, Path::new(&entry_name))
     }
 
+    /// `exclude` is what the caller will filter the document by, which needs
+    /// its source text.
     pub(super) fn parse_openapi(
         &self,
         capture_evidence: bool,
+        exclude: &[ExtensionFilter],
     ) -> Result<(ApiDocumentation, OpenApiEvidence)> {
         let mut evidence = OpenApiEvidence::default();
         let doc = parse_openapi_bytes_observed(
             &self.bytes,
             &file_extension(&self.path),
             Some(&self.path),
+            !exclude.is_empty(),
             |spec| {
                 if capture_evidence {
                     evidence = OpenApiEvidence::read(spec);

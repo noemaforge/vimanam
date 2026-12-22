@@ -819,6 +819,32 @@ fn a_type_used_where_the_typed_document_has_no_field_is_still_used() {
     }
 }
 
+/// Conversion reads the source text for those uses too, from either format.
+#[test]
+fn a_conversion_keeps_a_type_only_the_source_shows_in_use() {
+    for (case, operation, components) in uses_only_the_source_shows() {
+        let mut document = spec(
+            json!([]),
+            json!({"/public": {"post": operation}, "/admin": internal_op("T")}),
+            json!({"T": {"type": "object"}}),
+        );
+        let all = document["components"].as_object_mut().unwrap();
+        all.extend(components.as_object().unwrap().clone());
+
+        let dir = tempfile::tempdir().unwrap();
+        for file in ["spec.json", "spec.yaml"] {
+            let input = write_spec(&dir, file, &document);
+            let args = [
+                &[input.as_str(), "--schema", "T", "--no-report"][..],
+                &EXCLUDE,
+            ]
+            .concat();
+            let (code, _, stderr) = run(&args);
+            assert_eq!(code, 0, "{case}, {file}: T was dropped: {stderr}");
+        }
+    }
+}
+
 /// An operation does not use a shared path parameter that it overrides.
 #[test]
 fn an_overridden_path_parameter_is_not_a_use() {

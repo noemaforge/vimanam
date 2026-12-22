@@ -18,14 +18,19 @@ use crate::utils::{
 /// [`ApiDocumentation`] intermediate representation. On deserialization
 /// failure, re-parses as generic JSON/YAML to produce a targeted error message.
 pub fn parse_openapi<P: AsRef<Path>>(path: P) -> Result<ApiDocumentation> {
-    let path_ref = path.as_ref();
-    let bytes = std::fs::read(path_ref)
-        .with_context(|| format!("Failed to open OpenAPI file: {}", path_ref.display()))?;
-    let extension = path_ref
+    parse_openapi_file(path.as_ref(), true)
+}
+
+/// [`parse_openapi`], keeping the source text only when `keep_source` is set
+/// (see [`parse_openapi_bytes_observed`]).
+pub(crate) fn parse_openapi_file(path: &Path, keep_source: bool) -> Result<ApiDocumentation> {
+    let bytes = std::fs::read(path)
+        .with_context(|| format!("Failed to open OpenAPI file: {}", path.display()))?;
+    let extension = path
         .extension()
         .and_then(|ext| ext.to_str())
         .unwrap_or_default();
-    parse_openapi_bytes(&bytes, extension, Some(path_ref))
+    parse_openapi_bytes_observed(&bytes, extension, Some(path), keep_source, |_| {})
 }
 
 /// Parses an OpenAPI spec from already-read bytes. Callers that also hash the
@@ -39,13 +44,18 @@ pub fn parse_openapi_bytes(
     extension: &str,
     path: Option<&Path>,
 ) -> Result<ApiDocumentation> {
-    parse_openapi_bytes_observed(bytes, extension, path, |_| {})
+    parse_openapi_bytes_observed(bytes, extension, path, true, |_| {})
 }
 
+/// [`parse_openapi_bytes`], calling `observe_source` with the typed spec
+/// before it is flattened. The document keeps a copy of its text only when
+/// `keep_source` is set: it is as large as the input, and only an extension
+/// filter reads it.
 pub(crate) fn parse_openapi_bytes_observed(
     bytes: &[u8],
     extension: &str,
     path: Option<&Path>,
+    keep_source: bool,
     observe_source: impl FnOnce(&OpenApiSpec),
 ) -> Result<ApiDocumentation> {
     let content = std::str::from_utf8(bytes).context("OpenAPI file is not valid UTF-8")?;
@@ -138,14 +148,16 @@ pub(crate) fn parse_openapi_bytes_observed(
         pointer_targets,
         examples,
         declared_services,
-        source: SourceText::new(
-            content,
-            if parsed_as_json {
+        source: if keep_source {
+            let syntax = if parsed_as_json {
                 SourceSyntax::Json
             } else {
                 SourceSyntax::Yaml
-            },
-        ),
+            };
+            SourceText::new(content, syntax)
+        } else {
+            SourceText::default()
+        },
     })
 }
 
@@ -835,6 +847,18 @@ fn extract_examples(spec: &mut OpenApiSpec) -> IndexMap<String, Example> {
 mod tests {
     use super::*;
     use std::assert_matches;
+
+    /// The copy is as large as the input, so it is made only on request;
+    /// library callers always get it, since they may filter later.
+    #[test]
+    fn the_source_text_is_kept_only_when_asked_for() {
+        let spec = br#"{"openapi": "3.0.3", "info": {"title": "T", "version": "1"}, "paths": {}}"#;
+        let parse = |keep| parse_openapi_bytes_observed(spec, "json", None, keep, |_| {}).unwrap();
+        assert!(parse(true).source.read().is_some());
+        assert!(parse(false).source.read().is_none());
+        let library = parse_openapi_bytes(spec, "json", None).unwrap();
+        assert!(library.source.read().is_some());
+    }
 
     #[test]
     fn test_parse_non_existent_file() {

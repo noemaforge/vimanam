@@ -5,7 +5,7 @@ mod config;
 mod diff_inputs;
 mod history;
 mod removal_policy;
-use crate::{costs, diff, markdown, parser, report, selection, stats};
+use crate::{costs, diff, markdown, report, selection, stats};
 pub use config::Cli;
 
 use std::fs::File;
@@ -19,7 +19,6 @@ use log::info;
 use self::config::{Commands, DiffArgs, DiffFormatArg, SurfaceArgs, build_config};
 use crate::markdown::generate_markdown_with_notices;
 use crate::models::{ApiDocumentation, DocConfig};
-use parser::parse_openapi;
 
 /// Writes the documentation and, unless `--no-report` was given, the spec
 /// hygiene report after it. Both the file and stdout paths go through here so
@@ -274,8 +273,8 @@ fn run_diff<W: Write>(
     }
 
     let mature_notice = policy.is_some_and(removal_policy::Notice::mature);
-    let (old_parsed, old_evidence) = old_input.parse_openapi(mature_notice)?;
-    let (new_parsed, new_evidence) = new_input.parse_openapi(mature_notice)?;
+    let (old_parsed, old_evidence) = old_input.parse_openapi(mature_notice, &exclude_extensions)?;
+    let (new_parsed, new_evidence) = new_input.parse_openapi(mature_notice, &exclude_extensions)?;
     let (old, new) = diff::exclude_extensions_pair(&old_parsed, &new_parsed, &exclude_extensions);
 
     // The v1 JSON contract keeps exact matching so its bytes and IDs never
@@ -781,7 +780,7 @@ fn run_surface<W: Write>(
         let document = input.protobuf(&args.proto_paths)?;
         (crate::contract::protobuf::adapt(&document), Vec::new())
     } else {
-        let (parsed, _) = input.parse_openapi(false)?;
+        let (parsed, _) = input.parse_openapi(false, &exclude_filters)?;
         let filtered = diff::exclude_extensions(&parsed, &exclude_filters);
         let contract = crate::contract::openapi::adapt_with_extensions(&filtered, &include_names);
         let warnings = filtered
@@ -926,15 +925,23 @@ fn parse_input(
             &cli.proto_paths,
         )?)
     } else {
+        // Only an extension filter reads the text back.
+        let keep_source = !cli.exclude_extensions.is_empty();
         match json_bytes {
             Some(bytes) => {
                 let extension = input
                     .extension()
                     .and_then(|extension| extension.to_str())
                     .unwrap_or_default();
-                crate::parser::parse_openapi_bytes(bytes, extension, Some(input))
+                crate::parser::parse_openapi_bytes_observed(
+                    bytes,
+                    extension,
+                    Some(input),
+                    keep_source,
+                    |_| {},
+                )
             }
-            None => parse_openapi(input),
+            None => crate::parser::parse_openapi_file(input, keep_source),
         }
         .with_context(|| format!("Failed to parse OpenAPI file: {input:?}"))?
     };
