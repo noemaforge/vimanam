@@ -311,7 +311,7 @@ outputs are byte-identical between the two versions. Medians were 6.34→6.45 ms
 
 2.8.0 adds extension filtering to conversion and changes how shared OpenAPI
 components that refer to one another are read. The captures compare the
-published 2.7.1 build (the same binary, by SHA-256, as the 2.7.1 candidate
+2.7.1 release build (the same binary, by SHA-256, as the 2.7.1 candidate
 above) with the 2.8.0 release build, on the same macOS ARM64 machine with Rust
 1.96.1, Hyperfine 2.0.0 and the same pinned corpus revisions. oasdiff moved
 from 1.45.0 to 1.46.0 and openapi-changes from 0.4.4 to 0.5.0. Run the captures

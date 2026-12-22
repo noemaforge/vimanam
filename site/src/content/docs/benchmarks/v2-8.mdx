@@ -3,7 +3,7 @@ title: "v2.8.0 render and context benchmarks"
 description: "Full-render latency, CPU instructions, peak memory, and o200k_base token counts for Vimanam 2.8.0 against 2.7.1."
 ---
 
-v2.8.0 adds extension filtering to conversion and follows chains of references between shared OpenAPI components. A spec that uses neither renders as before: output is byte-identical to v2.7.1 on all 14 benchmark inputs, token counts are unchanged, and CPU instructions and peak memory match. See the [upgrade comparison](../v2-8-vs-v2-7-1/) for `diff` and `history` timings.
+v2.8.0 adds extension filtering to conversion and resolves three OpenAPI reference forms that v2.7.1 read incompletely: a shared component that is itself a `$ref`, fields beside a path item's `$ref`, and percent-encoded component names. A spec that uses none of these renders as before: output is byte-identical to v2.7.1 on all 14 benchmark inputs, token counts are unchanged, and CPU instructions and peak memory match. See the [upgrade comparison](../v2-8-vs-v2-7-1/) for `diff` and `history` timings.
 
 ## Full Markdown renders
 

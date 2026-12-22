@@ -33,7 +33,7 @@ Conversion accepts `--exclude-extension KEY=VALUE`, as `diff`, `history` and `su
 vimanam openapi.yaml --exclude-extension x-internal=true --detail full --include-schemas -o api.md
 ```
 
-It applies to every output mode, including `--stats`, `--costs`, `--split` and Skill trees. The retrieval commands Vimanam writes into the output repeat the filter, so an agent that follows one gets the same view. A filter that matches no operation is reported on stderr. The flag is OpenAPI only.
+It applies to every output mode, including `--stats`, `--costs`, `--split` and Skill trees. The retrieval commands Vimanam writes into the output repeat the filter when they render operations, so an agent that follows one does not bring an excluded operation back. A filter that matches no operation is reported on stderr. The flag is OpenAPI only.
 
 ## Keep an operation past the method filter
 
@@ -51,7 +51,7 @@ The other filters still apply to that operation. See [Token budgets & selection]
 
 <Badge text="New" variant="success" />
 
-An endpoint going from internal to public used to be reported only if something else on it changed too ([#272](https://github.com/noemaforge/vimanam/issues/272)). Name the extension with `--include-extensions`, and v2 JSON from `diff` and `history` now reports the change itself:
+Without `--exclude-extension`, an endpoint going from internal to public used to be reported only if something else on it changed too ([#272](https://github.com/noemaforge/vimanam/issues/272)). Name the extension with `--include-extensions`, and v2 JSON from `diff` and `history` now reports the change itself:
 
 ```bash
 vimanam diff old.yaml new.yaml --format json --include-extensions x-internal
@@ -86,7 +86,7 @@ In `diff`, `history` and `surface`, `--exclude-extension` removed the operations
 - Every type in a hierarchy with a `discriminator`, when a remaining operation uses any part of it.
 
 <Aside type="caution" title="Internal subtypes of a public type stay visible">
-  If a public operation returns `Pet`, and `Pet` has a `discriminator`, then an `AdminDog` that extends it is still documented and compared, even if only internal operations use it. A value of type `Pet` may be any of its subtypes, and a spec does not say which ones are internal.
+  If a public operation returns `Pet`, and `Pet` has a `discriminator`, then an `AdminDog` that extends it is still compared, and `--schema AdminDog` still renders it, even if only internal operations use it. A value of type `Pet` may be any of its subtypes, and a spec does not say which ones are internal.
 </Aside>
 
 ## Before you upgrade

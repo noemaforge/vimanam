@@ -119,7 +119,7 @@ All **`8 / 8`** cases match `buf 1.76.0` WIRE and FILE verdicts (`FIELD_SAME_TYP
 
 ## Accuracy on public release histories
 
-These checks cover `31` pairs across three formats and compare every tool's findings against structural ground truth computed directly from the specs. Every Vimanam, oasdiff, graphql-inspector and buf figure in this section matches the 2.7.1 page. Only the openapi-changes breaking counts changed. Earlier evaluation of the opt-in `--deprecation-notice-days` policy (`#211`) across these histories is documented in the [deprecation policy evaluation](https://github.com/noemaforge/vimanam/blob/main/docs/deprecation-removal-policy.md#accuracy-checks-on-pinned-release-histories).
+These checks cover `31` pairs across three formats. On the Stripe and GraphQL pairs, the findings of Vimanam, oasdiff and graphql-inspector are compared against structural ground truth computed directly from the specs; openapi-changes is compared by its change counts. On the Protobuf pairs, Vimanam and buf are compared with each other. Every Vimanam, oasdiff, graphql-inspector and buf figure in this section matches the 2.7.1 page. Only the openapi-changes breaking counts changed. Earlier evaluation of the opt-in `--deprecation-notice-days` policy (`#211`) across these histories is documented in the [deprecation policy evaluation](https://github.com/noemaforge/vimanam/blob/main/docs/deprecation-removal-policy.md#accuracy-checks-on-pinned-release-histories).
 
 ### 1. Stripe OpenAPI (`15` release pairs): Vimanam Contract v1 & Contract v2 vs `oasdiff 1.46.0` and `openapi-changes 0.5.0`
 

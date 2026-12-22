@@ -36,9 +36,9 @@ recorded without a name gets its own IDs.
   `GET` plus one `POST`. The other filters still apply to it.
 - `diff --format json` and `history` with `--include-extensions KEY` report an
   `extension_changed` review fact, with before and after values, when a named
-  extension's value changed on an existing operation (#272). Before, an endpoint
-  going from internal to public was reported only if something else on it changed
-  too. It never fails `--fail-on-breaking`.
+  extension's value changed on an existing operation (#272). Before, without
+  `--exclude-extension`, an endpoint going from internal to public was reported
+  only if something else on it changed too. It never fails `--fail-on-breaking`.
 - Library: `diff::exclude_extensions_pair` filters two documents together, and
   the `#[non_exhaustive]` `contract::ChangeKind` has a new variant,
   `ExtensionChanged`, which `contract::openapi::diff_with_extensions` and
