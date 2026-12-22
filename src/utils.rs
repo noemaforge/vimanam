@@ -29,17 +29,20 @@ pub(crate) fn resolve_ref(
     spec_json: &serde_json::Value,
     reference: &str,
 ) -> Option<serde_json::Value> {
-    if !reference.starts_with("#/") {
-        return None; // We only support internal references for now
-    }
+    lookup_ref(spec_json, reference).cloned()
+}
 
-    // Remove the #/ prefix
-    let path = &reference[2..];
-    let components = path.split('/');
+/// [`resolve_ref`] without copying the target.
+fn lookup_ref<'a>(
+    spec_json: &'a serde_json::Value,
+    reference: &str,
+) -> Option<&'a serde_json::Value> {
+    // We only support internal references for now
+    let path = reference.strip_prefix("#/")?;
 
     // Navigate the path
     let mut current = spec_json;
-    for component in components {
+    for component in path.split('/') {
         // Handle escaped JSON pointer components
         let unescaped = decode_json_pointer_token(component);
 
@@ -53,7 +56,135 @@ pub(crate) fn resolve_ref(
         };
     }
 
-    Some(current.clone())
+    Some(current)
+}
+
+/// The parameter, request body, response or path item `reference` names. It is
+/// a URI fragment, so characters such as `{` or a space are percent-encoded in
+/// it; a name that literally contains the encoded form wins.
+pub(crate) fn lookup_component<'a>(
+    spec_json: &'a serde_json::Value,
+    reference: &str,
+) -> Option<&'a serde_json::Value> {
+    lookup_ref(spec_json, reference).or_else(|| lookup_ref(spec_json, &percent_decoded(reference)?))
+}
+
+/// `text` with its `%XX` escapes decoded, `None` when it has none or they do
+/// not decode to UTF-8.
+pub(crate) fn percent_decoded(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    let hex = |at: usize| {
+        bytes
+            .get(at)
+            .and_then(|byte| char::from(*byte).to_digit(16))
+    };
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        if bytes[at] == b'%'
+            && let (Some(high), Some(low)) = (hex(at + 1), hex(at + 2))
+        {
+            decoded.push((high * 16 + low) as u8);
+            at += 3;
+        } else {
+            decoded.push(bytes[at]);
+            at += 1;
+        }
+    }
+    if decoded.len() == bytes.len() {
+        return None;
+    }
+    String::from_utf8(decoded).ok()
+}
+
+/// A resolved parameter, request body or response, with the `summary` and
+/// `description` written beside the references that led to it.
+struct Resolved<T> {
+    target: T,
+    summary: Option<String>,
+    description: Option<String>,
+}
+
+/// Resolves a Reference Object. The component may itself be one
+/// (`components.requestBodies.A: {$ref: .../B}`), so the chain is followed to
+/// the component it ends at; of the texts on the way, the one nearest the use
+/// is kept. A chain that dangles, loops or ends at something that is not a `T`
+/// gives its first target, as written.
+fn resolve_component<'a, T: serde::Deserialize<'a>>(
+    spec_json: &'a serde_json::Value,
+    reference: &str,
+) -> Option<Resolved<T>> {
+    let first = lookup_component(spec_json, reference)?;
+    let end = follow_references(spec_json, reference, first);
+    end.and_then(|(target, summary, description)| {
+        Some(Resolved {
+            target: T::deserialize(target).ok()?,
+            summary,
+            description,
+        })
+    })
+    .or_else(|| {
+        Some(Resolved {
+            target: T::deserialize(first).ok()?,
+            summary: None,
+            description: None,
+        })
+    })
+}
+
+/// Whether the component `target`, reached through `reference`, only stands for
+/// `next`. One that declares fields of its own beside a `$ref` to something
+/// other than its like is a component with a misplaced `$ref` (a parameter's
+/// schema belongs under `schema`), and those fields are what it says.
+fn continues_chain(reference: &str, target: &serde_json::Value, next: &str) -> bool {
+    let decode = |text: &str| percent_decoded(text).unwrap_or_else(|| text.to_owned());
+    let (reference, next) = (decode(reference), decode(next));
+    let is_schema = ["#/components/schemas/", "#/definitions/"]
+        .iter()
+        .any(|schemas| next.starts_with(schemas));
+    if is_schema {
+        return false;
+    }
+    let section = |text: &str| text.rsplit_once('/').map(|(section, _)| section.to_owned());
+    if section(&reference) == section(&next) {
+        return true;
+    }
+    target.as_object().is_some_and(|fields| {
+        fields.keys().all(|key| {
+            matches!(key.as_str(), "$ref" | "summary" | "description") || key.starts_with("x-")
+        })
+    })
+}
+
+type ChainEnd<'a> = (&'a serde_json::Value, Option<String>, Option<String>);
+
+fn follow_references<'a>(
+    spec_json: &'a serde_json::Value,
+    reference: &str,
+    mut target: &'a serde_json::Value,
+) -> Option<ChainEnd<'a>> {
+    let text = |target: &serde_json::Value, key: &str| {
+        target
+            .get(key)
+            .and_then(|text| text.as_str())
+            .map(str::to_owned)
+    };
+    let (mut summary, mut description) = (None, None);
+    let mut seen = std::collections::HashSet::new();
+    let mut current = reference;
+    while let Some(next) = target.get("$ref").and_then(serde_json::Value::as_str) {
+        if !continues_chain(current, target, next) {
+            break;
+        }
+        if next == reference || !seen.insert(next) {
+            return None;
+        }
+        summary = summary.or_else(|| text(target, "summary"));
+        description = description.or_else(|| text(target, "description"));
+        target = lookup_component(spec_json, next)?;
+        current = next;
+    }
+    Some((target, summary, description))
 }
 
 /// Resolves a parameter that may be a `$ref` into `components/parameters`,
@@ -70,15 +201,13 @@ pub(crate) fn resolve_parameter_ref(
     let Some(reference) = &parameter.reference else {
         return Some(parameter.clone());
     };
-    let mut resolved =
-        serde_json::from_value::<Parameter>(resolve_ref(spec_json, reference)?).ok()?;
-    if parameter.description.is_some() {
-        resolved.description.clone_from(&parameter.description);
-    }
-    if parameter.summary.is_some() {
-        resolved.summary.clone_from(&parameter.summary);
-    }
-    Some(resolved)
+    let resolved = resolve_component::<Parameter>(spec_json, reference)?;
+    let mut target = resolved.target;
+    let summary = parameter.summary.clone().or(resolved.summary);
+    let description = parameter.description.clone().or(resolved.description);
+    target.summary = summary.or(target.summary);
+    target.description = description.or(target.description);
+    Some(target)
 }
 
 /// Resolves a response that may be a `$ref` into `components/responses`,
@@ -92,15 +221,13 @@ pub(crate) fn resolve_response_ref(
     let Some(reference) = &response.reference else {
         return Some(response.clone());
     };
-    let mut resolved =
-        serde_json::from_value::<Response>(resolve_ref(spec_json, reference)?).ok()?;
-    if response.description.is_some() {
-        resolved.description.clone_from(&response.description);
-    }
-    if response.summary.is_some() {
-        resolved.summary.clone_from(&response.summary);
-    }
-    Some(resolved)
+    let resolved = resolve_component::<Response>(spec_json, reference)?;
+    let mut target = resolved.target;
+    let summary = response.summary.clone().or(resolved.summary);
+    let description = response.description.clone().or(resolved.description);
+    target.summary = summary.or(target.summary);
+    target.description = description.or(target.description);
+    Some(target)
 }
 
 /// Resolves a request body that may itself be a `$ref` into
@@ -115,39 +242,48 @@ pub(crate) fn resolve_request_body_ref(
     let Some(reference) = &request_body.reference else {
         return Some(request_body.clone());
     };
-    let mut resolved =
-        serde_json::from_value::<RequestBody>(resolve_ref(spec_json, reference)?).ok()?;
-    if request_body.description.is_some() {
-        resolved.description.clone_from(&request_body.description);
-    }
-    if request_body.summary.is_some() {
-        resolved.summary.clone_from(&request_body.summary);
-    }
-    Some(resolved)
+    let resolved = resolve_component::<RequestBody>(spec_json, reference)?;
+    let mut target = resolved.target;
+    let summary = request_body.summary.clone().or(resolved.summary);
+    let description = request_body.description.clone().or(resolved.description);
+    target.summary = summary.or(target.summary);
+    target.description = description.or(target.description);
+    Some(target)
 }
 
 /// Resolves a path item that may be a `$ref` into `components/pathItems`.
 ///
-/// Returns `Some(item)` for an inline item (no `$ref`) or a successfully resolved
-/// reference, and `None` only when a `$ref` is present but cannot be resolved — so
-/// the caller can warn and skip rather than silently emitting an empty path item.
-/// `summary` and `description` siblings override the target's.
+/// A path item is not a Reference Object: its `$ref` is a field like any
+/// other, and OpenAPI leaves only a field declared on both sides undefined. So
+/// the operations, parameters and texts beside each `$ref` are kept, and of two
+/// that collide the one nearest the use wins ([`PathItem::merge_target`]).
+///
+/// Returns `None` only when a `$ref` cannot be resolved and nothing is written
+/// beside it, so the caller can warn and skip rather than silently emitting an
+/// empty path item. A `reference` left in the result did not resolve.
 pub(crate) fn resolve_path_item_ref(
     spec_json: &serde_json::Value,
     path_item: &PathItem,
 ) -> Option<PathItem> {
-    let Some(reference) = &path_item.reference else {
-        return Some(path_item.clone());
-    };
-    let mut resolved =
-        serde_json::from_value::<PathItem>(resolve_ref(spec_json, reference)?).ok()?;
-    if path_item.description.is_some() {
-        resolved.description.clone_from(&path_item.description);
+    let mut item = path_item.clone();
+    let mut seen = std::collections::HashSet::new();
+    while let Some(reference) = item.reference.take() {
+        let target = seen
+            .insert(reference.clone())
+            .then(|| lookup_component(spec_json, &reference))
+            .flatten()
+            .and_then(|target| <PathItem as serde::Deserialize>::deserialize(target).ok());
+        match target {
+            Some(target) => item.merge_target(target),
+            None => {
+                let resolved_any = seen.len() > 1;
+                let declares_any = item.operations().iter().any(|(_, op)| op.is_some());
+                item.reference = Some(reference);
+                return (resolved_any || declares_any).then_some(item);
+            }
+        }
     }
-    if path_item.summary.is_some() {
-        resolved.summary.clone_from(&path_item.summary);
-    }
-    Some(resolved)
+    Some(item)
 }
 
 /// Looks up a schema by `$ref`: a declared component (the OpenAPI 3 form
@@ -549,6 +685,7 @@ mod tests {
             pointer_targets: IndexMap::new(),
             examples: IndexMap::new(),
             declared_services: indexmap::IndexSet::new(),
+            source: Default::default(),
         }
     }
 

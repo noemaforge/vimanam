@@ -671,7 +671,8 @@ fn diff_report_descriptions_accept_report_extension_and_gitref_flags() {
     assert_eq!(deltas_off["deltas"], deltas_on["deltas"]);
 
     // --include-extensions attaches metadata to operation-scoped description
-    // facts only, without changing IDs.
+    // facts only, without changing IDs, and adds its own fact for the changed
+    // extension (#272).
     let ext_old = json!({
         "openapi": "3.0.3",
         "info": {"title": "Ext", "version": "1"},
@@ -714,6 +715,7 @@ fn diff_report_descriptions_accept_report_extension_and_gitref_flags() {
         .as_array()
         .unwrap()
         .iter()
+        .filter(|change| change["kind"] != "extension_changed")
         .map(|change| {
             let mut change = change.clone();
             change.as_object_mut().unwrap().remove("extensions");

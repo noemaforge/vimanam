@@ -115,7 +115,13 @@ mod unparsed;
 mod value;
 
 pub use deltas::{Deltas, compute_deltas};
-pub use extensions::{ExtensionFilter, exclude_extensions};
+#[cfg(feature = "cli")]
+pub(crate) use extensions::exclude_extensions_in_place;
+pub use extensions::{ExtensionFilter, exclude_extensions, exclude_extensions_pair};
+#[cfg(feature = "cli")]
+pub(crate) use extensions::{
+    UsageCache, exclude_extensions_cached, exclude_extensions_pair_cached,
+};
 #[cfg(test)]
 pub(crate) use media::media_key;
 #[cfg(feature = "openapi")]

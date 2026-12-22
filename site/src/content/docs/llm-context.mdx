@@ -67,6 +67,8 @@ Behavior rules for exact selectors:
 - `--operation` matches `METHOD` case-insensitively and the path template byte for byte (Swagger 2 `basePath` excluded).
 - Both flags repeat and combine as a union, then intersect with `--service-filter`, `--path-filter`, `--method-filter`, and `--exclude-deprecated`.
 - Any selector that matches nothing in the spec exits with status `1` and suggests the closest valid operation name.
+- `--include-operation` and `--include-operation-id` widen instead of narrow: with `--method-filter GET --include-operation "POST /search"`, the output holds every `GET` plus that one `POST`. Only `--method-filter` is widened; the other filters still apply.
+- `--exclude-extension x-internal=true` (OpenAPI) drops matching operations with the types and tags only they use. Selecting something it removed is an error.
 - Use `--flat` to render multi-tag operations once instead of repeating them under each service heading.
 
 ## Read named schemas and subtrees directly

@@ -758,6 +758,7 @@ mod tests {
                 .collect(),
             examples: IndexMap::new(),
             declared_services: indexmap::IndexSet::new(),
+            source: Default::default(),
         }
     }
 

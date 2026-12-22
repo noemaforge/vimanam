@@ -10,6 +10,77 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
 
 ## [Unreleased]
 
+**Change ID impact:** existing `ve2_` and `vc2_` IDs are preserved. With
+`--exclude-extension`, facts about types and tags that only excluded operations
+use are no longer reported (#270). When an operation becomes excluded, or stops
+being excluded, between the two specs, the types and tags only it uses are now
+reported as removed or added along with it, under IDs that did not appear
+before. `--include-extensions` adds `extension_changed` facts with IDs of their
+own (#272). Three kinds of spec now yield complete operations (see Fixed), so
+entities and facts that were missing appear: a shared parameter, request body,
+response or path item that is itself a `$ref`, one whose name is percent-encoded
+in the `$ref`, and a path item with fields beside its `$ref`. A parameter once
+recorded without a name gets its own IDs.
+
+### Added
+
+- Conversion accepts `--exclude-extension KEY=VALUE` (OpenAPI only), as `diff`,
+  `history` and `surface` do (#240). It applies to every output mode, including
+  `--stats`, `--costs`, `--split` and Skill trees, and generated retrieval
+  commands that render operations repeat it. A filter that matches no operation is reported on stderr.
+- `--include-operation "METHOD PATH"` and `--include-operation-id ID` keep an
+  operation that `--method-filter` would leave out (#240), for example every
+  `GET` plus one `POST`. The other filters still apply to it.
+- `diff --format json` and `history` with `--include-extensions KEY` report an
+  `extension_changed` review fact, with before and after values, when a named
+  extension's value changed on an existing operation (#272). Before, an endpoint
+  going from internal to public was reported only if something else on it changed
+  too. It never fails `--fail-on-breaking`.
+- Library: `diff::exclude_extensions_pair` filters two documents together, and
+  the `#[non_exhaustive]` `contract::ChangeKind` has a new variant,
+  `ExtensionChanged`, which `contract::openapi::diff_with_extensions` and
+  `contract::json::openapi_with_extensions` now emit for the named keys.
+
+### Library API breaks
+
+- `DocConfig` gained `method_exceptions: Option<OperationSelector>` and
+  `applied_extension_exclusions: Vec<String>` (new fields on a
+  non-`#[non_exhaustive]` struct). Set them to `None` and `Vec::new()` in struct
+  literals to keep the previous behaviour.
+- `ApiDocumentation` gained `source: SourceText`, the text it was parsed from,
+  which `diff::exclude_extensions` searches for references. Set it to
+  `SourceText::default()` in struct literals.
+- `Cli` gained `include_operations`, `include_operation_ids` and
+  `exclude_extensions` (listed even though `cli` is `#[doc(hidden)]`).
+
+### Changed
+
+- `--exclude-extension` also drops a tag declared at the top level when only
+  excluded operations use it. Declared tags no operation uses stay. An untagged
+  operation does not keep the tag: it moves to the first one that is left.
+
+### Fixed
+
+- `--exclude-extension` in `diff`, `history` and `surface` also takes out the
+  component types that only excluded operations use (#270). An internal endpoint
+  used to announce itself through a `type_added` fact for its schemas. A type
+  that a remaining operation uses, or that no operation uses, is still compared. A
+  hierarchy with a `discriminator` stays whole when a remaining operation uses
+  any part of it.
+- `history --refs tags` resolves all tags with two `git` calls instead of
+  starting a process for each tag in the repository (#271).
+- A parameter, request body, response or path item under `components` that is
+  itself a `$ref` to another one is followed to the end. Only the first
+  reference was, so the operation lost its request body, showed a parameter
+  without a name or a response without a type, and a path item was left out.
+- Operations, parameters and servers written beside the `$ref` of a path item
+  are kept, as OpenAPI allows. They were ignored, so `diff` could not report
+  their removal. When both sides declare the same field, the one nearest the
+  path wins.
+- A `$ref` to a parameter, request body, response or path item whose name is
+  percent-encoded (`#/parameters/filter%5Bname%5D`) resolves. The parameter,
+  body, response or path was left out or empty.
+
 ## [2.7.1] - 2026-12-17
 
 **Change ID impact:** existing `ve2_` IDs are preserved. The facts the first two

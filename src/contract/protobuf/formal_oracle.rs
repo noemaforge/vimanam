@@ -73,6 +73,7 @@ variants!(
     PaginationChanged,
     DescriptionChanged,
     EnumValueDescriptionChanged,
+    ExtensionChanged,
     WireIdentityChanged,
     ResultAdded,
     ResultRemoved,

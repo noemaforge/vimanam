@@ -6,6 +6,7 @@ use std::num::NonZeroU32;
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail, ensure};
+use indexmap::IndexMap;
 use serde::Serialize;
 
 use super::config::{BreakingArg, DiffFormatArg, HistoryArgs};
@@ -80,6 +81,7 @@ enum ParsedSpec {
     OpenApi {
         unfiltered: Box<ApiDocumentation>,
         filtered: Box<ApiDocumentation>,
+        usage: diff::UsageCache,
         evidence: Option<OpenApiEvidence>,
     },
     Protobuf(contract::protobuf::Document),
@@ -90,6 +92,9 @@ struct PairResult {
     changes: Vec<Change>,
     old_contract: Contract,
     new_contract: Contract,
+    /// Names of the definitions compared as written on each side (OpenAPI).
+    old_unparsed: Vec<String>,
+    new_unparsed: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -247,6 +252,7 @@ fn pair_diff(
     new_time: i64,
     args: &HistoryArgs,
     options: DiffOptions,
+    exclude_filters: &[diff::ExtensionFilter],
     include_extensions: &[String],
 ) -> Result<PairResult> {
     let notice = match args.deprecation_notice_days {
@@ -261,15 +267,25 @@ fn pair_diff(
         (
             ParsedSpec::OpenApi {
                 unfiltered: old_unfiltered,
-                filtered: old_filtered,
+                usage: old_usage,
                 evidence: old_evidence,
+                ..
             },
             ParsedSpec::OpenApi {
                 unfiltered: new_unfiltered,
-                filtered: new_filtered,
+                usage: new_usage,
                 evidence: new_evidence,
+                ..
             },
         ) => {
+            // What is internal depends on both sides, so each pair is filtered
+            // together, exactly as `vimanam diff` does.
+            let (old_filtered, new_filtered) = diff::exclude_extensions_pair_cached(
+                (old_unfiltered, old_usage),
+                (new_unfiltered, new_usage),
+                exclude_filters,
+            );
+            let (old_filtered, new_filtered) = (&*old_filtered, &*new_filtered);
             let matching = if args.exact_paths {
                 diff::EndpointMatching::Exact
             } else {
@@ -317,6 +333,8 @@ fn pair_diff(
                 changes,
                 old_contract: old_side.contract,
                 new_contract: new_side.contract,
+                old_unparsed: old_filtered.unparsed_schemas.keys().cloned().collect(),
+                new_unparsed: new_filtered.unparsed_schemas.keys().cloned().collect(),
             })
         }
         (ParsedSpec::Protobuf(old_doc), ParsedSpec::Protobuf(new_doc)) => {
@@ -337,6 +355,8 @@ fn pair_diff(
                 changes,
                 old_contract: old_side.contract,
                 new_contract: new_side.contract,
+                old_unparsed: Vec::new(),
+                new_unparsed: Vec::new(),
             })
         }
         (ParsedSpec::Graphql(old_doc), ParsedSpec::Graphql(new_doc)) => {
@@ -358,6 +378,8 @@ fn pair_diff(
                 changes,
                 old_contract: old_side.contract,
                 new_contract: new_side.contract,
+                old_unparsed: Vec::new(),
+                new_unparsed: Vec::new(),
             })
         }
         _ => bail!("Cannot compare different contract formats"),
@@ -675,6 +697,9 @@ fn run_history_in<W: Write>(
     };
     let capture_evidence = args.deprecation_notice_days.is_some();
     let mut parsed: Vec<Option<ParsedSpec>> = (0..points.len()).map(|_| None).collect();
+    // Unparsed definitions to warn about once a comparison shows them: what is
+    // internal depends on both of its sides (`exclude_extensions_pair`).
+    let mut unwarned: Vec<IndexMap<String, String>> = vec![IndexMap::new(); points.len()];
     for i in 0..points.len() {
         if points[i].error.is_some() {
             continue;
@@ -695,22 +720,30 @@ fn run_history_in<W: Write>(
         let result: Result<ParsedSpec> = match format {
             SpecFormat::OpenApi => match input.parse_openapi(capture_evidence) {
                 Ok((unfiltered, evidence)) => {
-                    for (name, entry) in &unfiltered.unparsed_schemas {
+                    let usage = diff::UsageCache::default();
+                    let filtered =
+                        diff::exclude_extensions_cached(&unfiltered, &exclude_filters, &usage)
+                            .into_owned();
+                    for (name, entry) in &filtered.unparsed_schemas {
                         let definition = diff::UnparsedDefinition {
                             old: false,
                             name: name.clone(),
                             error: entry.error.clone(),
                         };
-                        notice(&format!(
+                        let text = format!(
                             "vimanam: history: {}: warning: {definition}",
                             points[i].meta.reference
-                        ));
+                        );
+                        if exclude_filters.is_empty() {
+                            notice(&text);
+                        } else {
+                            unwarned[i].insert(name.clone(), text);
+                        }
                     }
-                    let filtered =
-                        diff::exclude_extensions(&unfiltered, &exclude_filters).into_owned();
                     Ok(ParsedSpec::OpenApi {
                         unfiltered: Box::new(unfiltered),
                         filtered: Box::new(filtered),
+                        usage,
                         evidence: if capture_evidence {
                             Some(evidence)
                         } else {
@@ -761,6 +794,7 @@ fn run_history_in<W: Write>(
     let mut steps: Vec<HistoryStep> = Vec::with_capacity(points.len());
     let mut first_seen_all: BTreeMap<String, FirstSeen> = BTreeMap::new();
     let mut baseline: Option<usize> = None;
+    let mut compared = vec![false; points.len()];
     for i in 0..points.len() {
         notice(&format!(
             "vimanam: history: {}/{} {} ({})",
@@ -843,6 +877,7 @@ fn run_history_in<W: Write>(
             points[i].meta.time,
             args,
             options,
+            &exclude_filters,
             &include_extensions,
         ) {
             Ok(pair) => pair,
@@ -862,6 +897,15 @@ fn run_history_in<W: Write>(
                 continue;
             }
         };
+        compared[prev] = true;
+        compared[i] = true;
+        for (point, names) in [(prev, &pair.old_unparsed), (i, &pair.new_unparsed)] {
+            for name in names {
+                if let Some(text) = unwarned[point].shift_remove(name) {
+                    notice(&text);
+                }
+            }
+        }
         for change in &pair.changes {
             first_seen_all
                 .entry(change.id.clone())
@@ -890,6 +934,12 @@ fn run_history_in<W: Write>(
             None,
         ));
         baseline = Some(i);
+    }
+    // A point in no comparison is warned about as it stands.
+    for (texts, compared) in unwarned.iter().zip(compared) {
+        if !compared {
+            texts.values().for_each(|text| notice(text));
+        }
     }
 
     let emitted: Vec<HistoryStep> = steps

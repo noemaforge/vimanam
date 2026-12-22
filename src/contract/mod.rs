@@ -210,6 +210,9 @@ pub enum ChangeKind {
     DescriptionChanged,
     /// A per-value enum description changed (opt-in `--report-descriptions`).
     EnumValueDescriptionChanged,
+    /// The value of a vendor extension named by `--include-extensions` changed
+    /// on an operation (opt-in).
+    ExtensionChanged,
     /// Wire or transport identity changed.
     WireIdentityChanged,
     /// A result variant appeared.
@@ -249,6 +252,7 @@ impl ChangeKind {
             ChangeKind::PaginationChanged => "pagination_changed",
             ChangeKind::DescriptionChanged => "description_changed",
             ChangeKind::EnumValueDescriptionChanged => "enum_value_description_changed",
+            ChangeKind::ExtensionChanged => "extension_changed",
             ChangeKind::WireIdentityChanged => "wire_identity_changed",
             ChangeKind::ResultAdded => "result_added",
             ChangeKind::ResultRemoved => "result_removed",
@@ -1014,6 +1018,7 @@ mod tests {
             ChangeKind::PaginationChanged,
             ChangeKind::DescriptionChanged,
             ChangeKind::EnumValueDescriptionChanged,
+            ChangeKind::ExtensionChanged,
             ChangeKind::WireIdentityChanged,
             ChangeKind::ResultAdded,
             ChangeKind::ResultRemoved,

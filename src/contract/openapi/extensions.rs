@@ -1,5 +1,6 @@
 //! `x-*` vendor-extension selection and attachment (`--include-extensions`).
 
+use super::surface::{escape, native, operation_coordinate};
 use crate::contract::*;
 use crate::{ApiDocumentation, Endpoint};
 use std::collections::HashMap;
@@ -21,6 +22,74 @@ pub(super) fn select_extensions(
         }
     }
     selected
+}
+
+/// One review fact per named extension whose value differs on an operation
+/// both sides have, moved operations included (`old_endpoints` is already keyed
+/// by the new path). Added and removed operations carry their extensions as
+/// metadata instead.
+pub(super) fn extension_facts(
+    old_endpoints: &[Endpoint],
+    new_endpoints: &[Endpoint],
+    include_extensions: &[String],
+) -> Vec<Change> {
+    let new_by_key: HashMap<(&str, &str), &Endpoint> = new_endpoints
+        .iter()
+        .map(|e| ((e.method.as_str(), e.path.as_str()), e))
+        .collect();
+    let mut keys: Vec<&str> = include_extensions.iter().map(String::as_str).collect();
+    keys.sort_unstable();
+    keys.dedup();
+    let side = |value: Option<&Value>| match value {
+        Some(value) => json!({"present": true, "value": value}),
+        None => json!({"present": false}),
+    };
+
+    let mut facts = Vec::new();
+    for old_ep in old_endpoints {
+        let Some(new_ep) = new_by_key.get(&(old_ep.method.as_str(), old_ep.path.as_str())) else {
+            continue;
+        };
+        for key in &keys {
+            let (before, after) = (old_ep.extensions.get(*key), new_ep.extensions.get(*key));
+            // `1` and `1.0` are one value, as everywhere else in `diff`.
+            let unchanged = match (before, after) {
+                (Some(before), Some(after)) => crate::diff::values_equal(before, after),
+                (before, after) => before.is_none() && after.is_none(),
+            };
+            if unchanged {
+                continue;
+            }
+            let pointer = format!("/{}", escape(key));
+            let mut fact = Change {
+                id: String::new(),
+                subject: entity_id(
+                    Format::Openapi,
+                    EntityKind::Operation,
+                    &operation_coordinate(new_ep),
+                ),
+                kind: ChangeKind::ExtensionChanged,
+                severity: Severity::Review,
+                impacts: vec!["source".into()],
+                native: native(Some(new_ep), &pointer, None, None, false),
+                native_kind: "surface_changed".into(),
+                details: json!({
+                    "extension": key,
+                    "pointer": pointer,
+                    "before": side(before),
+                    "after": side(after)
+                }),
+                uses: Vec::new(),
+                same_edit_as: Vec::new(),
+                extensions: None,
+                accepted: false,
+                accept_reason: None,
+            };
+            fact.refresh_id();
+            facts.push(fact);
+        }
+    }
+    facts
 }
 
 pub(super) fn attach_change_extensions(

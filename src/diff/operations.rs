@@ -480,6 +480,7 @@ mod tests {
             pointer_targets: IndexMap::new(),
             examples: IndexMap::new(),
             declared_services: IndexSet::new(),
+            source: Default::default(),
         }
     }
 

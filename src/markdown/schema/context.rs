@@ -78,6 +78,8 @@ pub(crate) struct SchemaContext<'a> {
     pub(super) service_filter: Option<Vec<String>>,
     pub(super) path_filter: Option<String>,
     pub(super) method_filter: Option<Vec<String>>,
+    pub(super) method_exceptions: Option<OperationSelector>,
+    pub(super) extension_exclusions: Vec<String>,
     pub(super) exclude_deprecated: bool,
     pub(super) selected: bool,
     pub(super) protected_depth: usize,
@@ -124,6 +126,8 @@ impl<'a> SchemaContext<'a> {
             service_filter: None,
             path_filter: None,
             method_filter: None,
+            method_exceptions: None,
+            extension_exclusions: Vec::new(),
             exclude_deprecated: false,
             selected: false,
             protected_depth: 0,
@@ -158,6 +162,8 @@ impl<'a> SchemaContext<'a> {
         ctx.service_filter = config.service_filter.clone();
         ctx.path_filter = config.path_filter.clone();
         ctx.method_filter = config.method_filter.clone();
+        ctx.method_exceptions = config.method_exceptions.clone();
+        ctx.extension_exclusions = config.applied_extension_exclusions.clone();
         ctx.exclude_deprecated = config.exclude_deprecated;
         ctx.selected = !config.schema_names.is_empty() || !config.schema_fields.is_empty();
         ctx
@@ -383,11 +389,29 @@ impl<'a> SchemaContext<'a> {
                 super::super::split::quote_shell(&services.join(","))
             ));
         }
-        if let Some(methods) = &self.method_filter {
+        // A command for the one operation being rendered already names it
+        // exactly: with method exceptions in play, dropping the method filter
+        // selects the same operation without listing every exception.
+        let one_operation = self.operation_selector.is_none() && self.current_operation.is_some();
+        if let Some(methods) = &self.method_filter
+            && !(one_operation && self.method_exceptions.is_some())
+        {
             command.push_str(&format!(
                 " --method-filter {}",
                 super::super::split::quote_shell(&methods.join(","))
             ));
+            for operation in self.method_exceptions.iter().flat_map(|e| &e.operations) {
+                command.push_str(&format!(
+                    " --include-operation {}",
+                    super::super::split::quote_shell(&operation.to_string())
+                ));
+            }
+            for id in self.method_exceptions.iter().flat_map(|e| &e.operation_ids) {
+                command.push_str(&format!(
+                    " --include-operation-id {}",
+                    super::super::split::quote_shell(id)
+                ));
+            }
         }
         if let Some(path) = &self.path_filter {
             command.push_str(&format!(
@@ -398,6 +422,9 @@ impl<'a> SchemaContext<'a> {
         if self.exclude_deprecated {
             command.push_str(" --exclude-deprecated");
         }
+        command.push_str(&super::super::split::exclusion_flags(
+            &self.extension_exclusions,
+        ));
     }
 
     /// Link target for a cutoff `$ref` when a fuller artifact will be (or was)

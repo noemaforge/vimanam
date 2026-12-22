@@ -7,7 +7,7 @@ use std::path::Path;
 
 use crate::models::{
     ApiDocumentation, Endpoint, Example, OpenApiSpec, OperationSurface, Parameter, PathItem,
-    RequestBody, Response, Schema, Service, UnparsedSchema,
+    RequestBody, Response, Schema, Service, SourceSyntax, SourceText, UnparsedSchema,
 };
 use crate::utils::{
     extract_security_schemes, extract_servers, resolve_parameter_ref, resolve_path_item_ref,
@@ -138,6 +138,14 @@ pub(crate) fn parse_openapi_bytes_observed(
         pointer_targets,
         examples,
         declared_services,
+        source: SourceText::new(
+            content,
+            if parsed_as_json {
+                SourceSyntax::Json
+            } else {
+                SourceSyntax::Yaml
+            },
+        ),
     })
 }
 
@@ -472,17 +480,19 @@ fn extract_item_endpoints(
     // A path item may itself be a `$ref`; resolve it (warn + skip when it
     // can't be resolved) so its operations aren't silently dropped.
     if path_item.reference.is_some() {
+        let kind = match surface {
+            OperationSurface::Path => "path",
+            OperationSurface::Webhook => "webhook",
+        };
         match spec_json.and_then(|json| resolve_path_item_ref(json, &path_item)) {
-            Some(item) => path_item = item,
-            None => {
-                match surface {
-                    OperationSurface::Path => {
-                        warn!("Unresolved $ref for path '{}'; skipping", path)
-                    }
-                    OperationSurface::Webhook => {
-                        warn!("Unresolved $ref for webhook '{}'; skipping", path)
-                    }
+            Some(item) => {
+                if item.reference.is_some() {
+                    warn!("Unresolved $ref for {kind} '{path}'; using what is declared beside it");
                 }
+                path_item = item;
+            }
+            None => {
+                warn!("Unresolved $ref for {kind} '{path}'; skipping");
                 return;
             }
         }

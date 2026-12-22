@@ -116,6 +116,14 @@ pub(super) fn proto_path_flags(is_proto: bool, paths: &[String]) -> String {
         .collect()
 }
 
+/// `--exclude-extension` flags repeating the exclusions applied to the document.
+pub(super) fn exclusion_flags(exclusions: &[String]) -> String {
+    exclusions
+        .iter()
+        .map(|exclusion| format!(" --exclude-extension {}", quote_shell(exclusion)))
+        .collect()
+}
+
 fn retrieval(
     source: &str,
     proto_enabled: bool,
@@ -132,9 +140,10 @@ fn retrieval(
         .map(|ep| format!(" --operation {}", quote_shell(&endpoint_identity(ep))))
         .unwrap_or_default();
     format!(
-        "vimanam {}{} --split {mode} -o ./vimanam-full --detail full --include-schemas --include-examples --include-auth{selection}",
+        "vimanam {}{} --split {mode} -o ./vimanam-full --detail full --include-schemas --include-examples --include-auth{selection}{}",
         quote_shell(source),
-        proto_path_flags(proto_enabled, &config.proto_paths)
+        proto_path_flags(proto_enabled, &config.proto_paths),
+        exclusion_flags(&config.applied_extension_exclusions)
     )
 }
 

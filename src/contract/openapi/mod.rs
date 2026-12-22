@@ -22,7 +22,7 @@ use crate::resolve::PairResolver;
 use crate::{ApiDocumentation, Endpoint};
 #[cfg(test)]
 use components::DEPRECATION_COMPARISONS;
-use extensions::attach_change_extensions;
+use extensions::{attach_change_extensions, extension_facts};
 pub(crate) use facts::LegacyFactMap;
 
 /// Whether this legacy row is a deprecation-pointer row that the fact pass
@@ -172,8 +172,10 @@ pub fn diff_with(
 }
 
 /// [`diff_with`] with opt-in `x-*` vendor-extension metadata attached to
-/// operation-scoped [`Change`] records (`diff --include-extensions`). Neither
-/// [`change_id`] nor verdicts are affected.
+/// operation-scoped [`Change`] records (`diff --include-extensions`), plus one
+/// [`ChangeKind::ExtensionChanged`] review fact for each named extension whose
+/// value differs on an operation present on both sides (#272). Neither the
+/// [`change_id`] nor the verdict of any other fact is affected.
 pub fn diff_with_extensions(
     old: &ApiDocumentation,
     new: &ApiDocumentation,
@@ -296,6 +298,13 @@ pub(crate) fn diff_from_without_surfaces_with_extensions_with_legacy_map(
             new,
             reach,
             &mut use_ops,
+        ));
+    }
+    if !include_extensions.is_empty() {
+        changes.extend(extension_facts(
+            old_endpoints,
+            &new.endpoints,
+            include_extensions,
         ));
     }
     if !moved.is_empty() {

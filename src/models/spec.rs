@@ -249,6 +249,36 @@ pub(crate) struct PathItem {
 }
 
 impl PathItem {
+    /// Adds what the path item this one's `$ref` names declares, and takes over
+    /// that item's own `$ref`. What is written here wins; `parameters` are kept
+    /// from both, here last, because the parser lets the last of a name win.
+    pub(crate) fn merge_target(&mut self, target: PathItem) {
+        fn fill<T>(field: &mut Option<T>, target: Option<T>) {
+            if field.is_none() {
+                *field = target;
+            }
+        }
+        fill(&mut self.get, target.get);
+        fill(&mut self.put, target.put);
+        fill(&mut self.post, target.post);
+        fill(&mut self.delete, target.delete);
+        fill(&mut self.options, target.options);
+        fill(&mut self.head, target.head);
+        fill(&mut self.patch, target.patch);
+        fill(&mut self.trace, target.trace);
+        fill(&mut self.summary, target.summary);
+        fill(&mut self.description, target.description);
+        fill(&mut self.servers, target.servers);
+        if let Some(mut parameters) = target.parameters {
+            parameters.extend(self.parameters.take().unwrap_or_default());
+            self.parameters = Some(parameters);
+        }
+        for (key, value) in target.extensions {
+            self.extensions.entry(key).or_insert(value);
+        }
+        self.reference = target.reference;
+    }
+
     /// The eight HTTP operations paired with their lowercase method name, in a
     /// stable order. Centralizes the method list so callers don't repeat it.
     pub fn operations(&self) -> [(&'static str, Option<&Operation>); 8] {

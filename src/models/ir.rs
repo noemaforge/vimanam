@@ -97,6 +97,16 @@ pub struct DocConfig {
     // neither flag was given. ANDed with the other filters.
     /// Exact operation selections; matching either set includes the operation.
     pub operation_selector: Option<OperationSelector>,
+    /// Exact operations kept even though `method_filter` would remove them
+    /// (`--include-operation`/`--include-operation-id`). They widen only the
+    /// method filter: every other filter, and `operation_selector`, still
+    /// applies to them.
+    pub method_exceptions: Option<OperationSelector>,
+    /// The `KEY=VALUE` vendor-extension exclusions already applied to the
+    /// document, repeated in generated retrieval commands so following one
+    /// never brings an excluded operation back. Rendering does not apply them:
+    /// filter the document first with [`crate::diff::exclude_extensions`].
+    pub applied_extension_exclusions: Vec<String>,
     /// Omit deprecated operations.
     pub exclude_deprecated: bool,
     /// Show only required parameters at standard/full detail.
@@ -259,6 +269,8 @@ impl DocConfig {
             path_filter: None,
             method_filter: None,
             operation_selector: None,
+            method_exceptions: None,
+            applied_extension_exclusions: Vec::new(),
             exclude_deprecated: false,
             required_only: false,
             detail_level: DetailLevel::Full,
@@ -375,6 +387,57 @@ pub struct UnparsedSchema {
     pub error: String,
 }
 
+/// The text an OpenAPI document was parsed from, which keeps the references
+/// the typed model has no field for (a multipart `encoding` block, a header's
+/// `content`). [`crate::diff::exclude_extensions`] reads it to find every type
+/// an operation uses; nothing else does. The default is a document without a
+/// source, for callers that build an [`ApiDocumentation`] themselves.
+#[derive(Clone, Default)]
+pub struct SourceText(Option<(std::sync::Arc<str>, SourceSyntax)>);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(feature = "openapi"), allow(dead_code))]
+pub(crate) enum SourceSyntax {
+    Json,
+    Yaml,
+}
+
+impl SourceText {
+    #[cfg(feature = "openapi")]
+    pub(crate) fn new(text: &str, syntax: SourceSyntax) -> Self {
+        SourceText(Some((text.into(), syntax)))
+    }
+
+    /// The source as generic JSON. `None` without a source, or for a YAML
+    /// document JSON cannot represent (a `null` or sequence key), in which case
+    /// only the references of the typed model are known.
+    pub(crate) fn read(&self) -> Option<serde_json::Value> {
+        let (text, syntax) = self.0.as_ref()?;
+        let read = match syntax {
+            SourceSyntax::Json => serde_json::from_str(text).map_err(|error| error.to_string()),
+            #[cfg(all(feature = "yaml", feature = "openapi"))]
+            SourceSyntax::Yaml => {
+                serde_saphyr::from_str_with_options(text, crate::utils::yaml_options())
+                    .map_err(|error| error.to_string())
+            }
+            #[cfg(not(all(feature = "yaml", feature = "openapi")))]
+            SourceSyntax::Yaml => Err("the `yaml` feature is disabled".to_owned()),
+        };
+        read.inspect_err(|error| {
+            log::warn!("Cannot re-read the source document to find its references: {error}");
+        })
+        .ok()
+    }
+}
+
+impl std::fmt::Debug for SourceText {
+    /// The size only: the text is the whole input document.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let bytes = self.0.as_ref().map(|(text, _)| text.len());
+        f.debug_struct("SourceText").field("bytes", &bytes).finish()
+    }
+}
+
 /// Intermediate representation for documentation generation
 #[derive(Debug, Clone)]
 pub struct ApiDocumentation {
@@ -423,6 +486,9 @@ pub struct ApiDocumentation {
     /// operations. Callers constructing `ApiDocumentation` directly may leave
     /// this empty or populate it with declared service names.
     pub declared_services: IndexSet<String>,
+    /// The text the document was parsed from. Callers constructing
+    /// `ApiDocumentation` directly use `SourceText::default()`.
+    pub source: SourceText,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

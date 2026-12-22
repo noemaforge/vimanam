@@ -231,7 +231,10 @@ parsed, and `base_*` only when a pair diff completed.
   pass the same `--deprecation-notice-days` plus `--old-snapshot-date` and
   `--evaluation-date` derived from those commits.
 - `--report-descriptions`, `--include-extensions`, `--exclude-extension`,
-  `--exact-paths`, and `-I/--proto-path` follow `diff` semantics. OpenAPI-only
+  `--exact-paths`, and `-I/--proto-path` follow `diff` semantics. In particular,
+  `--exclude-extension` also takes out the types only excluded operations use,
+  and `--include-extensions x-internal` reports an endpoint that became public
+  as an `extension_changed` fact in that step. OpenAPI-only
   flags require all materialized points to be OpenAPI; `--breaking
   wire|source` is rejected for GraphQL (as in `diff`) and scopes only the
   Protobuf `--fail-on-breaking` gate.
