@@ -30,6 +30,7 @@
 
 [[model]]
 lean = "formal/VimanamProofs/Severity.lean"
+read_against = "aa5fa99786fe"
 read_digest = "v1:sha256:aec70029b55030d0afb84991d39d0e5cd04ccd90db761c95f73cebbb11dac111"
 rust = [
   "src/cli/removal_policy.rs#CalendarDate",
@@ -192,6 +193,7 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffRefs.lean"
+read_against = "aa5fa99786fe"
 read_digest = "v1:sha256:044811d3ac09a480bb9486bd6e4611c7c325878fafe006969eb181215701dec7"
 rust = [
   "src/resolve/refname.rs#reference_name",
@@ -224,6 +226,7 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffInline.lean"
+read_against = "aa5fa99786fe"
 read_digest = "v1:sha256:bae4dcd93cfb348e1c40f1690847ff59fd8c0579eb4b2863035bbb9668579778"
 rust = [
   "src/resolve/certify.rs",
@@ -248,6 +251,7 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffWalk.lean"
+read_against = "aa5fa99786fe"
 read_digest = "v1:sha256:1a9d98e47c31239cc32ec3ac43ee181a32bfbf46f19ca60ebd011880ba50c808"
 rust = [
   "src/diff/operations.rs#value_changes",
@@ -325,6 +329,7 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffViews.lean"
+read_against = "aa5fa99786fe"
 read_digest = "v1:sha256:22338e7d547a7b6218d5c85b73e437d526e5c467d7424b13e49e566dc55b3f6b"
 rust = [
   "src/diff/json.rs#json_kind_and_details",

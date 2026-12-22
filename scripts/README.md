@@ -366,6 +366,28 @@ The benchmark corpus lives under `/tmp`, which the system may clean. If a clone
 no longer opens, set it aside and repeat the [corpus](#corpus) steps; the
 benchmarks read pinned revisions, so a fresh clone gives the same inputs.
 
+### v2.9.0 benchmarks
+
+Only the accuracy checks are recorded for 2.9.0. The timing scripts ran while
+other builds were using the machine, and the results varied too much to publish:
+47 of the 108 `benchmark-diff-refs.py` sample sets had an interquartile range
+above 10% of their median, against 5 of 108 for 2.8.0. The timing pages will be
+added from a capture on an idle machine.
+
+```bash
+python3 scripts/benchmark-diff-accuracy.py --binary "$CANDIDATE" --corpus "$CORPUS" \
+  --output scripts/benchmark-diff-accuracy-v29-results.json
+for format in graphql protobuf; do
+  python3 scripts/benchmark-diff-accuracy-formats.py "$format" \
+    --binary "$CANDIDATE" --corpus "$CORPUS" \
+    --output "scripts/benchmark-diff-accuracy-$format-v29-results.json"
+done
+```
+
+The three files are identical to those of 2.8.0 apart from the recorded version.
+The `--exclude-extension` figures in the release notes are medians of four or
+five runs of `/usr/bin/time -l`, not from a script in this directory.
+
 ## `compare-baseline.sh`
 
 Runs a released vimanam binary and a fresh build of the working tree over the same matrix of CLI invocations, then compares stdout, stderr, exit code and any files or directories written, byte for byte. Use it to prove a refactor changes no behaviour, or to see exactly which outputs an intentional change affects.
