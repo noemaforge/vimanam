@@ -394,13 +394,19 @@ impl Repository {
             ["for-each-ref", "--format=%(refname)", "refs/tags"],
             "list tags",
         )?;
+        let names: Vec<&str> = std::str::from_utf8(&bytes)?
+            .lines()
+            .filter(|line| !line.is_empty())
+            .collect();
+        let peeled = self.peel_to_commits(&names);
         let mut tags = Vec::new();
-        for full in std::str::from_utf8(&bytes)?.lines() {
-            if full.is_empty() {
-                continue;
-            }
-            let Ok(commit) = self.resolve(full) else {
-                // Tags that do not peel to a commit are not timeline points.
+        for (index, full) in names.into_iter().enumerate() {
+            let commit = match &peeled {
+                Some(commits) => commits[index].clone(),
+                None => self.resolve(full).ok(),
+            };
+            // Tags that do not peel to a commit are not timeline points.
+            let Some(commit) = commit else {
                 continue;
             };
             if !allowed.contains(&commit) {
@@ -410,6 +416,38 @@ impl Repository {
             tags.push((label, commit));
         }
         Ok(tags)
+    }
+
+    /// The commit each ref peels to, `None` for one that names no available
+    /// commit. One process answers for every ref, so a repository with
+    /// thousands of tags does not cost one each (#271); `None` as a whole when
+    /// its output is not one line per ref.
+    #[cfg(feature = "cli")]
+    fn peel_to_commits(&self, names: &[&str]) -> Option<Vec<Option<String>>> {
+        let mut input = Vec::new();
+        for name in names {
+            input.extend_from_slice(name.as_bytes());
+            input.extend_from_slice(b"^{commit}\n");
+        }
+        let output = run_with_input(
+            &self.root,
+            ["cat-file", "--batch-check=%(objecttype) %(objectname)"],
+            input,
+        )
+        .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        let commits: Vec<Option<String>> = std::str::from_utf8(&output.stdout)
+            .ok()?
+            .lines()
+            .map(|line| {
+                line.strip_prefix("commit ")
+                    .filter(|oid| is_oid(oid))
+                    .map(str::to_owned)
+            })
+            .collect();
+        (commits.len() == names.len()).then_some(commits)
     }
 
     /// Committer timestamp (`%ct`) for a resolved commit, cached per session.
@@ -1983,6 +2021,60 @@ mod tests {
                 "{bad:?}"
             );
         }
+    }
+
+    /// Tags are peeled together, so none needs a process of its own (#271).
+    #[cfg(feature = "cli")]
+    #[test]
+    fn history_tags_peels_every_tag_at_once() {
+        let Some((temp, repo)) = repository() else {
+            return;
+        };
+        let root = temp.path();
+        let commit = |message: &str| {
+            git(root, &["commit", "-q", "--allow-empty", "-m", message]);
+            git(root, &["rev-parse", "HEAD"]).trim().to_owned()
+        };
+        let before = commit("before");
+        git(root, &["tag", "before"]);
+        git(root, &["tag", "-a", "before-annotated", "-m", "x"]);
+        let from = commit("from");
+        git(root, &["tag", "from"]);
+        let inside = commit("inside");
+        git(root, &["tag", "light"]);
+        git(root, &["tag", "-a", "annotated", "-m", "x"]);
+        git(root, &["tag", "-a", "nested", "-m", "x", "annotated"]);
+        git(root, &["tag", "dir/slash"]);
+        git(root, &["tag", "tree", "HEAD^{tree}"]);
+        git(
+            root,
+            &["tag", "-a", "annotated-tree", "-m", "x", "HEAD^{tree}"],
+        );
+
+        let mut tags = repo
+            .history_tags(&from, std::slice::from_ref(&inside))
+            .unwrap();
+        tags.sort();
+        let expected = [
+            ("annotated", &inside),
+            ("dir/slash", &inside),
+            ("from", &from),
+            ("light", &inside),
+            ("nested", &inside),
+        ];
+        assert_eq!(
+            tags,
+            expected.map(|(name, commit)| (name.to_owned(), commit.clone()))
+        );
+        // Resolving a ref records its commit, so an absent one was not resolved.
+        assert!(!repo.session().commits.contains_key(&before));
+
+        // A tag whose object is missing is skipped, and the others are found.
+        let broken = root.join(".git/refs/tags/broken");
+        std::fs::write(broken, format!("{}\n", "1".repeat(before.len()))).unwrap();
+        let mut again = repo.history_tags(&from, &[inside]).unwrap();
+        again.sort();
+        assert_eq!(again, tags);
     }
 
     #[cfg(unix)]

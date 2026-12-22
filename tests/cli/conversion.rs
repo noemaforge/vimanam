@@ -2,7 +2,7 @@ use crate::common::MULTI_TAG;
 use crate::common::OAS2;
 use crate::common::OAS3;
 use crate::common::OAS3_SCHEMA_REFS;
-use crate::common::vimanam;
+use crate::common::{vimanam, write_spec};
 use predicates::prelude::*;
 use std::io::Write;
 
@@ -1045,7 +1045,7 @@ fn completions_conflicts_with_conversion_arguments() {
         .stderr(predicate::str::contains("cannot be used with"));
 }
 
-/// The 31 Markdown-only conversion flags plus `--contract` and `--no-report`
+/// The 33 Markdown-only conversion flags plus `--contract` and `--no-report`
 /// hidden on the `surface` subcommand.
 const HIDDEN_SURFACE_FLAGS: &[&str] = &[
     "split",
@@ -1057,6 +1057,8 @@ const HIDDEN_SURFACE_FLAGS: &[&str] = &[
     "method-filter",
     "operation",
     "operation-id",
+    "include-operation",
+    "include-operation-id",
     "detail",
     "schema-depth",
     "schema",
@@ -1277,5 +1279,254 @@ fn retrieval_hint_flags_appear_in_top_level_help_man_and_completions() {
                 "{shell}: hidden {token} leaked into surface completion section"
             );
         }
+    }
+}
+
+/// A component may itself be a `$ref` to another one. The operation gets what
+/// the chain ends at, with the description nearest the use; a chain that loops
+/// or dangles does not fail the conversion.
+#[test]
+fn components_that_reference_other_components_are_followed_to_the_end() {
+    let to = |section: &str, name: &str| serde_json::json!({"$ref": format!("#/components/{section}/{name}")});
+    let mut described = to("responses", "B");
+    described["description"] = "nearest".into();
+    let spec = serde_json::json!({
+        "openapi": "3.1.0",
+        "info": {"title": "T", "version": "1"},
+        "paths": {
+            "/p": {"post": {
+                "parameters": [to("parameters", "A")],
+                "requestBody": to("requestBodies", "A"),
+                "responses": {"200": to("responses", "A"), "400": to("responses", "Loop")}
+            }},
+            "/q": to("pathItems", "A")
+        },
+        "components": {
+            "parameters": {
+                "A": to("parameters", "B"),
+                "B": {"name": "limit", "in": "query", "schema": {"type": "integer"}}
+            },
+            "requestBodies": {
+                "A": to("requestBodies", "B"),
+                "B": to("requestBodies", "C"),
+                "C": {"required": true, "content": {"application/json": {
+                    "schema": {"$ref": "#/components/schemas/Pet"}}}}
+            },
+            "responses": {
+                "A": described,
+                "B": {"description": "farthest", "content": {"text/plain": {}}},
+                "Loop": to("responses", "Pool"),
+                "Pool": to("responses", "Loop")
+            },
+            "pathItems": {
+                "A": to("pathItems", "B"),
+                "B": {"get": {"responses": {"200": {"description": "ok"}}}}
+            },
+            "schemas": {"Pet": {"type": "object"}}
+        }
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let path = write_spec(&dir, "chain.json", &spec);
+    vimanam()
+        .args([&path, "--detail", "full", "--include-schemas"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("| `limit` | query |"))
+        .stdout(predicate::str::contains("| `requestBody` | body | Yes |"))
+        .stdout(predicate::str::contains("| 200 | text/plain | nearest |"))
+        .stdout(predicate::str::contains("### GET /q"))
+        .stdout(predicate::str::contains("farthest").not());
+}
+
+/// OpenAPI allows fields beside a path item's `$ref`. The operations and
+/// parameters each step of the chain declares all belong to the path, and
+/// taking one away is a removal.
+#[test]
+fn path_items_keep_what_is_declared_beside_their_reference() {
+    let operation = |id: &str| serde_json::json!({"operationId": id, "responses": {}});
+    let parameter = |name: &str, text: &str| {
+        serde_json::json!({"name": name, "in": "query", "description": text,
+            "schema": {"type": "string"}})
+    };
+    let mut spec = serde_json::json!({
+        "openapi": "3.1.0",
+        "info": {"title": "T", "version": "1"},
+        "paths": {"/p": {
+            "$ref": "#/components/pathItems/A%20B",
+            "get": operation("besideUse"),
+            "parameters": [parameter("page", "nearest")]
+        }},
+        "components": {"pathItems": {
+            "A B": {"$ref": "#/components/pathItems/C", "post": operation("besideComponent")},
+            "C": {
+                "put": operation("atTheEnd"),
+                "post": operation("shadowed"),
+                "parameters": [parameter("page", "farthest"), parameter("shared", "kept")]
+            }
+        }}
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let old = write_spec(&dir, "old.json", &spec);
+    let output = vimanam().args([&old, "--detail", "full"]).output().unwrap();
+    let text = String::from_utf8(output.stdout).unwrap();
+    for heading in [
+        "**Operation:** GET /p",
+        "**Operation:** POST /p",
+        "**Operation:** PUT /p",
+    ] {
+        assert!(text.contains(heading), "{heading}\n{text}");
+    }
+    assert_eq!(text.matches("| `page` | query | No | nearest |").count(), 3);
+    assert_eq!(text.matches("| `shared` | query | No | kept |").count(), 3);
+    assert!(!text.contains("farthest"), "{text}");
+
+    spec["components"]["pathItems"]["A B"]
+        .as_object_mut()
+        .unwrap()
+        .remove("post");
+    spec["components"]["pathItems"]["C"]
+        .as_object_mut()
+        .unwrap()
+        .remove("post");
+    let new = write_spec(&dir, "new.json", &spec);
+    vimanam()
+        .args(["diff", &old, &new, "--fail-on-breaking"])
+        .assert()
+        .code(3)
+        .stdout(predicate::str::contains("POST /p"));
+
+    // A reference that does not resolve leaves what is beside it.
+    spec["paths"]["/p"]["$ref"] = "other.yaml#/p".into();
+    let partial = write_spec(&dir, "partial.json", &spec);
+    vimanam()
+        .args([&partial, "--detail", "full"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("**Operation:** GET /p"))
+        .stdout(predicate::str::contains("**Operation:** PUT /p").not());
+}
+
+/// A shared component's name is percent-encoded in a `$ref` where a URI needs
+/// it to be, and a chain that ends at something else keeps its first target.
+#[test]
+fn component_references_are_percent_decoded_and_keep_the_first_target() {
+    let spec = serde_json::json!({
+        "swagger": "2.0",
+        "info": {"title": "T", "version": "1"},
+        "paths": {"/p": {"get": {
+            "parameters": [{"$ref": "#/parameters/filter%5Bname%5D"}, {"$ref": "#/parameters/a%20b"}],
+            "responses": {"200": {"$ref": "#/responses/A"}}
+        }}},
+        "parameters": {
+            "filter[name]": {"name": "decoded", "in": "query", "type": "string"},
+            "a%20b": {"name": "literal", "in": "query", "type": "string"},
+            "a b": {"name": "shadowed", "in": "query", "type": "string"}
+        },
+        "responses": {"A": {"$ref": "#/x-list", "description": "first target"}},
+        "x-list": [1]
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let path = write_spec(&dir, "encoded.json", &spec);
+    vimanam()
+        .args([&path, "--detail", "full"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("| `decoded` | query |"))
+        .stdout(predicate::str::contains("| `literal` | query |"))
+        .stdout(predicate::str::contains("shadowed").not())
+        .stdout(predicate::str::contains("first target"));
+}
+
+/// A shared component that puts `$ref` to a schema beside its own fields is
+/// malformed, but still says what it is: the schema must not replace it.
+#[test]
+fn a_component_that_references_a_schema_keeps_its_own_fields() {
+    let mut spec = serde_json::json!({
+        "swagger": "2.0",
+        "info": {"title": "T", "version": "1"},
+        "paths": {"/p": {"get": {
+            "parameters": [{"$ref": "#/parameters/Sort"}, {"$ref": "#/parameters/State"}],
+            "responses": {"200": {"$ref": "#/responses/R"}}
+        }}},
+        "parameters": {
+            "Sort": {"name": "sort", "in": "query", "$ref": "#/definitions/Names"},
+            "State": {"name": "state", "in": "query", "required": true, "$ref": "#/definitions/Names"}
+        },
+        "responses": {"R": {"description": "own description", "$ref": "#/definitions/Names"}},
+        "definitions": {"Names": {"type": "string", "enum": ["a"], "description": "the schema"}}
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let old = write_spec(&dir, "old.json", &spec);
+    vimanam()
+        .args([&old, "--detail", "full"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("| `sort` | query |"))
+        .stdout(predicate::str::contains("| `state` | query |"))
+        .stdout(predicate::str::contains("own description"));
+
+    spec["paths"]["/p"]["get"]["parameters"]
+        .as_array_mut()
+        .unwrap()
+        .remove(0);
+    let new = write_spec(&dir, "new.json", &spec);
+    vimanam()
+        .args(["diff", &old, &new, "--fail-on-breaking"])
+        .assert()
+        .code(3)
+        .stdout(predicate::str::contains("sort"));
+
+    let body = serde_json::json!({
+        "openapi": "3.0.0",
+        "info": {"title": "T", "version": "1"},
+        "paths": {"/p": {"post": {
+            "requestBody": {"$ref": "#/components/requestBodies/B"},
+            "responses": {"200": {"description": "ok"}}
+        }}},
+        "components": {
+            "requestBodies": {"B": {
+                "$ref": "#/components/schemas/Names",
+                "content": {"application/json": {"schema": {
+                    "type": "object", "properties": {"from_the_body": {"type": "string"}}}}}
+            }},
+            "schemas": {"Names": {"type": "string"}}
+        }
+    });
+    let path = write_spec(&dir, "body.json", &body);
+    vimanam()
+        .args([&path, "--detail", "full", "--include-schemas"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("from_the_body"));
+
+    // However the reference spells the schema.
+    for reference in [
+        "#/$defs/Foo",
+        "#/components/schemas%2FFoo",
+        "#/components/schemas",
+        "#/components/parameters/Z/schema",
+    ] {
+        let spec = serde_json::json!({
+            "openapi": "3.1.0",
+            "info": {"title": "T", "version": "1"},
+            "paths": {"/p": {"get": {
+                "parameters": [{"$ref": "#/components/parameters/A"}],
+                "responses": {"200": {"description": "ok"}}
+            }}},
+            "components": {
+                "parameters": {
+                    "A": {"name": "q", "in": "query", "schema": {"type": "string"}, "$ref": reference},
+                    "Z": {"name": "z", "in": "query", "schema": {"type": "string"}}
+                },
+                "schemas": {"Foo": {"type": "object"}}
+            },
+            "$defs": {"Foo": {"type": "object"}}
+        });
+        let path = write_spec(&dir, "spelled.json", &spec);
+        vimanam()
+            .args([&path, "--detail", "full"])
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("| `q` | query |"));
     }
 }

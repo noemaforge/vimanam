@@ -369,6 +369,7 @@ fn reachable_component_count_stops_past_cap() {
         pointer_targets: IndexMap::new(),
         examples: IndexMap::new(),
         declared_services: indexmap::IndexSet::new(),
+        source: Default::default(),
     };
     for i in 0..10 {
         doc.schemas.insert(

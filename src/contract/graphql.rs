@@ -3287,6 +3287,7 @@ pub fn documentation(doc: &Document) -> crate::ApiDocumentation {
         unparsed_schemas: IndexMap::new(),
         examples: IndexMap::new(),
         declared_services,
+        source: Default::default(),
     }
 }
 

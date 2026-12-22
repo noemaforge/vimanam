@@ -45,6 +45,9 @@ Conversion flags cannot be combined with subcommands (`diff`, `history`, `surfac
 | `--service-filter <NAME[,...]>` | Include only matching services (comma-separated) |
 | `--path-filter <PATTERN>` | Include only paths containing `<PATTERN>` |
 | `--method-filter <METHOD[,...]>` | Include only matching methods (comma-separated) |
+| `--include-operation <METHOD PATH>` | Keep this exact operation although `--method-filter` leaves its method out (repeatable; requires `--method-filter`). The other filters still apply to it |
+| `--include-operation-id <ID>` | Same as `--include-operation`, by exact `operationId` or RPC/GraphQL coordinate |
+| `--exclude-extension <KEY=VALUE>` | OpenAPI-only: drop operations whose vendor extension matches `KEY=VALUE`, with the types and tags only they use, before rendering (repeatable; `VALUE` parsed as JSON scalar or plain string) |
 | `--operation <METHOD PATH>` | Render exact operation (repeatable; e.g. `"GET /users"`, `"POST webhooks/newPet"`, `"RPC pkg.Svc.Call"`, `"QUERY Query.user"`). For an OpenAPI webhook operation, `PATH` is its identity `webhooks/NAME`; path operations use their exact path template |
 | `--operation-id <ID>` | Render exact case-sensitive `operationId` or RPC/GraphQL coordinate (repeatable) |
 | `--exclude-deprecated` | Hide deprecated operations |
@@ -95,8 +98,8 @@ Conversion flags cannot be combined with subcommands (`diff`, `history`, `surfac
 | `--omit-surfaces` | `false` | v2 JSON only: omit the full `old.contract`/`new.contract` surfaces, keeping hashes, `summary`, `changes` and `deltas` |
 | `--breaking <all\|wire\|source>` | `all` | Protobuf-only scope for `--fail-on-breaking` |
 | `--exact-paths` | `false` | OpenAPI-only: disable moved-operation pairing |
-| `--exclude-extension <KEY=VALUE>` | — | OpenAPI-only: exclude operations whose vendor extension matches `KEY=VALUE` before diffing (repeatable; `VALUE` parsed as JSON scalar or plain string) |
-| `--include-extensions <KEY[,...]>` | — | OpenAPI v2 JSON only: attach selected `x-*` operation vendor extensions to operation `entities` and `changes` (`before`/`after`) without affecting `ve2_`/`vc2_` IDs or severities |
+| `--exclude-extension <KEY=VALUE>` | — | OpenAPI-only: exclude operations whose vendor extension matches `KEY=VALUE`, with the types and tags only they use, before diffing (repeatable; `VALUE` parsed as JSON scalar or plain string) |
+| `--include-extensions <KEY[,...]>` | — | OpenAPI v2 JSON only: attach selected `x-*` operation vendor extensions to operation `entities` and `changes` (`before`/`after`), and report a changed value on an existing operation as an `extension_changed` review fact. IDs and severities of other changes are unaffected |
 | `--context` | `false` | GraphQL Markdown-only: append focused docs for affected new-schema root fields |
 | `--max-tokens <N>` | — | Token budget for GraphQL `--context` output (requires `--context`) |
 | `--token-estimator <default\|claude>` | `default` | Token estimation preset for GraphQL `--context` budgets (requires `--context`; conflicts with `--chars-per-token`) |
@@ -143,8 +146,8 @@ Walk Git refs between `--from-ref` and `--to-ref` and emit a dated JSON timeline
 | `-I, --proto-path <DIR>` | — | Protobuf import root (repeatable; must stay repository-relative) |
 | `--format <json>` | `json` | JSON timeline output (`markdown` is rejected with status 1) |
 | `--contract <2>` | `2` | JSON contract version (history requires v2 / `vc2_` IDs) |
-| `--exclude-extension <KEY=VALUE>` | — | OpenAPI-only: exclude operations matching vendor extension before diffing |
-| `--include-extensions <KEY[,...]>` | — | OpenAPI-only: attach selected `x-*` operation extensions to changes |
+| `--exclude-extension <KEY=VALUE>` | — | OpenAPI-only: exclude operations matching vendor extension, with the types and tags only they use, before diffing |
+| `--include-extensions <KEY[,...]>` | — | OpenAPI-only: attach selected `x-*` operation extensions to changes, and report a changed value as an `extension_changed` review fact |
 | `--exact-paths` | `false` | OpenAPI-only: disable moved-operation pairing |
 | `--report-descriptions` | `false` | Report description/comment changes as review facts |
 | `--deprecation-notice-days <DAYS>` | — | Apply the deprecation notice policy per pair using the pair's UTC commit dates as old-snapshot/evaluation dates |
@@ -167,12 +170,12 @@ Emit the standalone neutral Contract v2 JSON envelope for one OpenAPI, Protobuf 
 | `-I, --proto-path <DIR>` | — | Protobuf import root (repeatable; `.proto` imports only, ignored for `.pb`/GraphQL/OpenAPI; the entry file's directory is a fallback root) |
 | `-o, --output <FILE>` | stdout | Write the JSON envelope to `<FILE>` (a file path, not a directory; `-o -` is a literal file named `-`) |
 | `--include-extensions <KEY[,...]>` | — | OpenAPI only: attach selected `x-*` operation vendor extensions to operation `entities` without changing `ve2_` IDs |
-| `--exclude-extension <KEY=VALUE>` | — | OpenAPI only: exclude operations whose vendor extension matches `KEY=VALUE` before adapting (repeatable; `VALUE` parsed as JSON scalar or plain string) |
+| `--exclude-extension <KEY=VALUE>` | — | OpenAPI only: exclude operations whose vendor extension matches `KEY=VALUE`, with the types and tags only they use, before adapting (repeatable; `VALUE` parsed as JSON scalar or plain string) |
 
 `--no-report` is accepted as a no-op (JSON surface output never includes the hygiene report). `--contract` is accepted only as `2`; `--contract 1` fails with status `1` before output is created. Standalone output is always Contract v2. Warnings are embedded in the envelope's `warnings` array and also printed to stderr.
 
 <Aside type="caution" title="Markdown-only flags are rejected">
-  Markdown-only conversion flags passed **on the `surface` subcommand (after `surface`)** — `--split`, `--output-mode`, `--overview-max-tokens`, `--method`, `--group-by`, `--flat`, `--service-filter`, `--path-filter`, `--method-filter`, `--operation`, `--operation-id`, `--exclude-deprecated`, `--required-only`, `--detail`, `--include-schemas`, `--inline-schemas`, `--schema-depth`, `--schema`, `--schema-field`, `--include-examples`, `--include-auth`, `--toc`, `--no-toc`, `--sort`, `--max-tokens`, `--token-estimator`, `--chars-per-token`, `--stats`, `--costs`, `--no-retrieval-hints`, `--source-label` — are rejected with status `1` before any `-o` file is created, even when passed with their default values. Placing a conversion flag before `surface` (e.g. `vimanam --detail summary surface FILE`) keeps the existing clap conflict status `2`. Quote `--operation` values containing a space (`--operation "GET /x"`); an extra unquoted token is a usage error (status `2`). All other `diff`-only flags — `--format`, `--report`, `--report-descriptions`, `--fail-on-breaking`, `--breaking`, `--exact-paths`, `--context`, `--omit-surfaces`, `--old-proto-path`, `--new-proto-path`, `--deprecation-notice-days`, `--old-snapshot-date`, `--evaluation-date`, `--accept`, `--strict-accept`, and Git-ref flags `--from-ref`, `--to-ref`, `--spec`, `--from-spec`, `--to-spec` — are usage errors (status `2`) on `surface`.
+  Markdown-only conversion flags passed **on the `surface` subcommand (after `surface`)** — `--split`, `--output-mode`, `--overview-max-tokens`, `--method`, `--group-by`, `--flat`, `--service-filter`, `--path-filter`, `--method-filter`, `--operation`, `--operation-id`, `--include-operation`, `--include-operation-id`, `--exclude-deprecated`, `--required-only`, `--detail`, `--include-schemas`, `--inline-schemas`, `--schema-depth`, `--schema`, `--schema-field`, `--include-examples`, `--include-auth`, `--toc`, `--no-toc`, `--sort`, `--max-tokens`, `--token-estimator`, `--chars-per-token`, `--stats`, `--costs`, `--no-retrieval-hints`, `--source-label` — are rejected with status `1` before any `-o` file is created, even when passed with their default values. Placing a conversion flag before `surface` (e.g. `vimanam --detail summary surface FILE`) keeps the existing clap conflict status `2`. Quote `--operation` values containing a space (`--operation "GET /x"`); an extra unquoted token is a usage error (status `2`). All other `diff`-only flags — `--format`, `--report`, `--report-descriptions`, `--fail-on-breaking`, `--breaking`, `--exact-paths`, `--context`, `--omit-surfaces`, `--old-proto-path`, `--new-proto-path`, `--deprecation-notice-days`, `--old-snapshot-date`, `--evaluation-date`, `--accept`, `--strict-accept`, and Git-ref flags `--from-ref`, `--to-ref`, `--spec`, `--from-spec`, `--to-spec` — are usage errors (status `2`) on `surface`.
 </Aside>
 
 ## Subcommands: `completions` and `man`

@@ -276,8 +276,7 @@ fn run_diff<W: Write>(
     let mature_notice = policy.is_some_and(removal_policy::Notice::mature);
     let (old_parsed, old_evidence) = old_input.parse_openapi(mature_notice)?;
     let (new_parsed, new_evidence) = new_input.parse_openapi(mature_notice)?;
-    let old = diff::exclude_extensions(&old_parsed, &exclude_extensions);
-    let new = diff::exclude_extensions(&new_parsed, &exclude_extensions);
+    let (old, new) = diff::exclude_extensions_pair(&old_parsed, &new_parsed, &exclude_extensions);
 
     // The v1 JSON contract keeps exact matching so its bytes and IDs never
     // change; Markdown and v2 pair moved operations unless --exact-paths.
@@ -785,7 +784,7 @@ fn run_surface<W: Write>(
         let (parsed, _) = input.parse_openapi(false)?;
         let filtered = diff::exclude_extensions(&parsed, &exclude_filters);
         let contract = crate::contract::openapi::adapt_with_extensions(&filtered, &include_names);
-        let warnings = parsed
+        let warnings = filtered
             .unparsed_schemas
             .iter()
             .map(|(name, entry)| {
@@ -859,8 +858,9 @@ fn write_json_diff<W: Write, T: serde::Serialize>(writer: &mut W, document: &T) 
     writer.flush().context("Failed to write diff")
 }
 
-/// Warns on stderr about `--operation`/`--operation-id` values whose
-/// operations exist in the spec but were all removed by another filter.
+/// Warns on stderr about `--operation`/`--operation-id` and
+/// `--include-operation`/`--include-operation-id` values whose operations exist
+/// in the spec but were all removed by another filter.
 fn warn_filtered_out_selectors(
     api_doc: &ApiDocumentation,
     config: &DocConfig,
@@ -1048,6 +1048,11 @@ fn run_with<W: Write>(
     };
 
     validate_source_label_proto_paths(cli)?;
+    let exclusions = cli
+        .exclude_extensions
+        .iter()
+        .map(|raw| diff::ExtensionFilter::parse(raw))
+        .collect::<Result<Vec<_>>>()?;
 
     // Build configuration
     let config = build_config(cli, notice);
@@ -1066,11 +1071,32 @@ fn run_with<W: Write>(
         None => crate::contract::graphql::is_input(input),
     };
 
-    // Parse the input
-    let api_doc = HeldToExit::new(
-        parse_input(cli, input, is_graphql, &json_bytes, &introspection, notice)?,
-        exiting,
+    anyhow::ensure!(
+        exclusions.is_empty() || !(is_graphql || crate::contract::protobuf::is_input(input)),
+        "--exclude-extension is OpenAPI-only; GraphQL and protobuf conversion does not support it"
     );
+
+    // Parse the input
+    let mut api_doc = parse_input(cli, input, is_graphql, &json_bytes, &introspection, notice)?;
+    // Everything downstream (validation, dry runs, trees, hygiene) sees only
+    // the document without the excluded operations.
+    if !exclusions.is_empty() {
+        selection::validate_exclusions(&api_doc, &config, &exclusions)?;
+        let unmatched: Vec<&str> = exclusions
+            .iter()
+            .zip(&cli.exclude_extensions)
+            .filter(|(filter, _)| !api_doc.endpoints.iter().any(|e| filter.matches(e)))
+            .map(|(_, raw)| raw.as_str())
+            .collect();
+        if !unmatched.is_empty() {
+            notice(&format!(
+                "vimanam: --exclude-extension matched no operation: {}",
+                unmatched.join(", ")
+            ));
+        }
+        diff::exclude_extensions_in_place(&mut api_doc, &exclusions);
+    }
+    let api_doc = HeldToExit::new(api_doc, exiting);
     drop(json_bytes);
     drop(introspection);
 

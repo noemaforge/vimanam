@@ -165,7 +165,8 @@ fn passes_filters(endpoint: &Endpoint, config: &DocConfig) -> bool {
 }
 
 /// The deprecated, method and path filters that reject `endpoint`, as the
-/// flags a user would type, in a fixed order.
+/// flags a user would type, in a fixed order. `--include-operation` and
+/// `--include-operation-id` exempt an operation from the method filter alone.
 fn rejecting_endpoint_filters(endpoint: &Endpoint, config: &DocConfig) -> Vec<&'static str> {
     let mut filters = Vec::new();
     if config.exclude_deprecated && endpoint.deprecated {
@@ -173,6 +174,10 @@ fn rejecting_endpoint_filters(endpoint: &Endpoint, config: &DocConfig) -> Vec<&'
     }
     if let Some(methods) = &config.method_filter
         && !methods.contains(&endpoint.method)
+        && !config
+            .method_exceptions
+            .as_ref()
+            .is_some_and(|kept| kept.matches(endpoint))
     {
         filters.push("--method-filter");
     }

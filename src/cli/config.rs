@@ -82,6 +82,28 @@ pub struct Cli {
     #[arg(long = "operation-id", value_name = "ID")]
     pub operation_ids: Vec<String>,
 
+    /// Keep this operation even though --method-filter would remove it, as
+    /// "METHOD /path/template" (repeatable; matched like --operation). Use it to
+    /// add read-only POST queries to a `--method-filter GET` document. It widens
+    /// only --method-filter: the other filters still apply to the operation
+    #[arg(long = "include-operation", value_name = "METHOD PATH", value_parser = parse_operation, requires = "method_filter")]
+    pub include_operations: Vec<OperationRef>,
+
+    /// Keep the operation(s) with this operationId even though --method-filter
+    /// would remove them (repeatable, case-sensitive)
+    #[arg(
+        long = "include-operation-id",
+        value_name = "ID",
+        requires = "method_filter"
+    )]
+    pub include_operation_ids: Vec<String>,
+
+    /// OpenAPI only: leave out operations whose vendor extension matches
+    /// KEY=VALUE, and the schemas and services only they use (repeatable; VALUE
+    /// is parsed as a JSON scalar or plain string, e.g. `x-internal=true`)
+    #[arg(long = "exclude-extension", value_name = "KEY=VALUE")]
+    pub exclude_extensions: Vec<String>,
+
     /// Hide deprecated endpoints
     #[arg(long)]
     pub exclude_deprecated: bool,
@@ -342,6 +364,7 @@ pub struct HistoryArgs {
     pub exclude_extensions: Vec<String>,
 
     /// OpenAPI only: attach selected x-* operation vendor extensions as metadata
+    /// and report a changed value as an extension_changed review fact
     #[arg(long = "include-extensions", value_name = "KEY[,...]")]
     pub include_extensions: Vec<String>,
 
@@ -487,8 +510,9 @@ pub struct DiffArgs {
 
     /// OpenAPI `--format json` (contract v2) only: attach selected `x-*`
     /// operation vendor extensions as metadata on operation entities and change
-    /// records without altering `ve2_`/`vc2_` IDs or severities (repeatable or
-    /// comma-delimited, e.g. `x-internal,x-beta`)
+    /// records, and report a value that changed on an existing operation as an
+    /// `extension_changed` review fact. IDs and severities of other changes stay
+    /// as they are (repeatable or comma-delimited, e.g. `x-internal,x-beta`)
     #[arg(long = "include-extensions", value_name = "KEY[,...]")]
     pub include_extensions: Vec<String>,
 
@@ -665,6 +689,10 @@ pub struct MarkdownOnlyArgs {
     #[arg(long, hide = true)]
     pub operation_id: Vec<String>,
     #[arg(long, hide = true)]
+    pub include_operation: Vec<String>,
+    #[arg(long, hide = true)]
+    pub include_operation_id: Vec<String>,
+    #[arg(long, hide = true)]
     pub detail: Vec<String>,
     #[arg(long, hide = true)]
     pub schema_depth: Vec<String>,
@@ -713,7 +741,7 @@ pub struct MarkdownOnlyArgs {
 impl MarkdownOnlyArgs {
     /// Canonical `--flag` spelling of the first Markdown-only flag present.
     pub fn first_present(&self) -> Option<&'static str> {
-        let values: [(&str, bool); 18] = [
+        let values: [(&str, bool); 20] = [
             ("--split", !self.split.is_empty()),
             ("--output-mode", !self.output_mode.is_empty()),
             (
@@ -726,6 +754,11 @@ impl MarkdownOnlyArgs {
             ("--method-filter", !self.method_filter.is_empty()),
             ("--operation", !self.operation.is_empty()),
             ("--operation-id", !self.operation_id.is_empty()),
+            ("--include-operation", !self.include_operation.is_empty()),
+            (
+                "--include-operation-id",
+                !self.include_operation_id.is_empty(),
+            ),
             ("--detail", !self.detail.is_empty()),
             ("--schema-depth", !self.schema_depth.is_empty()),
             ("--schema", !self.schema.is_empty()),
@@ -902,6 +935,15 @@ impl From<SortArg> for SortMethod {
     }
 }
 
+/// The selector for a pair of `METHOD PATH` and operationId flags, `None` when
+/// neither was given.
+fn operation_selector(operations: &[OperationRef], ids: &[String]) -> Option<OperationSelector> {
+    (!operations.is_empty() || !ids.is_empty()).then(|| OperationSelector {
+        operations: operations.iter().cloned().collect(),
+        operation_ids: ids.iter().cloned().collect(),
+    })
+}
+
 /// Converts parsed CLI arguments into the internal [`DocConfig`].
 /// Grouping precedence: `--flat` > `--method` > `--group-by` > default (service).
 pub fn build_config(cli: &Cli, notice: &mut dyn FnMut(&str)) -> DocConfig {
@@ -926,14 +968,9 @@ pub fn build_config(cli: &Cli, notice: &mut dyn FnMut(&str)) -> DocConfig {
             .method_filter
             .as_ref()
             .map(|methods| methods.iter().map(|m| m.to_uppercase()).collect()),
-        operation_selector: if cli.operations.is_empty() && cli.operation_ids.is_empty() {
-            None
-        } else {
-            Some(OperationSelector {
-                operations: cli.operations.iter().cloned().collect(),
-                operation_ids: cli.operation_ids.iter().cloned().collect(),
-            })
-        },
+        operation_selector: operation_selector(&cli.operations, &cli.operation_ids),
+        method_exceptions: operation_selector(&cli.include_operations, &cli.include_operation_ids),
+        applied_extension_exclusions: cli.exclude_extensions.clone(),
         exclude_deprecated: cli.exclude_deprecated,
         required_only: cli.required_only,
         detail_level: if cli.schema_names.is_empty() && cli.schema_fields.is_empty() {
@@ -1122,6 +1159,9 @@ mod tests {
             method_filter: None,
             operations: Vec::new(),
             operation_ids: Vec::new(),
+            include_operations: Vec::new(),
+            include_operation_ids: Vec::new(),
+            exclude_extensions: Vec::new(),
             exclude_deprecated: false,
             required_only: false,
             detail: DetailLevelArg::Summary,

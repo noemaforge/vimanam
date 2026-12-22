@@ -1327,8 +1327,21 @@ fn operation_extensions_filter_and_passthrough_keep_ids_and_verdicts_unchanged()
         with_ext
             .changes
             .iter()
+            .filter(|c| c.kind != ChangeKind::ExtensionChanged)
             .map(|c| (&c.id, c.kind, c.severity))
             .collect::<Vec<_>>()
+    );
+    // The changed values are review facts of their own (#272).
+    let extension_facts: Vec<_> = with_ext
+        .changes
+        .iter()
+        .filter(|c| c.kind == ChangeKind::ExtensionChanged)
+        .collect();
+    assert!(!extension_facts.is_empty());
+    assert!(
+        extension_facts
+            .iter()
+            .all(|c| c.severity == Severity::Review)
     );
     for c in &with_ext.changes {
         assert_eq!(c.id, contract::change_id(c));
@@ -1383,14 +1396,18 @@ fn operation_extensions_filter_and_passthrough_keep_ids_and_verdicts_unchanged()
 
 #[test]
 fn exclude_extensions_prunes_undeclared_services_and_recomputes_untagged_defaults() {
-    use vimanam::diff::{EndpointMatching, ExtensionFilter, compute_deltas, exclude_extensions};
+    use vimanam::diff::{
+        EndpointMatching, ExtensionFilter, compute_deltas, exclude_extensions,
+        exclude_extensions_pair,
+    };
 
     let filter = [ExtensionFilter::parse("x-internal=true").unwrap()];
 
     // Scenario 1: excluded op is the sole bearer of an undeclared tag `"InternalAdmin"`.
     // Adding or removing it must not emit ServiceAdded/ServiceRemoved or leak
-    // `/services/InternalAdmin` into v2 JSON surfaces. Explicitly declared top-level
-    // tags are preserved even if their operations are excluded.
+    // `/services/InternalAdmin` into v2 JSON surfaces. The same holds for a declared
+    // tag whose only operations are excluded (#270), even on the side where the
+    // operation is gone and the tag is merely unused.
     let s1_old = parse(&json!({
         "openapi": "3.0.3",
         "info": {"title": "Svc", "version": "1"},
@@ -1423,8 +1440,7 @@ fn exclude_extensions_prunes_undeclared_services_and_recomputes_untagged_default
             }}
         }
     }));
-    let f1_old = exclude_extensions(&s1_old, &filter);
-    let f1_new = exclude_extensions(&s1_new, &filter);
+    let (f1_old, f1_new) = exclude_extensions_pair(&s1_old, &s1_new, &filter);
     let doc1 =
         contract::json::openapi_with(&f1_old, &f1_new, None, "00", "11", EndpointMatching::Moves)
             .unwrap();
@@ -1440,8 +1456,15 @@ fn exclude_extensions_prunes_undeclared_services_and_recomputes_untagged_default
             .filter(|e| e.kind == EntityKind::Service)
             .map(|e| e.name.as_str())
             .collect();
-        assert_eq!(svc_names, vec!["DeclaredEmpty", "Public"]);
+        assert_eq!(svc_names, vec!["Public"]);
     }
+    // A declared tag no operation ever used is not internal.
+    let alone: Vec<String> = exclude_extensions(&s1_new, &filter)
+        .services
+        .iter()
+        .map(|service| service.name.clone())
+        .collect();
+    assert_eq!(alone, ["DeclaredEmpty", "Public"]);
 
     // Scenario 2: no top-level `tags`; deleted excluded op carries `"InternalOnly"` while
     // untagged public op `GET /health` survives. Pruning must restore default `"API"` on

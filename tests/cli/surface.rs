@@ -423,6 +423,8 @@ fn markdown_only_flags_fail_with_exit_1_before_creating_output() {
         vec!["--method-filter", "GET"],
         vec!["--operation", "GET /pets"],
         vec!["--operation-id", "listPets"],
+        vec!["--include-operation", "POST /pets"],
+        vec!["--include-operation-id", "createPet"],
         vec!["--detail", "summary"],
         vec!["--schema-depth", "1"],
         vec!["--schema", "Pet"],

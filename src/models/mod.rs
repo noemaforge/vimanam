@@ -9,9 +9,11 @@ mod ir;
 mod schema;
 mod spec;
 
+#[cfg(feature = "openapi")]
+pub(crate) use ir::SourceSyntax;
 pub use ir::{
     ApiDocumentation, DetailLevel, DocConfig, Endpoint, GroupBy, OperationRef, OperationSelector,
-    OperationSurface, Service, SortMethod, TokenEstimator, UnparsedSchema,
+    OperationSurface, Service, SortMethod, SourceText, TokenEstimator, UnparsedSchema,
 };
 pub(crate) use ir::{GRAPHQL_OPERATION_METHODS, SplitMode, is_proto_source};
 pub(crate) use schema::TYPE_UNION_SEPARATOR;

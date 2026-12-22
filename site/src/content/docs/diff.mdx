@@ -155,13 +155,13 @@ By default, Vimanam strips `x-*` vendor extensions during schema normalization s
 vimanam diff old.json new.json --exclude-extension x-internal=true --fail-on-breaking
 
 # Pass selected x-* metadata through to v2 JSON operation entities and change
-# records (including with --omit-surfaces) without altering ve2_/vc2_ IDs
+# records (including with --omit-surfaces), and report a changed value
 vimanam diff old.json new.json --format json --omit-surfaces \
   --include-extensions x-internal,x-beta
 ```
 
-- `--exclude-extension <KEY=VALUE>` (repeatable; Markdown, v1 JSON, and v2 JSON): parses `VALUE` as a JSON scalar (`true`, `false`, `null`, number, or quoted string) and falls back to a plain string. Matching operations are excluded from both specs before diffing.
-- `--include-extensions <KEY[,...]>` (repeatable or comma-delimited; OpenAPI `--format json` contract v2 only): attaches present `x-*` values to operation `entities[].extensions` and before/after maps to `changes[].extensions` while keeping `ve2_`/`vc2_` IDs and severities unchanged.
+- `--exclude-extension <KEY=VALUE>` (repeatable; Markdown, v1 JSON, and v2 JSON): parses `VALUE` as a JSON scalar (`true`, `false`, `null`, number, or quoted string) and falls back to a plain string. Matching operations are excluded from both specs before diffing, together with the component types and tags that only excluded operations use. A type a public operation also uses stays, and so does a type no operation uses. A hierarchy with a `discriminator` stays whole when a public operation uses any part of it, so an internal subtype of a public base is still reported.
+- `--include-extensions <KEY[,...]>` (repeatable or comma-delimited; OpenAPI `--format json` contract v2 only): attaches present `x-*` values to operation `entities[].extensions` and before/after maps to `changes[].extensions` while keeping the IDs and severities of those changes unchanged. When a named extension's value differs on an operation both specs have, it also emits an `extension_changed` fact (`severity: "review"`, never a gate failure) with `details.extension`, `details.before` and `details.after`. An endpoint that went from internal to public is then reported as that, not as a new operation. Added and removed operations carry their extensions as metadata only.
 
 ## Deprecation-aware removals
 

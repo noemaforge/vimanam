@@ -76,6 +76,7 @@ fn external_caller_can_construct_api_documentation_render_and_diff() {
         pointer_targets: IndexMap::new(),
         examples: IndexMap::new(),
         declared_services: IndexSet::from(["Users".to_string()]),
+        source: Default::default(),
     };
 
     let mut new_doc = old_doc.clone();
@@ -143,6 +144,7 @@ fn exclude_extensions_preserves_descriptions_for_manual_docs_with_empty_declared
         pointer_targets: IndexMap::new(),
         examples: IndexMap::new(),
         declared_services: IndexSet::new(),
+        source: Default::default(),
     };
 
     let filter = [ExtensionFilter::parse("x-internal=true").unwrap()];

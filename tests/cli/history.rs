@@ -1378,3 +1378,112 @@ fn protobuf_breaking_only_interacts_with_breaking_scope_gate() {
     ]);
     assert_eq!(all.status.code(), Some(3));
 }
+
+/// History filters each pair of refs together, as `diff` does: a type only an
+/// excluded operation used never appears, whichever ref still has the operation.
+#[test]
+fn excluded_operations_take_their_types_out_of_every_step() {
+    let Some(repo) = Repo::new() else { return };
+    let internal = r##""/admin":{"get":{"tags":["Admin"],"x-internal":true,"responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"$ref":"#/components/schemas/AdminReport"}}}}}}}"##;
+    let public = r#""/pets":{"get":{"tags":["Pets"],"responses":{"200":{"description":"ok"}}}}"#;
+    let document = |paths: &str, schemas: &str| {
+        format!(
+            r#"{{"openapi":"3.0.3","info":{{"title":"H","version":"1"}},"paths":{{{paths}}},"components":{{"schemas":{{{schemas}}}}}}}"#
+        )
+    };
+    let report = r#""AdminReport":{"type":"object"}"#;
+    let steps = [
+        document(public, ""),
+        document(&format!("{internal},{public}"), report),
+        document(public, report),
+    ];
+    for (index, (tag, text)) in ["A", "B", "C"].into_iter().zip(&steps).enumerate() {
+        repo.write_text("api.json", text);
+        repo.commit_at(tag, &format!("2024-0{}-01T00:00:00+00:00", index + 1));
+        repo.tag(tag);
+    }
+    let range = ["--from-ref", "A", "--to-ref", "C", "--spec", "api.json"];
+    let exclude = ["--exclude-extension", "x-internal=true"];
+    for refs in ["tags", "commits"] {
+        let args = [&range[..], &exclude, &["--refs", refs]].concat();
+        let document = json_output(&repo.history(&args));
+        let steps = document["steps"].as_array().unwrap();
+        assert_eq!(steps.len(), 3, "{refs}: {document:#}");
+        for step in steps {
+            assert_eq!(step["changes"], json!([]), "{refs}: {step:#}");
+        }
+        assert!(
+            !document.to_string().contains("AdminReport"),
+            "{refs}: {document:#}"
+        );
+    }
+    let unfiltered = json_output(&repo.history(&range));
+    assert!(unfiltered.to_string().contains("AdminReport"));
+}
+
+#[test]
+fn a_named_extension_changing_alone_is_a_history_change() {
+    let Some(repo) = Repo::new() else { return };
+    let operation = |marker: &str| {
+        api_spec(&format!(
+            r#""/c":{{"get":{{{marker}"responses":{{"200":{{"description":"ok"}}}}}}}}"#
+        ))
+    };
+    repo.write_text("api.json", &operation(r#""x-internal":true,"#));
+    repo.commit_at("A", "2024-01-01T00:00:00+00:00");
+    repo.tag("A");
+    repo.write_text("api.json", &operation(""));
+    repo.commit_at("B", "2024-02-01T00:00:00+00:00");
+    repo.tag("B");
+
+    let range = ["--from-ref", "A", "--to-ref", "B", "--spec", "api.json"];
+    let plain = json_output(&repo.history(&range));
+    assert_eq!(plain["steps"][1]["changes"], json!([]), "{plain:#}");
+    let include = ["--include-extensions", "x-internal"];
+    let named = json_output(&repo.history(&[&range[..], &include].concat()));
+    let changes = named["steps"][1]["changes"].as_array().unwrap();
+    assert_eq!(changes.len(), 1, "{named:#}");
+    assert_eq!(changes[0]["kind"], "extension_changed");
+    assert_eq!(changes[0]["details"]["before"]["value"], json!(true));
+    assert_eq!(changes[0]["details"]["after"]["present"], json!(false));
+}
+
+/// A malformed definition is warned about only where a comparison includes it.
+/// Here v2 keeps an internal operation's definition after the operation is
+/// gone, and neither pair compares it.
+#[test]
+fn warnings_do_not_name_definitions_every_comparison_excludes() {
+    let Some(repo) = Repo::new() else { return };
+    let document = |paths: &str| {
+        format!(
+            r#"{{"swagger":"2.0","info":{{"title":"W","version":"1"}},"paths":{{{paths}}},"definitions":{{"SecretBad":{{"properties":7}}}}}}"#
+        )
+    };
+    let internal = r##""/adm":{"get":{"x-internal":true,"responses":{"200":{"description":"ok","schema":{"$ref":"#/definitions/SecretBad"}}}}}"##;
+    for (index, (tag, paths)) in [("A", internal), ("B", ""), ("C", internal)]
+        .into_iter()
+        .enumerate()
+    {
+        repo.write_text("api.json", &document(paths));
+        repo.commit_at(tag, &format!("2024-0{}-01T00:00:00+00:00", index + 1));
+        repo.tag(tag);
+    }
+    let range = ["--from-ref", "A", "--to-ref", "C", "--spec", "api.json"];
+    let exclude = ["--exclude-extension", "x-internal=true"];
+    let excluded = repo.history(&[&range[..], &exclude].concat());
+    json_output(&excluded);
+    let stderr = String::from_utf8(excluded.stderr).unwrap();
+    assert!(!stderr.contains("SecretBad"), "{stderr}");
+
+    // A filter that matches nothing leaves every point's warning in place.
+    let other = ["--exclude-extension", "x-other=true"];
+    for args in [&range[..], &[&range[..], &other].concat()] {
+        let output = repo.history(args);
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(
+            stderr.matches("/definitions/SecretBad").count(),
+            3,
+            "{stderr}"
+        );
+    }
+}

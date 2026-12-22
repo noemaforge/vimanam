@@ -671,3 +671,164 @@ fn exclude_extension_cli_does_not_leak_excluded_undeclared_tags_or_shift_untagge
         "expected zero token delta in Markdown report, got:\n{md3_text}"
     );
 }
+
+fn json_diff(old: &Path, new: &Path, extra: &[&str]) -> Value {
+    let out = vimanam()
+        .arg("diff")
+        .arg(old)
+        .arg(new)
+        .args(["--format", "json"])
+        .args(extra)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+
+/// #272: the value of a named extension is a reported change by itself.
+#[test]
+fn a_named_extension_changing_alone_is_one_review_fact() {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |name: &str, extension: Value| {
+        let mut operation = json!({"responses": {"200": {"description": "ok"}}});
+        operation
+            .as_object_mut()
+            .unwrap()
+            .extend(extension.as_object().unwrap().clone());
+        let path = dir.path().join(name);
+        let spec = json!({
+            "openapi": "3.0.3",
+            "info": {"title": "Flip", "version": "1"},
+            "paths": {"/c": {"get": operation}}
+        });
+        fs::write(&path, serde_json::to_vec(&spec).unwrap()).unwrap();
+        path
+    };
+    let internal = write("internal.json", json!({"x-internal": true, "x-tier": "a"}));
+    let public = write("public.json", json!({"x-tier": "b"}));
+
+    // Without the flag, and for a key that did not change, nothing is reported.
+    assert_eq!(json_diff(&internal, &public, &[])["changes"], json!([]));
+    let other = json_diff(&internal, &public, &["--include-extensions", "x-other"]);
+    assert_eq!(other["changes"], json!([]));
+
+    // A number spelled differently is the same value, as for schema keywords.
+    let whole = write("whole.json", json!({"x-tier": 1, "x-limits": {"r": [100]}}));
+    let decimal = write(
+        "decimal.json",
+        json!({"x-tier": 1.0, "x-limits": {"r": [100.0]}}),
+    );
+    let respelled = json_diff(
+        &whole,
+        &decimal,
+        &["--include-extensions", "x-tier,x-limits"],
+    );
+    assert_eq!(respelled["changes"], json!([]));
+
+    let flags = ["--include-extensions", "x-internal"];
+    let doc = json_diff(&internal, &public, &flags);
+    let changes = doc["changes"].as_array().unwrap();
+    assert_eq!(changes.len(), 1, "{doc:#}");
+    let fact = &changes[0];
+    assert_eq!(fact["kind"], "extension_changed");
+    assert_eq!(fact["native_kind"], "surface_changed");
+    assert_eq!(fact["severity"], "review");
+    assert_eq!(
+        fact["details"],
+        json!({
+            "extension": "x-internal",
+            "pointer": "/x-internal",
+            "before": {"present": true, "value": true},
+            "after": {"present": false}
+        })
+    );
+    assert_eq!(fact["extensions"], json!({"before": {"x-internal": true}}));
+    // The subject is the operation the surface describes.
+    let operation = doc["new"]["contract"]["entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["kind"] == "operation")
+        .unwrap();
+    assert_eq!(fact["subject"], operation["id"]);
+    assert_eq!(doc["summary"]["operations_changed"], 1);
+    assert_eq!(doc["summary"]["review"], 1);
+
+    let omitted = json_diff(
+        &internal,
+        &public,
+        &["--include-extensions", "x-internal", "--omit-surfaces"],
+    );
+    assert_eq!(omitted["changes"], doc["changes"]);
+    assert_eq!(omitted["summary"], doc["summary"]);
+
+    // The reverse edit is a different change; two named keys are two facts, in
+    // key order however they are named; neither trips the breaking gate.
+    let back = json_diff(&public, &internal, &flags);
+    assert_ne!(back["changes"][0]["id"], fact["id"]);
+    let both = json_diff(
+        &internal,
+        &public,
+        &[
+            "--include-extensions",
+            "x-tier,x-internal",
+            "--fail-on-breaking",
+        ],
+    );
+    let keys: Vec<_> = both["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["details"]["extension"].as_str().unwrap())
+        .collect();
+    assert_eq!(keys, ["x-internal", "x-tier"]);
+    assert_eq!(both["changes"][0]["id"], fact["id"]);
+}
+
+/// The facts come on top of what is reported anyway: every other change keeps
+/// its ID and verdict. A moved operation is compared with its old self, and an
+/// added or removed one carries its extensions as metadata only.
+#[test]
+fn extension_facts_leave_other_changes_alone_and_follow_moves() {
+    let dir = tempfile::tempdir().unwrap();
+    let (old, new) = write_specs(dir.path());
+    let identity = |c: &Value| (c["id"].clone(), c["kind"].clone(), c["severity"].clone());
+    let plain = json_diff(&old, &new, &[]);
+    let doc = json_diff(&old, &new, &["--include-extensions", "x-internal,x-tier"]);
+    let (facts, rest): (Vec<_>, Vec<_>) = doc["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .partition(|c| c["kind"] == "extension_changed");
+    let before: Vec<_> = plain["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(identity)
+        .collect();
+    assert_eq!(rest.into_iter().map(identity).collect::<Vec<_>>(), before);
+
+    let seen: Vec<_> = facts
+        .iter()
+        .map(|c| {
+            (
+                c["native"]["path"].as_str().unwrap(),
+                c["details"]["extension"].as_str().unwrap(),
+                c["details"]["before"]["value"].clone(),
+                c["details"]["after"]["value"].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("/promoted", "x-internal", json!(true), json!(false)),
+            ("/demoted", "x-internal", json!(false), json!(true)),
+            ("/v2/orders", "x-tier", json!("gold"), json!("platinum")),
+        ]
+    );
+}
