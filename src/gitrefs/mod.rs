@@ -2031,6 +2031,14 @@ mod tests {
             return;
         };
         let root = temp.path();
+        for (key, value) in [
+            ("user.name", "Test"),
+            ("user.email", "test@example.invalid"),
+            ("commit.gpgsign", "false"),
+            ("tag.gpgsign", "false"),
+        ] {
+            git(root, &["config", key, value]);
+        }
         let commit = |message: &str| {
             git(root, &["commit", "-q", "--allow-empty", "-m", message]);
             git(root, &["rev-parse", "HEAD"]).trim().to_owned()
