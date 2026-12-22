@@ -38,10 +38,12 @@ python3 -I scripts/formal/check-model-drift.py
 | `VimanamProofs/History.lean` | The pre-#175 tables and reporting, and the findings they violate. Reads no current Rust. |
 | `VimanamProofs/Protobuf.lean` | The protobuf rules (`src/contract/protobuf.rs`): the rule table, the composite diff on a fragment of protobuf, and the `--breaking` gate. Re-reading the Rust touches this file. |
 | `VimanamProofs/ProtobufCompat.lean` | The specification (wire and source hazards) and the theorems over `Protobuf.lean`. Reads no Rust of its own. |
-| `VimanamProofs/RefDiff.lean` | The `$ref`-aware schema diff reference model (#181): executable, no theorems. Imports the seven parts below and defines nothing; its module doc is the specification. See "Reference semantics of `$ref` diffs". |
+| `VimanamProofs/RefDiff.lean` | The `$ref`-aware schema diff reference model (#181). Imports the parts below and defines nothing; its module doc is the specification. See "Reference semantics of `$ref` diffs". |
 | `VimanamProofs/RefDiffJson.lean` | The model's JSON value `J`, its compact rendering, and the JSON Pointer token codec. |
 | `VimanamProofs/RefDiffSchema.lean` | `schemaNorm`/`parsesAsSchema` (`models::Schema` as the Rust reads it, #188; the 3.1 typed fields and a boolean schema, #167) and `canon` (`canonicalize_schema_value`). |
-| `VimanamProofs/RefDiffRefs.lean` | `refKey?` (a component name, or an RFC 6901-encoded local pointer) and `pointerSegments?`, `Side`, `side` (components and the pointer targets a document references, #167), `merge`, and the one-sided `Side.inline` with its depth and expansion-budget limits. |
+| `VimanamProofs/RefDiffRefs.lean` | `refKey?` (a component name, or an RFC 6901-encoded local pointer) and `pointerSegments?`, `Side`, `side` (components and the pointer targets a document references, #167), and `merge`. |
+| `VimanamProofs/RefDiffInline.lean` | Inlining outside the schema grammar within a limit: `Side.inline`, `Side.inlineWithin`, `certified` and the decision for one position, `settle`. |
+| `VimanamProofs/RefDiffInlineProofs.lean`, `VimanamProofs/RefDiffInlineWalk.lean` | The theorems over it and over how the walk carries it out: the limits lose no change, no change found below them is altered, and the work is bounded. Read no Rust of their own. |
 | `VimanamProofs/RefDiffWalk.lean` | `Ch`, `Hop`, `Out` and the three-rule comparison walk `go`, with `plain`, `setCmp`, `expand` and `suppress`. |
 | `VimanamProofs/RefDiffUses.lean` | Endpoint matching over the Paths Object and the Webhooks Object (#167), parameter pairing, bodies, responses, the direction inversion a webhook needs, and media-type matching (#154). |
 | `VimanamProofs/RefDiffViews.lean` | `Rec` and its verdict, the grouped and per-path views, the removal overlay, and `pointer_matches_inline` (the `$ref` pointer analogue of `component_matches_inline`, which is why it imports `Direction.lean`). |
@@ -99,17 +101,17 @@ to pointers through `locate` and `under_not`; nothing uses `native_decide`.
 
 ## What is proved
 
-**219 theorems, and they are not one kind of guarantee.** A reader deciding
+**318 theorems, and they are not one kind of guarantee.** A reader deciding
 whether the model covers their concern needs to know which is which, so the
 count is always split:
 
 | Kind | Count | What it is |
 | --- | --- | --- |
-| Specification theorems | 120 | A property stated from *outside* the code: the direction guarantees over `effect` and `boolSchemaEffect` (requests are contravariant, responses covariant, no narrowing silently accepted), `EnumReport`'s reporting of an `enum` keyword, the protobuf wire and source hazards, the removal overlay, and the pointer analogue of `component_matches_inline`. These can be false, and that is the point: they are written from JSON Schema or protobuf semantics, not from the table. |
+| Specification theorems | 131 | A property stated from *outside* the code: the direction guarantees over `effect` and `boolSchemaEffect` (requests are contravariant, responses covariant, no narrowing silently accepted), `EnumReport`'s reporting of an `enum` keyword, the protobuf wire and source hazards, the removal overlay, the pointer analogue of `component_matches_inline`, and the inlining limit of the `$ref` model (sound, exact below the limit, bounded). These can be false, and that is the point: they are written from JSON Schema or protobuf semantics, not from the table. |
 | Table pins | 18 | A `decide`-proved restatement of a row of a rule table: `removal_breaking_addition_not`, `parameter_schema_is_request`, `parameter_required_like_schema_required`, `operation_id`, the four media-type rows and their swap, `named_type_issue204`, `doc_rows`. A pin fails when the row moves, which is worth having, but it cannot disagree with the table, because it *is* the table. |
 | Findings | 11 | `History.lean`: statements about a superseded table that the current one violates (#169, #175, #184), and the two in `NullBranch.lean` (#266: `migration_was_breaking`, and `firstRule_unsound`, the rule as first written for that fix). They are the evidence that the guarantees above are not vacuous. |
-| Proof lemmas | 70 | The machinery: membership over the finite tables (`forall_of_check`, `forall_of_check_at`), the pointer-grammar append lemmas, the class-table facts the direction theorems split on, and the protobuf fragment's well-formedness. |
-| **Total** | **219** | |
+| Proof lemmas | 158 | The machinery: membership over the finite tables (`forall_of_check`, `forall_of_check_at`), the pointer-grammar append lemmas, the class-table facts the direction theorems split on, the protobuf fragment's well-formedness, and the induction behind the inlining certificate. |
+| **Total** | **318** | |
 
 `Direction.lean`, over the table in `Severity.lean` (`diff::severity`, `request_schema_severity`,
 `response_schema_severity`, `locate`, `under_not`, `schema_position`):
@@ -676,8 +678,9 @@ comparison), with three rules at a schema position holding a `$ref`:
    as `X = {"$ref": X, "type": "array"}`) its value is the fixpoint: the
    merged siblings without `$ref`. Two limits apply (`spent`, the Rust's
    `LocalWalk::spend`): once 64 one-sided expansions are on the chain
-   (`maxResolveDepth`), and once the walk has made `expansionBudget`
-   (4,096) of them in all, a one-sided reference is compared as written
+   (`maxResolveDepth`), and once the walk has used its `walkBudget` (4,096 of
+   them, `expansionBudget`, less what it inlined, see "The inlining limit"),
+   a one-sided reference is compared as written
    (rule 3), which reports its `$ref` added or removed there, and every
    change at and beneath it **fails closed** (`closeAt`, `failClosed`):
    Review becomes Breaking, so a change hidden behind the cut cannot pass
@@ -707,7 +710,7 @@ A "schema position" is one of the grammar `diff_values` walks (`Node` in
 
 **Outside the grammar (#186).** Where the walk leaves the grammar
 (`Node.opaq` or `Node.set`: `default`, `const`, `enum` and `required`
-members, `if`/`then`/`else`, `prefixItems`, tuple `items`, `$defs`,
+members, `if`/`then`/`else`, tuple `items`, `$defs`,
 `dependentSchemas`, `propertyNames`, `contains`, unknown keywords, ...), a
 `$ref` is not a schema use the table can rate: some of these are values
 (`default`, `const`, set members), and the rest are applicators whose effect
@@ -715,16 +718,16 @@ is not "the value must match" in the direction the table assumes. So no hop
 is made there. Each side is **inlined** in full (`Side.inline`, `DocResolver::inline`): every
 reference to a declared component is replaced by the component as
 deserialised (not canonicalised) with its siblings merged over it,
-recursively, leaving the object as written where its component is already on
-the chain (by name) or 64 deep, and the two are compared as plain JSON at
-the current owner (`rawCmp`). At an outside-grammar keyword that
+recursively, until its component is already on the chain or 64 are ("Where
+inlining stops" and "The inlining limit" below), and the two are compared as
+plain JSON at the current owner (`rawCmp`). At an outside-grammar keyword that
 `canonicalize_schema` reaches — the schema maps `$defs`/`definitions`/
 `dependentSchemas` and the single-schema keys `if`/`then`/`else`,
 `contains`, `propertyNames`, `contentSchema`, `unevaluatedProperties`,
 `unevaluatedItems` — the inlined result is canonicalised
-(`canonOutside`); other keys (`default`, `const`, `dependentRequired`, ...)
+(`canonKeyword`); other keys (`default`, `const`, `dependentRequired`, ...)
 are not walked by canonicalisation. `locate` rates every such change
-Review.
+Review; a position past the inlining limit fails closed.
 This is what diffing before #182 reported (Review at `/default/type`,
 `/if/type`, `/$defs/d/not/type`; `prefixItems` became a grammar list in
 #167, so `r4-ref-prefixItems` is now a hop), and the
@@ -889,6 +892,110 @@ matters only if the export ever carries raw schemas. The `g*` cases put
 components outside the grammar (#186): dropping or re-rating a record there,
 or a grammar record of a component also inlined there, must fail.
 
+**Where inlining stops.** A reference to a component that is being expanded
+already is not replaced, since its content is compared further up. A keyword
+that a sibling overrode there was compared nowhere. So the reference
+is left only if everything overridden there is overridden here too (`stops`,
+`hides`), and is otherwise expanded once more
+(`r17-inline-limit-overridden-cycle`). A target that is itself a reference hands
+its siblings on, so all of them count as overriding
+(`r17-inline-limit-overridden-alias`). What stands beside a reference that is
+left is compared nowhere else, so references in there are still replaced
+(`r17-inline-limit-stopped-sibling`).
+
+Each side stops on its own, so two references left at the same position can stand
+for different places: `T, U, T, ...` and `T, T, T, ...` both end at the second `T`
+they meet, and can come out equal although they are not. So when the two
+sides are equal once inlined, `samePlaces` asks whether each reference that was
+left had its target opened at the same position on both sides, with the same
+keywords added by siblings. If not, or if it was opened nowhere and only the 64
+targets being expanded stopped it, being equal says nothing and the position is
+cut (`r17-inline-limit-other-place`, `-other-place-member`,
+`-other-place-pointer`, `-other-place-added`, `-other-place-comma`,
+`-past-the-chain`; `-same-place` is the pair that has to stay silent). A set member
+written differently on the two sides is then no rewritten one
+(`-other-place-rewritten`). That this finds every such pair is tested
+against an exact comparison of the unfolded schemas on random recursive specs, not
+proved: the theorems below are about `Side.inline`, which has stopped already.
+
+**The inlining limit.** Stopping at a component already on the chain ends the
+inlining but does not bound it: components that all reference each other have
+exponentially many simple paths between them, and a dozen of them did not fit in
+memory. `settle` decides each position outside the grammar, in this order:
+
+1. No reference on either side: compared as written.
+2. `certified`: the two sides are equal as written, and every target they reach
+   is equal as far as it is read there, as a schema (without annotations) or as
+   data. They are then equal inlined, however large that is, and nothing is
+   compared.
+3. Nothing left of the walk's budget, a side whose targets weigh more than
+   `inlineLimit` (16,384), or two sides that are equal but not `samePlaces`: cut.
+   The position is one change that fails closed.
+4. Otherwise both sides are inlined and compared.
+
+These theorems hold for any documents, values and keyword, and for any remaining
+budget:
+
+| Theorem | What it says |
+| --- | --- |
+| `settle_sound` | "The same" is said only of values that are equal once inlined, and a comparison is made on exactly what unbounded inlining gives. |
+| `opaquePair_faithful` | The walk has three outcomes and no fourth: equal, compared faithfully, or reported as a change that fails closed. |
+| `rawCmp_silent` | The comparison says nothing about equal values, so skipping them loses nothing. |
+| `certified_sound` | The certificate is never wrong. The search that proposes it is not trusted: `Stable` checks the result. |
+| `settle_fits`, `inlineWithin_eq` | With budget left and both sides within the limit, the result is that of unbounded inlining, and a position is cut only if the two are equal and not `samePlaces`: a change that is found is never replaced by a cut. |
+| `settleOne_sound` | The same for a set member that only one side writes, inlined on its own. |
+| `inlineWithin_bounded`, `settle_built`, `settle_used`, `settleAll_bounded` | What is built, and what is counted, is bounded by the limits and not by the documents: for one value, one position, and any sequence of positions and set members that share a budget. |
+
+The walk itself (`go`) is a `partial def`. That it settles its positions through
+`opaquePair` and `setCmp`, one after another with what is left, is read off its
+definition and tested by the harness, not proved.
+
+The Rust has limits the model does not: a whole diff stops inlining after
+`DIFF_INLINE_LIMIT`, or when its report holds `DIFF_KEPT_LIMIT` of what inlined
+comparisons found. A walk then decides as one with no budget left does, which
+`settle_sound` covers. A schema pair whose inlined changes many uses reach is
+compared again that way.
+
+Known limits of inlining outside the grammar:
+
+* A position that is cut is a change even when nothing in it differs in a way
+  the comparison would report: only a certificate rules a change out, and it
+  looks at whole targets (`r17-inline-limit-if`, `-sets`, `-stable`). The same goes
+  for two recursive schemas that are equal but reach a component at different
+  positions, or that hold more than 64 references in a row and differ anywhere:
+  what is behind the 64th is not looked at.
+* The budget is shared by everything in one walk: each one-sided expansion takes
+  `inlinedPerExpansion` (64) of it, and inlining what it adds, counted exactly.
+  Which positions are compared before it runs out follows the order of the walk:
+  keys in key order, a `const` first, set members in the order of their text
+  (`r17-inline-limit-total`, `-many-consts`, `-set-budget-order`). A pair of
+  references counts as an expansion too where one side took a keyword from its
+  target further up, since two overlays can hand each other back for ever
+  (`r17-inline-limit-overlay-cycle`), and a one-sided reference counts whatever
+  it meets (`-never-spends`). Chains of more than 64 of these are cut.
+* A set member too large to inline is paired with no rewritten member: it is
+  removed and the new one added.
+* A cut is Breaking wherever the tables ask for a review. The rows outside the
+  grammar that read only the new value keep their verdict: `nullable` becoming
+  `true` in a request or `false` in a response is no break.
+* `stops` knows nothing of annotations. In a value read as data (`default`), a
+  change to a `description` of a recursive component is therefore not seen when a
+  sibling overrides it at the top, or when the component was opened as a schema
+  (`if`), where annotations are dropped, and refers to itself in its own data.
+  The latter goes for the order of its `required`, `enum` and `type` too, which
+  counts only in data. (The Rust's search for changed `deprecated` keywords,
+  which is not modelled, does count an overridden `deprecated`.)
+* Two references left in place are compared as written, so where a recursive
+  reference gets another name for the same schema, that is a change (Review) if a
+  sibling above overrides a keyword of the component.
+* Annotations beside a reference written at the position itself are dropped
+  before it is replaced, so one to a component that is `true` is `true`, where
+  2.8.0 compared `{}`. Behind another component, and in a value read as data, an
+  annotated reference to a boolean is still an object.
+* Members of an `enum` inside an inlined value are indexed in the order of their
+  JSON text, which the Rust writes in its own key order: for a member with
+  several keys the model may give another index.
+
 Known limits of one-sided expansion (#187):
 
 * A no-op that needs more than 64 one-sided expansions on one chain, or
@@ -919,14 +1026,10 @@ Known limits of inlining (each matches the resolver before #182):
   the new one and reports the other removed (Breaking in a request; the
   resolver before #182 compared inlined members and reported nothing). A
   follow-up could compare the sets of inlined values first.
-* Inlining cuts a cycle at a component already on the chain, by name, so two
+* Inlining leaves a cycle at a component already on the chain, by name, so two
   identical self-recursive components inline to different literal cut
   points (`{"$ref": A}` against `{"$ref": B}`) and a member retargeted from
   one to the other is a replacement, not a rewrite.
-
-* A chain of more than 64 references under `default` (or anywhere outside
-  the grammar) is cut at the limit on both sides alike, so a change past it
-  is not reported (exit 0, no record).
 * Canonicalisation reaches the 3.1 schema-carrying keywords too
   (`if`/`then`/`else`, `contains`, `propertyNames`, `contentSchema`,
   `unevaluatedProperties`/`unevaluatedItems`, `dependentSchemas`,

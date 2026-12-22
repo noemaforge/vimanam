@@ -1,0 +1,3 @@
+[
+{"change": {"after": 2, "before": 1, "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/if/properties/p/maxLength", "severity": "review", "use": "POST /a body"}
+]

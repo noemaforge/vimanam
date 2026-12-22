@@ -1,0 +1,4 @@
+[
+{"change": {"after": {"a": 1, "z": {"k": "v"}}, "before": {"a": 1, "z": {"$ref": "#/components/schemas/A1"}}, "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/enum/{\"z\":{\"$ref\":\"#~1components~1schemas~1A1\"},\"a\":1}", "severity": "review", "use": "POST /a body"},
+{"change": {"before": {"a": 1, "z": {"$ref": "#/components/schemas/A2"}}, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/enum/{\"a\":1,\"z\":{\"$ref\":\"#~1components~1schemas~1A2\"}}", "severity": "breaking", "use": "POST /a body"}
+]

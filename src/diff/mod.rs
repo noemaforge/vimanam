@@ -93,6 +93,8 @@
 mod body;
 mod components;
 pub(crate) use components::ComponentReach;
+#[cfg(feature = "openapi")]
+pub(crate) use components::weight_of;
 mod deltas;
 mod extensions;
 #[cfg(test)]
@@ -100,6 +102,7 @@ mod formal_oracle;
 pub mod json;
 mod media;
 mod operations;
+mod references;
 mod render;
 mod responses;
 mod severity;
@@ -121,6 +124,7 @@ pub use extensions::{ExtensionFilter, exclude_extensions, exclude_extensions_pai
 #[cfg(feature = "cli")]
 pub(crate) use extensions::{
     UsageCache, exclude_extensions_cached, exclude_extensions_pair_cached,
+    exclude_extensions_pair_in_place,
 };
 #[cfg(test)]
 pub(crate) use media::media_key;
@@ -146,8 +150,8 @@ pub(crate) use unparsed::input_warning_message;
 #[cfg(test)]
 pub(crate) use value::under_not;
 pub(crate) use value::{
-    Location, RespelledRule, diff_set_member, diff_values, locate, plain_root_keywords, pointer_of,
-    set_member_rewritten, values_equal,
+    Location, RespelledRule, diff_set_member, diff_values, is_never_object, locate,
+    plain_root_keywords, pointer_of, schema_position, set_member_rewritten, values_equal,
 };
 pub use value::{ValueChange, ValueChangeKind};
 #[cfg(feature = "openapi")]
@@ -371,7 +375,10 @@ pub enum FailClosed {
     UnparsedDefinition,
     /// At or beneath a one-sided `$ref` that was not expanded because the
     /// walk reached its expansion budget or the chain cap (#187), so it was
-    /// compared as written.
+    /// compared as written; or a value outside the schema grammar (`if`,
+    /// `$defs`, a `const`, ...) whose references take too many values to
+    /// expand. That value is reported as one change without being compared, so
+    /// its two sides can be written the same.
     ExpansionCut,
 }
 

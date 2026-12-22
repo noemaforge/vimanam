@@ -31,11 +31,11 @@ A proof assistant only helps if the Rust implementation can't drift away from th
     subgraph Lean["Lean 4 (v4.36.0, no Mathlib)"]
         SPEC["Semantic specs<br/>Direction.lean &amp; ProtobufCompat.lean"]
         MOD["Rule &amp; graph models<br/>Severity, EnumReport, EnumConst, NullBranch, Protobuf, RefDiff"]
-        AX["219 theorems<br/>check-axiom-audit.sh"]
+        AX["318 theorems<br/>check-axiom-audit.sh"]
     end
     subgraph Bridge["Differential &amp; drift gates"]
         ORA["lake exe oracle<br/>19,544 JSON test vectors"]
-        HAR["refdiff &amp; removal harnesses<br/>476 + 63 CLI pairs"]
+        HAR["refdiff &amp; removal harnesses<br/>518 + 63 CLI pairs"]
         NEG["Negative mutator<br/>31 corrupted-output checks"]
         DRIFT["check-model-drift.py<br/>SHA-256 over models.toml refs"]
     end
@@ -54,9 +54,9 @@ A proof assistant only helps if the Rust implementation can't drift away from th
     SRC -. normalized digest .-> DRIFT`}
 />
 
-- **Independent specifications**: `Direction.lean` defines narrowing, widening, and no-op edits from JSON Schema rules, then proves request narrowing and response widening rules over `Severity.lean`. `ProtobufCompat.lean` defines binary wire hazards and source hazards, then proves exact gate equivalence on message and enum fragments. The `check-axiom-audit.sh` script verifies that all 219 theorems use only standard Lean axioms (`propext`, `Quot.sound`, and `Classical.choice`), with zero `sorry` or `admit` tokens.
+- **Independent specifications**: `Direction.lean` defines narrowing, widening, and no-op edits from JSON Schema rules, then proves request narrowing and response widening rules over `Severity.lean`. `ProtobufCompat.lean` defines binary wire hazards and source hazards, then proves exact gate equivalence on message and enum fragments. The `check-axiom-audit.sh` script verifies that all 318 theorems use only standard Lean axioms (`propext`, `Quot.sound`, and `Classical.choice`), with zero `sorry` or `admit` tokens.
 - **Oracle vector replay**: `lake exe oracle` exports `19,544` test cases (`13,935` OpenAPI severity cases, `5,539` Protocol Buffers cases, and `70` removal-policy cases) into `formal/oracle/*.json`. During `cargo test`, `formal_oracle.rs` runs the OpenAPI and Protocol Buffers inputs through the real Rust functions, and an exhaustive `variants!` macro fails compilation if a new `ChangeKind` lacks coverage.
-- **Differential and negative harnesses**: `RefDiff.lean` is an executable reference model for `$ref` graph diffing. In CI, `refdiff-harness.py` compares the compiled release binary against `RefDiff.lean` on 476 spec pairs (`356` pinned cases plus seeds from 1 through 60 in both directions). Next, `check-refdiff-negative.sh` runs 31 mutation checks that corrupt records and verify CI rejects each mutation, and `check-removal-policy.py` checks 63 deprecation pairs.
+- **Differential and negative harnesses**: `RefDiff.lean` is an executable reference model for `$ref` graph diffing. In CI, `refdiff-harness.py` compares the compiled release binary against `RefDiff.lean` on 518 spec pairs (`398` pinned cases plus seeds from 1 through 60 in both directions). Next, `check-refdiff-negative.sh` runs 31 mutation checks that corrupt records and verify CI rejects each mutation, and `check-removal-policy.py` checks 63 deprecation pairs.
 - **Source digest tracking**: `formal/models.toml` records SHA-256 digests of the normalized Rust functions that each Lean file models. Renaming a tracked Rust item fails `check-model-drift.py` in CI. Editing its logic prints a warning that names the exact items to re-verify.
 
 ## Bugs Lean caught and rules it shaped
@@ -126,7 +126,7 @@ Install `elan` so it picks up the pinned toolchain in [`formal/lean-toolchain`](
 # Build all Lean models and theorems with warnings treated as errors
 (cd formal && lake build --wfail)
 
-# Audit all 219 theorems to confirm standard axioms only and zero sorry tokens
+# Audit all 318 theorems to confirm standard axioms only and zero sorry tokens
 scripts/formal/check-axiom-audit.sh
 
 # Confirm committed oracle vectors and pinned RefDiff outputs match the Lean models
@@ -136,7 +136,7 @@ scripts/formal/check-refdiff.sh
 # Replay the 19,474 OpenAPI severity and Protocol Buffers oracle vectors through the Rust implementation
 cargo test --locked formal_oracle
 
-# Run the 476-pair RefDiff harness, 31 negative mutation checks, 63 removal pairs, and drift check
+# Run the 518-pair RefDiff harness, 31 negative mutation checks, 63 removal pairs, and drift check
 cargo build --release --locked
 python3 -I scripts/formal/refdiff-harness.py --ci --jobs 4 \
   --rust target/release/vimanam --seeds 60 --out /tmp/vimanam-refdiff

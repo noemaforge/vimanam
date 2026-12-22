@@ -1,0 +1,16 @@
+[
+{"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a00/const/type", "severity": "review", "use": "POST /a body"},
+{"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a01/const/type", "severity": "review", "use": "POST /a body"},
+{"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a02/const/type", "severity": "review", "use": "POST /a body"},
+{"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a03/const/type", "severity": "review", "use": "POST /a body"},
+{"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a04/const/type", "severity": "review", "use": "POST /a body"},
+{"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a05/const/type", "severity": "review", "use": "POST /a body"},
+{"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a06/const/type", "severity": "review", "use": "POST /a body"},
+{"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a07/const/type", "severity": "review", "use": "POST /a body"},
+{"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a08/const/type", "severity": "review", "use": "POST /a body"},
+{"change": {"after": {"$ref": "#/components/schemas/HEAVY"}, "before": {"$ref": "#/components/schemas/HEAVY"}, "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a09/const", "severity": "breaking", "use": "POST /a body"},
+{"change": {"after": {"$ref": "#/components/schemas/HEAVY"}, "before": {"$ref": "#/components/schemas/HEAVY"}, "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a10/const", "severity": "breaking", "use": "POST /a body"},
+{"change": {"after": {"$ref": "#/components/schemas/HEAVY"}, "before": {"$ref": "#/components/schemas/HEAVY"}, "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a11/const", "severity": "breaking", "use": "POST /a body"},
+{"change": {"after": {"$ref": "#/components/schemas/HEAVY"}, "before": {"$ref": "#/components/schemas/HEAVY"}, "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/y/const", "severity": "breaking", "use": "POST /a body"},
+{"change": {"before": [1], "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/y/enum", "severity": "non_breaking", "use": "POST /a body"}
+]

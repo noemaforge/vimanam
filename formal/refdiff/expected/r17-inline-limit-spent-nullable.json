@@ -1,0 +1,11 @@
+[
+{"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a00/if/type", "severity": "review", "use": "POST /a body"},
+{"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a01/if/type", "severity": "review", "use": "POST /a body"},
+{"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a02/if/type", "severity": "review", "use": "POST /a body"},
+{"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a03/if/type", "severity": "review", "use": "POST /a body"},
+{"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a04/if/type", "severity": "review", "use": "POST /a body"},
+{"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a05/if/type", "severity": "review", "use": "POST /a body"},
+{"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a06/if/type", "severity": "review", "use": "POST /a body"},
+{"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a07/if/type", "severity": "review", "use": "POST /a body"},
+{"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a08/if/type", "severity": "review", "use": "POST /a body"}
+]

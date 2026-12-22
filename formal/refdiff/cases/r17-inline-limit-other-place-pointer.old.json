@@ -1,0 +1,1 @@
+{"openapi":"3.1.0","info":{"title":"t","version":"1"},"paths":{"/a":{"post":{"requestBody":{"content":{"application/json":{"schema":{"if":{"$ref":"#/x-defs/T"}}}}},"responses":{"200":{"description":"ok"}}}}},"x-defs":{"T":{"items":{"$ref":"#/x-defs/U"}},"U":{"maxLength":5,"items":{"$ref":"#/x-defs/T"}}}}

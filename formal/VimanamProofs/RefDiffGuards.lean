@@ -132,12 +132,12 @@ private def oas3 (comps : List (String × J)) (resp : J) : J :=
 
 -- #167: canonicalisation after inlining reaches the 3.1 applicators too, and
 -- still leaves `dependentRequired` alone.
-#guard canonOutside ["if"] (.obj [("description", .str "x"), ("type", .str "string")])
+#guard canonKeyword "if" (.obj [("description", .str "x"), ("type", .str "string")])
   == .obj [("type", .str "string")]
-#guard canonOutside ["dependentSchemas"] (.obj [
+#guard canonKeyword "dependentSchemas" (.obj [
     ("a", .obj [("description", .str "x"), ("type", .str "string")])])
   == .obj [("a", .obj [("type", .str "string")])]
-#guard canonOutside ["dependentRequired"] (.obj [("a", .arr [.str "b", .str "a"])])
+#guard canonKeyword "dependentRequired" (.obj [("a", .arr [.str "b", .str "a"])])
   == .obj [("a", .arr [.str "b", .str "a"])]
 
 -- A target inlined under `if` is canonicalised after inlining, so a
@@ -575,5 +575,30 @@ private def oas3 (comps : List (String × J)) (resp : J) : J :=
   g.map (·.use) == ["GET /a response:200 media:application/json",
     "GET /a response:200 media:application/xml"]
     && g.all fun r => r.owner == .pair "T" "T" && r.dir == .response && r.severity == .breaking
+
+/-! ## Inlining within the limit (`settle`) -/
+
+private def twoSides (o n : J) : Side × Side :=
+  (⟨[("T", canon o)], [("T", o)], [], [], []⟩, ⟨[("T", canon n)], [("T", n)], [], [], []⟩)
+private def toT (more : List (String × J) := []) : J :=
+  .obj (("$ref", .str "#/components/schemas/T") :: more)
+private def said (d : String) : J := .obj [("type", .str "string"), ("description", .str d)]
+
+-- A description is no change where the target is a schema, and is one in data.
+#guard let (o, n) := twoSides (said "a") (said "b"); certified o n "if" toT toT
+#guard let (o, n) := twoSides (said "a") (said "b"); !certified o n "default" toT toT
+-- A changed target is never certified, however it is reached.
+#guard let (o, n) := twoSides (.obj [("maxLength", .num "1")]) (.obj [("maxLength", .num "2")])
+  !certified o n "if" toT toT && !certified o n "const" toT toT
+-- The place the certificate has to refuse: beside a boolean target even a
+-- description decides what inlining gives (`{}` or `true`).
+#guard let (o, n) := twoSides (.bool true) (.bool true)
+  let a := toT [("description", .str "x")]
+  !certified o n "if" a toT && !(canonKeyword "if" (o.inline [] a) == n.inline [] toT)
+-- Without room a changed position is cut and an unchanged one is not.
+#guard let (o, n) := twoSides (said "a") (.obj [])
+  (match (settle o n 0 "if" toT toT).1 with | .cut => true | _ => false)
+#guard let (o, _) := twoSides (said "a") (.obj [])
+  (match (settle o o 0 "if" toT toT).1 with | .same => true | _ => false)
 
 end Vimanam.RefDiff

@@ -441,6 +441,21 @@ pub(super) fn contains_ref(value: &Value) -> bool {
     }
 }
 
+/// The size of `value` as [`super::INLINE_LIMIT`] counts it: every JSON value in
+/// it, itself included, and one more for every 64 bytes of a string or an
+/// object key (`weight` in RefDiff.lean).
+pub(crate) fn weight(value: &Value) -> usize {
+    1 + match value {
+        Value::Object(map) => map
+            .iter()
+            .map(|(key, child)| key.len() / 64 + weight(child))
+            .sum(),
+        Value::Array(items) => items.iter().map(weight).sum(),
+        Value::String(text) => text.len() / 64,
+        _ => 0,
+    }
+}
+
 /// `value` as compact JSON with every object's keys sorted: an order of
 /// values that does not depend on how they were written.
 pub(super) fn sorted_text(value: &Value) -> String {

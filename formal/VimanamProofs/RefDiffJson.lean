@@ -34,6 +34,16 @@ inductive J where
   | obj (kvs : List (String × J))
   deriving Inhabited, Repr
 
+/-- A value found in an object is smaller than it, for termination. -/
+theorem sizeOf_lookup {k : String} {v : J} : {kvs : List (String × J)} →
+    kvs.lookup k = some v → sizeOf v < sizeOf kvs
+  | [], h => by simp at h
+  | (k', v') :: rest, h => by
+    simp only [List.lookup_cons] at h
+    split at h
+    · cases h; simp; omega
+    · have := sizeOf_lookup h; simp; omega
+
 namespace J
 
 /-- Mathematical equality of two number texts (JSON Schema 2020-12 §4.2.2: `1`
@@ -43,20 +53,35 @@ inherited: it is where the agreement is pinned, so a change to the decoder shows
 up here instead of silently changing what the model compares. -/
 def numEq (a b : String) : Bool := a == b
 
+mutual
+
 /-- Structural equality; objects compare as maps (key order is ignored, as
-`serde_json::Map` equality does), and numbers by `numEq`. -/
-partial def beq : J → J → Bool
+`serde_json::Map` equality does), and numbers by `numEq`. `beq_obj`
+says what that decides. -/
+def beq : J → J → Bool
   | .null, .null => true
   | .bool a, .bool b => a == b
   | .num a, .num b => numEq a b
   | .str a, .str b => a == b
-  | .arr xs, .arr ys => xs.length == ys.length && (xs.zip ys).all fun (x, y) => beq x y
+  | .arr xs, .arr ys => beqList xs ys
   | .obj a, .obj b =>
-    a.length == b.length && a.all fun (k, v) =>
-      match b.lookup k with
-      | some w => beq v w
-      | none => false
+    a.attach.all (fun ⟨(k, _), _⟩ =>
+      match h : a.lookup k, b.lookup k with
+      | some v, some w =>
+        have := sizeOf_lookup h
+        beq v w
+      | _, _ => false) &&
+    b.all fun (k, _) => (a.lookup k).isSome
   | _, _ => false
+termination_by a => sizeOf a
+
+def beqList : List J → List J → Bool
+  | [], [] => true
+  | x :: xs, y :: ys => beq x y && beqList xs ys
+  | _, _ => false
+termination_by xs => sizeOf xs
+
+end
 
 instance : BEq J := ⟨beq⟩
 
@@ -73,6 +98,12 @@ def quote (s : String) : String :=
           "\\u00" ++ String.ofList [Nat.digitChar (c.toNat / 16), Nat.digitChar (c.toNat % 16)]
         else String.singleton c) ""
   "\"" ++ body ++ "\""
+
+/-- `j` with the entries of every object in key order. -/
+partial def sortKeys : J → J
+  | .obj kvs => .obj ((kvs.map fun (k, v) => (k, v.sortKeys)).mergeSort fun a b => decide (a.1 ≤ b.1))
+  | .arr xs => .arr (xs.map sortKeys)
+  | j => j
 
 /-- Compact JSON text, as `serde_json`'s `to_string` writes it. -/
 partial def render : J → String

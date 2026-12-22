@@ -1,0 +1,10 @@
+[
+{"change": {"after": "B2", "before": "B1", "op": "retargeted"}, "dir": "request", "neg": false, "owner": {"new": "B2", "old": "B1"}, "ptr": "", "severity": "review", "use": "POST /a body"},
+{"change": {"after": 2, "before": 1, "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/p1/properties/x/maxLength", "severity": "review", "use": "POST /a body"},
+{"change": {"after": 2, "before": 1, "op": "changed"}, "dir": "request", "neg": false, "owner": {"new": "B2", "old": "B1"}, "ptr": "/minLength", "severity": "review", "use": "POST /a body"},
+{"change": {"after": 7, "before": 3, "op": "changed"}, "dir": "request", "neg": false, "owner": {"new": "B3", "old": "B3"}, "ptr": "/minLength", "severity": "review", "use": "POST /a body"},
+{"change": {"before": {"$ref": "#/components/schemas/B0", "properties": {"x": {"$ref": "#/components/schemas/A", "maxLength": 0}}}, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/p0", "severity": "breaking", "use": "POST /a body"},
+{"change": {"before": {"$ref": "#/components/schemas/B2", "properties": {"x": {"$ref": "#/components/schemas/A", "maxLength": 2}}}, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/p2", "severity": "breaking", "use": "POST /a body"},
+{"change": {"before": {"$ref": "#/components/schemas/B3", "properties": {"x": {"$ref": "#/components/schemas/A", "maxLength": 3}}}, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/p3", "severity": "breaking", "use": "POST /a body"},
+{"change": {"before": {"$ref": "#/components/schemas/B4", "properties": {"x": {"$ref": "#/components/schemas/A", "maxLength": 4}}}, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/p4", "severity": "breaking", "use": "POST /a body"}
+]

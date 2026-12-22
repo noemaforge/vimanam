@@ -1,14 +1,19 @@
 //! The state of one resolution walk, and the regions a cut walk closed.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
-use crate::diff::{FailClosed, ValueChange, pointer_of};
+use crate::diff::{FailClosed, ValueChange, is_never_object, pointer_of, schema_position};
 
+use super::doc::DocResolver;
 use super::pair::RefEdge;
-use super::{EXPANSION_BUDGET, MAX_RESOLVE_DEPTH};
+use super::{
+    DIFF_INLINE_LIMIT, DIFF_KEPT_LIMIT, INLINE_LIMIT, INLINED_PER_EXPANSION, MAX_RESOLVE_DEPTH,
+    WALK_BUDGET,
+};
 
 /// The mutable state of one resolution walk.
 #[cfg(test)]
@@ -23,15 +28,84 @@ pub(super) struct Walk {
 impl LocalWalk<'_> {
     /// Whether a one-sided expansion may be made here, counting it if so:
     /// refused once [`MAX_RESOLVE_DEPTH`] expansions are on the chain or the
-    /// walk has made [`EXPANSION_BUDGET`] of them. The walk visits objects key
-    /// by key in key order, arrays by index, depth first, so where the budget
-    /// runs out does not depend on how a spec orders its keys.
+    /// walk has nothing left. The walk visits objects key by key in key order,
+    /// arrays by index, depth first, so where the budget runs out does not
+    /// depend on how a spec orders its keys.
     pub(super) fn spend(&mut self) -> bool {
-        if self.chain.len() >= MAX_RESOLVE_DEPTH || self.expansions >= EXPANSION_BUDGET {
+        // What is only shown has an allowance of its own ([`Self::inline_shown`]).
+        let used = if self.unread {
+            &mut self.shown_expanding
+        } else {
+            &mut self.used
+        };
+        if self.chain.len() >= MAX_RESOLVE_DEPTH || *used >= WALK_BUDGET {
             return false;
         }
-        self.expansions += 1;
+        *used += INLINED_PER_EXPANSION;
         true
+    }
+
+    /// Whether nothing more may be inlined: the walk or the diff has nothing
+    /// left.
+    pub(super) fn is_spent(&self) -> bool {
+        self.used >= WALK_BUDGET || self.diff_inlined.is_some_and(DiffInlined::is_spent)
+    }
+
+    /// Each value inlined for its document, or `None` when the walk is spent or
+    /// one of them needs more than [`INLINE_LIMIT`]. What inlining added counts
+    /// towards the [`WALK_BUDGET`], a refusal as much as the limit.
+    pub(super) fn inline<const N: usize>(
+        &mut self,
+        values: [(&DocResolver, &Value); N],
+    ) -> Option<[Value; N]> {
+        if self.is_spent() {
+            return None;
+        }
+        let (inlined, used) = inline_each(values, self.deprecations.is_some());
+        self.used += used;
+        if let Some(total) = self.diff_inlined {
+            total.add(used);
+        }
+        inlined
+    }
+
+    /// [`Self::inline`] for a value that is not compared and only shown as part
+    /// of a larger one: it has an allowance of its own, as the reference model
+    /// does not count it, and is shown as written when that runs out.
+    pub(super) fn inline_shown<const N: usize>(
+        &mut self,
+        values: [(&DocResolver, &Value); N],
+    ) -> Option<[Value; N]> {
+        if self.shown >= INLINE_LIMIT || self.diff_inlined.is_some_and(DiffInlined::is_spent) {
+            return None;
+        }
+        let (inlined, used) = inline_each(values, self.deprecations.is_some());
+        self.shown += used;
+        if let Some(total) = self.diff_inlined {
+            total.add(used);
+        }
+        inlined
+    }
+
+    /// Notes whether the comparison of this pair of schema objects, already
+    /// localized, stops at the pair (`value::diff_nodes`): both sides accept
+    /// nothing, or one does at a schema position.
+    pub(super) fn enter_pair(&mut self, old: &Map<String, Value>, new: &Map<String, Value>) {
+        if self.unread {
+            return;
+        }
+        self.unread = match (is_never_object(old), is_never_object(new)) {
+            (false, false) => false,
+            (true, true) => true,
+            _ => schema_position(&pointer_of(&self.path)),
+        };
+    }
+
+    /// Reports `change` in place of a comparison that was not made, closed.
+    pub(super) fn cut(&mut self, change: ValueChange) {
+        self.closed
+            .push((change.pointer.clone(), FailClosed::ExpansionCut));
+        self.members.push(change);
     }
 
     /// Changes at and beneath the current position fail closed, for
@@ -39,6 +113,25 @@ impl LocalWalk<'_> {
     pub(super) fn close(&mut self, reason: FailClosed) {
         self.closed.push((pointer_of(&self.path), reason));
     }
+}
+
+/// Each value inlined for its document, or `None` when one needs more than
+/// [`INLINE_LIMIT`], and what that counts as.
+fn inline_each<const N: usize>(
+    values: [(&DocResolver, &Value); N],
+    deprecations: bool,
+) -> (Option<[Value; N]>, usize) {
+    let mut used = 0;
+    let mut inlined = [const { Value::Null }; N];
+    for (slot, (doc, value)) in inlined.iter_mut().zip(values) {
+        let mut left = INLINE_LIMIT;
+        match doc.inline(value, &mut left, deprecations) {
+            Some(value) => *slot = value,
+            None => return (None, INLINE_LIMIT),
+        }
+        used += INLINE_LIMIT - left;
+    }
+    (Some(inlined), used)
 }
 
 /// The regions one walk closed, indexed by pointer, so that finding the
@@ -141,14 +234,56 @@ pub(super) struct Expansion {
     pub(super) new: Rc<Value>,
 }
 
+/// What the walks of one diff have inlined together. Once spent, a walk decides
+/// as one with nothing left does, which `settle_sound` covers: it holds for any
+/// remainder.
+#[derive(Default)]
+pub(crate) struct DiffInlined {
+    /// Everything inlined ([`DIFF_INLINE_LIMIT`]).
+    inlined: Cell<usize>,
+    /// What the report holds on to ([`DIFF_KEPT_LIMIT`]).
+    kept: Cell<usize>,
+}
+
+impl DiffInlined {
+    fn add(&self, used: usize) {
+        self.inlined.set(self.inlined.get() + used);
+    }
+
+    /// How much has been inlined so far.
+    pub(crate) fn total(&self) -> usize {
+        self.inlined.get()
+    }
+
+    /// Counts changes of a comparison that inlined something, which go into the
+    /// report; one comparison that several uses share counts for each of them.
+    pub(crate) fn keep(&self, weight: usize) {
+        self.kept.set(self.kept.get() + weight);
+    }
+
+    /// How much of that has been counted so far.
+    pub(crate) fn kept(&self) -> usize {
+        self.kept.get()
+    }
+
+    /// Leaves nothing.
+    pub(crate) fn exhaust(&self) {
+        self.kept.set(DIFF_KEPT_LIMIT);
+    }
+
+    pub(crate) fn is_spent(&self) -> bool {
+        self.inlined.get() >= DIFF_INLINE_LIMIT || self.kept.get() >= DIFF_KEPT_LIMIT
+    }
+}
+
 /// The mutable state of one [`PairResolver::localize`] walk.
 pub(super) struct LocalWalk<'w> {
     /// The value pairs one-sided expansions produced on the current chain,
     /// each with the path it was produced at (#187). The walk is a function
     /// of the pair it compares, so meeting one again means the rest repeats.
     pub(super) chain: Vec<Expansion>,
-    /// One-sided expansions made so far ([`EXPANSION_BUDGET`]).
-    pub(super) expansions: usize,
+    /// What the walk has used of its [`WALK_BUDGET`].
+    pub(super) used: usize,
     /// Where changes fail closed at and beneath, as JSON pointers from the
     /// walked schema, and why (RefDiff.lean's `Out.closed`).
     pub(super) closed: &'w mut Vec<(String, FailClosed)>,
@@ -169,4 +304,24 @@ pub(super) struct LocalWalk<'w> {
     /// read as an assertion class (`{"not": {"$ref": ...}}` is a constraint,
     /// not *never*); resolution/contract callers keep the `$ref`-free form.
     pub(super) mark_refs: bool,
+    /// For a walk that looks for changed `deprecated` keywords and nothing else:
+    /// where schemas can be (see [`PairResolver::localize_for_deprecations`]).
+    pub(super) deprecations: Option<fn(&str) -> bool>,
+    /// What the diff's walks have inlined so far; `None` for a walk that is not
+    /// part of one.
+    pub(super) diff_inlined: Option<&'w DiffInlined>,
+    /// What [`LocalWalk::inline_shown`] has inlined so far.
+    pub(super) shown: usize,
+    /// The same for the one-sided expansions made there.
+    pub(super) shown_expanding: usize,
+    /// Whether a schema pair around the current position has a side that
+    /// accepts nothing: the comparison stops there, so nothing here is read.
+    pub(super) unread: bool,
+    /// Whether the walk is beneath something canonicalisation does not reach
+    /// ([`crate::utils::KeywordForm::reaches_into`]): plain data, as written.
+    pub(super) as_written: bool,
+    /// Whether the walk is beneath a pair of references one side of which was
+    /// given a keyword of its target: what it meets there may be written nowhere
+    /// at this position, so nothing in the documents bounds it.
+    pub(super) filled: bool,
 }

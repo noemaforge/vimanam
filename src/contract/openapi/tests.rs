@@ -229,9 +229,9 @@ fn deprecation_facts_are_deduplicated_by_place() {
         .iter()
         .filter(|change| change.native_kind == "schema_deprecation")
         .count();
-    // Query parameter `b`'s 100 facts share `a`'s places and are
-    // suppressed; the rest are the body's and response's 600.
-    assert_eq!(facts, 700);
+    // 100 for each query parameter, although their places are the same, and the
+    // body's and response's 600.
+    assert_eq!(facts, 800);
     let query_subjects: std::collections::BTreeSet<&str> = changes
         .iter()
         .filter(|change| {
@@ -244,10 +244,46 @@ fn deprecation_facts_are_deduplicated_by_place() {
         })
         .map(|change| change.subject.as_str())
         .collect();
-    assert_eq!(query_subjects.len(), 1, "only `a` reports");
+    assert_eq!(query_subjects.len(), 2, "both parameters report");
     let compared = super::DEPRECATION_COMPARISONS.with(std::cell::Cell::get);
     assert!(
         compared > 0 && compared <= 2 * facts,
         "{compared} comparisons"
     );
+}
+
+/// Every use reaches every type of a chain. Where each type says itself that it
+/// is deprecated, no list of uses is needed: all of them together were ten times
+/// the memory of the rest of the comparison.
+#[test]
+fn a_list_of_uses_is_only_built_for_a_fact_that_names_them() {
+    let spec = |deprecated: bool| -> ApiDocumentation {
+        let mut schemas = serde_json::Map::new();
+        for level in 0..20 {
+            let mut schema = json!({"type": "object", "deprecated": deprecated});
+            if level < 19 {
+                let next = format!("#/components/schemas/C{}", level + 1);
+                schema["properties"] = json!({"n": {"$ref": next}});
+            }
+            schemas.insert(format!("C{level}"), schema);
+        }
+        let doc = json!({
+            "openapi": "3.0.0",
+            "info": {"title": "t", "version": "1"},
+            "paths": {"/x": {"post": {
+                "requestBody": {"content": {"application/json": {
+                    "schema": {"$ref": "#/components/schemas/C0"}
+                }}},
+                "responses": {"200": {"description": "ok"}}
+            }}},
+            "components": {"schemas": schemas}
+        });
+        crate::parse_openapi_bytes(doc.to_string().as_bytes(), "json", None)
+            .expect("test spec parses")
+    };
+    super::USE_LISTS.with(|count| count.set(0));
+    let changes = super::diff(&spec(false), &spec(true)).expect("diff");
+    let deprecated = |change: &&super::Change| change.kind == super::ChangeKind::DeprecatedChanged;
+    assert_eq!(changes.iter().filter(deprecated).count(), 20);
+    assert_eq!(super::USE_LISTS.with(std::cell::Cell::get), 0);
 }

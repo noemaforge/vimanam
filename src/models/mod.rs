@@ -7,6 +7,7 @@
 
 mod ir;
 mod schema;
+mod source_node;
 mod spec;
 
 #[cfg(feature = "openapi")]
@@ -18,5 +19,6 @@ pub use ir::{
 pub(crate) use ir::{GRAPHQL_OPERATION_METHODS, SplitMode, is_proto_source};
 pub(crate) use schema::TYPE_UNION_SEPARATOR;
 pub use schema::{AdditionalProperties, Schema, Schema31, Schema31Field};
+pub(crate) use source_node::SourceNode;
 pub use spec::{Encoding, Example, Header, License, MediaType, Parameter, Response};
 pub(crate) use spec::{OpenApiSpec, PathItem, RequestBody};

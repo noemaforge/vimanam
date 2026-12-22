@@ -46,7 +46,14 @@ MODELS_DIR = ROOT / "formal" / "VimanamProofs"
 # Severity.lean and Protobuf.lean, and the history layer. A model's key is its
 # path relative to MODELS_DIR, so an exempt name exempts only that file: a
 # `Sub/Audit.lean` still needs an entry.
-EXEMPT = {"Audit.lean", "Direction.lean", "History.lean", "ProtobufCompat.lean"}
+EXEMPT = {
+    "Audit.lean",
+    "Direction.lean",
+    "History.lean",
+    "ProtobufCompat.lean",
+    "RefDiffInlineProofs.lean",
+    "RefDiffInlineWalk.lean",
+}
 DIGEST_RE = re.compile(r"^v(\d+):sha256:[0-9a-f]{64}$")
 ITEM_KINDS = r"(?:fn|enum|struct|trait|type|const|static|mod|union)"
 

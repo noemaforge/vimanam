@@ -38,8 +38,14 @@ hosting = "github"
 install-updater = false
 
 [dist.github-custom-runners]
-# GitHub retired macos-14; build Apple Silicon on macos-15.
-aarch64-apple-darwin = "macos-15"
+# Both macOS targets build on the organization's own Apple silicon runner, one
+# after the other. It has to be online when a release tag is pushed, and needs
+# rustup; dist adds a missing target itself. Name the runner by its own label:
+# dist takes only one, and assumes a runner it does not know is x86-64 Linux
+# unless `host` says otherwise.
+# rustc sets the oldest macOS a binary runs on (11.0 and 10.12), not the runner.
+aarch64-apple-darwin = { runner = "noemaforge-macos-arm64", host = "aarch64-apple-darwin" }
+x86_64-apple-darwin = { runner = "noemaforge-macos-arm64", host = "aarch64-apple-darwin" }
 
 [dist.github-action-commits]
 "actions/checkout" = "3d3c42e5aac5ba805825da76410c181273ba90b1"

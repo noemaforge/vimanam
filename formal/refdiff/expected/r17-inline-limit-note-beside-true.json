@@ -1,0 +1,3 @@
+[
+{"change": {"after": true, "before": {}, "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/if/allOf/0", "severity": "review", "use": "POST /a body"}
+]

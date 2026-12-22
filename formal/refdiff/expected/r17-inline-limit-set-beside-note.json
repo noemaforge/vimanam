@@ -1,0 +1,3 @@
+[
+{"change": {"after": {"allOf": [{"$ref": "#/components/schemas/N"}], "enum": [{"$ref": "#/components/schemas/C0"}]}, "before": {"allOf": [{"$ref": "#/components/schemas/N"}], "enum": [{"$ref": "#/components/schemas/C0"}]}, "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/set/if", "severity": "breaking", "use": "POST /a body"}
+]

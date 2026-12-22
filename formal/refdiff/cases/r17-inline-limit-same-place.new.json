@@ -1,0 +1,1 @@
+{"openapi":"3.1.0","info":{"title":"t","version":"1"},"paths":{"/a":{"post":{"requestBody":{"content":{"application/json":{"schema":{"if":{"$ref":"#/components/schemas/N"}}}}},"responses":{"200":{"description":"ok"}}}}},"components":{"schemas":{"N":{"items":{"$ref":"#/components/schemas/N"},"not":{"$ref":"#/components/schemas/S"}},"S":{"type":"string"}}}}

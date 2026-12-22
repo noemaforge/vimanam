@@ -1,0 +1,4 @@
+[
+{"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/$defs/d/type", "severity": "review", "use": "POST /a response:200"},
+{"change": {"after": {"$ref": "#/components/schemas/C0"}, "before": {"$ref": "#/components/schemas/C0"}, "op": "changed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/if", "severity": "breaking", "use": "POST /a response:200"}
+]

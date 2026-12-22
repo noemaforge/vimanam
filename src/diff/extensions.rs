@@ -13,9 +13,10 @@ use anyhow::{Context, Result};
 use indexmap::IndexSet;
 use serde_json::Value;
 
-use crate::models::{ApiDocumentation, Endpoint, OperationSurface, Service};
-use crate::resolve::{DocResolver, pointer_segments, reference_name};
-use crate::utils::{lookup_component, percent_decoded};
+use super::references::References;
+use crate::models::{ApiDocumentation, Endpoint, OperationSurface, Service, SourceNode};
+use crate::resolve::{pointer_segments, reference_name};
+use crate::utils::percent_decoded;
 
 /// An operation-level vendor-extension filter (`KEY=VALUE`), used to exclude
 /// matching OpenAPI operations before rendering or comparing specs
@@ -161,21 +162,42 @@ pub(crate) fn exclude_extensions_pair_cached<'a>(
         return (Cow::Borrowed(old), Cow::Borrowed(new));
     }
     let (mut old, mut new) = (old.clone(), new.clone());
-    let old_excluded = remove_operations(&mut old, exclude);
-    let new_excluded = remove_operations(&mut new, exclude);
+    exclude_pair_in_place((&mut old, old_cache), (&mut new, new_cache), exclude);
+    (Cow::Owned(old), Cow::Owned(new))
+}
+
+/// [`exclude_extensions_pair`] without cloning.
+#[cfg(feature = "cli")]
+pub(crate) fn exclude_extensions_pair_in_place(
+    old: &mut ApiDocumentation,
+    new: &mut ApiDocumentation,
+    exclude: &[ExtensionFilter],
+) {
+    if !exclude.is_empty() {
+        let (old_cache, new_cache) = Default::default();
+        exclude_pair_in_place((old, &old_cache), (new, &new_cache), exclude);
+    }
+}
+
+fn exclude_pair_in_place(
+    (old, old_cache): (&mut ApiDocumentation, &UsageCache),
+    (new, new_cache): (&mut ApiDocumentation, &UsageCache),
+    exclude: &[ExtensionFilter],
+) {
+    let old_excluded = remove_operations(old, exclude);
+    let new_excluded = remove_operations(new, exclude);
     if !old_excluded.is_empty() || !new_excluded.is_empty() {
         let old_usage = old_cache
             .0
-            .get_or_init(|| Usage::of(&old, &old_excluded, exclude).into());
+            .get_or_init(|| Usage::of(old, &old_excluded, exclude).into());
         let new_usage = new_cache
             .0
-            .get_or_init(|| Usage::of(&new, &new_excluded, exclude).into());
-        old_usage.prune(&mut old, Some(new_usage));
-        new_usage.prune(&mut new, Some(old_usage));
+            .get_or_init(|| Usage::of(new, &new_excluded, exclude).into());
+        old_usage.prune(old, Some(new_usage));
+        new_usage.prune(new, Some(old_usage));
     }
-    attribute_untagged(&mut old);
-    attribute_untagged(&mut new);
-    (Cow::Owned(old), Cow::Owned(new))
+    attribute_untagged(old);
+    attribute_untagged(new);
 }
 
 /// [`exclude_extensions`] without cloning.
@@ -279,8 +301,8 @@ impl Usage {
         let mut public = graph.endpoint_references(&doc.endpoints);
         let mut internal = graph.endpoint_references(excluded);
         graph.unlisted_references(exclude, &mut public, &mut internal);
-        let public_schemas = graph.reachable(public);
-        let mut internal_schemas = graph.reachable(internal);
+        let public_schemas = graph.reachable(graph.names(&public));
+        let mut internal_schemas = graph.reachable(graph.names(&internal));
         internal_schemas.retain(|name| !public_schemas.contains(name));
         // A schema no operation reaches is kept, so whatever it references has
         // to stay with it. Only named schemas count: the parser inlines a
@@ -344,9 +366,12 @@ impl Usage {
 /// reads the source text besides the typed document, which has no field for
 /// every place a reference can sit.
 struct SchemaGraph<'a> {
-    resolver: DocResolver<'a>,
+    /// What each named schema, and each pointer target the parser kept,
+    /// references. Of two with the same name the schema counts, as in
+    /// [`crate::resolve::DocResolver`].
+    schemas: HashMap<&'a str, References>,
     /// The document as written, when it was parsed from text.
-    source: Option<Value>,
+    source: Option<SourceNode<'a>>,
     /// Schema -> the schemas that extend it, through `allOf` or a `$ref` of
     /// their own.
     children: HashMap<String, Vec<String>>,
@@ -364,17 +389,29 @@ struct SchemaGraph<'a> {
 impl<'a> SchemaGraph<'a> {
     fn new(doc: &'a ApiDocumentation) -> Self {
         let mut graph = SchemaGraph {
-            resolver: DocResolver::for_doc(doc),
+            schemas: HashMap::new(),
             source: doc.source.read(),
             children: HashMap::new(),
             polymorphic: HashSet::new(),
             anchors: HashMap::new(),
             ids: HashMap::new(),
         };
+        for (name, schema) in &doc.schemas {
+            graph.add(name, |found| found.scan_schema(schema));
+        }
+        for (name, entry) in &doc.unparsed_schemas {
+            graph.add(name, |found| found.scan_schema(&entry.value));
+        }
+        for (name, schema) in &doc.pointer_targets {
+            graph.add(name, |found| found.scan_schema(schema));
+        }
         let (mut anchors, mut ids) = (HashMap::new(), HashMap::new());
-        for name in graph.resolver.names() {
-            if let Some(value) = graph.resolver.component_rc(name) {
-                collect_anchors(&value, name, &mut anchors, &mut ids);
+        for (name, found) in &graph.schemas {
+            for anchor in &found.anchors {
+                record_anchor(anchor, name, &mut anchors);
+            }
+            for id in &found.ids {
+                record_id(id, name, &mut ids);
             }
         }
         if let Some(source) = &graph.source {
@@ -383,18 +420,20 @@ impl<'a> SchemaGraph<'a> {
         graph.anchors = anchors;
         graph.ids = ids;
 
-        for name in graph.resolver.names() {
-            let Some(value) = graph.resolver.component_rc(name) else {
-                continue;
-            };
+        let mut children: HashMap<String, Vec<String>> = HashMap::new();
+        for (name, found) in &graph.schemas {
+            if found.discriminated {
+                graph.polymorphic.insert((*name).to_owned());
+            }
             let mut parents = Vec::new();
-            if graph.inherits(&value, &mut parents) {
-                graph.polymorphic.insert(name.clone());
+            for reference in &found.parents {
+                graph.name_reference(reference, &mut parents);
             }
             for parent in parents {
-                graph.children.entry(parent).or_default().push(name.clone());
+                children.entry(parent).or_default().push((*name).to_owned());
             }
         }
+        graph.children = children;
         let mut inheriting: Vec<String> = graph.polymorphic.iter().cloned().collect();
         while let Some(name) = inheriting.pop() {
             for child in graph.children.get(&name).into_iter().flatten() {
@@ -406,19 +445,12 @@ impl<'a> SchemaGraph<'a> {
         graph
     }
 
-    /// Collects the schemas `value` extends through its own `$ref` or its
-    /// `allOf`, looking through inline members; returns whether it declares a
-    /// `discriminator`.
-    fn inherits(&self, value: &Value, parents: &mut Vec<String>) -> bool {
-        let mut discriminated = value.get("discriminator").is_some();
-        if let Some(reference) = value.get("$ref").and_then(Value::as_str) {
-            self.name_reference(reference, parents);
-        }
-        let members = value.get("allOf").and_then(Value::as_array);
-        for member in members.into_iter().flatten() {
-            discriminated |= self.inherits(member, parents);
-        }
-        discriminated
+    fn add(&mut self, name: &'a str, scan: impl FnOnce(&mut References)) {
+        self.schemas.entry(name).or_insert_with(|| {
+            let mut found = References::default();
+            scan(&mut found);
+            found
+        });
     }
 
     /// Every name reachable from `names`, themselves included.
@@ -437,44 +469,41 @@ impl<'a> SchemaGraph<'a> {
             if self.polymorphic.contains(&name) {
                 names.extend(self.children.get(&name).into_iter().flatten().cloned());
             }
-            if let Some(value) = self.resolver.component_rc(&name) {
-                self.collect_references(&value, &mut names);
+            if let Some(found) = self.schemas.get(name.as_str()) {
+                self.collect_names(found, &mut names);
             }
             // A target outside the named schemas (a response, a header, an
             // inline schema) as written: the typed copy lacks some fields.
             if let Some(value) = self.source_target(&name) {
-                self.collect_references(value, &mut names);
+                let mut found = References::default();
+                found.scan(value);
+                self.collect_names(&found, &mut names);
             }
         }
         reached
     }
 
-    /// The schema names `endpoints` reference directly, wherever the reference
-    /// sits: parameters, bodies, response headers, callbacks or other fields
-    /// kept as extensions.
-    fn endpoint_references(&self, endpoints: &[Endpoint]) -> Vec<String> {
-        let mut names = Vec::new();
+    /// What `endpoints` reference directly, wherever the reference sits:
+    /// parameters, bodies, response headers, callbacks or other fields kept as
+    /// extensions.
+    fn endpoint_references(&self, endpoints: &[Endpoint]) -> References {
+        let mut found = References::default();
         for endpoint in endpoints {
-            let parts = [
-                serde_json::to_value(&endpoint.parameters),
-                serde_json::to_value(&endpoint.responses),
-                serde_json::to_value(&endpoint.extensions),
-            ];
-            for part in parts.iter().flatten() {
-                self.collect_references(part, &mut names);
-            }
+            found.scan(&endpoint.parameters);
+            found.scan(&endpoint.responses);
+            found.scan(&endpoint.extensions);
             if let Some(operation) = self.source_operation(endpoint) {
-                self.collect_references(operation, &mut names);
+                found.scan(operation);
             }
         }
-        names
+        found
     }
 
     /// `endpoint`'s operation as written: of the path items a `$ref` chain
     /// joins, the first to declare it, as [`crate::utils::resolve_path_item_ref`]
     /// has it. The parameters a path item shares are not part of it: the
     /// endpoint has them, without those it overrides.
-    fn source_operation(&self, endpoint: &Endpoint) -> Option<&Value> {
+    fn source_operation(&self, endpoint: &Endpoint) -> Option<&SourceNode<'a>> {
         let (section, key) = match endpoint.surface {
             OperationSurface::Path => ("paths", endpoint.path.as_str()),
             OperationSurface::Webhook => (
@@ -490,14 +519,17 @@ impl<'a> SchemaGraph<'a> {
         let mut item = source.get(section)?.get(key)?;
         let mut seen = HashSet::new();
         loop {
-            if let Some(operation) = item.get(&method).filter(|operation| operation.is_object()) {
+            if let Some(operation) = item
+                .get(&method)
+                .filter(|operation| operation.as_object().is_some())
+            {
                 return Some(operation);
             }
             let reference = item.get("$ref")?.as_str()?;
             if !seen.insert(reference) {
                 return None;
             }
-            item = lookup_component(source, reference)?;
+            item = source.lookup_component(reference)?;
         }
     }
 
@@ -507,8 +539,8 @@ impl<'a> SchemaGraph<'a> {
     fn unlisted_references(
         &self,
         exclude: &[ExtensionFilter],
-        public: &mut Vec<String>,
-        internal: &mut Vec<String>,
+        public: &mut References,
+        internal: &mut References,
     ) {
         let Some(source) = &self.source else {
             return;
@@ -521,9 +553,11 @@ impl<'a> SchemaGraph<'a> {
             // A path item and those its `$ref` chain joins.
             let mut joined = vec![item];
             let mut seen = HashSet::new();
-            while let Some(reference) = joined[joined.len() - 1].get("$ref").and_then(Value::as_str)
+            while let Some(reference) = joined[joined.len() - 1]
+                .get("$ref")
+                .and_then(SourceNode::as_str)
                 && seen.insert(reference)
-                && let Some(next) = lookup_component(source, reference)
+                && let Some(next) = source.lookup_component(reference)
             {
                 joined.push(next);
             }
@@ -533,17 +567,19 @@ impl<'a> SchemaGraph<'a> {
                 .flat_map(|operations| operations.values());
             let operations = joined.iter().filter_map(|item| item.get("query"));
             for operation in operations.chain(additional) {
-                let is_excluded = exclude
-                    .iter()
-                    .any(|filter| operation.get(&filter.key) == Some(&filter.value));
-                let names = if is_excluded {
+                let is_excluded = exclude.iter().any(|filter| {
+                    operation
+                        .get(&filter.key)
+                        .is_some_and(|value| *value == filter.value)
+                });
+                let found = if is_excluded {
                     &mut *internal
                 } else {
                     &mut *public
                 };
-                self.collect_references(operation, names);
+                found.scan(operation);
                 for parameters in joined.iter().filter_map(|item| item.get("parameters")) {
-                    self.collect_references(parameters, names);
+                    found.scan(parameters);
                 }
             }
         }
@@ -551,47 +587,28 @@ impl<'a> SchemaGraph<'a> {
 
     /// What the local pointer `name` (as [`reference_name`] spells it) points
     /// at in the source; `None` for a named schema.
-    fn source_target(&self, name: &str) -> Option<&Value> {
+    fn source_target(&self, name: &str) -> Option<&SourceNode<'a>> {
         name.starts_with('/')
             .then(|| self.source.as_ref()?.pointer(name))
             .flatten()
     }
 
-    /// Collects what `value` references through `$ref`, `$dynamicRef`, or a
-    /// discriminator's `mapping` and `defaultMapping`, whose values are
-    /// references or bare schema names.
-    fn collect_references(&self, value: &Value, names: &mut Vec<String>) {
-        match value {
-            Value::Object(map) => {
-                for keyword in ["$ref", "$dynamicRef"] {
-                    if let Some(Value::String(reference)) = map.get(keyword) {
-                        self.name_reference(reference, names);
-                    }
-                }
-                if let Some(discriminator) = map.get("discriminator") {
-                    let mapping = discriminator.get("mapping").and_then(Value::as_object);
-                    let targets = mapping.into_iter().flat_map(|mapping| mapping.values());
-                    for target in targets
-                        .chain(discriminator.get("defaultMapping"))
-                        .filter_map(Value::as_str)
-                    {
-                        self.name_reference(target, names);
-                        if !target.starts_with('#') {
-                            names.push(target.to_owned());
-                        }
-                    }
-                }
-                for child in map.values() {
-                    self.collect_references(child, names);
-                }
-            }
-            Value::Array(items) => {
-                for item in items {
-                    self.collect_references(item, names);
-                }
-            }
-            _ => {}
+    /// The names of what `found` references.
+    fn names(&self, found: &References) -> Vec<String> {
+        let mut names = Vec::new();
+        self.collect_names(found, &mut names);
+        names
+    }
+
+    fn collect_names(&self, found: &References, names: &mut Vec<String>) {
+        for reference in found.references.iter().chain(&found.mapped) {
+            self.name_reference(reference, names);
         }
+        let bare = found
+            .mapped
+            .iter()
+            .filter(|target| !target.starts_with('#'));
+        names.extend(bare.cloned());
     }
 
     /// Adds the schemas `reference` uses. A name written literally wins over
@@ -600,7 +617,7 @@ impl<'a> SchemaGraph<'a> {
     fn name_reference(&self, reference: &str, names: &mut Vec<String>) {
         let found = self.referenced_names(reference);
         let declared = |name: &String| {
-            self.resolver.component_rc(name).is_some() || self.source_target(name).is_some()
+            self.schemas.contains_key(name.as_str()) || self.source_target(name).is_some()
         };
         if !found.iter().any(declared)
             && let Some(decoded) = percent_decoded(reference)
@@ -665,50 +682,28 @@ fn is_relative(uri: &str) -> bool {
         .is_none_or(|start| !start.contains(':'))
 }
 
-/// Records every anchor and `$id` declared inside schema `name`.
-fn collect_anchors(
-    value: &Value,
-    name: &str,
-    anchors: &mut HashMap<String, Vec<String>>,
-    ids: &mut HashMap<String, Vec<(String, String)>>,
-) {
-    record_anchors(value, name, anchors, ids);
-    match value {
-        Value::Object(map) => {
-            for child in map.values() {
-                collect_anchors(child, name, anchors, ids);
-            }
-        }
-        Value::Array(items) => {
-            for item in items {
-                collect_anchors(item, name, anchors, ids);
-            }
-        }
-        _ => {}
-    }
-}
-
 /// Records every anchor and `$id` declared outside the named schemas, under
 /// the pointer to the inline schema declaring it. `at` is where `value` is.
 fn source_anchors<'v>(
-    value: &'v Value,
+    value: &'v SourceNode,
     at: &mut Vec<Cow<'v, str>>,
     anchors: &mut HashMap<String, Vec<String>>,
     ids: &mut HashMap<String, Vec<(String, String)>>,
 ) {
     match value {
-        Value::Object(map) => {
-            if ANCHOR_KEYWORDS
-                .iter()
-                .any(|keyword| map.contains_key(*keyword))
-            {
-                let pointer: String = at
-                    .iter()
-                    .flat_map(|key| ["/".to_owned(), key.replace('~', "~0").replace('/', "~1")])
-                    .collect();
-                record_anchors(value, &pointer, anchors, ids);
-            }
-            for (key, child) in map {
+        SourceNode::Object(object) => {
+            for (key, child) in object.iter() {
+                if let ("$anchor" | "$dynamicAnchor" | "$id", Some(text)) = (key, child.as_str()) {
+                    let pointer: String = at
+                        .iter()
+                        .flat_map(|key| ["/".to_owned(), key.replace('~', "~0").replace('/', "~1")])
+                        .collect();
+                    if key == "$id" {
+                        record_id(text, &pointer, ids);
+                    } else {
+                        record_anchor(text, &pointer, anchors);
+                    }
+                }
                 let is_named = match at.as_slice() {
                     [] => key == "definitions",
                     [root] => root == "components" && key == "schemas",
@@ -721,7 +716,7 @@ fn source_anchors<'v>(
                 }
             }
         }
-        Value::Array(items) => {
+        SourceNode::Array(items) => {
             for (index, item) in items.iter().enumerate() {
                 at.push(Cow::Owned(index.to_string()));
                 source_anchors(item, at, anchors, ids);
@@ -732,24 +727,15 @@ fn source_anchors<'v>(
     }
 }
 
-const ANCHOR_KEYWORDS: [&str; 3] = ["$anchor", "$dynamicAnchor", "$id"];
+/// Records that `name` declares `anchor`.
+fn record_anchor(anchor: &str, name: &str, anchors: &mut HashMap<String, Vec<String>>) {
+    let names = anchors.entry(anchor.to_owned()).or_default();
+    names.push(name.to_owned());
+}
 
-/// Records the anchors and `$id` that `value` itself declares, under `name`.
-fn record_anchors(
-    value: &Value,
-    name: &str,
-    anchors: &mut HashMap<String, Vec<String>>,
-    ids: &mut HashMap<String, Vec<(String, String)>>,
-) {
-    let [anchor, dynamic_anchor, id] =
-        ANCHOR_KEYWORDS.map(|keyword| value.get(keyword).and_then(Value::as_str));
-    for anchor in [anchor, dynamic_anchor].into_iter().flatten() {
-        let names = anchors.entry(anchor.to_owned()).or_default();
-        names.push(name.to_owned());
-    }
-    if let Some(id) = id {
-        let id = id.trim_end_matches('#');
-        let declared = ids.entry(last_segment(id).to_owned()).or_default();
-        declared.push((id.to_owned(), name.to_owned()));
-    }
+/// Records that `name` declares the `$id` `id`.
+fn record_id(id: &str, name: &str, ids: &mut HashMap<String, Vec<(String, String)>>) {
+    let id = id.trim_end_matches('#');
+    let declared = ids.entry(last_segment(id).to_owned()).or_default();
+    declared.push((id.to_owned(), name.to_owned()));
 }

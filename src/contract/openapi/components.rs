@@ -7,7 +7,7 @@ use super::{method_lower, verdict};
 use crate::Endpoint;
 use crate::contract::*;
 use crate::diff::{self, ValueChange, ValueChangeKind};
-use crate::resolve::{PairResolver, RefEdge};
+use crate::resolve::{DIFF_KEPT_LIMIT, PairResolver, RefEdge};
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -208,83 +208,135 @@ pub(super) fn component_deprecation_facts(
     if pairs.is_empty() {
         return;
     }
+    // The new type's own fact may already say the same (B gained the keyword
+    // and A never had it there): report it once.
+    let place = |subject: &str, value: &ValueChange| {
+        let (before, after) = value_change_presence(&value.kind);
+        let what = [&value.pointer, &before.to_string(), &after.to_string()].map(String::clone);
+        (subject.to_string(), what)
+    };
+    let subject_of = |new: &str| {
+        let coordinate = format!("/types/{}", escape(new));
+        (
+            entity_id(Format::Openapi, EntityKind::Type, &coordinate),
+            coordinate,
+        )
+    };
+    let mut own: HashSet<_> = changes
+        .iter()
+        .filter(|fact| fact.kind == ChangeKind::DeprecatedChanged)
+        .filter(|fact| fact.details.get("old_component").is_none())
+        .map(|fact| {
+            let detail = |key: &str| {
+                fact.details
+                    .get(key)
+                    .map_or(String::new(), Value::to_string)
+            };
+            let pointer = fact.details.get("pointer").and_then(Value::as_str);
+            let pointer = pointer.unwrap_or_default().to_string();
+            (
+                fact.subject.clone(),
+                [pointer, detail("before"), detail("after")],
+            )
+        })
+        .collect();
     // Store only pairs that actually yield deprecation `ValueChange`s, dropping
     // localized schema trees immediately so peak RSS stays bounded.
-    let mut dep_changes: Vec<(usize, Vec<ValueChange>)> = Vec::new();
+    let mut dep_changes: indexmap::IndexMap<usize, Vec<ValueChange>> = indexmap::IndexMap::new();
     let mut direct_targets: Vec<String> = Vec::new();
+    // The pairs something was inlined for.
+    let mut inlined: Vec<usize> = Vec::new();
     let mut next = 0;
-    while next < pairs.len() {
-        let (old, new) = pairs.get_index(next).expect("interned").clone();
-        if old == new && !resolver.is_component_modified(&old) {
-            let comp = resolver.old.component_value_rc(&old);
-            direct_targets.clear();
-            if resolver.direct_self_edges(&comp, &mut direct_targets) {
-                for target_name in direct_targets.drain(..) {
-                    let target = intern(
-                        (target_name.clone(), target_name),
-                        &mut pairs,
-                        &mut direct,
-                        &mut sources,
-                    );
-                    if !sources[target].contains(&next) {
-                        sources[target].push(next);
-                    }
-                }
+    let mut again: Vec<usize> = Vec::new();
+    let mut repeated = false;
+    loop {
+        while next < pairs.len() || !again.is_empty() {
+            let index = again.pop().unwrap_or_else(|| {
                 next += 1;
-                continue;
+                next - 1
+            });
+            let (old, new) = pairs.get_index(index).expect("interned").clone();
+            if old == new && !resolver.is_component_modified(&old) {
+                let comp = resolver.old.component_value_rc(&old);
+                direct_targets.clear();
+                if resolver.direct_self_edges(&comp, &mut direct_targets) {
+                    for target_name in direct_targets.drain(..) {
+                        let target = intern(
+                            (target_name.clone(), target_name),
+                            &mut pairs,
+                            &mut direct,
+                            &mut sources,
+                        );
+                        if !sources[target].contains(&index) {
+                            sources[target].push(index);
+                        }
+                    }
+                    continue;
+                }
+                direct_targets.clear();
             }
-            direct_targets.clear();
-        }
-        let mut edges = Vec::new();
-        let old_val = resolver.old.component_value_rc(&old);
-        let new_val = resolver.new.component_value_rc(&new);
-        let (left, right) = resolver.localize(&old_val, &new_val, &mut edges);
-        for edge in edges.into_iter().filter(relevant) {
-            let target = intern(edge.names, &mut pairs, &mut direct, &mut sources);
-            if !sources[target].contains(&next) {
-                sources[target].push(next);
+            let old_val = resolver.old.component_value_rc(&old);
+            let new_val = resolver.new.component_value_rc(&new);
+            let (values, edges, weight) = localized_deprecations(resolver, &old_val, &new_val);
+            for edge in edges.into_iter().filter(relevant) {
+                let target = intern(edge.names, &mut pairs, &mut direct, &mut sources);
+                if !sources[target].contains(&index) {
+                    sources[target].push(index);
+                }
+            }
+            if weight > 0 {
+                inlined.push(index);
+            }
+            if values.is_empty() {
+                dep_changes.shift_remove(&index);
+            } else {
+                dep_changes.insert(index, values);
             }
         }
-        if value_has_key(&left, "deprecated") || value_has_key(&right, "deprecated") {
-            let mut values = Vec::new();
-            diff::diff_values(
-                &semantic_attributes(&left),
-                &semantic_attributes(&right),
-                &mut String::new(),
-                &mut values,
-            );
-            values.retain(|v| is_schema_deprecation_pointer(&v.pointer));
-            if !values.is_empty() {
-                dep_changes.push((next, values));
-            }
+        // Each fact that is not the type's own names all its uses, which are only
+        // counted here: the lists of
+        // all pairs together can be much larger than the report. As in `Components::finish`, a pair
+        // whose facts multiply past the limit is compared once more, inlining
+        // nothing, and so are all of them if that brings new uses.
+        let mut copies = 0;
+        inlined.retain(|index| dep_changes.contains_key(index));
+        let over: Vec<usize> = inlined
+            .iter()
+            .copied()
+            .filter(|index| {
+                let uses = reaching(*index, &direct, &sources).len();
+                let (subject, _) = subject_of(&pairs.get_index(*index).expect("interned").1);
+                let facts = dep_changes[index]
+                    .iter()
+                    .filter(|value| !own.contains(&place(&subject, value)));
+                let more = facts.count() * uses.saturating_sub(1);
+                let fits = copies + more <= DIFF_KEPT_LIMIT;
+                copies += if fits { more } else { 0 };
+                !fits
+            })
+            .collect();
+        if over.is_empty() {
+            break;
         }
-        next += 1;
+        resolver.cuts_inlined().exhaust();
+        again = if repeated { inlined.clone() } else { over };
+        repeated = true;
+        inlined.retain(|index| !again.contains(index));
     }
+    dep_changes.sort_unstable_keys();
     for (index, values) in dep_changes {
         let (old, new) = pairs.get_index(index).expect("interned");
-        // Every use whose reference closure contains this pair.
-        let mut visited = vec![false; pairs.len()];
-        let mut stack = vec![index];
-        visited[index] = true;
-        let mut uses: Vec<String> = Vec::new();
-        while let Some(pair) = stack.pop() {
-            for subject in &direct[pair] {
-                if !uses.contains(subject) {
-                    uses.push(subject.clone());
-                }
-            }
-            for &source in &sources[pair] {
-                if !visited[source] {
-                    visited[source] = true;
-                    stack.push(source);
-                }
-            }
-        }
-        // Deterministic, whatever order the closure was walked in.
-        uses.sort();
-        let coordinate = format!("/types/{}", escape(new));
-        let subject = entity_id(Format::Openapi, EntityKind::Type, &coordinate);
+        // Every use whose reference closure contains the pair, once a fact needs it.
+        let mut uses: Option<Vec<String>> = None;
+        let (subject, coordinate) = subject_of(new);
         for value in values {
+            let place = place(&subject, &value);
+            if own.contains(&place) {
+                continue;
+            }
+            if old == new {
+                own.insert(place);
+            }
             let (before, after) = value_change_presence(&value.kind);
             let mut fact = Change {
                 id: String::new(),
@@ -308,30 +360,42 @@ pub(super) fn component_deprecation_facts(
                     details["pointer"] = json!(value.pointer);
                     details["before"] = before;
                     details["after"] = after;
+                    mark_cut(&mut details, &value.pointer);
                     details
                 },
-                uses: uses.clone(),
+                uses: Vec::new(),
                 same_edit_as: Vec::new(),
                 extensions: None,
                 accepted: false,
                 accept_reason: None,
             };
-            // The new type's own fact already says the same (B gained the
-            // keyword and A never had it there): report it once.
-            let own = changes.iter().any(|existing| {
-                existing.kind == ChangeKind::DeprecatedChanged
-                    && existing.subject == fact.subject
-                    && existing.details.get("old_component").is_none()
-                    && ["pointer", "before", "after"]
-                        .iter()
-                        .all(|key| existing.details.get(*key) == fact.details.get(*key))
-            });
-            if !own {
-                fact.refresh_id();
-                changes.push(fact);
+            let uses = uses.get_or_insert_with(|| reaching(index, &direct, &sources));
+            fact.uses = uses.clone();
+            fact.refresh_id();
+            changes.push(fact);
+        }
+    }
+}
+
+/// Every use whose reference closure contains the pair `index`, sorted: the
+/// result does not depend on the order the closure is walked in.
+fn reaching(index: usize, direct: &[Vec<String>], sources: &[Vec<usize>]) -> Vec<String> {
+    #[cfg(test)]
+    USE_LISTS.with(|count| count.set(count.get() + 1));
+    let mut visited = vec![false; sources.len()];
+    let mut stack = vec![index];
+    visited[index] = true;
+    let mut uses: std::collections::BTreeSet<&String> = std::collections::BTreeSet::new();
+    while let Some(pair) = stack.pop() {
+        uses.extend(&direct[pair]);
+        for &source in &sources[pair] {
+            if !visited[source] {
+                visited[source] = true;
+                stack.push(source);
             }
         }
     }
+    uses.into_iter().cloned().collect()
 }
 
 /// The deprecation facts of one media type of a body or response compared
@@ -353,7 +417,7 @@ pub(super) fn use_deprecations(
     media_type: Option<&str>,
 ) {
     let compared = deprecation_values(deprecations, resolver, left, right);
-    let (values, edges) = &*compared;
+    let (values, edges, _) = &*compared;
     use_edges.extend(edges.iter().map(|edge| (edge.clone(), subject.to_string())));
     append_deprecation_facts(
         changes,
@@ -367,38 +431,93 @@ pub(super) fn use_deprecations(
     );
 }
 
-/// The `deprecated` changes between two use schemas, localized, and the
-/// edges localizing them recorded, per pair of schemas already compared, by
-/// the pair's exact JSON text (#196): every use that compares the same pair
-/// (a request and its response bodies, each media type, each endpoint
-/// sharing a body) shares one walk.
-pub(super) type DeprecationMemo = HashMap<(String, String), Rc<(Vec<ValueChange>, Vec<RefEdge>)>>;
-
-/// The `deprecated` changes between two use schemas once localized, and the
-/// edges localizing them records (see [`DeprecationMemo`]).
-pub(super) fn deprecation_values(
-    memo: &mut DeprecationMemo,
-    resolver: &PairResolver,
-    left: &Value,
-    right: &Value,
-) -> Rc<(Vec<ValueChange>, Vec<RefEdge>)> {
-    let key = (left.to_string(), right.to_string());
-    if let Some(compared) = memo.get(&key) {
-        return Rc::clone(compared);
-    }
-    let mut edges = Vec::new();
-    let (left, right) = resolver.localize(left, right, &mut edges);
+/// The `deprecated` changes between two values as they are.
+fn deprecations(left: &Value, right: &Value) -> Vec<ValueChange> {
     let mut values = Vec::new();
-    if value_has_key(&left, "deprecated") || value_has_key(&right, "deprecated") {
+    if value_has_key(left, "deprecated") || value_has_key(right, "deprecated") {
         diff::diff_values(
-            &semantic_attributes(&left),
-            &semantic_attributes(&right),
+            &semantic_attributes(left),
+            &semantic_attributes(right),
             &mut String::new(),
             &mut values,
         );
         values.retain(|value| is_schema_deprecation_pointer(&value.pointer));
     }
-    let compared = Rc::new((values, edges));
+    values
+}
+
+/// Whether a schema, or a map or list of them, can be at `pointer`.
+fn holds_schemas(pointer: &str) -> bool {
+    ["", "/name"]
+        .iter()
+        .any(|name| is_schema_deprecation_pointer(&format!("{pointer}{name}/deprecated")))
+}
+
+/// The `deprecated` changes between two schemas, the edges found on the way, and
+/// what the changes weigh if something was inlined for them, else 0. A position
+/// that was not compared, behind which something may have been deprecated, is a
+/// change of what is written there: the diff itself does not report it when
+/// nothing else changed behind it, since `deprecated` is an annotation.
+fn localized_deprecations(
+    resolver: &PairResolver,
+    old: &Value,
+    new: &Value,
+) -> (Vec<ValueChange>, Vec<RefEdge>, usize) {
+    let inlined = resolver.cuts_inlined();
+    let (before, was_spent) = (inlined.total(), inlined.is_spent());
+    let mut edges = Vec::new();
+    let (left, right, cuts) =
+        resolver.localize_for_deprecations(old, new, &mut edges, holds_schemas);
+    let mut values = deprecations(&left, &right);
+    values.extend(cuts);
+    if inlined.total() == before {
+        return (values, edges, 0);
+    }
+    let weight = diff::weight_of(&values);
+    inlined.keep(weight);
+    // As the comparison does with one that is more than a report may hold.
+    if weight > DIFF_KEPT_LIMIT && !was_spent {
+        drop((values, edges));
+        return localized_deprecations(resolver, old, new);
+    }
+    (values, edges, weight)
+}
+
+/// Marks the fact for a position that was not compared: its `before` and
+/// `after` are what is written there.
+fn mark_cut(details: &mut Value, pointer: &str) {
+    if !is_schema_deprecation_pointer(pointer) {
+        details["fail_closed"] = json!("expansion_cut");
+    }
+}
+
+/// The `deprecated` changes between two use schemas, localized, and the
+/// edges localizing them recorded, per pair of schemas already compared, by
+/// the pair's exact JSON text (#196): every use that compares the same pair
+/// (a request and its response bodies, each media type, each endpoint
+/// sharing a body) shares one walk.
+pub(super) type DeprecationMemo =
+    HashMap<(String, String), Rc<(Vec<ValueChange>, Vec<RefEdge>, usize)>>;
+
+/// The `deprecated` changes between two use schemas once localized, and the
+/// edges localizing them records (see [`DeprecationMemo`]). Every use that shares
+/// one holds facts of its own, so past the limit it is compared again, which then
+/// inlines nothing.
+pub(super) fn deprecation_values(
+    memo: &mut DeprecationMemo,
+    resolver: &PairResolver,
+    left: &Value,
+    right: &Value,
+) -> Rc<(Vec<ValueChange>, Vec<RefEdge>, usize)> {
+    let key = (left.to_string(), right.to_string());
+    let inlined = resolver.cuts_inlined();
+    if let Some(compared) = memo.get(&key)
+        && (compared.2 == 0 || !inlined.is_spent())
+    {
+        inlined.keep(compared.2);
+        return Rc::clone(compared);
+    }
+    let compared = Rc::new(localized_deprecations(resolver, left, right));
     memo.insert(key, Rc::clone(&compared));
     compared
 }
@@ -421,6 +540,10 @@ pub(super) struct DeprecationsSeen {
 
 #[cfg(test)]
 thread_local! {
+    /// Lists of uses built for deprecated components, so tests can pin that one
+    /// is only built for a fact that needs it: together they can take more memory
+    /// than everything else.
+    pub(super) static USE_LISTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     /// Existing facts [`append_deprecation_facts`] compared a new fact with,
     /// so tests can pin that it compares only those at the fact's place.
     pub(super) static DEPRECATION_COMPARISONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
@@ -511,6 +634,7 @@ pub(super) fn append_deprecation_facts(
             true,
         );
         let mut details = json!({"pointer":value.pointer,"before":before,"after":after});
+        mark_cut(&mut details, &value.pointer);
         if let Some(media_type) = media_type {
             details["media_type"] = json!(media_type);
         }
@@ -544,7 +668,10 @@ pub(super) fn append_deprecation_facts(
             #[cfg(test)]
             DEPRECATION_COMPARISONS.with(|count| count.set(count.get() + 1));
             let existing = &changes[index];
-            media_type.is_none()
+            // The place does not name the parameter; there is only one body.
+            let same_parameter = existing.subject == change.subject
+                || matches!(parameter_in.as_deref(), None | Some("body"));
+            (media_type.is_none() && same_parameter)
                 || (existing.subject == change.subject
                     && existing
                         .details

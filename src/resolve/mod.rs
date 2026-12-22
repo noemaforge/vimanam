@@ -25,6 +25,7 @@
 //! same pair (a request and its response, each media type, each endpoint
 //! sharing a body) share one walk and one [`EXPANSION_BUDGET`].
 
+mod certify;
 mod doc;
 mod inspect;
 mod pagination;
@@ -37,17 +38,17 @@ mod walk;
 #[cfg_attr(not(feature = "openapi"), allow(unused_imports))]
 pub(crate) use doc::DocResolver;
 #[cfg_attr(not(feature = "openapi"), allow(unused_imports))]
-pub(crate) use inspect::{schema_contains_ref, schema_json, schemas_identical};
+pub(crate) use inspect::{schema_contains_ref, schema_json, schemas_identical, weight};
 #[cfg_attr(not(feature = "openapi"), allow(unused_imports))]
 pub(crate) use pair::{PairResolver, RefEdge};
 #[cfg(all(test, feature = "openapi"))]
 pub(crate) use refname::schema_key_role;
 #[cfg_attr(not(feature = "openapi"), allow(unused_imports))]
 pub(crate) use refname::{component_name, pointer_segments, pointer_text, reference_name};
-#[cfg_attr(not(feature = "openapi"), allow(unused_imports))]
-pub(crate) use walk::ClosedRegions;
 #[cfg(test)]
 use walk::ONE_BUCKET;
+#[cfg_attr(not(feature = "openapi"), allow(unused_imports))]
+pub(crate) use walk::{ClosedRegions, DiffInlined};
 
 /// Maximum number of `$ref` expansions on one chain in
 /// [`DocResolver::resolve`]. Termination is already guaranteed by the cycle
@@ -69,6 +70,39 @@ pub(crate) const MAX_RESOLVE_DEPTH: usize = 64;
 /// specs measured needs far fewer (see `formal/README.md`); RefDiff.lean's
 /// `expansionBudget` is the same number.
 pub(crate) const EXPANSION_BUDGET: usize = 4096;
+
+/// How much expanding the references of one side of one position outside the
+/// schema grammar (`if`, `$defs`, a `const`, ...) may add, in JSON values
+/// ([`inspect::weight`]). Cutting at a component already on the chain bounds
+/// each chain but not their number: a dozen schemas that reference each other
+/// have more simple paths between them than fit in memory. Past the limit the
+/// position is not compared: unless both sides are provably the same, it is
+/// reported as one change that fails closed ([`FailClosed::ExpansionCut`]), so
+/// a cut never hides a change. What the spec itself writes at the position does
+/// not count. RefDiff.lean's `inlineLimit` is the same number.
+pub(crate) const INLINE_LIMIT: usize = 16_384;
+
+/// Values added by inlining that count as one expansion
+/// (`inlinedPerExpansion` in RefDiff.lean).
+pub(crate) const INLINED_PER_EXPANSION: usize = 64;
+
+/// What one walk may use: [`EXPANSION_BUDGET`] expansions, or as much inlining,
+/// or a mix, so that many positions cannot add up to what one position may not
+/// reach. Counted exactly: rounding each position down to whole expansions
+/// would let small ones add up for free (`walkBudget`, `settleAll_bounded`).
+pub(crate) const WALK_BUDGET: usize = EXPANSION_BUDGET * INLINED_PER_EXPANSION;
+
+/// Values that inlining may add in all the walks of one diff together: every
+/// schema has its own [`EXPANSION_BUDGET`], so without it a spec with many
+/// tangled schemas would still need memory in proportion to their number. The
+/// reference model has no such limit; it is far above what a spec reaches
+/// whose changes are of any use as a list.
+pub(crate) const DIFF_INLINE_LIMIT: usize = 1 << 21;
+
+/// The same for what the report holds on to. A comparison lets go of what it
+/// inlined, except for the values of the changes it found, and an `if` that is
+/// gone is a change with everything inlined in it.
+pub(crate) const DIFF_KEPT_LIMIT: usize = 1 << 18;
 
 #[cfg(test)]
 mod tests {
@@ -808,5 +842,38 @@ mod tests {
         assert_eq!(edges[0].names.0, "/$defs/P");
         assert_eq!(left, json!({"properties": {"a": {}}}));
         assert_eq!(right, left);
+    }
+
+    #[cfg(feature = "openapi")]
+    #[test]
+    fn what_a_reference_left_in_place_says_stays_short() {
+        // As many of them as keywords that the outermost one added.
+        const MANY: usize = 1000;
+        let again: serde_json::Map<String, serde_json::Value> = (0..MANY)
+            .map(|n| (format!("p{n}"), json!({"$ref": "#/components/schemas/A"})))
+            .collect();
+        let doc = crate::parse_openapi_bytes(
+            json!({
+                "openapi": "3.1.0", "info": {"title": "t", "version": "1"}, "paths": {},
+                "components": {"schemas": {"A": {"properties": again}}}
+            })
+            .to_string()
+            .as_bytes(),
+            "json",
+            None,
+        )
+        .unwrap();
+        let resolver = DocResolver::for_doc(&doc);
+        let mut value = json!({"$ref": "#/components/schemas/A"});
+        for n in 0..MANY {
+            value[format!("k{n}")] = json!(1);
+        }
+        let places = resolver.places(&value, "old", false).unwrap();
+        assert!(places.to_string().len() < 200 * MANY);
+        // Which keywords those are counts all the same.
+        value["other"] = value["k0"].take();
+        value.as_object_mut().unwrap().shift_remove("k0");
+        let others = resolver.places(&value, "old", false).unwrap();
+        assert_ne!(places["properties"], others["properties"]);
     }
 }

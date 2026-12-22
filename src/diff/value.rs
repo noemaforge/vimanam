@@ -147,6 +147,16 @@ fn is_index(segment: &str) -> bool {
     !segment.is_empty() && segment.bytes().all(|b| b.is_ascii_digit())
 }
 
+/// Whether a pointer leaves the schema grammar: a change there is one that only
+/// inlining references can multiply.
+pub(crate) fn leaves_grammar(pointer: &str) -> bool {
+    let mut node = Node::Schema;
+    pointer.split('/').skip(1).any(|segment| {
+        node = node.child(&decode_json_pointer_token(segment));
+        node == Node::Opaque
+    })
+}
+
 /// Whether a pointer denotes a schema value, not an opaque literal or name map.
 ///
 /// A pointer is a schema position when the node it reaches is a schema **and**
@@ -238,21 +248,25 @@ fn assertion_any(value: &Value) -> bool {
 fn is_never(value: &Value) -> bool {
     match value {
         Value::Bool(false) => true,
-        Value::Object(map) => {
-            let mut has_not = false;
-            for key in map.keys() {
-                if is_assertion_free(key) {
-                    continue;
-                }
-                if key != "not" {
-                    return false;
-                }
-                has_not = true;
-            }
-            has_not && map.get("not").is_some_and(assertion_any)
-        }
+        Value::Object(map) => is_never_object(map),
         _ => false,
     }
+}
+
+/// [`is_never`] for an object. The comparison does not look inside a schema
+/// pair with such a side, so the reference walk reports nothing there either.
+pub(crate) fn is_never_object(map: &Map<String, Value>) -> bool {
+    let mut has_not = false;
+    for key in map.keys() {
+        if is_assertion_free(key) {
+            continue;
+        }
+        if key != "not" {
+            return false;
+        }
+        has_not = true;
+    }
+    has_not && map.get("not").is_some_and(assertion_any)
 }
 
 /// The assertion class of a schema-position value (JSON Schema 2020-12 §4.3.2):

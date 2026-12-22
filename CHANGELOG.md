@@ -10,6 +10,90 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
 
 ## [Unreleased]
 
+**Change ID impact:** existing `ve2_` and `vc2_` IDs are preserved, except in
+these cases, all described under Fixed:
+
+- A position outside the schema grammar (`if`, `$defs`, `const`, ...) that is now
+  too large to expand: its changes are replaced by one change at it, with an ID
+  of its own. That can also happen where 2.8.0 found no difference, since only
+  an exact match behind it rules a change out.
+- An `enum` or `required` member written differently on the two sides that is that
+  large, or that expands to the same text without being the same: it is removed and
+  added, where 2.8.0 reported that only its spelling changed.
+- A `$ref` that only one side writes, or two with overriding siblings nested in
+  others, when what the schema expanded before them used up the limit they share
+  or more than 64 are nested: they are compared as written.
+- A change in a recursive schema that used to be hidden. It now appears, and
+  changes beside it may name a deeper place. Where a sibling overrides part of
+  such a schema, giving the recursive `$ref` another name is a change too.
+- A recursive schema that expands to the same text on both sides, but by another
+  route, or a chain of more than 64 references with any edit in it: one change,
+  even if the two are equal after all.
+- A deprecation of a second parameter that used to be left out, and one in a
+  recursive schema that was left out or wrong.
+- A `$ref` with a description to a component that is `true`, written directly at
+  such a position.
+
+**Migration:** the first five cases can be breaking where 2.8.0 asked for a
+review or reported nothing, so `--fail-on-breaking` can fail on specs that passed
+before. Regenerate accept files and suppression lists keyed on findings at or
+beneath such positions, and give an accepted one an `expires` date: its ID does
+not change with what is behind it.
+
+### Changed
+
+- Runs with `--exclude-extension` are faster and use less memory, with the same
+  output. In 2.8.0, leaving out the types that only excluded operations use
+  made such runs slower than in 2.7.1. A filtered `diff` of a large spec now
+  retires 31% fewer CPU instructions than in 2.8.0 and peaks at 161 MiB instead
+  of 240 MiB; conversion retires 38% fewer, `surface` 17% and `history` 9%.
+  Filtered `diff` and `history` still retire about 10% more than in 2.7.1. All
+  four now find a document's references in one pass, without building its JSON a
+  second time. `surface` and plain `diff` also filter it without copying it
+  first, as conversion already did.
+- `history` no longer keeps a second copy of every OpenAPI version it reads, with
+  or without a filter.
+- The macOS release binaries are built on a self-hosted Apple silicon runner, the
+  Intel ones by cross-compiling. The oldest macOS they run on is unchanged.
+
+### Fixed
+
+- `diff` no longer runs out of memory on schemas that reference each other in
+  many ways. A `$ref` under `if`, `$defs`, `const`, an `enum` member or another
+  position that the rule tables do not read is expanded in place, and about a
+  dozen schemas in such a tangle have more expansions than fit in memory. A
+  position that needs more than 16,384 JSON values on one side, or that comes
+  after a schema or the whole diff has used up its limit, is now reported as one
+  change that fails closed (`not compared`), so `--fail-on-breaking` trips. An
+  `enum` or `required` member that only one side writes is reported as added or
+  removed instead. Where nothing a position reaches has changed, nothing is
+  reported, as before. The algorithm is modelled in Lean, with proofs that a
+  position is compared exactly, skipped only when both sides expand to the same,
+  or reported, and that what is inlined is bounded (`formal/README.md`).
+- `diff` no longer crashes on two references whose overriding siblings lead back
+  to each other, which made it recurse without end.
+- `diff` no longer misses these changes under `if`, `$defs` or a similar position:
+  - in a recursive schema, one in a keyword that a sibling of the outermost
+    `$ref` overrides. It is not overridden further down, and is now compared
+    there;
+  - one behind another `$ref` in a sibling of the reference where the recursion
+    ends;
+  - one that expanding cannot show, because both sides end at the same `$ref` but
+    not at the same point of the recursion, or because it is behind more than 64
+    references in a row. Such a position is reported as `not compared`, also when
+    nothing behind it changed after all.
+- `diff --format json` names every parameter that a schema deprecation under `if`,
+  `$defs` or a similar position reaches. When two parameters in the same location
+  (two query parameters, say) had one at the same place, only the first was named.
+- `diff --format json` no longer misses a schema deprecation under such a position
+  in a recursive schema when a sibling of the outermost `$ref` sets `deprecated`
+  itself, and no longer reports one, or names a wrong value, only because the
+  recursion ends earlier on one side. One can still go unreported when the schema
+  also changes which component it refers to (`docs/neutral-contract-v2.md`).
+- A `$ref` with a description to a component that is `true`, written directly
+  under `if`, in `$defs` or at a similar position, is compared as `true` and no
+  longer as an empty schema.
+
 ## [2.8.0] - 2026-12-22
 
 **Change ID impact:** existing `ve2_` and `vc2_` IDs are preserved. With

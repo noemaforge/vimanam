@@ -1164,3 +1164,111 @@ fn an_anchor_outside_the_named_schemas_is_followed() {
         assert!(surface_names(&document).contains("Shared"), "{keyword}");
     }
 }
+
+#[test]
+fn a_numeric_mapping_names_no_schema() {
+    // Not a valid mapping, so the schema that happens to be called `404` is
+    // used by nothing, and a type nothing uses stays.
+    let spec = spec(
+        json!([]),
+        json!({"/pets": public_op(), "/admin": {"get": {"x-internal": true, "responses": {
+            "200": {"description": "ok", "content": {"application/json": {"schema": {
+                "type": "object", "discriminator": {"propertyName": "k", "mapping": 404}
+            }}}}
+        }}}}),
+        json!({"Pet": {"type": "object"}, "404": {"type": "object"}}),
+    );
+    assert!(surface_names(&spec).contains("404"));
+}
+
+#[test]
+fn a_use_only_one_step_finds_keeps_the_type() {
+    let document = |schemas: Value| {
+        let paths = json!({"/pets": public_op(), "/admin": internal_op("Hidden")});
+        spec(json!([]), paths, schemas)
+    };
+    let keeps_hidden = |document: &Value| surface_names(document).contains("Hidden");
+    let to_hidden = json!({"$ref": "#/components/schemas/Hidden"});
+    // Named only by a mapping, as a reference.
+    let schemas = json!({
+        "Pet": {"type": "object", "discriminator": {
+            "propertyName": "k", "mapping": {"c": "#/components/schemas/Hidden"}}},
+        "Hidden": {"type": "object"}
+    });
+    assert!(keeps_hidden(&document(schemas)), "mapping");
+    // Used by a kind of `Pet` that stands outside the named schemas.
+    let schemas = json!({
+        "Pet": {"type": "object", "discriminator": {"propertyName": "k"}},
+        "Hidden": {"type": "object"}
+    });
+    let mut found = document(schemas);
+    found["x-lib"] = json!({"Cat": {
+        "allOf": [{"$ref": "#/components/schemas/Pet"}], "properties": {"t": to_hidden}}});
+    found["paths"]["/admin"]["get"]["responses"]["200"]["content"]["application/json"]["schema"] =
+        json!({"properties": {"c": {"$ref": "#/x-lib/Cat"}, "h": to_hidden}});
+    assert!(keeps_hidden(&found), "pointer target");
+    // Used by a schema that no operation uses.
+    let schemas = json!({
+        "Pet": {"type": "object"},
+        "Legacy": {"properties": {"a": to_hidden}},
+        "Hidden": {"type": "object"}
+    });
+    assert!(keeps_hidden(&document(schemas)), "unused user");
+    // Used by a definition that does not deserialise.
+    let old = json!({
+        "swagger": "2.0",
+        "info": {"title": "t", "version": "1"},
+        "paths": {
+            "/p": {"get": {"responses": {"200": {"description": "d",
+                "schema": {"$ref": "#/definitions/X"}}}}},
+            "/i": {"get": {"x-internal": true, "responses": {"200": {"description": "d",
+                "schema": {"$ref": "#/definitions/Hidden"}}}}}
+        },
+        "definitions": {
+            "X": {"required": true, "properties": {"y": {"$ref": "#/definitions/Hidden"}}},
+            "Hidden": {"type": "object"}
+        }
+    });
+    assert!(keeps_hidden(&old), "unparsed definition");
+}
+
+#[test]
+fn a_deprecation_notice_is_judged_on_the_unfiltered_documents() {
+    // `/p` was deprecated and becomes internal. Filtered, it is simply gone;
+    // only the documents as written show how much notice it had.
+    let doc = |internal: bool| {
+        let mut gone = json!({"deprecated": true, "responses": {"200": {"description": "d"}}});
+        if internal {
+            gone["x-internal"] = json!(true);
+        }
+        json!({
+            "openapi": "3.1.0",
+            "info": {"title": "t", "version": "1"},
+            "paths": {
+                "/p": {"get": gone},
+                "/q": {"get": {"responses": {"200": {"description": "d"}}}}
+            }
+        })
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let old = write_spec(&dir, "old.json", &doc(false));
+    let new = write_spec(&dir, "new.json", &doc(true));
+    let (code, stdout, stderr) = run(&[
+        "diff",
+        &old,
+        &new,
+        EXCLUDE[0],
+        EXCLUDE[1],
+        "--format",
+        "json",
+        "--omit-surfaces",
+        "--deprecation-notice-days",
+        "30",
+        "--old-snapshot-date",
+        "2026-01-01",
+        "--evaluation-date",
+        "2026-12-01",
+        "--fail-on-breaking",
+    ]);
+    assert_eq!(code, 3, "{stdout}{stderr}");
+}
