@@ -27,6 +27,7 @@ Version 2 adds Protocol Buffers and GraphQL inputs on a format-neutral contract 
 
 | Release | Date | Summary |
 |---|---|---|
+| [2.9.0](./v2-9-0/) | 2026-12-22 | Stops `diff` from running out of memory on schemas that refer to one another in many ways, finds changes in recursive schemas it used to miss, and speeds up runs with `--exclude-extension`. |
 | [2.8.0](./v2-8-0/) | 2026-12-22 | Leaves internal operations and the types only they use out of conversions and diffs, keeps chosen operations past `--method-filter`, reports extension changes, and speeds up `history` in repositories with many tags. |
 | [2.7.1](./v2-7-1/) | 2026-12-17 | Fixes equivalent `enum` and `const` rewrites and the nullable wrapper migration being rated Breaking, and split or Skill output being refused under a symlinked directory. |
 | [2.7.0](./v2-7-0/) | 2026-12-16 | OpenAPI 3.1 and JSON Schema 2020-12 support, a standalone contract surface command, accept files for known breaking changes, opt-in description facts, and faster conversions and diffs. |

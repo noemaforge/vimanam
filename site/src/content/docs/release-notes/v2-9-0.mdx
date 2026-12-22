@@ -1,0 +1,65 @@
+---
+title: "Vimanam 2.9.0"
+description: "Stops diff from running out of memory on schemas that refer to one another in many ways, finds changes in recursive schemas it used to miss, and makes runs with an extension filter faster."
+sidebar:
+  label: "2.9.0"
+  order: -6
+---
+
+import { Aside, Badge } from '@astrojs/starlight/components';
+
+Vimanam 2.9.0 was released on 2026-12-22. `diff` now handles schemas that refer to one another in many ways without running out of memory, and reports changes in recursive schemas that it used to miss.
+
+Most `ve2_` entity IDs and `vc2_` change IDs are preserved. Some specs with recursive schemas get new findings, and `--fail-on-breaking` can fail where it passed before; see [Before you upgrade](#before-you-upgrade). The Rust library API is unchanged. See the [2.9.0 changelog](https://github.com/noemaforge/vimanam/blob/main/CHANGELOG.md#290---2026-12-22) for the complete list.
+
+## `diff` no longer runs out of memory
+
+<Badge text="Enhancement" variant="note" />
+
+Vimanam expands a `$ref` in place when it stands under `if`, `$defs`, `const`, an `enum` member or another keyword its rule tables do not read. When schemas all refer to one another, the number of ways to expand them grows much faster than the number of schemas, and about a dozen were enough to use up all memory. Earlier releases have this problem too.
+
+A position that needs more than 16,384 JSON values on one side is no longer compared. There are two outcomes:
+
+- **Nothing behind it changed.** Nothing is reported, however large it is.
+- **Something behind it may have changed.** It is reported as one change, marked `not compared`, and is breaking wherever it would otherwise need review:
+
+```text
+| Request schema changed | `POST /a` | `/if` `{"$ref":"#/components/schemas/C0"}` not compared; fails closed: `$ref` expansion limit reached |
+```
+
+The algorithm is [modelled in Lean](../../vimanam-hearts-lean/). The proofs say that a position is compared exactly, skipped only when both sides expand to the same, or reported. See [Shared components are reported once](../../diff/#shared-components-are-reported-once) for the limits.
+
+## Changes that recursion hid
+
+<Badge text="Enhancement" variant="note" />
+
+Under the same keywords, `diff` missed some changes in recursive schemas:
+
+- A change to a keyword that a sibling of the outermost `$ref` overrides. The keyword is not overridden further down, and is now compared there.
+- A change behind another `$ref` in a sibling of the reference where the recursion ends.
+- A change where both specs end at the same `$ref`, but at different points of the recursion, or behind more than 64 references in a row. Such a position is now `not compared`, even if the two turn out to be equal.
+
+`diff` also no longer crashes on two references whose overriding siblings lead back to each other. In JSON output, schema deprecations under these keywords name every parameter they reach, and fewer of those in recursive schemas are missed or wrong.
+
+## Faster runs with `--exclude-extension`
+
+<Badge text="Enhancement" variant="note" />
+
+Leaving out the types that only excluded operations use made filtered runs slower in 2.8.0. The output is the same as before. Measured on one 8 MB OpenAPI spec:
+
+| With `--exclude-extension` | CPU instructions, 2.8.0 → 2.9.0 | Peak memory, 2.8.0 → 2.9.0 |
+|---|---:|---:|
+| Conversion | −38% | 107 → 80 MiB |
+| `diff` | −31% | 240 → 161 MiB |
+| `surface` | −17% | 188 → 163 MiB |
+| `history` over tags | −9% | 881 → 706 MiB |
+
+`history` without a filter also uses less memory, 611 instead of 805 MiB in the same test, because it no longer keeps a second copy of each version it reads. Filtered `diff` and `history` still retire about 10% more instructions than in 2.7.1, which did not leave out those types.
+
+## Before you upgrade
+
+<Aside type="caution" title="Check CI gates on specs with recursive schemas">
+  - **New breaking findings.** A position that is `not compared` is breaking where 2.8.0 asked for a review or reported nothing. `--fail-on-breaking` can fail on a spec that passed before.
+  - **Accept files and suppression lists.** Regenerate entries for findings at or beneath such a position. Give an accepted one an `expires` date: its ID stays the same when something else behind it changes.
+  - **Specs without recursive or very large schemas** give the same findings as 2.8.0, except for two corrections: a second parameter that a deprecation reaches is now named, and a `$ref` with a description to a component that is `true` is compared as `true`.
+</Aside>

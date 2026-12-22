@@ -10,6 +10,8 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-22
+
 **Change ID impact:** existing `ve2_` and `vc2_` IDs are preserved, except in
 these cases, all described under Fixed:
 
@@ -1638,7 +1640,8 @@ already on `main`; only the version bump was missing.
 - Initial release: OpenAPI 2.0 (Swagger) JSON to Markdown with grouping,
   filtering, sorting, and detail levels
 
-[Unreleased]: https://github.com/noemaforge/vimanam/compare/v2.8.0...HEAD
+[Unreleased]: https://github.com/noemaforge/vimanam/compare/v2.9.0...HEAD
+[2.9.0]: https://github.com/noemaforge/vimanam/compare/v2.8.0...v2.9.0
 [2.8.0]: https://github.com/noemaforge/vimanam/compare/v2.7.1...v2.8.0
 [2.7.1]: https://github.com/noemaforge/vimanam/compare/v2.7.0...v2.7.1
 [2.7.0]: https://github.com/noemaforge/vimanam/compare/v2.6.0...v2.7.0

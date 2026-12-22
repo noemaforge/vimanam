@@ -21,7 +21,7 @@ import InstallSwitcher from '../../components/InstallSwitcher.astro';
 import Mermaid from '../../components/Mermaid.astro';
 
 <div class="vim-meta-bar not-content">
-  <span class="vim-version-pill">v2.8.0</span>
+  <span class="vim-version-pill">v2.9.0</span>
   <span>OpenAPI 2.0 / 3.0 / 3.1 (JSON &amp; YAML) · Protocol Buffers &amp; gRPC (pure Rust) · GraphQL SDL &amp; Introspection · Rust 1.96+</span>
 </div>
 
@@ -59,7 +59,7 @@ Switch between OpenAPI, Protocol Buffers, and GraphQL to compare the input, comm
 Vimanam parses each input format into a shared intermediate representation for rendering, and into a neutral contract surface for semantic comparisons. Output order stays byte-deterministic so generated docs diff cleanly in Git and preserve LLM prompt caches.
 
 <Mermaid
-  caption="Vimanam v2.8.0 architecture — pure-Rust parsers, a shared Markdown/Skill renderer, and a neutral contract v2 differ whose verdict rules are checked against Lean models in CI"
+  caption="Vimanam v2.9.0 architecture — pure-Rust parsers, a shared Markdown/Skill renderer, and a neutral contract v2 differ whose verdict rules are checked against Lean models in CI"
   code={`flowchart LR
     subgraph Inputs["Contract inputs"]
         OA["OpenAPI 2.0 / 3.x<br/>JSON &amp; serde-saphyr"]
@@ -109,7 +109,7 @@ Vimanam parses each input format into a shared intermediate representation for r
   </div>
 </div>
 
-## Capabilities in v2.8.0
+## Capabilities in v2.9.0
 
 <div class="vim-matrix not-content">
   <div class="vim-matrix-cell">
