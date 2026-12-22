@@ -718,7 +718,7 @@ fn run_history_in<W: Write>(
         #[cfg(test)]
         PARSE_COUNT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let result: Result<ParsedSpec> = match format {
-            SpecFormat::OpenApi => match input.parse_openapi(capture_evidence) {
+            SpecFormat::OpenApi => match input.parse_openapi(capture_evidence, &exclude_filters) {
                 Ok((unfiltered, evidence)) => {
                     let usage = diff::UsageCache::default();
                     let filtered =

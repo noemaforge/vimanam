@@ -1,0 +1,82 @@
+---
+title: "v2.8.0 vs v2.7.1 upgrade benchmarks"
+description: "Same-machine diff and history timings, memory, output comparison, and release binary sizes for Vimanam 2.8.0 and 2.7.1."
+---
+
+The large change in v2.8.0 is `history --refs tags`, which no longer slows down with the number of tags in the repository. `diff` output on the benchmark specs is the same as on v2.7.1. Diffs of the largest Stripe specs do about 1% more CPU work.
+
+## `history` in repositories with many tags
+
+v2.7.1 started a Git process for every tag in the repository, including tags outside the compared range ([#271](https://github.com/noemaforge/vimanam/issues/271)). v2.8.0 resolves all tags with two. The benchmark generates a repository with one small tagged OpenAPI release per commit and runs `history --refs tags` over a range that contains 12 of the tags.
+
+| Tags in the repository | v2.7.1 seconds (min–max) | v2.8.0 seconds (min–max) | v2.7.1 Git processes | v2.8.0 Git processes |
+|---:|---:|---:|---:|---:|
+| 100 | 4.25 (4.17–4.28) | 2.42 (2.33–2.48) | 192 | 103 |
+| 2,500 | 57.28 (55.00–73.75) | 2.33 (2.32–2.41) | 2,592 | 103 |
+
+Values are medians of three runs after one warmup. Git processes were counted in a separate run that was not timed. The timelines from both versions are identical apart from `generator.version`. The time saved depends on how many tags lie outside the range and on how quickly the machine starts a process.
+
+## OpenAPI diffs
+
+Across the 15 consecutive Stripe release pairs, the Markdown medians ranged from **98.7–181.5 ms** (series median **134.2 ms**) on v2.7.1 to **99.0–181.6 ms** (series median **134.8 ms**) on v2.8.0. The sample ranges of the two versions overlap on all 54 timed cases (18 comparisons in three output formats). The timing script ran each case ten times per binary and records peak resident memory and the SHA-256 of the output.
+
+| Pair and output | v2.7.1 ms (min–max) | v2.8.0 ms (min–max) | v2.7.1 peak MiB | v2.8.0 peak MiB |
+|---|---:|---:|---:|---:|
+| OpenAI `a01e367..373f26a`, Markdown | 98.8 (90.0–99.0) | 98.9 (82.7–99.1) | 92.3 | 92.3 |
+| OpenAI `a01e367..373f26a`, v1 JSON | 91.4 (82.4–99.4) | 90.2 (81.8–99.1) | 92.1 | 92.0 |
+| OpenAI `a01e367..373f26a`, v2 JSON with surfaces | 240.4 (231.6–254.3) | 249.0 (245.9–264.3) | 158.4 | 155.5 |
+| Stripe `5237fa0` self-diff, Markdown | 83.9 (82.0–91.5) | 90.8 (82.2–93.4) | 102.0 | 102.1 |
+| Stripe `5237fa0` self-diff, v1 JSON | 83.9 (76.4–84.1) | 84.0 (76.4–91.5) | 101.9 | 102.0 |
+| Stripe `5237fa0` self-diff, v2 JSON with surfaces | 427.4 (403.8–554.8) | 441.4 (418.5–458.6) | 304.4 | 304.1 |
+| Stripe `30d3391..c8faccb`, Markdown | 181.5 (171.9–189.1) | 181.6 (175.3–197.1) | 137.9 | 137.7 |
+| Stripe `30d3391..c8faccb`, v1 JSON | 576.4 (565.2–584.0) | 586.5 (579.5–594.2) | 270.7 | 270.6 |
+| Stripe `30d3391..c8faccb`, v2 JSON with surfaces | 514.3 (507.7–540.7) | 517.7 (513.9–525.4) | 333.3 | 333.7 |
+
+The per-pair ratio of medians on the Stripe series runs from 0.995× to 1.043× for Markdown, 0.999× to 1.069× for v1 JSON, and 0.991× to 1.024× for v2 JSON with surfaces.
+
+### CPU instructions
+
+The v1 JSON ratios lean slightly above 1, so instruction counts were checked as well. They vary much less than time does. These are medians of five runs, in millions of retired instructions:
+
+| Pair and output | v2.7.1 | v2.8.0 | Change |
+|---|---:|---:|---:|
+| Stripe `30d3391..c8faccb`, Markdown | 2,264.3 | 2,286.4 | +0.97% |
+| Stripe `30d3391..c8faccb`, v1 JSON | 9,365.1 | 9,473.8 | +1.16% |
+| Stripe `30d3391..c8faccb`, v2 JSON with surfaces | 7,291.8 | 7,314.9 | +0.32% |
+| Stripe `a54c388..d771243`, Markdown | 1,993.9 | 2,011.8 | +0.90% |
+| Stripe `a54c388..d771243`, v1 JSON | 9,743.7 | 9,846.8 | +1.06% |
+| Stripe `0aaf9a6..da3eadb`, Markdown | 1,003.6 | 1,008.8 | +0.51% |
+| OpenAI `a01e367..373f26a`, Markdown | 918.3 | 916.9 | −0.15% |
+
+v2.8.0 therefore does slightly more work on the Stripe specs, up to about 1.2% on the pairs checked, and none on the OpenAI pair. Peak memory is within 1 MiB on every timed case but two. Both are v2 JSON with surfaces, and v2.8.0 is lower on each: 155.5 against 158.4 MiB on the OpenAI pair, and 315.0 against 326.8 MiB on Stripe `d5d11f6..af5309c`. The recorded peak is the highest of ten runs, so one unusual run sets it.
+
+### Output
+
+Markdown reports are byte-identical between the two versions on all 18 comparisons. The timing script flags every JSON output as different, because diff JSON carries `generator.version`. With that field removed, v1 JSON, v2 JSON, and v2 JSON with `--omit-surfaces` are identical on the OpenAI pair, all 15 Stripe release pairs, and the zero-change Stripe `2f8d147..5237fa0` pair.
+
+None of these specs marks internal operations or uses the reference forms that v2.8.0 reads differently. A spec that does can produce different findings; see [Before you upgrade](../../release-notes/v2-8-0/#before-you-upgrade). Accuracy against other tools is on the [external tools page](../v2-8-external-tools/), and render timings are on the [v2.8.0 benchmarks page](../v2-8/).
+
+## GraphQL and Protobuf
+
+The same five comparisons produced identical JSON `changes` arrays on both versions. All four multi-sample interquartile ranges overlap across versions, and so do the three samples of the synthetic repository case. Values are median wall-clock milliseconds with the indicated interval in parentheses.
+
+| Comparison | v2.7.1 (ms) | v2.8.0 (ms) | Interval |
+|---|---:|---:|---|
+| SpaceX Land SDL diff (0a482d1 -> 64a7fa9) | 14.45 (13.24–14.93) | 13.53 (12.82–14.74) | Q1–Q3 |
+| GitHub GraphQL SDL Git-ref diff (a6de3c1 -> 597478f) | 421.14 (408.51–437.43) | 396.84 (394.29–412.54) | Q1–Q3 |
+| GitHub GraphQL Introspection Git-ref diff (a6de3c1 -> 597478f) | 442.53 (436.17–454.53) | 435.68 (432.20–441.22) | Q1–Q3 |
+| OpenTelemetry `trace.proto` Git-ref diff | 251.17 (243.96–255.32) | 249.54 (245.07–251.91) | Q1–Q3 |
+| Synthetic 200-file Protobuf Git-ref diff (four reachable files) | 246.33 (240.62–257.41) | 246.12 (232.49–249.97) | Min–max |
+
+2.8.0 does not change the GraphQL or Protobuf adapters, and these timings show no difference between the versions.
+
+## Build provenance
+
+Both ARM64 binaries were built with `cargo build --release --locked` and Rust 1.96.1 on an Apple M3 Pro running macOS 26.7.3. The baseline is the same binary, by SHA-256, as the candidate measured on the 2.7.1 pages. The candidate was built on the 2.8.0 release branch.
+
+| Build | Bytes | SHA-256 |
+|---|---:|---|
+| v2.7.1 | 11,976,592 | `9cf519f4695bfa85844a202577f121ddbc4e8bf1d0060b15a105952a74428d54` |
+| v2.8.0 | 12,100,320 | `8b75dab1ed308a7c795e134c0eefccce844a597213694a6dc66a0e5ee4104cac` |
+
+The captures include raw samples and output SHA-256 values. [History timing data](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-history-tags-v28-results.json), [OpenAPI timing data](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-diff-refs-v28-results.json), [public benchmark data](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-v28-results.json), [reproduction instructions](https://github.com/noemaforge/vimanam/blob/main/scripts/README.md#v280-benchmarks).

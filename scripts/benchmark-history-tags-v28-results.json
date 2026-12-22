@@ -1,0 +1,71 @@
+{
+  "platform": "macOS-26.7.3-arm64-arm-64bit-Mach-O",
+  "git": "git version 2.54.0 (Apple Git-157)",
+  "runs": 3,
+  "tags_in_range": 12,
+  "binaries": {
+    "baseline": {
+      "version": "vimanam 2.7.1",
+      "sha256": "9cf519f4695bfa85844a202577f121ddbc4e8bf1d0060b15a105952a74428d54"
+    },
+    "candidate": {
+      "version": "vimanam 2.8.0",
+      "sha256": "8b75dab1ed308a7c795e134c0eefccce844a597213694a6dc66a0e5ee4104cac"
+    }
+  },
+  "measurement": "CLI wall time after one warmup; Git processes counted in a separate untimed run",
+  "scenarios": [
+    {
+      "tags": 100,
+      "baseline": {
+        "median_seconds": 4.247391292010434,
+        "min_seconds": 4.172448249999434,
+        "max_seconds": 4.280894540948793,
+        "git_processes": 192,
+        "samples_seconds": [
+          4.247391292010434,
+          4.172448249999434,
+          4.280894540948793
+        ]
+      },
+      "candidate": {
+        "median_seconds": 2.4216312090866268,
+        "min_seconds": 2.3304290419910103,
+        "max_seconds": 2.4750359170138836,
+        "git_processes": 103,
+        "samples_seconds": [
+          2.4750359170138836,
+          2.4216312090866268,
+          2.3304290419910103
+        ]
+      },
+      "outputs_identical_except_generator": true
+    },
+    {
+      "tags": 2500,
+      "baseline": {
+        "median_seconds": 57.280368290957995,
+        "min_seconds": 55.001049750018865,
+        "max_seconds": 73.74899045797065,
+        "git_processes": 2592,
+        "samples_seconds": [
+          55.001049750018865,
+          57.280368290957995,
+          73.74899045797065
+        ]
+      },
+      "candidate": {
+        "median_seconds": 2.331304333987646,
+        "min_seconds": 2.3163482500240207,
+        "max_seconds": 2.4129408330190927,
+        "git_processes": 103,
+        "samples_seconds": [
+          2.3163482500240207,
+          2.331304333987646,
+          2.4129408330190927
+        ]
+      },
+      "outputs_identical_except_generator": true
+    }
+  ]
+}

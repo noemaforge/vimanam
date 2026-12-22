@@ -307,6 +307,61 @@ outputs are byte-identical between the two versions. Medians were 6.34→6.45 ms
 21.13→24.55 ms and 29.30→28.52 ms; the middle pair's samples overlap, and a
 20-run repeat of it gave equal means (26.3 ms each).
 
+### v2.8.0 benchmarks
+
+2.8.0 adds extension filtering to conversion and changes how shared OpenAPI
+components that refer to one another are read. The captures compare the
+2.7.1 release build (the same binary, by SHA-256, as the 2.7.1 candidate
+above) with the 2.8.0 release build, on the same macOS ARM64 machine with Rust
+1.96.1, Hyperfine 2.0.0 and the same pinned corpus revisions. oasdiff moved
+from 1.45.0 to 1.46.0 and openapi-changes from 0.4.4 to 0.5.0. Run the captures
+in sequence on an otherwise idle machine:
+
+```bash
+uv run --with 'tiktoken==0.14.0' python3 scripts/benchmark-public.py \
+  --baseline "$BASELINE" --candidate "$CANDIDATE" --corpus "$CORPUS" --runs 10 \
+  --output scripts/benchmark-v28-results.json
+python3 scripts/benchmark-diff-refs.py --baseline "$BASELINE" --binary "$CANDIDATE" \
+  --allow-different --corpus "$CORPUS" --runs 10 \
+  --output scripts/benchmark-diff-refs-v28-results.json
+python3 scripts/benchmark-local-openapi.py --baseline "$BASELINE" --candidate "$CANDIDATE" \
+  --runs 30 --output scripts/benchmark-local-openapi-v28-results.json
+python3 scripts/benchmark-history-tags.py --baseline "$BASELINE" --candidate "$CANDIDATE" \
+  --tags 100 2500 --runs 3 --output scripts/benchmark-history-tags-v28-results.json
+python3 scripts/benchmark-diff-accuracy.py --binary "$CANDIDATE" --corpus "$CORPUS" \
+  --output scripts/benchmark-diff-accuracy-v28-results.json
+for format in graphql protobuf; do
+  python3 scripts/benchmark-diff-accuracy-formats.py "$format" \
+    --binary "$CANDIDATE" --corpus "$CORPUS" \
+    --output "scripts/benchmark-diff-accuracy-$format-v28-results.json"
+done
+```
+
+Two scripts are new in this release:
+
+- `benchmark-history-tags.py` times `history --refs tags` (#271) in generated
+  repositories with one tagged commit per release and 12 tags in range. It
+  counts Git processes in a separate run, outside the timers, and stops if the
+  two binaries' timelines differ.
+- `benchmark-local-openapi.py` repeats the timing of the ignored local specs
+  that earlier releases ran by hand. It skips specs that are not present.
+
+`benchmark-diff-refs.py` ran ten times per case instead of five. A first
+five-run capture was discarded because the machine was busy: the slowest 2.7.1
+sample of one case took 4.6 times as long as the fastest. The script reports
+every JSON output as different from 2.7.1, because diff JSON carries
+`generator.version`. With that field removed, v1 JSON, v2 JSON and v2 JSON with
+`--omit-surfaces` are identical on all 17 distinct OpenAPI pairs. The
+instruction counts on the upgrade page come from `/usr/bin/time -l` (median of
+five runs), not from a script in this directory.
+
+Outputs for the three local specs are byte-identical between the two versions.
+Medians were 9.32→8.01 ms, 25.25→24.44 ms and 30.07→31.37 ms, and the 2.8.0
+build retires 0.4% to 0.8% more instructions.
+
+The LLM evaluation and the offline context replay were not run for this
+release.
+
 The benchmark corpus lives under `/tmp`, which the system may clean. If a clone
 no longer opens, set it aside and repeat the [corpus](#corpus) steps; the
 benchmarks read pinned revisions, so a fresh clone gives the same inputs.
