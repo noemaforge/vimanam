@@ -3,10 +3,11 @@
 
 An executable reference model of what `vimanam diff` is meant to report for
 schemas that use `$ref`, written as the specification #181 lacks. It is an
-oracle, not a proof development: `lake exe refdiff` evaluates it on spec pairs
-and `scripts/formal/refdiff-harness.py` compares it with the Rust. The
-definitions are `partial` (executable, not yet usable in proofs) and the
-sanity checks are `#guard`s. formal/README.md, "Reference semantics of `$ref`
+oracle: `lake exe refdiff` evaluates it on spec pairs and
+`scripts/formal/refdiff-harness.py` compares it with the Rust. The walk itself is
+`partial` (executable, not usable in proofs) and its sanity checks are `#guard`s.
+What it does outside the schema grammar is total and proved
+(`RefDiffInline.lean`, `RefDiffInlineProofs.lean`, `RefDiffInlineWalk.lean`). formal/README.md, "Reference semantics of `$ref`
 diffs", states the same rules in prose.
 
 ## The two views
@@ -46,12 +47,15 @@ way `diff_values` does, except at a `$ref`:
 
 Rules 1 and 2 apply only at schema positions of the `diff_values` grammar
 (`Node.schema`). Where the walk leaves the grammar (`Node.opaq`, `Node.set`:
-`default`, `const`, `enum` members, `if`, `prefixItems`, `$defs`, ...), a
+`default`, `const`, `enum` members, `if`, `$defs`, ...), a
 reference is not a schema use the table can rate (#186): both sides are
-inlined in full (`Side.inline`, components as deserialised, cut by name on
-the chain or after `maxResolveDepth`) and compared as plain JSON (`rawCmp`)
+inlined in full (`Side.inline`, components as deserialised, until one is on
+the chain already (`stops`) or `maxResolveDepth` are) and compared as plain JSON (`rawCmp`)
 at the current owner, where `locate` makes every change Review, as diffing
-did before #182. A `required`/`enum` set keeps its members as written
+did before #182. Inlining is limited (`settle`): a position is skipped when the
+two sides are certain to be the same once inlined, and is one change that fails
+closed (`cutAt`) when a side needs more than `inlineLimit` or the walk has used
+its `walkBudget`. A `required`/`enum` set keeps its members as written
 (`setCmp`): a member written the same on both sides that holds a reference
 is inlined and compared inside the member, Review; a member rewritten to the
 same canonical content (retargeted, inlined, extracted) is one Review change
@@ -101,7 +105,7 @@ owner (or its owner was so reached); verdicts there are Review, as
   request-directional (`endpointUses`). The media-type rows are the same in
   both columns, so a `MediaRec` needs no surface.
 * References are hops only at schema positions of the `diff_values` grammar
-  (`Node`); elsewhere (`default`, `if`, `prefixItems`, `$defs`, ...) they are
+  (`Node`); elsewhere (`default`, `if`, `$defs`, ...) they are
   inlined (#186, see above).
 * Not modelled: parameter, request-body and response `$ref`s, non-object
   component targets beyond "compare as written", Swagger 2

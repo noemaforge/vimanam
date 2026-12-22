@@ -408,10 +408,10 @@ impl SourceText {
         SourceText(Some((text.into(), syntax)))
     }
 
-    /// The source as generic JSON. `None` without a source, or for a YAML
+    /// The source as generic JSON, borrowed from the text. `None` without a source, or for a YAML
     /// document JSON cannot represent (a `null` or sequence key), in which case
     /// only the references of the typed model are known.
-    pub(crate) fn read(&self) -> Option<serde_json::Value> {
+    pub(crate) fn read(&self) -> Option<super::SourceNode<'_>> {
         let (text, syntax) = self.0.as_ref()?;
         let read = match syntax {
             SourceSyntax::Json => serde_json::from_str(text).map_err(|error| error.to_string()),

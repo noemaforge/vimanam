@@ -1157,7 +1157,7 @@ Rows that need their reasoning restated:
 | annotation sibling of a `$ref` changed | no default fact; with `--report-descriptions`, description changes are review facts (`title`/`example`/`x-*` remain ignored) | same | documentation |
 | Reference Object `summary` / `description` changed | no default fact; with `--report-descriptions`, description changes are review facts (`summary` remains ignored) | same | documentation |
 | change inside a `$defs` or other local pointer target | as for a component | as for a component | compared as a pair |
-| change the comparison could not see (unparseable `definitions` entry, a one-sided reference refused past the expansion budget or chain cap) | Breaking | Breaking | fails closed: Review becomes Breaking |
+| change the comparison could not see (unparseable `definitions` entry, a one-sided reference refused past the expansion budget or chain cap, a value under `if`, `$defs`, `const`, ... too large to expand, or whose references end at different places) | Breaking | Breaking | fails closed: Review becomes Breaking |
 
 A component reached from both directions yields two records, one per direction,
 and `--fail-on-breaking` fires when either is breaking. Uses in the *same*

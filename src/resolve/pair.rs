@@ -1,6 +1,7 @@
 //! `PairResolver`: an old and a new document, and the reference-edge walk that
 //! turns positions where both sides reference a component into edges.
 
+use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -9,16 +10,20 @@ use indexmap::IndexMap;
 
 use serde_json::{Map, Value};
 
-use crate::diff::{FailClosed, ValueChange, diff_set_member, pointer_of, set_member_rewritten};
+use crate::diff::{
+    FailClosed, ValueChange, ValueChangeKind, diff_set_member, pointer_of, set_member_rewritten,
+};
 use crate::models::{ApiDocumentation, Schema};
+use crate::utils::{KeywordForm, canonicalize_keyword};
 
-use super::doc::DocResolver;
+use super::certify::{Certificates, says_the_same};
+use super::doc::{DocResolver, same_left_places};
 use super::inspect::{
     collect_refs, collect_schema_refs, contains_ref, schema_json, schema_refs_all_stable,
     schemas_identical, sorted_text, value_refs_all_stable,
 };
 use super::refname::{Role, component_ref, overlay_keys, reference_name};
-use super::walk::{Expansion, LocalWalk};
+use super::walk::{DiffInlined, Expansion, LocalWalk};
 
 /// The resolvers of an old and a new document, plus which component names may
 /// resolve differently between them.
@@ -32,6 +37,12 @@ pub(crate) struct PairResolver<'a> {
     /// documents: present on one side only, serialized differently, or
     /// referencing (transitively) such a name.
     unstable: HashSet<String>,
+    /// What is certain to be the same once inlined.
+    certificates: Certificates,
+    /// What [`Self::localize_for_deprecations`] has inlined: the deprecation pass has a
+    /// limit like the comparison's, and one of its own, since what it finds must
+    /// not depend on how much the comparison had to do.
+    cuts_inlined: DiffInlined,
     /// Walks started ([`Self::localize_with_members`]), so tests can pin how
     /// many walks a diff makes (#196).
     #[cfg(test)]
@@ -138,6 +149,8 @@ impl<'a> PairResolver<'a> {
             new: new_resolver,
             modified,
             unstable,
+            certificates: Certificates::default(),
+            cuts_inlined: DiffInlined::default(),
             #[cfg(test)]
             walks: std::cell::Cell::new(0),
         }
@@ -325,6 +338,7 @@ impl PairResolver<'_> {
     /// reference, the two sides' inlined forms are compared inside the member
     /// and the changes appended to `members` (#186); comparing the returned
     /// values reports nothing there.
+    #[cfg(test)]
     pub(crate) fn localize_with_members(
         &self,
         old: &Value,
@@ -333,14 +347,15 @@ impl PairResolver<'_> {
         members: &mut Vec<ValueChange>,
         closed: &mut Vec<(String, FailClosed)>,
     ) -> (Value, Value) {
-        self.localize_with(old, new, edges, members, closed, false)
+        self.localize_with(old, new, edges, members, closed, None, None)
     }
 
     /// [`Self::localize_with_members`] for the diff comparison: each
     /// both-sides reference keeps a constant `$ref` marker so the assertion
     /// class of the schema position that holds it sees a constraint, as the
     /// reference model's walker does (#167). The marker is identical on both
-    /// sides, so it never reports a change.
+    /// sides, so it never reports a change. `inlined` counts what all the walks
+    /// of one diff inline ([`super::DIFF_INLINE_LIMIT`]).
     pub(crate) fn localize_for_diff(
         &self,
         old: &Value,
@@ -348,10 +363,12 @@ impl PairResolver<'_> {
         edges: &mut Vec<RefEdge>,
         members: &mut Vec<ValueChange>,
         closed: &mut Vec<(String, FailClosed)>,
+        inlined: &DiffInlined,
     ) -> (Value, Value) {
-        self.localize_with(old, new, edges, members, closed, true)
+        self.localize_with(old, new, edges, members, closed, Some(inlined), None)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn localize_with(
         &self,
         old: &Value,
@@ -359,13 +376,14 @@ impl PairResolver<'_> {
         edges: &mut Vec<RefEdge>,
         members: &mut Vec<ValueChange>,
         closed: &mut Vec<(String, FailClosed)>,
-        mark_refs: bool,
+        diff_inlined: Option<&DiffInlined>,
+        deprecations: Option<fn(&str) -> bool>,
     ) -> (Value, Value) {
         #[cfg(test)]
         self.walks.set(self.walks.get() + 1);
         let mut walk = LocalWalk {
             chain: Vec::new(),
-            expansions: 0,
+            used: 0,
             closed,
             depth: 0,
             top: None,
@@ -373,13 +391,21 @@ impl PairResolver<'_> {
             edges,
             path: Vec::new(),
             members,
-            mark_refs,
+            mark_refs: diff_inlined.is_some() && deprecations.is_none(),
+            deprecations,
+            diff_inlined,
+            shown: 0,
+            unread: false,
+            shown_expanding: 0,
+            as_written: false,
+            filled: false,
         };
         self.local(old, new, Role::Schema, &mut walk)
     }
 
-    /// [`Self::localize_with_members`], for callers that only need the
-    /// localized values.
+    /// [`Self::localize_with_members`], for tests that only need the localized
+    /// values.
+    #[cfg(test)]
     pub(crate) fn localize(
         &self,
         old: &Value,
@@ -389,13 +415,71 @@ impl PairResolver<'_> {
         self.localize_with_members(old, new, edges, &mut Vec::new(), &mut Vec::new())
     }
 
+    /// The localized values for a caller that looks for changed `deprecated`
+    /// keywords, and the positions that were not compared although such a change
+    /// may be behind them. `holds_schemas` says whether a schema can be at or
+    /// just beneath a pointer; elsewhere the keyword means nothing. Only
+    /// `deprecated` keywords count in the returned values: a position where they
+    /// are certain to be the same is left as written.
+    pub(crate) fn localize_for_deprecations(
+        &self,
+        old: &Value,
+        new: &Value,
+        edges: &mut Vec<RefEdge>,
+        holds_schemas: fn(&str) -> bool,
+    ) -> (Value, Value, Vec<ValueChange>) {
+        let (mut members, mut closed) = (Vec::new(), Vec::new());
+        let (old, new) = self.localize_with(
+            old,
+            new,
+            edges,
+            &mut members,
+            &mut closed,
+            Some(&self.cuts_inlined),
+            Some(holds_schemas),
+        );
+        (old, new, members)
+    }
+
+    /// What the walks of [`Self::localize_for_deprecations`] have inlined, and
+    /// what the caller says it keeps of them.
+    pub(crate) fn cuts_inlined(&self) -> &DiffInlined {
+        &self.cuts_inlined
+    }
+
+    /// Whether `old` and `new` are certain not to differ in a `deprecated`
+    /// keyword once inlined, as values of the keyword `key`.
+    fn same_deprecations(&self, key: &str, old: &Value, new: &Value) -> bool {
+        self.certificates
+            .certify_deprecations((&self.old, &self.new), key, old, new)
+    }
+
+    /// Notes that the two sides are compared as written from here on. The diff
+    /// reports what is written differently, and that fails closed; a walk that
+    /// looks for deprecations has nothing to see it by, so the position itself
+    /// is reported.
+    fn refuse(&self, old: &Map<String, Value>, new: &Map<String, Value>, walk: &mut LocalWalk) {
+        walk.close(FailClosed::ExpansionCut);
+        if walk.deprecations.is_none() {
+            return;
+        }
+        let (old, new) = (Value::Object(old.clone()), Value::Object(new.clone()));
+        if !self.same_deprecations("", &old, &new) {
+            walk.members.push(ValueChange {
+                pointer: pointer_of(&walk.path),
+                kind: ValueChangeKind::Changed { old, new },
+            });
+        }
+    }
+
     /// Two `required`/`enum` sets whose members are values (#186), returning
     /// the new set to compare. A member written the same on both sides that
     /// holds a reference is compared inside the member. A member only the old
     /// side writes is paired with the first unpaired member only the new side
     /// writes (both in the order of their key-sorted JSON text) when either
     /// holds a reference and both inline to equal JSON values (nothing dropped
-    /// or sorted: a member is a value): the member was rewritten (retargeted to an
+    /// or sorted: a member is a value) whose references left in place stand for
+    /// the same places: the member was rewritten (retargeted to an
     /// identical component, inlined or extracted), which is one change of the
     /// member, and the new member is replaced by the old one in the returned
     /// set so that the set comparison does not report it added and removed.
@@ -406,8 +490,22 @@ impl PairResolver<'_> {
             return after.to_vec();
         }
         let pointer = pointer_of(&walk.path);
+        // Paired, and inlined, in the order of their JSON text with sorted
+        // keys, so neither the pairing nor where the budget runs out depends
+        // on how either side orders its set.
+        fn by_text(mut members: Vec<&Value>) -> Vec<&Value> {
+            members.sort_by_cached_key(|member| sorted_text(member));
+            members
+        }
         let mut seen: Vec<&Value> = Vec::new();
-        for member in before.iter().filter(|member| contains_ref(member)) {
+        // Reported in the order the old set is written in.
+        let mut changes: Vec<(usize, Vec<ValueChange>)> = Vec::new();
+        for member in by_text(
+            before
+                .iter()
+                .filter(|member| contains_ref(member))
+                .collect(),
+        ) {
             if seen
                 .iter()
                 .any(|seen_member| crate::diff::values_equal(seen_member, member))
@@ -418,13 +516,22 @@ impl PairResolver<'_> {
                 continue;
             }
             seen.push(member);
-            if self.values_equal(member, member) {
+            if self.equal_once_inlined("", member, member) {
                 continue;
             }
-            let old = self.old.inline(member, &mut Vec::new());
-            let new = self.new.inline(member, &mut Vec::new());
-            diff_set_member(&pointer, member, &old, &new, walk.members);
+            let outer = std::mem::take(walk.members);
+            if let Some((old, new)) = self.inline_pair("", member, member, walk) {
+                diff_set_member(&pointer, member, &old, &new, walk.members);
+            } else {
+                walk.cut(set_member_rewritten(&pointer, member, member));
+            }
+            let written = before.iter().position(|other| std::ptr::eq(other, member));
+            let found = std::mem::replace(walk.members, outer);
+            changes.push((written.unwrap_or(before.len()), found));
         }
+        changes.sort_by_key(|(written, _)| *written);
+        let changes = changes.into_iter().flat_map(|(_, found)| found);
+        walk.members.extend(changes);
 
         fn only<'v>(these: &'v [Value], those: &[Value]) -> Vec<&'v Value> {
             let mut out: Vec<&Value> = Vec::new();
@@ -441,28 +548,47 @@ impl PairResolver<'_> {
             }
             out
         }
-        // Paired in the order of their JSON text with sorted keys, so the
-        // pairing does not depend on how either side orders its set.
-        fn by_text(mut members: Vec<&Value>) -> Vec<&Value> {
-            members.sort_by_cached_key(|member| sorted_text(member));
-            members
-        }
         let (old_only, new_only) = (by_text(only(before, after)), by_text(only(after, before)));
         // Members are values: compared as inlined JSON, with nothing dropped
         // or sorted (schema canonicalisation would drop `description` and
         // sort nested sets, which are part of a value).
-        let new_inlined: Vec<Value> = new_only
+        // One too large to inline (`None`) is paired with nothing, and so
+        // reported added or removed.
+        if old_only.is_empty() || new_only.is_empty() {
+            return after.to_vec();
+        }
+        let mut inline = |doc: &DocResolver, member: &Value| {
+            if !contains_ref(member) {
+                return Some(member.clone());
+            }
+            walk.inline([(doc, member)]).map(|[inlined]| inlined)
+        };
+        let new_inlined: Vec<Option<Value>> = new_only
             .iter()
-            .map(|member| self.new.inline(member, &mut Vec::new()))
+            .map(|member| inline(&self.new, member))
             .collect();
+        let old_inlined: Vec<Option<Value>> = old_only
+            .iter()
+            .map(|member| inline(&self.old, member))
+            .collect();
+        // Where the references left in them stand for, once two are equal.
+        let new_places: Vec<OnceCell<Option<Value>>> = vec![OnceCell::new(); new_only.len()];
         let mut used = vec![false; new_only.len()];
         let mut rewritten: Vec<(&Value, &Value)> = Vec::new();
-        for old in old_only {
-            let old_inlined = self.old.inline(old, &mut Vec::new());
+        for (old, old_inlined) in old_only.into_iter().zip(old_inlined) {
+            let old_places = OnceCell::new();
+            let same_places = |index: usize| {
+                let old = old_places.get_or_init(|| self.old.places(old, "old", false));
+                let new = new_places[index]
+                    .get_or_init(|| self.new.places(new_only[index], "new", false));
+                matches!((old, new), (Some(old), Some(new)) if crate::diff::values_equal(old, new))
+            };
             let found = (0..new_only.len()).find(|&index| {
                 !used[index]
                     && (contains_ref(old) || contains_ref(new_only[index]))
-                    && crate::diff::values_equal(&new_inlined[index], &old_inlined)
+                    && matches!((&new_inlined[index], &old_inlined), (Some(new), Some(old))
+                        if crate::diff::values_equal(new, old))
+                    && same_places(index)
             });
             if let Some(index) = found {
                 used[index] = true;
@@ -482,11 +608,134 @@ impl PairResolver<'_> {
             .collect()
     }
 
+    /// Two values outside the schema grammar, each with its references
+    /// replaced by their targets (`opaquePair` in RefDiff.lean). When that
+    /// says nothing ([`Self::inline_pair`]), the position is reported in one change
+    /// that fails closed instead, unless the two are provably the same.
+    fn outside_grammar(&self, old: &Value, new: &Value, walk: &mut LocalWalk) -> (Value, Value) {
+        let as_written = || (old.clone(), new.clone());
+        if !contains_ref(old) && !contains_ref(new) {
+            return as_written();
+        }
+        let sides = |old, new| [(&self.old, old), (&self.new, new)];
+        let keyword = walk.path.last().map_or("", String::as_str);
+        // Looking for deprecations: data has none, and most schemas neither.
+        if let Some(holds_schemas) = walk.deprecations
+            && (!holds_schemas(&pointer_of(&walk.path))
+                || self.same_deprecations(keyword, old, new))
+        {
+            return as_written();
+        }
+        if walk.unread {
+            return walk
+                .inline_shown(sides(old, new))
+                .map_or_else(as_written, |[old, new]| (old, new));
+        }
+        // The diff drops annotations before it compares, so they must not
+        // count, nor make the two sides look different.
+        let key = match walk.path.last() {
+            Some(key) if !walk.as_written => key.clone(),
+            _ => String::new(),
+        };
+        let key = key.as_str();
+        let (mut before, mut after) = as_written();
+        if walk.mark_refs {
+            canonicalize_keyword(key, &mut before);
+            canonicalize_keyword(key, &mut after);
+        }
+        if !contains_ref(&before) && !contains_ref(&after) {
+            return (before, after);
+        }
+        if walk.mark_refs && self.equal_once_inlined(key, &before, &after) {
+            return (before.clone(), before);
+        }
+        if let Some(pair) = self.inline_pair(key, &before, &after, walk) {
+            return pair;
+        }
+        walk.cut(ValueChange {
+            pointer: pointer_of(&walk.path),
+            kind: ValueChangeKind::Changed {
+                old: before.clone(),
+                new: after,
+            },
+        });
+        (before.clone(), before)
+    }
+
+    /// Two values of the keyword `key` (`""`: plain data) inlined for their
+    /// documents, to be compared, or `None` when they cannot be: that takes too
+    /// much ([`LocalWalk::inline`]), or they come out equal only because
+    /// references were left in place that stand for different places.
+    #[inline(never)]
+    fn inline_pair(
+        &self,
+        key: &str,
+        old: &Value,
+        new: &Value,
+        walk: &mut LocalWalk,
+    ) -> Option<(Value, Value)> {
+        let mark_refs = walk.mark_refs;
+        let canonical = |mut value: Value| {
+            if mark_refs {
+                canonicalize_keyword(key, &mut value);
+            }
+            value
+        };
+        let [before, after] = walk
+            .inline([(&self.old, old), (&self.new, new)])?
+            .map(canonical);
+        if walk.deprecations.is_some() {
+            // Something else may differ, which this walk does not report.
+            if says_the_same(key, &before, &after) {
+                let old = self.old.places(old, "old", true)?;
+                let new = self.new.places(new, "new", true)?;
+                if !same_left_places(&old, &new) {
+                    return None;
+                }
+            }
+        } else if crate::diff::values_equal(&before, &after) {
+            // `samePlaces` in RefDiffInline.lean.
+            let old = canonical(self.old.places(old, "old", false)?);
+            let new = canonical(self.new.places(new, "new", false)?);
+            if !crate::diff::values_equal(&old, &new) {
+                return None;
+            }
+        }
+        Some((before, after))
+    }
+
+    /// Whether two values of the keyword `key` (`""`: plain data), already
+    /// canonicalised, are certain to be the same once inlined. Unlike
+    /// [`Self::values_equal`] it looks past annotations.
+    fn equal_once_inlined(&self, key: &str, old: &Value, new: &Value) -> bool {
+        self.certificates
+            .certify((&self.old, &self.new), key, old, new)
+    }
+
     fn local(&self, old: &Value, new: &Value, role: Role, walk: &mut LocalWalk) -> (Value, Value) {
+        if role != Role::Container {
+            return self.local_node(old, new, role, walk);
+        }
+        let outer = walk.as_written;
+        let keyword = walk.path.last().map_or("", String::as_str);
+        walk.as_written |= !KeywordForm::reaches_into(keyword, old);
+        let pair = self.local_node(old, new, role, walk);
+        walk.as_written = outer;
+        pair
+    }
+
+    fn local_node(
+        &self,
+        old: &Value,
+        new: &Value,
+        role: Role,
+        walk: &mut LocalWalk,
+    ) -> (Value, Value) {
         match role {
             Role::Annotation => return (old.clone(), new.clone()),
             Role::Set if old.is_array() && new.is_array() => {
-                if self.values_equal(old, new) {
+                // Members are data, which no `deprecated` keyword is in.
+                if self.values_equal(old, new) || walk.deprecations.is_some() {
                     return (old.clone(), new.clone());
                 }
                 if let (Value::Array(before), Value::Array(after)) = (old, new) {
@@ -500,10 +749,7 @@ impl PairResolver<'_> {
                 if self.values_equal(old, new) {
                     return (old.clone(), new.clone());
                 }
-                return (
-                    self.old.inline(old, &mut Vec::new()),
-                    self.new.inline(new, &mut Vec::new()),
-                );
+                return self.outside_grammar(old, new, walk);
             }
             Role::Schema | Role::Container => {}
         }
@@ -517,92 +763,34 @@ impl PairResolver<'_> {
                 // exactly as resolution leaves it.
                 let old_ref = component_ref(before).filter(|name| self.old.declares(name));
                 let new_ref = component_ref(after).filter(|name| self.new.declares(name));
-                match (old_ref, new_ref) {
-                    (Some(a), Some(b)) => {
-                        // The overlay: keys beside `$ref` that override the
-                        // target are compared here with their effective
-                        // values (the sibling's, else the target's), and the
-                        // edge masks them; annotation siblings stay as they
-                        // are; `$ref` itself is the edge.
-                        let mut mask: Vec<String> = overlay_keys(before)
-                            .chain(overlay_keys(after))
-                            .cloned()
-                            .collect();
-                        mask.sort();
-                        mask.dedup();
-                        let effective =
-                            |map: &Map<String, Value>, doc: &DocResolver, target: &str| {
-                                let mut out: Map<String, Value> = map
-                                    .iter()
-                                    .filter(|(key, _)| *key != "$ref")
-                                    .map(|(key, value)| (key.clone(), value.clone()))
-                                    .collect();
-                                for key in &mask {
-                                    if !out.contains_key(key)
-                                        && let Some(value) = doc.resolved_key(target, key)
-                                    {
-                                        out.insert(key.clone(), value);
-                                    }
-                                }
-                                out
-                            };
-                        let old_effective = effective(before, &self.old, &a);
-                        let new_effective = effective(after, &self.new, &b);
-                        let at = (walk.depth > 0).then(|| walk.top.clone()).flatten();
-                        walk.edges.push(RefEdge {
-                            names: (a, b),
-                            at,
-                            mask,
-                            negated: walk.negated,
-                        });
-                        let (mut left, mut right) =
-                            self.local_maps(&old_effective, &new_effective, role, walk);
-                        if walk.mark_refs {
-                            // Same on both sides: the key keeps the object
-                            // asserting without ever reporting a change. It is
-                            // added after the key walk, which cannot report it.
-                            let marker = Value::String(String::new());
-                            if let (Value::Object(left), Value::Object(right)) =
-                                (&mut left, &mut right)
-                            {
-                                left.insert("$ref".to_string(), marker.clone());
-                                right.insert("$ref".to_string(), marker);
-                            }
-                        }
-                        (left, right)
-                    }
-                    // Refused past the cap or the budget (`spend`): compared
-                    // as written, and changes there fail closed. Expanding a
-                    // `definitions` entry kept as written (#188) fails closed
-                    // beneath it too.
+                // The comparison stops at a pair with a side that accepts
+                // nothing, so what is beneath is at most shown.
+                let outer_unread = walk.unread;
+                // A one-sided reference is expanded first, and counted, whatever
+                // it meets.
+                if old_ref.is_some() == new_ref.is_some() {
+                    walk.enter_pair(before, after);
+                }
+                let pair = match (old_ref, new_ref) {
+                    (Some(a), Some(b)) => self.local_references((a, before), (b, after), walk),
                     (Some(name), None) => {
-                        if !walk.spend() {
-                            walk.close(FailClosed::ExpansionCut);
-                            return self.local_maps(before, after, role, walk);
-                        }
-                        if self.old.is_unparsed(&name) {
-                            walk.close(FailClosed::UnparsedDefinition);
-                        }
-                        match self.old.merge_target(before) {
-                            Some(expanded) => self.expanded(expanded, new.clone(), role, walk),
-                            None => self.local_maps(before, after, role, walk),
-                        }
+                        let unparsed = self.old.is_unparsed(&name);
+                        self.local_one_sided(before, after, unparsed, walk, |walk| {
+                            let expanded = self.old.merge_target(before)?;
+                            Some(self.expanded(expanded, new.clone(), role, walk))
+                        })
                     }
                     (None, Some(name)) => {
-                        if !walk.spend() {
-                            walk.close(FailClosed::ExpansionCut);
-                            return self.local_maps(before, after, role, walk);
-                        }
-                        if self.new.is_unparsed(&name) {
-                            walk.close(FailClosed::UnparsedDefinition);
-                        }
-                        match self.new.merge_target(after) {
-                            Some(expanded) => self.expanded(old.clone(), expanded, role, walk),
-                            None => self.local_maps(before, after, role, walk),
-                        }
+                        let unparsed = self.new.is_unparsed(&name);
+                        self.local_one_sided(before, after, unparsed, walk, |walk| {
+                            let expanded = self.new.merge_target(after)?;
+                            Some(self.expanded(old.clone(), expanded, role, walk))
+                        })
                     }
                     (None, None) => self.local_maps(before, after, role, walk),
-                }
+                };
+                walk.unread = outer_unread;
+                pair
             }
             (Value::Array(before), Value::Array(after)) => {
                 let common = before.len().min(after.len());
@@ -623,6 +811,132 @@ impl PairResolver<'_> {
             }
             _ => (old.clone(), new.clone()),
         }
+    }
+
+    /// A reference that meets an inline object, replaced by its target
+    /// (`expand`). Refused past the cap or the budget ([`LocalWalk::spend`]), the
+    /// two are compared as written, and changes there fail closed. Expanding a
+    /// `definitions` entry kept as written (#188) fails closed beneath it too.
+    #[inline(never)]
+    fn local_one_sided(
+        &self,
+        before: &Map<String, Value>,
+        after: &Map<String, Value>,
+        unparsed: bool,
+        walk: &mut LocalWalk,
+        expand: impl FnOnce(&mut LocalWalk) -> Option<(Value, Value)>,
+    ) -> (Value, Value) {
+        if !walk.spend() {
+            self.refuse(before, after, walk);
+            walk.enter_pair(before, after);
+            return self.local_maps(before, after, Role::Schema, walk);
+        }
+        if unparsed {
+            walk.close(FailClosed::UnparsedDefinition);
+        }
+        match expand(walk) {
+            Some(pair) => pair,
+            None => {
+                walk.enter_pair(before, after);
+                self.local_maps(before, after, Role::Schema, walk)
+            }
+        }
+    }
+
+    /// Two references to declared components: an edge, and what their siblings
+    /// say (`go` in RefDiffWalk.lean).
+    #[inline(never)]
+    fn local_references(
+        &self,
+        (old_name, before): (String, &Map<String, Value>),
+        (new_name, after): (String, &Map<String, Value>),
+        walk: &mut LocalWalk,
+    ) -> (Value, Value) {
+        fn is_object(value: &Value, map: &Map<String, Value>) -> bool {
+            value.as_object() == Some(map)
+        }
+        // The overlay: keys beside `$ref` that override the
+        // target are compared here with their effective
+        // values (the sibling's, else the target's), and the
+        // edge masks them; annotation siblings stay as they
+        // are; `$ref` itself is the edge.
+        let mut mask: Vec<String> = overlay_keys(before)
+            .chain(overlay_keys(after))
+            .cloned()
+            .collect();
+        mask.sort();
+        mask.dedup();
+        // Beneath a pair that took a keyword from a target, two
+        // overlays can hand each other's targets back for ever.
+        // So there a pair counts as an expansion does: met again
+        // it repeats, and once refused its siblings are compared
+        // as written, closed, and hide nothing of the targets.
+        let nested = walk.filled && !mask.is_empty();
+        let at = (walk.depth > 0).then(|| walk.top.clone()).flatten();
+        let repeats = nested
+            && walk
+                .chain
+                .iter()
+                .any(|entry| is_object(&entry.old, before) && is_object(&entry.new, after));
+        let refused = nested && !repeats && !walk.spend();
+        walk.edges.push(RefEdge {
+            names: (old_name.clone(), new_name.clone()),
+            at,
+            mask: if refused { Vec::new() } else { mask.clone() },
+            negated: walk.negated,
+        });
+        if repeats {
+            return (Value::Null, Value::Null);
+        }
+        if refused {
+            self.refuse(before, after, walk);
+        }
+        let mut fills = false;
+        let mut effective = |map: &Map<String, Value>, doc: &DocResolver, target: &str| {
+            let mut out: Map<String, Value> = map
+                .iter()
+                .filter(|(key, _)| *key != "$ref")
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect();
+            for key in &mask {
+                if !refused
+                    && !out.contains_key(key)
+                    && let Some(value) = doc.resolved_key(target, key)
+                {
+                    fills = true;
+                    out.insert(key.clone(), value);
+                }
+            }
+            out
+        };
+        let old_effective = effective(before, &self.old, &old_name);
+        let new_effective = effective(after, &self.new, &new_name);
+        let outer_filled = walk.filled;
+        walk.filled |= fills;
+        if nested {
+            walk.chain.push(Expansion {
+                path: walk.path.clone(),
+                old: Rc::new(Value::Object(before.clone())),
+                new: Rc::new(Value::Object(after.clone())),
+            });
+        }
+        let (mut left, mut right) =
+            self.local_maps(&old_effective, &new_effective, Role::Schema, walk);
+        if nested {
+            walk.chain.pop();
+        }
+        walk.filled = outer_filled;
+        if walk.mark_refs {
+            // Same on both sides: the key keeps the object
+            // asserting without ever reporting a change. It is
+            // added after the key walk, which cannot report it.
+            let marker = Value::String(String::new());
+            if let (Value::Object(left), Value::Object(right)) = (&mut left, &mut right) {
+                left.insert("$ref".to_string(), marker.clone());
+                right.insert("$ref".to_string(), marker);
+            }
+        }
+        (left, right)
     }
 
     /// Continues after a one-sided expansion produced `(old, new)` (#187).
@@ -664,6 +978,7 @@ impl PairResolver<'_> {
                         .collect()
                 };
                 let (before, after) = (fixpoint(&old, &self.old), fixpoint(&new, &self.new));
+                walk.enter_pair(&before, &after);
                 self.local_maps(&before, &after, role, walk)
             }
             Some(_) => (Value::Null, Value::Null),
@@ -679,13 +994,14 @@ impl PairResolver<'_> {
     ) -> (Value, Value) {
         // Shared keys are walked in key order, whatever order either side
         // writes them in: the expansion budget is spent in walk order, and
-        // the reference model walks the same way. The results keep each
+        // the reference model walks the same way. A `const` comes first: the
+        // value-set rule reads it together with `enum`. The results keep each
         // side's own key order.
         let mut keys: Vec<&String> = before
             .keys()
             .filter(|key| after.contains_key(*key))
             .collect();
-        keys.sort_unstable();
+        keys.sort_unstable_by_key(|key| (role != Role::Schema || *key != "const", *key));
         let mut walked: HashMap<&str, (Value, Value)> = HashMap::with_capacity(keys.len());
         let outer_top = walk.top.clone();
         for key in keys {

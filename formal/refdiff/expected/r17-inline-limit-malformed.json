@@ -1,0 +1,5 @@
+[
+{"change": {"after": "y", "before": "x", "op": "changed"}, "dir": "request", "neg": false, "owner": {"new": "A", "old": "A"}, "ptr": "/allOf/k/$defs/q/description", "severity": "breaking", "use": "POST /a body"},
+{"change": {"after": "y", "before": "x", "op": "changed"}, "dir": "request", "neg": false, "owner": {"new": "A", "old": "A"}, "ptr": "/allOf/k/if/example", "severity": "breaking", "use": "POST /a body"},
+{"change": {"after": "y", "before": "x", "op": "changed"}, "dir": "request", "neg": false, "owner": {"new": "A", "old": "A"}, "ptr": "/properties/0/if/title", "severity": "breaking", "use": "POST /a body"}
+]

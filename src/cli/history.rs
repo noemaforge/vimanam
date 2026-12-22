@@ -80,7 +80,6 @@ struct PointMaterial {
 enum ParsedSpec {
     OpenApi {
         unfiltered: Box<ApiDocumentation>,
-        filtered: Box<ApiDocumentation>,
         usage: diff::UsageCache,
         evidence: Option<OpenApiEvidence>,
     },
@@ -219,6 +218,7 @@ fn commit_date_parts(seconds: i64) -> Result<(CalendarDate, u32, String)> {
     Ok((date, ordinal, text))
 }
 
+/// The operation count and estimated size of one version's document.
 fn series_for_doc(doc: &ApiDocumentation) -> Result<(usize, usize)> {
     let mut config = DocConfig::unfiltered();
     config.detail_level = DetailLevel::Summary;
@@ -232,14 +232,6 @@ fn series_for_doc(doc: &ApiDocumentation) -> Result<(usize, usize)> {
     let _ = markdown::render_resolved(&mut buffer, doc, &resolved)?;
     let tokens = markdown::estimate_tokens(&buffer);
     Ok((endpoints, tokens))
-}
-
-fn series_for_parsed(parsed: &ParsedSpec) -> Result<(usize, usize)> {
-    match parsed {
-        ParsedSpec::OpenApi { filtered, .. } => series_for_doc(filtered.as_ref()),
-        ParsedSpec::Protobuf(doc) => series_for_doc(&contract::protobuf::documentation(doc)),
-        ParsedSpec::Graphql(doc) => series_for_doc(&contract::graphql::documentation(doc)),
-    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -717,13 +709,12 @@ fn run_history_in<W: Write>(
         };
         #[cfg(test)]
         PARSE_COUNT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        let result: Result<ParsedSpec> = match format {
+        let result = match format {
             SpecFormat::OpenApi => match input.parse_openapi(capture_evidence, &exclude_filters) {
                 Ok((unfiltered, evidence)) => {
                     let usage = diff::UsageCache::default();
                     let filtered =
-                        diff::exclude_extensions_cached(&unfiltered, &exclude_filters, &usage)
-                            .into_owned();
+                        diff::exclude_extensions_cached(&unfiltered, &exclude_filters, &usage);
                     for (name, entry) in &filtered.unparsed_schemas {
                         let definition = diff::UnparsedDefinition {
                             old: false,
@@ -740,16 +731,18 @@ fn run_history_in<W: Write>(
                             unwarned[i].insert(name.clone(), text);
                         }
                     }
-                    Ok(ParsedSpec::OpenApi {
+                    let series = series_for_doc(&filtered);
+                    drop(filtered);
+                    let spec = ParsedSpec::OpenApi {
                         unfiltered: Box::new(unfiltered),
-                        filtered: Box::new(filtered),
                         usage,
                         evidence: if capture_evidence {
                             Some(evidence)
                         } else {
                             None
                         },
-                    })
+                    };
+                    Ok((spec, series))
                 }
                 Err(err) => Err(err),
             },
@@ -764,15 +757,19 @@ fn run_history_in<W: Write>(
                                 points[i].meta.reference
                             ));
                         }
-                        Ok(ParsedSpec::Graphql(doc))
+                        let series = series_for_doc(&contract::graphql::documentation(&doc));
+                        Ok((ParsedSpec::Graphql(doc), series))
                     }
                     Err(err) => Err(err),
                 }
             }
-            SpecFormat::Protobuf => input.protobuf(&proto_roots).map(ParsedSpec::Protobuf),
+            SpecFormat::Protobuf => input.protobuf(&proto_roots).map(|doc| {
+                let series = series_for_doc(&contract::protobuf::documentation(&doc));
+                (ParsedSpec::Protobuf(doc), series)
+            }),
         };
         match result {
-            Ok(spec) => match series_for_parsed(&spec) {
+            Ok((spec, series)) => match series {
                 Ok((endpoints, tokens)) => {
                     points[i].endpoints = Some(endpoints);
                     points[i].estimated_tokens = Some(tokens);

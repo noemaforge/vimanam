@@ -1,0 +1,3 @@
+[
+{"change": {"after": {"$ref": "#/components/schemas/B"}, "before": {"$ref": "#/components/schemas/B"}, "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/if", "severity": "breaking", "use": "POST /a body"}
+]

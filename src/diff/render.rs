@@ -797,6 +797,11 @@ fn describe_value_change(change: &ValueChange) -> String {
 
     let pointer = &change.pointer;
     match (locate(pointer), &change.kind) {
+        // Written the same on both sides, and reported because what it
+        // references could not be compared (`LocalWalk::cut`).
+        (_, Changed { old, new }) if old == new => {
+            format!("`{pointer}` `{}` not compared", brief(old))
+        }
         (Location::RequiredElement, Added(_)) => {
             format!("`{}` added to `required`", required_member_pointer(pointer))
         }

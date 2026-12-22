@@ -5,6 +5,8 @@ import VimanamProofs.EnumConst
 import VimanamProofs.NullBranch
 import VimanamProofs.History
 import VimanamProofs.RefDiff
+import VimanamProofs.RefDiffInlineProofs
+import VimanamProofs.RefDiffInlineWalk
 
 import VimanamProofs.Protobuf
 import VimanamProofs.ProtobufCompat

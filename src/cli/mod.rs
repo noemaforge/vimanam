@@ -273,9 +273,12 @@ fn run_diff<W: Write>(
     }
 
     let mature_notice = policy.is_some_and(removal_policy::Notice::mature);
-    let (old_parsed, old_evidence) = old_input.parse_openapi(mature_notice, &exclude_extensions)?;
-    let (new_parsed, new_evidence) = new_input.parse_openapi(mature_notice, &exclude_extensions)?;
-    let (old, new) = diff::exclude_extensions_pair(&old_parsed, &new_parsed, &exclude_extensions);
+    let (mut old, old_evidence) = old_input.parse_openapi(mature_notice, &exclude_extensions)?;
+    let (mut new, new_evidence) = new_input.parse_openapi(mature_notice, &exclude_extensions)?;
+    // Only the deprecation evidence reads the documents as they were.
+    let unfiltered =
+        (mature_notice && !exclude_extensions.is_empty()).then(|| (old.clone(), new.clone()));
+    diff::exclude_extensions_pair_in_place(&mut old, &mut new, &exclude_extensions);
 
     // The v1 JSON contract keeps exact matching so its bytes and IDs never
     // change; Markdown and v2 pair moved operations unless --exact-paths.
@@ -339,10 +342,14 @@ fn run_diff<W: Write>(
         };
     if mature_notice && let Some(document) = &mut neutral {
         let (summary, changes) = document.summary_and_changes_mut();
+        let (old_parsed, new_parsed) = match &unfiltered {
+            Some((old, new)) => (old, new),
+            None => (&old, &new),
+        };
         old_evidence.apply(
             &new_evidence,
-            &old_parsed,
-            &new_parsed,
+            old_parsed,
+            new_parsed,
             &spec_diff.changes,
             summary,
             changes,
@@ -780,8 +787,8 @@ fn run_surface<W: Write>(
         let document = input.protobuf(&args.proto_paths)?;
         (crate::contract::protobuf::adapt(&document), Vec::new())
     } else {
-        let (parsed, _) = input.parse_openapi(false, &exclude_filters)?;
-        let filtered = diff::exclude_extensions(&parsed, &exclude_filters);
+        let (mut filtered, _) = input.parse_openapi(false, &exclude_filters)?;
+        diff::exclude_extensions_in_place(&mut filtered, &exclude_filters);
         let contract = crate::contract::openapi::adapt_with_extensions(&filtered, &include_names);
         let warnings = filtered
             .unparsed_schemas

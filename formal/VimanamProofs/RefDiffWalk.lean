@@ -7,7 +7,7 @@ the plain comparison `plain`/`rawCmp`, the set comparison `setCmp`, the
 expansion cut `expand`, and the `required` suppression `suppress`. Split out
 of `RefDiff.lean`; the module doc there states the whole specification.
 -/
-import VimanamProofs.RefDiffRefs
+import VimanamProofs.RefDiffInline
 
 namespace Vimanam.RefDiff
 
@@ -81,11 +81,19 @@ structure Out where
   hops : Array Hop := #[]
   /-- Where a one-sided expansion was cut (the rest repeats periodically). -/
   cuts : Array Pointer := #[]
-  /-- One-sided expansions made so far (`expansionBudget`). -/
-  expansions : Nat := 0
+  /-- What the walk has used of `walkBudget`: `inlinedPerExpansion` for every
+  one-sided expansion, and what inlining added (`LocalWalk::used`). -/
+  used : Nat := 0
+  /-- Whether the walk is beneath something canonicalisation did not reach. -/
+  asWritten : Bool := false
+  /-- Whether the walk is beneath a pair of references one side of which was given
+  a keyword of its target (`go`): what it meets there may be written nowhere at
+  this position, so nothing in the documents bounds it. -/
+  filled : Bool := false
   /-- Where a change fails closed at and beneath (`Severity.failClosed`): a
-  one-sided reference refused past the budget or the chain cap, and a
-  one-sided expansion of a `definitions` entry that does not deserialise. -/
+  one-sided reference refused past the budget or the chain cap, a
+  one-sided expansion of a `definitions` entry that does not deserialise, and a
+  value outside the grammar too large to inline (`cutAt`). -/
   closed : Array Pointer := #[]
   /-- The value-set rule is off at the root (`value::plain_root_keywords`):
   the walk of a component's root as a use sees it through an overlay that
@@ -95,6 +103,13 @@ structure Out where
   plainNull : Bool := false
 
 abbrev W := StateM Out
+
+/-- What one walk may use: `expansionBudget` expansions, or as much inlining,
+or a mix of both. -/
+def walkBudget : Nat := expansionBudget * inlinedPerExpansion
+
+/-- What the walk has left. -/
+def Out.room (out : Out) : Nat := walkBudget - out.used
 
 def emit (p : Pointer) (c : Ch) : W Unit :=
   modify fun o => { o with facts := o.facts.push (p, c) }
@@ -111,35 +126,58 @@ def setSegment : J → String
   | .str s => s
   | j => j.render
 
+mutual
+
 /-- `diff_nodes` with no references left: objects key-wise, sets as sets,
 other arrays by index, scalars by equality. Used beneath a position the
 schema grammar does not know (`Node.opaq`, `Node.set`), where nothing is a
 schema any more. -/
-partial def rawCmp (node : Node) (p : Pointer) (o n : J) : W Unit := do
+def rawCmp (node : Node) (p : Pointer) (o n : J) : W Unit :=
   match o, n with
-  | .obj ok, .obj nk =>
-    for (k, ov) in ok do
-      match nk.lookup k with
-      | some nv => rawCmp (node.child k) (p ++ [k]) ov nv
-      | none => emit (p ++ [k]) (.removed ov)
+  | .obj ok, .obj nk => do
+    rawFields node p ok nk ok
     for (k, nv) in nk do
       if (ok.lookup k).isNone then emit (p ++ [k]) (.added nv)
   | .arr xs, .arr ys =>
     match node with
-    | .set _ =>
+    | .set _ => do
       for x in xs do
         if !ys.contains x then emit (p ++ [setSegment x]) (.removed x)
       for y in ys do
         if !xs.contains y then emit (p ++ [setSegment y]) (.added y)
-    | _ =>
-      let common := min xs.length ys.length
-      for i in [0:common] do
-        rawCmp (node.child (toString i)) (p ++ [toString i]) xs[i]! ys[i]!
-      for i in [common:xs.length] do
-        emit (p ++ [toString i]) (.removed xs[i]!)
-      for i in [common:ys.length] do
-        emit (p ++ [toString i]) (.added ys[i]!)
+    | _ => rawItems node p 0 xs ys
   | _, _ => if o == n then pure () else emit p (.changed o n)
+termination_by (sizeOf o, 0)
+
+/-- `rawCmp` at every key of `rest`, entries of the old object `ok`. -/
+def rawFields (node : Node) (p : Pointer) (ok nk : List (String × J)) :
+    List (String × J) → W Unit
+  | [] => pure ()
+  | (k, _) :: rest => do
+    match h : ok.lookup k, nk.lookup k with
+    | some ov, some nv =>
+      have := sizeOf_lookup h
+      rawCmp (node.child k) (p ++ [k]) ov nv
+    | some ov, none => emit (p ++ [k]) (.removed ov)
+    | none, _ => pure ()
+    rawFields node p ok nk rest
+termination_by rest => (sizeOf ok, rest.length + 1)
+
+/-- `rawCmp` index by index, from `i`. -/
+def rawItems (node : Node) (p : Pointer) (i : Nat) : List J → List J → W Unit
+  | [], [] => pure ()
+  | x :: xs, [] => do
+    emit (p ++ [toString i]) (.removed x)
+    rawItems node p (i + 1) xs []
+  | [], y :: ys => do
+    emit (p ++ [toString i]) (.added y)
+    rawItems node p (i + 1) [] ys
+  | x :: xs, y :: ys => do
+    rawCmp (node.child (toString i)) (p ++ [toString i]) x y
+    rawItems node p (i + 1) xs ys
+termination_by xs ys => (sizeOf xs, ys.length + 1)
+
+end
 
 /-- Whether the walk is at a position the schema grammar does not know: a
 `Node.opaq` or `Node.set` node. It is entered only from a schema node
@@ -148,30 +186,28 @@ def outsideGrammar : Node → Bool
   | .opaq | .set _ => true
   | _ => false
 
-/-- `canonicalize_schema` at the outside-grammar keyword that inlining put a
-value under, as the Rust canonicalises after inlining. The recursion follows
-the same key lists as `canon`: the schema-map keys (`dependentSchemas`,
-`$defs`, `definitions`) canonicalise each map value, the single-schema keys
-(`if`, `then`, `else`, `contains`, `propertyNames`, `contentSchema`,
-`unevaluatedProperties`, `unevaluatedItems`) canonicalise the value, and other
-keys (a value such as `default`, an ordered list such as `dependentRequired`,
-or an unknown keyword) are left untouched. -/
-def canonOutside (p : Pointer) (j : J) : J :=
-  match p.getLast? with
-  | some k =>
-    if k == "$defs" || k == "definitions" || k == "dependentSchemas" then
-      match j with
-      | .obj m => .obj (m.map fun (n, s) => (n, canon s))
-      | _ => j
-    else if schemaKeys.contains k then canon j
-    else j
-  | none => j
+/-- Reports `o` and `n` at `p` in place of a comparison that was not made, as
+one change that fails closed (`LocalWalk::cut`): the two sides may differ in a
+way that only inlining would show. -/
+def cutAt (p : Pointer) (o n : J) : W Unit := do
+  modify fun out => { out with closed := out.closed.push p }
+  emit p (.changed o n)
 
-/-- Whether `j` holds a `$ref` object anywhere (`resolve::contains_ref`). -/
-partial def hasRef : J → Bool
-  | .obj kvs => (kvs.lookup "$ref").isSome || kvs.any fun (_, v) => hasRef v
-  | .arr xs => xs.any hasRef
-  | _ => false
+/-- Counts what a decision used. -/
+def spend (used : Nat) : W Unit := modify fun out => { out with used := out.used + used }
+
+/-- Two values outside the schema grammar at `p`, the value of the keyword `k`
+(`""`: plain data), as they are to be compared there
+(`PairResolver::outside_grammar`): `settle`'s decision, carried out. One that is
+cut is reported and, like one that is the same, leaves nothing to compare: both
+are the old value. `opaquePair_faithful` is what that guarantees. -/
+def opaquePair (os ns : Side) (p : Pointer) (k : String) (o n : J) : W (J × J) := do
+  let (settled, used) := settle os ns (← get).room k o n
+  spend used
+  match settled with
+  | .same => return (o, o)
+  | .compare a b => return (a, b)
+  | .cut => do cutAt p o n; return (o, o)
 
 /-- A `required`/`enum` set at `p` (`Node.set`). Its members are values (#186):
 
@@ -182,22 +218,44 @@ partial def hasRef : J → Bool
 * a member only the old side writes is paired with the first unpaired member
   only the new side writes (both taken in the order of their JSON text) when
   either holds a reference and both inline to equal JSON values (nothing
-  stripped or sorted: a member is a value, not a schema): the member was rewritten
+  stripped or sorted: a member is a value, not a schema) that stand for the same
+  (`samePlaces`): the member was rewritten
   (a reference retargeted to an identical component, inlined, or
   extracted), not replaced. That is one change of the member at
   `p/<old member>`, which neither table has a row for (Review);
 * every other member is added or removed whole, as `diff_sets` reports it,
-  with the set's verdict. -/
+  with the set's verdict.
+
+A member too large to inline is reported closed when both sides write it
+(`cutAt`), and is paired with nothing otherwise. -/
 def setCmp (os ns : Side) (p : Pointer) (xs ys : List J) : W Unit := do
-  -- Paired in the order of their JSON text (keys sorted), so the pairing
-  -- does not depend on how either side orders its set.
-  let byText (zs : List J) := zs.mergeSort (fun a b => decide (a.render ≤ b.render))
+  -- Inlined and paired in the order of their JSON text (keys sorted), so
+  -- neither where the budget runs out nor the pairing depends on how either
+  -- side orders its set.
+  let byText (zs : List J) := ((zs.map fun z => (z.sortKeys.render, z)).mergeSort
+    fun a b => decide (a.1 ≤ b.1)).map (·.2)
+  for x in byText (xs.filter fun x => ys.contains x && hasRef x).eraseDups do
+    let q := p ++ [setSegment x]
+    let (a, b) ← opaquePair os ns q "" x x
+    rawCmp .opaq q a b
   let oldOnly := byText (xs.filter fun x => !ys.contains x).eraseDups
   let newOnly := byText (ys.filter fun y => !xs.contains y).eraseDups
   -- Members are values: equal as JSON once inlined, with nothing dropped or
   -- sorted (schema canonicalisation would drop `description` and sort nested
   -- sets, which are part of a value).
-  let same (x y : J) : Bool := (hasRef x || hasRef y) && os.inline [] x == ns.inline [] y
+  let inlined (s : Side) (j : J) : W (Option J) := do
+    let (settled, used) := settleOne s (← get).room j
+    spend used
+    return settled
+  let anyRef := (xs.any hasRef || ys.any hasRef) && !oldOnly.isEmpty && !newOnly.isEmpty
+  let newInlined ← if anyRef then newOnly.mapM (inlined ns) else pure []
+  let oldInlined ← if anyRef then oldOnly.mapM (inlined os) else pure []
+  let ofNew := newOnly.zip newInlined
+  let ofOld := oldOnly.zip oldInlined
+  let same (x y : J) : Bool := (hasRef x || hasRef y) &&
+    match (ofOld.lookup x).join, (ofNew.lookup y).join with
+    | some a, some b => a == b && samePlaces os ns "" x y
+    | _, _ => false
   let pairs := (oldOnly.foldl (fun (acc : List (J × J) × List J) x =>
     match newOnly.find? fun y => !acc.2.contains y && same x y with
     | some y => (acc.1 ++ [(x, y)], acc.2 ++ [y])
@@ -208,8 +266,6 @@ def setCmp (os ns : Side) (p : Pointer) (xs ys : List J) : W Unit := do
     if !xs.contains y && !(pairs.any (·.2 == y)) then emit (p ++ [setSegment y]) (.added y)
   for (x, y) in pairs do
     emit (p ++ [setSegment x]) (.changed x y)
-  for x in (xs.filter ys.contains).eraseDups do
-    rawCmp .opaq (p ++ [setSegment x]) (os.inline [] x) (ns.inline [] x)
 
 /-! ### Respelled keywords (#261, #266)
 
@@ -230,16 +286,18 @@ def admittedValues (kvs : List (String × J)) (c : Option J) : Option (List J) :
     | some (.arr xs), some v => if xs.any hasRef then none else some (xs.filter (· == v))
     | some _, _ => none
 
-/-- The two `const` values as the Rust's localized objects hold them
-(`PairResolver::local`, `Role::Value`): written on both sides and not provably
-equal, both are inlined; a one-sided `const`, or one equal on both sides over
-unchanged components, stays as written. -/
-def localConsts (os ns : Side) (ok nk : List (String × J)) : Option J × Option J :=
+/-- The `const` of an object at `p` on each side, as the Rust's localized
+objects hold them (`PairResolver::local_maps`): written on both sides, they are
+settled as any value outside the grammar is (`opaquePair`), before every other
+keyword, since the value-set rule reads them together with `enum`; a one-sided
+`const` stays as written. -/
+def localConsts (os ns : Side) (p : Pointer) (ok nk : List (String × J)) :
+    W (Option J × Option J) := do
   match ok.lookup "const", nk.lookup "const" with
   | some a, some b =>
-    if a == b && os.inline [] a == ns.inline [] b then (some a, some b)
-    else (some (os.inline [] a), some (ns.inline [] b))
-  | a, b => (a, b)
+    let (a, b) ← opaquePair os ns (p ++ ["const"]) "const" a b
+    return (some a, some b)
+  | a, b => return (a, b)
 
 /-- `value::is_null_type`: a branch that is exactly `{"type": "null"}`. -/
 def isNullType : J → Bool
@@ -298,13 +356,13 @@ structure Respelled where
   valueSets : Option (List J × List J) := none
   nullability : Bool := false
 
-def respelled (os ns : Side) (ok nk : List (String × J)) : Respelled :=
+/-- `value::Respelled::of`, given the two `const`s (`localConsts`). -/
+def respelled (consts : Option J × Option J) (ok nk : List (String × J)) : Respelled :=
   let shape (m : List (String × J)) := ((m.lookup "enum").isSome, (m.lookup "const").isSome)
   { valueSets :=
       if shape ok == shape nk && shape ok != (true, true) then none
       else
-        let (co, cn) := localConsts os ns ok nk
-        match admittedValues ok co, admittedValues nk cn with
+        match admittedValues ok consts.1, admittedValues nk consts.2 with
         | some a, some b => some (a, b)
         | _, _ => none
     nullability := (admitsNull ok || mayAdmitNull ok nk) && (admitsNull nk || mayAdmitNull nk ok) }
@@ -335,15 +393,24 @@ def byKey (kvs : List (String × J)) : List (String × J) :=
 
 /-- Whether a one-sided expansion is refused here, and otherwise counts it:
 refused once `maxResolveDepth` expansions are on the chain, or once the walk
-has made `expansionBudget` of them (`PairResolver::local`). A refused
+has used its `walkBudget` (`PairResolver::local`). A refused
 reference is compared as written (`plain`), which reports its `$ref` added
 or removed. The budget is spent in walk order: objects key by key in key
 order, arrays by index, depth first. -/
 def spent (chain : List (Pointer × J × J)) : W Bool := do
   let out ← get
-  if chain.length ≥ maxResolveDepth || out.expansions ≥ expansionBudget then return true
-  set { out with expansions := out.expansions + 1 }
+  if chain.length ≥ maxResolveDepth || out.room == 0 then return true
+  set { out with used := out.used + inlinedPerExpansion }
   return false
+
+/-- The two `const`s of an object, already settled (`localConsts`), compared as
+JSON. -/
+def constCmp (p : Pointer) (consts : Option J × Option J) : W Unit := do
+  match consts with
+  | (some a, some b) => rawCmp .opaq p a b
+  | (some a, none) => emit p (.removed a)
+  | (none, some b) => emit p (.added b)
+  | (none, none) => pure ()
 
 /-- Changes at and beneath `p` fail closed (`Out.closed`). -/
 def closeAt (p : Pointer) : W Unit :=
@@ -369,13 +436,34 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
   if outsideGrammar node then
     match node, o, n with
     | .set _, .arr xs, .arr ys => setCmp os ns p xs ys
-    | _, _, _ => rawCmp node p (canonOutside p (os.inline [] o)) (canonOutside p (ns.inline [] n))
+    | _, _, _ =>
+      -- What canonicalisation did not reach is plain data.
+      let k := if (← get).asWritten then "" else p.getLast?.getD ""
+      let (a, b) ← opaquePair os ns p k o n
+      rawCmp node p a b
     return
   let ro := if node == .schema then os.declRef? o else none
   let rn := if node == .schema then ns.declRef? n else none
   match ro, rn with
   | some (x, so), some (y, sn) =>
-    let mask := so.map (·.1) ++ (sn.map (·.1)).filter (fun k => !(so.any (·.1 == k)))
+    let overlay := so.map (·.1) ++ (sn.map (·.1)).filter (fun k => !(so.any (·.1 == k)))
+    -- Beneath a pair that took a keyword from a target, two overlays can
+    -- hand each other's targets back for ever. So there a pair counts as an
+    -- expansion does: met again it repeats and reports nothing more, and once
+    -- refused its siblings are compared as written, closed, and hide nothing
+    -- of the targets (no mask).
+    let nested := (← get).filled && !overlay.isEmpty
+    if nested && (chain.any fun (_, a, b) => a == o && b == n) then
+      modify fun out => { out with hops := out.hops.push ⟨p, x, y, sortDedup overlay⟩,
+                                   cuts := out.cuts.push p }
+      return
+    let refused ← if nested then spent chain else pure false
+    if refused then closeAt p
+    let chain := if nested then (p, o, n) :: chain else chain
+    let mask := if refused then [] else overlay
+    let keys := sortDedup overlay
+    let taken (s : Side) (name : String) (sib : List (String × J)) (k : String) : Option J :=
+      sib.lookup k <|> if refused then none else s.resolvedKey name k
     -- In key order, as everywhere: the expansion budget is spent in walk
     -- order, so both implementations must walk alike.
     -- The effective objects the Rust compares (`local_maps` over
@@ -384,14 +472,21 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
     -- `$ref` marker on both sides): it can reject `null`.
     let eff (s : Side) (name : String) (sib : List (String × J)) : List (String × J) :=
       ("$ref", .str "") :: sib ++ (sortDedup mask).filterMap fun k =>
-        if (sib.lookup k).isSome then none else (s.resolvedKey name k).map (k, ·)
+        if (sib.lookup k).isSome then none else (taken s name sib k).map (k, ·)
     let st ← get
-    let r := (respelled os ns (eff os x so) (eff ns y sn)).atRoot st p
+    let consts ← localConsts os ns p (eff os x so) (eff ns y sn)
+    let r := (respelled consts (eff os x so) (eff ns y sn)).atRoot st p
     r.emitSets p
-    for k in sortDedup mask do
-      if !r.skips k then
-        goOpt os ns chain (node.child k) (p ++ [k])
-          (so.lookup k <|> os.resolvedKey x k) (sn.lookup k <|> ns.resolvedKey y k)
+    let outer := (← get).filled
+    let fills := !refused && keys.any fun k =>
+      ((so.lookup k).isNone && (taken os x so k).isSome) ||
+      ((sn.lookup k).isNone && (taken ns y sn k).isSome)
+    if fills then modify fun out => { out with filled := true }
+    for k in keys do
+      if r.skips k then pure ()
+      else if k == "const" then constCmp (p ++ [k]) consts
+      else goOpt os ns chain (node.child k) (p ++ [k]) (taken os x so k) (taken ns y sn k)
+    modify fun out => { out with filled := outer }
     modify fun out => { out with hops := out.hops.push ⟨p, x, y, sortDedup mask⟩ }
   | some (x, so), none =>
     if n.isObj then
@@ -472,22 +567,39 @@ partial def plain (os ns : Side) (chain : List (Pointer × J × J)) (node : Node
       emit p (.changed o n)
     else if schemaShaped o && schemaShaped n then
       plainCore os ns chain node p (objectForm o) (objectForm n)
-    else emit p (.changed o n)
+    else match o, n with
+      -- No schema, but compared by index all the same (a tuple `items`, or an
+      -- entry that is no schema): each element is a value.
+      | .arr _, .arr _ => plainCore os ns chain node p o n
+      | _, _ => if o == n then pure () else emit p (.changed o n)
   | _ => plainCore os ns chain node p o n
 
-/-- `diff_nodes` without references: objects key-wise, sets as sets, other
-arrays by index, scalars by equality. -/
+/-- `diff_nodes` without references, noting where canonicalisation did not
+reach (`canonReaches`). -/
 partial def plainCore (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (p : Pointer)
+    (o n : J) : W Unit := do
+  let outer := (← get).asWritten
+  if (node == .propertyMap || node == .schemaList) && !canonReaches (p.getLast?.getD "") o then
+    modify fun out => { out with asWritten := true }
+  plainNode os ns chain node p o n
+  modify fun out => { out with asWritten := outer }
+
+/-- Objects key-wise, sets as sets, other arrays by index, scalars by
+equality. -/
+partial def plainNode (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (p : Pointer)
     (o n : J) : W Unit := do
   match o, n with
   | .obj ok, .obj nk =>
     let st ← get
-    let r := if node == .schema then (respelled os ns ok nk).atRoot st p else {}
+    let isSchema := node == .schema
+    let consts ← if isSchema then localConsts os ns p ok nk else pure (none, none)
+    let r := if isSchema then (respelled consts ok nk).atRoot st p else {}
     r.emitSets p
     -- In key order (`byKey`), as the Rust walks: see `spent`.
     for (k, ov) in byKey ok do
-      if !r.skips k then
-        goOpt os ns chain (node.child k) (p ++ [k]) (some ov) (nk.lookup k)
+      if r.skips k then pure ()
+      else if isSchema && k == "const" then constCmp (p ++ [k]) consts
+      else goOpt os ns chain (node.child k) (p ++ [k]) (some ov) (nk.lookup k)
     for (k, nv) in byKey nk do
       if (ok.lookup k).isNone && !r.skips k then
         goOpt os ns chain (node.child k) (p ++ [k]) none (some nv)

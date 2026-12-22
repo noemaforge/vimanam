@@ -1,0 +1,4 @@
+[
+{"change": {"after": "z", "before": "a", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/default/enum/1/title", "severity": "review", "use": "POST /a body"},
+{"change": {"after": "z", "before": "a", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/if/enum/0/title", "severity": "review", "use": "POST /a body"}
+]

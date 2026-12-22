@@ -1,20 +1,22 @@
 //! `DocResolver`: one document's components, serialized once each.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
+use sha2::{Digest, Sha256};
 
 use crate::models::{ApiDocumentation, Schema, UnparsedSchema};
 
-use super::MAX_RESOLVE_DEPTH;
 #[cfg(test)]
 use super::inspect::schema_json;
-use super::refname::{component_ref, reference_name};
+use super::inspect::weight;
+use super::refname::{component_ref, overlay_keys, reference_name};
 #[cfg(test)]
 use super::walk::Walk;
+use super::{INLINE_LIMIT, MAX_RESOLVE_DEPTH};
 
 /// Resolves schemas against one document's components, converting each
 /// component to a `Value` at most once. Single-threaded (interior mutability
@@ -30,6 +32,8 @@ pub(crate) struct DocResolver<'a> {
     pub(super) pointer_targets: Option<&'a IndexMap<String, Schema>>,
     /// Component name -> serialized `Schema` (`None`: not a component).
     pub(super) components: RefCell<HashMap<String, Option<Rc<Value>>>>,
+    /// Component name -> its [`weight`].
+    weights: RefCell<HashMap<String, usize>>,
 }
 
 impl<'a> DocResolver<'a> {
@@ -39,6 +43,7 @@ impl<'a> DocResolver<'a> {
             unparsed: None,
             pointer_targets: None,
             components: RefCell::new(HashMap::new()),
+            weights: RefCell::new(HashMap::new()),
         }
     }
 
@@ -122,6 +127,16 @@ impl<'a> DocResolver<'a> {
             .borrow_mut()
             .insert(name.to_string(), value.clone());
         value
+    }
+
+    /// The [`weight`] of component `name`, measured once.
+    fn weight_of(&self, name: &str) -> usize {
+        if let Some(&known) = self.weights.borrow().get(name) {
+            return known;
+        }
+        let measured = self.component_rc(name).map_or(1, |value| weight(&value));
+        self.weights.borrow_mut().insert(name.to_string(), measured);
+        measured
     }
 
     fn target(&self, reference: &str) -> Option<Rc<Value>> {
@@ -224,7 +239,7 @@ impl<'a> DocResolver<'a> {
             // JSON type (a boolean target included).
             target if map.len() == 1 => self.expand(target, depth + 1, level, walk),
             target => {
-                let merged = merge_sibling_keys(target, map);
+                let merged = merge_sibling_keys(target, map.clone());
                 self.expand(&merged, depth + 1, level, walk)
             }
         };
@@ -300,110 +315,325 @@ impl DocResolver<'_> {
 
     /// The `$ref` object `map` with its target laid under it, exactly as
     /// [`Self::resolve`] expands one hop (siblings win), or `None` when it is
-    /// unresolvable, its component already on `stack`, or past
-    /// [`MAX_RESOLVE_DEPTH`]. On `Some`, the component name is pushed onto
-    /// `stack` for the caller to pop.
-    pub(super) fn expand_once(
-        &self,
-        map: &Map<String, Value>,
-        stack: &mut Vec<String>,
-    ) -> Option<Value> {
-        let name = component_ref(map)?;
-        if stack.len() >= MAX_RESOLVE_DEPTH || stack.contains(&name) {
-            return None;
-        }
-        let expanded = self.merge_target(map)?;
-        stack.push(name);
-        Some(expanded)
-    }
-
-    /// The `$ref` object `map` with its target laid under it, exactly as
-    /// [`Self::resolve`] expands one hop (siblings win), or `None` when it is
     /// unresolvable.
     pub(super) fn merge_target(&self, map: &Map<String, Value>) -> Option<Value> {
         let Some(Value::String(reference)) = map.get("$ref") else {
             return None;
         };
         let target = self.target(reference)?;
-        Some(match target.as_ref() {
-            // A bare reference is its target, whatever its JSON type (a
-            // `definitions` entry kept as written can be `5`, #188), as
-            // RefDiff.lean's `merge t []` is.
-            target if map.len() == 1 => target.clone(),
-            target => merge_sibling_keys(target, map),
-        })
+        Some(merge_owned(&target, map.clone()))
     }
 }
 
+/// A target being expanded (`Opened` in RefDiffInline.lean).
+struct Opened {
+    name: String,
+    /// Its keywords that a sibling of the reference overrides.
+    hidden: Vec<String>,
+    /// Those of the siblings that it does not have.
+    added: Added,
+    /// The length of the path at which it was put in.
+    depth: usize,
+}
+
+/// A set of keywords, with a fingerprint that stands for it wherever it has to
+/// be written down: there can be as many references left in place as keywords.
+#[derive(Default)]
+struct Added {
+    keys: HashSet<String>,
+    fingerprint: u128,
+}
+
+impl Added {
+    fn new(keys: Vec<String>) -> Self {
+        let sum = |sum: u128, key: &String| sum.wrapping_add(Self::hash(key));
+        Self {
+            fingerprint: keys.iter().fold(0, sum),
+            keys: keys.into_iter().collect(),
+        }
+    }
+
+    /// The fingerprint of the set without the keywords in `map`: a sum over the
+    /// keywords, so that only those have to be looked at.
+    fn without(&self, map: &Map<String, Value>) -> u128 {
+        map.keys()
+            .filter(|key| self.keys.contains(*key))
+            .fold(self.fingerprint, |sum, key| {
+                sum.wrapping_sub(Self::hash(key))
+            })
+    }
+
+    fn hash(key: &str) -> u128 {
+        let digest = Sha256::digest(key.as_bytes());
+        digest
+            .iter()
+            .take(16)
+            .fold(0, |hash, byte| hash << 8 | u128::from(*byte))
+    }
+}
+
+/// The state of one inlining.
+struct Inlining {
+    stack: Vec<Opened>,
+    /// How much the targets may still add ([`weight`]).
+    left: usize,
+    /// For [`DocResolver::places`]: what stands for a target opened nowhere.
+    places: Option<&'static str>,
+    /// Whether this is to find changed `deprecated` keywords: then that one
+    /// counts as overridden too, though it is an annotation.
+    deprecations: bool,
+}
+
+impl Inlining {
+    /// Whether the reference `map` to `name`, met while `open` is expanded, is
+    /// left in place for it: everything overridden there is overridden here too.
+    fn covers(open: &Opened, name: &str, map: &Map<String, Value>) -> bool {
+        open.name == name && open.hidden.iter().all(|key| map.contains_key(key))
+    }
+
+    /// Says in a reference to `name` that is left in place what it stands for:
+    /// the innermost place that covers it, and the keywords that only the
+    /// siblings there added (`placeOf`).
+    fn place(&self, name: &str, map: &mut Map<String, Value>) {
+        let Some(nowhere) = self.places else {
+            return;
+        };
+        let mut open = self.stack.iter().rev();
+        let place = match open.find(|open| Self::covers(open, name, map)) {
+            Some(open) => format!(" {} {:x}", open.depth, open.added.without(map)),
+            None => format!(" {nowhere}"),
+        };
+        if let Some(Value::String(reference)) = map.get_mut("$ref") {
+            if self.deprecations {
+                reference.clear();
+            }
+            reference.push_str(&place);
+        }
+    }
+}
+
+/// The keywords that the siblings in `map` override in `target` and those that
+/// they add to it, but for annotations (`deprecated` counts when looking for
+/// `deprecations`). A target that is itself a reference passes its siblings on,
+/// so there every one of them overrides (`hides` in RefDiffInline.lean).
+fn overridden(
+    target: &Value,
+    map: &Map<String, Value>,
+    deprecations: bool,
+) -> (Vec<String>, Vec<String>) {
+    let deprecated = map
+        .keys()
+        .filter(|key| deprecations && *key == "deprecated");
+    overlay_keys(map)
+        .chain(deprecated)
+        .cloned()
+        .partition(|key| {
+            target
+                .as_object()
+                .is_some_and(|target| target.contains_key("$ref") || target.contains_key(key))
+        })
+}
+
+/// Inlining, in place and with little on the stack per level: it recurses once
+/// per level of the inlined value, which 64 targets of 100 levels each make
+/// thousands.
 impl DocResolver<'_> {
     /// `value` with every component reference replaced by its target (siblings
-    /// merged over it), recursively, as [`Self::resolve`] expands them; a
-    /// component already on `stack` (by name), or past [`MAX_RESOLVE_DEPTH`]
-    /// of them, stays the object as written. What [`PairResolver::localize`]
-    /// compares outside the schema grammar (#186).
-    pub(super) fn inline(&self, value: &Value, stack: &mut Vec<String>) -> Value {
+    /// merged over it), recursively. A reference is not replaced past
+    /// [`MAX_RESOLVE_DEPTH`] targets being expanded, or when its target is one
+    /// of them and everything overridden there is overridden here too: a keyword
+    /// overridden above and not expanded here would be compared nowhere. What
+    /// [`PairResolver::localize`] compares outside the schema grammar (#186).
+    ///
+    /// `left` is how much the targets may still add ([`weight`]); `None` when
+    /// they add more. Each is counted whole, whatever a sibling hides of it.
+    /// With `deprecations`, a `deprecated` counts as overridden like a keyword.
+    pub(super) fn inline(
+        &self,
+        value: &Value,
+        left: &mut usize,
+        deprecations: bool,
+    ) -> Option<Value> {
+        self.inline_with(value, left, None, deprecations)
+    }
+
+    /// [`Self::inline`] with every reference that is left in place saying where
+    /// its target was opened (`Side.places` in RefDiffInline.lean), or that it was
+    /// opened nowhere, on the side `nowhere`. With `deprecations`, it says only
+    /// that and no longer what it refers to ([`same_left_places`]).
+    pub(super) fn places(
+        &self,
+        value: &Value,
+        nowhere: &'static str,
+        deprecations: bool,
+    ) -> Option<Value> {
+        self.inline_with(value, &mut { INLINE_LIMIT }, Some(nowhere), deprecations)
+    }
+
+    fn inline_with(
+        &self,
+        value: &Value,
+        left: &mut usize,
+        places: Option<&'static str>,
+        deprecations: bool,
+    ) -> Option<Value> {
+        let mut value = value.clone();
+        let mut inlining = Inlining {
+            stack: Vec::new(),
+            left: *left,
+            places,
+            deprecations,
+        };
+        self.inline_in_place(&mut value, 0, &mut inlining)?;
+        *left = inlining.left;
+        Some(value)
+    }
+
+    fn inline_in_place(
+        &self,
+        value: &mut Value,
+        depth: usize,
+        inlining: &mut Inlining,
+    ) -> Option<()> {
         match value {
+            Value::Object(map) if map.contains_key("$ref") => {
+                *value = self.inline_reference(std::mem::take(map), depth, inlining)?;
+            }
             Value::Object(map) => {
-                if component_ref(map).is_some_and(|name| self.declares(&name)) {
-                    match self.expand_once(map, stack) {
-                        Some(expanded) => {
-                            let out = self.inline(&expanded, stack);
-                            stack.pop();
-                            out
-                        }
-                        None => value.clone(),
-                    }
-                } else {
-                    map.iter()
-                        .map(|(key, child)| (key.clone(), self.inline(child, stack)))
-                        .collect::<Map<String, Value>>()
-                        .into()
+                for child in map.values_mut() {
+                    self.inline_in_place(child, depth + 1, inlining)?;
                 }
             }
-            Value::Array(items) => items
-                .iter()
-                .map(|item| self.inline(item, stack))
-                .collect::<Vec<Value>>()
-                .into(),
-            other => other.clone(),
+            Value::Array(items) => {
+                for item in items {
+                    self.inline_in_place(item, depth + 1, inlining)?;
+                }
+            }
+            _ => {}
         }
+        Some(())
+    }
+
+    /// What the component `name` says as its `deprecated`, itself or as an alias.
+    fn deprecated(&self, name: &str) -> Option<Value> {
+        let mut name = name.to_string();
+        for _ in 0..MAX_RESOLVE_DEPTH {
+            let target = self.declares(&name).then(|| self.component_rc(&name))??;
+            let target = target.as_object()?;
+            if let Some(said) = target.get("deprecated") {
+                return Some(said.clone());
+            }
+            name = component_ref(target)?;
+        }
+        None
+    }
+
+    /// Replaces the reference `map` is by its target (`Side.opens`): not when
+    /// too many are being expanded, nor when this one is and everything of it
+    /// that was overridden there is overridden here too. Then it is an object
+    /// like any other: what stands beside its `$ref` is compared nowhere else, so
+    /// the references in there are still replaced.
+    #[inline(never)]
+    fn inline_reference(
+        &self,
+        mut map: Map<String, Value>,
+        depth: usize,
+        inlining: &mut Inlining,
+    ) -> Option<Value> {
+        let name = component_ref(&map).filter(|name| self.declares(name));
+        let stack = &inlining.stack;
+        let target = name
+            .as_ref()
+            .filter(|name| {
+                stack.len() < MAX_RESOLVE_DEPTH
+                    && !stack.iter().any(|open| Inlining::covers(open, name, &map))
+            })
+            .and_then(|name| self.component_rc(name));
+        let (name, target) = match (name, target) {
+            (Some(name), Some(target)) => (name, target),
+            (name, _) => {
+                for child in map.values_mut() {
+                    self.inline_in_place(child, depth + 1, inlining)?;
+                }
+                if let Some(name) = name {
+                    inlining.place(&name, &mut map);
+                    if inlining.deprecations
+                        && !map.contains_key("deprecated")
+                        && let Some(said) = self.deprecated(&name)
+                    {
+                        map.insert("deprecated".into(), said);
+                    }
+                }
+                return Some(Value::Object(map));
+            }
+        };
+        inlining.left = inlining.left.checked_sub(self.weight_of(&name))?;
+        let (hidden, added) = overridden(&target, &map, inlining.deprecations);
+        inlining.stack.push(Opened {
+            name,
+            hidden,
+            added: match inlining.places {
+                Some(_) => Added::new(added),
+                None => Added::default(),
+            },
+            depth,
+        });
+        // The siblings are moved from hop to hop: an alias chain does not copy
+        // them again at each.
+        let mut expanded = merge_owned(&target, map);
+        self.inline_in_place(&mut expanded, depth, inlining)?;
+        inlining.stack.pop();
+        Some(expanded)
+    }
+}
+
+/// Whether the references that both `old` and `new` leave in place at the same
+/// position stand for the same places ([`DocResolver::places`] with
+/// `deprecations`), whatever else differs between the two.
+pub(super) fn same_left_places(old: &Value, new: &Value) -> bool {
+    fn left(map: &Map<String, Value>) -> Option<&str> {
+        let place = map.get("$ref")?.as_str()?;
+        place.starts_with(' ').then_some(place)
+    }
+    match (old, new) {
+        (Value::Object(old), Value::Object(new)) => {
+            !matches!((left(old), left(new)), (Some(old), Some(new)) if old != new)
+                && old
+                    .iter()
+                    .all(|(key, old)| new.get(key).is_none_or(|new| same_left_places(old, new)))
+        }
+        (Value::Array(old), Value::Array(new)) => old
+            .iter()
+            .zip(new)
+            .all(|(old, new)| same_left_places(old, new)),
+        _ => true,
     }
 }
 
 /// Lays the `$ref` object's sibling keys over its target (siblings win). A
 /// `true` target leaves only the siblings (no `$ref`), and a `false` target
-/// stays `false`: the conjunction with `false` accepts nothing (B-4).
-fn merge_sibling_keys(target: &Value, map: &Map<String, Value>) -> Value {
-    match target {
-        Value::Bool(false) => Value::Bool(false),
-        Value::Object(target_map) => {
-            let mut merged = target_map.clone();
-            for (key, sibling) in map {
-                if key != "$ref" {
-                    merged.insert(key.clone(), sibling.clone());
-                }
-            }
-            Value::Object(merged)
-        }
-        Value::Bool(true) => {
-            let mut merged = Map::new();
-            for (key, sibling) in map {
-                if key != "$ref" {
-                    merged.insert(key.clone(), sibling.clone());
-                }
-            }
-            Value::Object(merged)
-        }
-        // A non-object, non-boolean target (an unparsed `definitions` entry
-        // kept as written) has no keywords to overlay.
-        _ => {
-            let mut merged = Map::new();
-            for (key, sibling) in map {
-                if key != "$ref" {
-                    merged.insert(key.clone(), sibling.clone());
-                }
-            }
-            Value::Object(merged)
-        }
+/// stays `false`: the conjunction with `false` accepts nothing (B-4). Any other
+/// target that is no object (an unparsed `definitions` entry kept as written)
+/// has no keywords to overlay.
+fn merge_sibling_keys(target: &Value, mut map: Map<String, Value>) -> Value {
+    if matches!(target, Value::Bool(false)) {
+        return Value::Bool(false);
     }
+    map.shift_remove("$ref");
+    let Value::Object(target) = target else {
+        return Value::Object(map);
+    };
+    let mut merged = target.clone();
+    merged.extend(map);
+    Value::Object(merged)
+}
+
+/// A reference object replaced by its target, one hop. A bare reference is its
+/// target, whatever its JSON type (a `definitions` entry kept as written can be
+/// `5`, #188), as RefDiff.lean's `merge t []` is.
+fn merge_owned(target: &Value, map: Map<String, Value>) -> Value {
+    if map.len() == 1 {
+        return target.clone();
+    }
+    merge_sibling_keys(target, map)
 }

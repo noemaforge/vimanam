@@ -178,6 +178,11 @@ def canonType : J → J
     else .str s
   | j => j
 
+/-- Whether canonicalisation drops the key `k` of a schema object. -/
+def isAnnotation (k : String) : Bool := k.startsWith "x-" || annotationKeys.contains k
+
+mutual
+
 /-- Strips annotations (`description`, `title`, `example`, `deprecated`,
 `$schema`, `x-*`) from schema objects, recursing through the schema grammar, and sorts
 `required` and `enum` arrays by their JSON text (`SET_KEYS`). Schema-level
@@ -193,26 +198,60 @@ treat as schemas, they are compared by index, where it does. Applied before
 references are followed, which is equivalent to main's resolve-then-
 canonicalise because stripping is per key at fixed grammar positions and
 merging a reference keeps every key at its position. -/
-partial def canon : J → J
-  | .obj kvs =>
-    .obj <| (kvs.filter fun (k, _) => !(k.startsWith "x-" || annotationKeys.contains k)).map
-      fun (k, v) =>
-        if schemaMapKeys.contains k then
-          (k, match v with
-            | .obj m => .obj (m.map fun (n, s) => (n, canon s))
-            | v => v)
-        else if schemaKeys.contains k then (k, canon v)
-        else if schemaListKeys.contains k then
-          (k, match v with
-            | .arr xs => .arr (xs.map canon)
-            | v => v)
-        else if k == "type" then (k, canonType v)
-        else if k == "required" || k == "enum" then
-          (k, match v with
-            | .arr xs => .arr (xs.mergeSort (fun a b => decide (a.render ≤ b.render)))
-            | v => v)
-        else (k, v)
+def canon : J → J
+  | .obj kvs => .obj (canonFields kvs)
   | j => j
+termination_by j => (sizeOf j, 1)
+
+/-- `canon` of a schema object's entries. -/
+def canonFields : List (String × J) → List (String × J)
+  | [] => []
+  | (k, v) :: rest =>
+    if isAnnotation k then canonFields rest else (k, canonKeyword k v) :: canonFields rest
+termination_by kvs => (sizeOf kvs, 0)
+
+/-- What canonicalising a schema object does to the value of its keyword `k`
+(`utils::canonicalize_keyword`). -/
+def canonKeyword (k : String) (v : J) : J :=
+  if schemaMapKeys.contains k then
+    match v with
+    | .obj m => .obj (canonMap m)
+    | v => v
+  else if schemaKeys.contains k then canon v
+  else if schemaListKeys.contains k then
+    match v with
+    | .arr xs => .arr (canonList xs)
+    | v => v
+  else if k == "type" then canonType v
+  else if k == "required" || k == "enum" then
+    match v with
+    | .arr xs => .arr (xs.mergeSort (fun a b => decide (a.render ≤ b.render)))
+    | v => v
+  else v
+termination_by (sizeOf v, 2)
+
+/-- `canon` of each named schema. -/
+def canonMap : List (String × J) → List (String × J)
+  | [] => []
+  | (n, s) :: rest => (n, canon s) :: canonMap rest
+termination_by m => (sizeOf m, 0)
+
+/-- `canon` of each listed schema. -/
+def canonList : List J → List J
+  | [] => []
+  | x :: rest => canon x :: canonList rest
+termination_by xs => (sizeOf xs, 0)
+
+end
+
+/-- Whether canonicalising a schema reaches the schemas in the value `v` of its
+keyword `k`. Not in a malformed entry, which writes a list where a map of schemas
+belongs or the reverse (#188): what is beneath stays as written, although the
+comparison descends into it. -/
+def canonReaches (k : String) : J → Bool
+  | .obj _ => schemaMapKeys.contains k
+  | .arr _ => schemaListKeys.contains k
+  | _ => false
 
 /-! ## Assertion classes (#167) -/
 

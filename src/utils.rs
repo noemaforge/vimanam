@@ -463,31 +463,85 @@ fn canonicalize_schema(value: &mut Value) {
     map.retain(|key, _| !(key.starts_with("x-") || ANNOTATION_KEYS.contains(&key.as_str())));
 
     for (key, child) in map.iter_mut() {
-        if SCHEMA_MAP_KEYS.contains(&key.as_str()) {
-            if let Value::Object(named) = child {
+        canonicalize_keyword(key, child);
+    }
+
+    map.sort_keys();
+}
+
+/// What canonicalising a schema object does to the value of its keyword `key`
+/// ([`canonicalize_schema_value`]).
+pub(crate) fn canonicalize_keyword(key: &str, value: &mut Value) {
+    match KeywordForm::of(key) {
+        KeywordForm::SchemaMap => {
+            if let Value::Object(named) = value {
                 for (_, nested) in named.iter_mut() {
                     canonicalize_schema(nested);
                 }
                 named.sort_keys();
             }
-        } else if SCHEMA_KEYS.contains(&key.as_str()) {
-            canonicalize_schema(child);
-        } else if SCHEMA_LIST_KEYS.contains(&key.as_str()) {
-            if let Value::Array(items) = child {
+        }
+        KeywordForm::Schema => canonicalize_schema(value),
+        KeywordForm::SchemaList => {
+            if let Value::Array(items) = value {
                 for item in items.iter_mut() {
                     canonicalize_schema(item);
                 }
             }
+        }
+        KeywordForm::Type => canonicalize_type_union(value),
+        KeywordForm::Set => {
+            if let Value::Array(items) = value {
+                items.sort_by_cached_key(|item| item.to_string());
+            }
+        }
+        KeywordForm::Data => {}
+    }
+}
+
+/// How canonicalisation reads the value of a schema keyword.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum KeywordForm {
+    /// Named schemas (`properties`, `$defs`, ...).
+    SchemaMap,
+    /// One schema (`items`, `if`, ...).
+    Schema,
+    /// A list of schemas (`allOf`, ...).
+    SchemaList,
+    Type,
+    /// `required` or `enum`.
+    Set,
+    /// Anything else: kept as written.
+    Data,
+}
+
+impl KeywordForm {
+    pub(crate) fn of(key: &str) -> Self {
+        if SCHEMA_MAP_KEYS.contains(&key) {
+            KeywordForm::SchemaMap
+        } else if SCHEMA_KEYS.contains(&key) {
+            KeywordForm::Schema
+        } else if SCHEMA_LIST_KEYS.contains(&key) {
+            KeywordForm::SchemaList
         } else if key == "type" {
-            canonicalize_type_union(child);
-        } else if SET_KEYS.contains(&key.as_str())
-            && let Value::Array(items) = child
-        {
-            items.sort_by_cached_key(|item| item.to_string());
+            KeywordForm::Type
+        } else if SET_KEYS.contains(&key) {
+            KeywordForm::Set
+        } else {
+            KeywordForm::Data
         }
     }
 
-    map.sort_keys();
+    /// Whether canonicalising a schema reaches the schemas in the value of its
+    /// keyword `key`. Not in a malformed definition, which writes a list where a
+    /// map of schemas belongs or the reverse (`canonReaches` in
+    /// RefDiffSchema.lean).
+    pub(crate) fn reaches_into(key: &str, value: &Value) -> bool {
+        matches!(
+            (Self::of(key), value),
+            (KeywordForm::SchemaMap, Value::Object(_)) | (KeywordForm::SchemaList, Value::Array(_))
+        )
+    }
 }
 
 /// Extracts servers from the OpenAPI spec

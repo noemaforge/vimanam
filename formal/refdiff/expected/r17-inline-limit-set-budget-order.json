@@ -1,0 +1,14 @@
+[
+{"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/enum/{\"$ref\":\"#~1components~1schemas~1M00\"}/type", "severity": "review", "use": "POST /a body"},
+{"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/enum/{\"$ref\":\"#~1components~1schemas~1M01\"}/type", "severity": "review", "use": "POST /a body"},
+{"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/enum/{\"$ref\":\"#~1components~1schemas~1M02\"}/type", "severity": "review", "use": "POST /a body"},
+{"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/enum/{\"$ref\":\"#~1components~1schemas~1M03\"}/type", "severity": "review", "use": "POST /a body"},
+{"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/enum/{\"$ref\":\"#~1components~1schemas~1M04\"}/type", "severity": "review", "use": "POST /a body"},
+{"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/enum/{\"$ref\":\"#~1components~1schemas~1M05\"}/type", "severity": "review", "use": "POST /a body"},
+{"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/enum/{\"$ref\":\"#~1components~1schemas~1M06\"}/type", "severity": "review", "use": "POST /a body"},
+{"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/enum/{\"$ref\":\"#~1components~1schemas~1M07\"}/type", "severity": "review", "use": "POST /a body"},
+{"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/enum/{\"$ref\":\"#~1components~1schemas~1M08\"}/type", "severity": "review", "use": "POST /a body"},
+{"change": {"after": {"$ref": "#/components/schemas/M09"}, "before": {"$ref": "#/components/schemas/M09"}, "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/enum/{\"$ref\":\"#~1components~1schemas~1M09\"}", "severity": "breaking", "use": "POST /a body"},
+{"change": {"after": {"$ref": "#/components/schemas/M10"}, "before": {"$ref": "#/components/schemas/M10"}, "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/enum/{\"$ref\":\"#~1components~1schemas~1M10\"}", "severity": "breaking", "use": "POST /a body"},
+{"change": {"after": {"$ref": "#/components/schemas/M11"}, "before": {"$ref": "#/components/schemas/M11"}, "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/enum/{\"$ref\":\"#~1components~1schemas~1M11\"}", "severity": "breaking", "use": "POST /a body"}
+]

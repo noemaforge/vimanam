@@ -18,7 +18,7 @@ use super::{
     Change, ChangeKind, ComponentRef, Direction, FailClosed, SchemaUse, ValueChange,
     ValueChangeKind, value_changes,
 };
-use crate::resolve::{ClosedRegions, PairResolver, RefEdge};
+use crate::resolve::{ClosedRegions, DIFF_KEPT_LIMIT, DiffInlined, PairResolver, RefEdge, weight};
 use crate::utils::canonicalize_schema_value;
 
 /// Collects the local comparisons of one diff and, at the end, the changes of
@@ -35,7 +35,13 @@ pub(super) struct Components<'r, 'a> {
     /// pair: a request and its response bodies, each media type of one body
     /// (#154), and every endpoint that shares a body, so each pair is walked
     /// once however many uses repeat it.
+    ///
+    /// With each, the weight of its changes if it inlined something, else 0:
+    /// every use holds a copy, so past the limit one is compared again, which
+    /// then inlines nothing.
     compared: HashMap<(String, String), Rc<Compared>>,
+    /// What the walks of this diff have inlined so far.
+    inlined: DiffInlined,
 }
 
 impl<'r, 'a> Components<'r, 'a> {
@@ -45,6 +51,7 @@ impl<'r, 'a> Components<'r, 'a> {
             uses: Vec::new(),
             use_edges: Vec::new(),
             compared: HashMap::new(),
+            inlined: DiffInlined::default(),
         }
     }
 
@@ -78,15 +85,20 @@ impl<'r, 'a> Components<'r, 'a> {
     ) -> Vec<(ValueChange, Option<FailClosed>)> {
         let key = (old.to_string(), new.to_string());
         let compared = match self.compared.get(&key) {
-            Some(compared) => Rc::clone(compared),
-            None => {
+            Some(compared) if compared.2 == 0 || !self.inlined.is_spent() => {
+                self.inlined.keep(compared.2);
+                Rc::clone(compared)
+            }
+            _ => {
+                let before = self.inlined.kept();
                 let (changes, _, edges) = self.local_changes(old, new, false);
-                let compared = Rc::new((changes, edges));
+                let weight = self.inlined.kept() - before;
+                let compared = Rc::new((changes, edges, weight));
                 self.compared.insert(key, Rc::clone(&compared));
                 compared
             }
         };
-        let (changes, edges) = &*compared;
+        let (changes, edges, _) = &*compared;
         if !edges.is_empty() {
             self.uses.push(use_);
             self.use_edges.push(edges.clone());
@@ -101,14 +113,20 @@ impl<'r, 'a> Components<'r, 'a> {
     /// use sees through an overlay that voids the rule.
     fn local_changes(
         &self,
-        old: &Value,
-        new: &Value,
+        old_value: &Value,
+        new_value: &Value,
         overlaid: bool,
     ) -> (Vec<Local>, Option<Vec<Local>>, Vec<RefEdge>) {
         let (mut edges, mut members, mut closed) = (Vec::new(), Vec::new(), Vec::new());
-        let (mut old, mut new) =
-            self.resolver
-                .localize_for_diff(old, new, &mut edges, &mut members, &mut closed);
+        let (inlined_before, was_spent) = (self.inlined.total(), self.inlined.is_spent());
+        let (mut old, mut new) = self.resolver.localize_for_diff(
+            old_value,
+            new_value,
+            &mut edges,
+            &mut members,
+            &mut closed,
+            &self.inlined,
+        );
         canonicalize_schema_value(&mut old);
         canonicalize_schema_value(&mut new);
         let closed = ClosedRegions::new(closed);
@@ -136,14 +154,56 @@ impl<'r, 'a> Components<'r, 'a> {
         let mut changes = value_changes(&old, &new);
         // Changes inside `required`/`enum` members that hold references.
         changes.extend(members);
-        (locals(changes), plain, self.relevant(edges))
+        let changes = locals(changes);
+        if self.inlined.total() > inlined_before {
+            let weight = weight_of(changes.iter().map(|(change, _)| change));
+            self.inlined.keep(weight);
+            // More than a whole report may hold, from this comparison alone: it
+            // is made again, now with nothing left to inline.
+            if weight > DIFF_KEPT_LIMIT && !was_spent {
+                drop((changes, plain, edges));
+                return self.local_changes(old_value, new_value, overlaid);
+            }
+        }
+        (changes, plain, self.relevant(edges))
+    }
+
+    /// The changes between the components of one pair (see
+    /// [`Self::local_changes`]), with one for a reference that names another.
+    fn pair_changes(
+        &self,
+        (old, new): &(String, String),
+    ) -> (Vec<Local>, Option<Vec<Local>>, Vec<RefEdge>) {
+        let old_val = self.resolver.old.component_value_rc(old);
+        let new_val = self.resolver.new.component_value_rc(new);
+        let (mut changes, plain, edges) = self.local_changes(&old_val, &new_val, true);
+        // A reference retargeted to a differently named component is a
+        // change even when the two shapes match: generated clients and
+        // typed consumers depend on the name. Review either way.
+        if old != new {
+            // Never inside either component: it does not fail closed.
+            changes.insert(
+                0,
+                (
+                    ValueChange {
+                        pointer: "/$ref".to_string(),
+                        kind: ValueChangeKind::Changed {
+                            old: Value::String(old.clone()),
+                            new: Value::String(new.clone()),
+                        },
+                    },
+                    None,
+                ),
+            );
+        }
+        (changes, plain, edges)
     }
 
     /// Compares every component pair the recorded uses reach, once each, and
     /// returns their changes: per pair (in old-document then new-document
     /// component order), per change, one record per usage direction that
     /// reaches the pair.
-    pub(super) fn finish(self, retain_reach: bool) -> (Vec<Change>, Option<ComponentReach>) {
+    pub(super) fn finish(mut self, retain_reach: bool) -> (Vec<Change>, Option<ComponentReach>) {
         let mut pairs: IndexSet<(String, String)> = IndexSet::new();
         let intern = |edge: RefEdge, pairs: &mut IndexSet<(String, String)>| Target {
             to: pairs.insert_full(edge.names).0,
@@ -170,47 +230,60 @@ impl<'r, 'a> Components<'r, 'a> {
         // Per pair: its changes as seen through an overlay that voids the
         // respelling rules at its root, when they differ from `pair_changes`.
         let mut pair_plain: Vec<Option<Vec<Local>>> = Vec::new();
+        // The pairs whose comparison inlined something.
+        let mut inlined: Vec<usize> = Vec::new();
         let mut next = 0;
-        while next < pairs.len() {
-            let (old, new) = pairs.get_index(next).expect("interned");
-            let old_val = self.resolver.old.component_value_rc(old);
-            let new_val = self.resolver.new.component_value_rc(new);
-            let (changes, plain, edges) = self.local_changes(&old_val, &new_val, true);
-            // A reference retargeted to a differently named component is a
-            // change even when the two shapes match: generated clients and
-            // typed consumers depend on the name. Review either way.
-            let mut changes = changes;
-            if old != new {
-                // Never inside either component: it does not fail closed.
-                changes.insert(
-                    0,
-                    (
-                        ValueChange {
-                            pointer: "/$ref".to_string(),
-                            kind: ValueChangeKind::Changed {
-                                old: Value::String(old.clone()),
-                                new: Value::String(new.clone()),
-                            },
-                        },
-                        None,
-                    ),
+        let mut repeated = false;
+        let reach = loop {
+            while next < pairs.len() {
+                let before = self.inlined.total();
+                let (changes, plain, edges) =
+                    self.pair_changes(pairs.get_index(next).expect("interned"));
+                if self.inlined.total() > before {
+                    inlined.push(next);
+                }
+                pair_changes.push(changes);
+                pair_plain.push(plain);
+                pair_targets.push(
+                    edges
+                        .into_iter()
+                        .map(|edge| intern(edge, &mut pairs))
+                        .collect(),
                 );
+                next += 1;
             }
-            pair_changes.push(changes);
-            pair_plain.push(plain);
-            pair_targets.push(
-                edges
+            let reach = Reach::new(&pairs, &use_targets, &pair_targets);
+            // Every change names all the uses that reach it, so many uses of
+            // what inlining multiplied add up too, to as much again. A pair past
+            // that is compared once more with nothing left to inline. What that
+            // leaves of the walk's budget may expand a reference refused before,
+            // so its edges replace the old ones, and any pair they add is
+            // compared as well.
+            let over = past_copy_limit(&inlined, &pair_changes, &reach);
+            if over.is_empty() {
+                break reach;
+            }
+            self.inlined.exhaust();
+            // New edges can bring new uses. The second time every pair is
+            // compared again, so there is no fourth round.
+            let again = if repeated { inlined.clone() } else { over };
+            repeated = true;
+            inlined.retain(|index| !again.contains(index));
+            for index in again {
+                let (changes, plain, edges) =
+                    self.pair_changes(pairs.get_index(index).expect("interned"));
+                pair_changes[index] = changes;
+                pair_plain[index] = plain;
+                pair_targets[index] = edges
                     .into_iter()
                     .map(|edge| intern(edge, &mut pairs))
-                    .collect(),
-            );
-            next += 1;
-        }
-
+                    .collect();
+            }
+        };
         let components = ComponentReach {
-            reach: Reach::new(&pairs, &use_targets, &pair_targets),
+            reach,
             pairs,
-            uses: self.uses,
+            uses: std::mem::take(&mut self.uses),
         };
 
         // One list per pair: its changes, then what the root keywords report
@@ -369,8 +442,53 @@ fn root_rule(pointer: &str) -> Option<RespelledRule> {
 /// One local change and why it fails closed, if it does.
 type Local = (ValueChange, Option<FailClosed>);
 
-/// One schema pair's local changes and relevant edges.
-type Compared = (Vec<Local>, Vec<RefEdge>);
+/// One schema pair's local changes, relevant edges and kept weight.
+type Compared = (Vec<Local>, Vec<RefEdge>, usize);
+
+/// What one change takes in a report beside its values, in the same unit: the
+/// change, its facts, and what says where it is.
+const KEPT_PER_CHANGE: usize = 16;
+
+/// The pairs of `inlined` whose changes, one copy per use that sees them, take
+/// more than [`DIFF_KEPT_LIMIT`] together with those before them.
+fn past_copy_limit(inlined: &[usize], pair_changes: &[Vec<Local>], reach: &Reach) -> Vec<usize> {
+    let mut copies = 0;
+    let mut over = Vec::new();
+    for &index in inlined {
+        // Which uses see a change depends on its top-level key alone.
+        let mut uses: HashMap<Option<String>, usize> = HashMap::new();
+        let more: usize = pair_changes[index]
+            .iter()
+            .filter(|(change, _)| super::value::leaves_grammar(&change.pointer))
+            .map(|(change, _)| {
+                *uses.entry(top_key(&change.pointer)).or_insert_with(|| {
+                    let uses = reach.uses_of(index, &change.pointer, Seen::All);
+                    uses.len().saturating_sub(1)
+                })
+            })
+            .sum();
+        if copies + more <= DIFF_KEPT_LIMIT {
+            copies += more;
+        } else {
+            over.push(index);
+        }
+    }
+    over
+}
+
+/// What `changes` hold on to, as [`DiffInlined::keep`] counts it.
+pub(crate) fn weight_of<'c>(changes: impl IntoIterator<Item = &'c ValueChange>) -> usize {
+    changes
+        .into_iter()
+        .map(|change| {
+            let values = match &change.kind {
+                ValueChangeKind::Added(value) | ValueChangeKind::Removed(value) => weight(value),
+                ValueChangeKind::Changed { old, new } => weight(old) + weight(new),
+            };
+            KEPT_PER_CHANGE + change.pointer.len() / 64 + values
+        })
+        .sum()
+}
 
 /// One edge as the reachability search sees it (see [`RefEdge`]).
 struct Target {

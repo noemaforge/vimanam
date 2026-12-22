@@ -1145,7 +1145,7 @@ pub(super) fn compare_aligned(
                     escape(&parameter.name)
                 ),
             );
-            let (values, edges) = &*compared;
+            let (values, edges, _) = &*compared;
             if !edges.is_empty() {
                 use_ops.entry(subject.clone()).or_insert_with(|| {
                     (
@@ -1233,7 +1233,7 @@ pub(super) fn compare_aligned(
                 EntityKind::Result,
                 &format!("{op_root}/results/{}", escape(status)),
             );
-            let (values, edges) = &*compared;
+            let (values, edges, _) = &*compared;
             if !edges.is_empty() {
                 use_ops.entry(subject.clone()).or_insert_with(|| {
                     (

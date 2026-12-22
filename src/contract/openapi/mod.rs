@@ -21,7 +21,7 @@ use crate::diff::{self, ValueChange, ValueChangeKind};
 use crate::resolve::PairResolver;
 use crate::{ApiDocumentation, Endpoint};
 #[cfg(test)]
-use components::DEPRECATION_COMPARISONS;
+use components::{DEPRECATION_COMPARISONS, USE_LISTS};
 use extensions::{attach_change_extensions, extension_facts};
 pub(crate) use facts::LegacyFactMap;
 

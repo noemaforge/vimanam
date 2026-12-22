@@ -28,7 +28,7 @@ inductive RefKey where
   `/$defs/X`, and `#/$defs/a~1b` is `/$defs/a~1b` (distinct from
   `#/$defs/a/b` -> `/$defs/a/b`). -/
   | pointer (p : String)
-  deriving BEq, Repr, Inhabited
+  deriving DecidableEq, Repr, Inhabited
 
 /-- The key as the string a `Side` is keyed by: the component name, or the
 pointer text. -/
@@ -190,22 +190,6 @@ def merge (t : J) (sibs : List (String × J)) : J :=
   | .bool false => .bool false
   | .obj tk => .obj ((tk.filter fun (k, _) => !(sibs.any (·.1 == k))) ++ sibs)
   | _ => .obj sibs
-
-/-- `j` with every component or pointer-target reference replaced by its
-target as deserialised (siblings merged over it), recursively, as
-`DocResolver::inline` does outside the schema grammar (#186): a target already
-on `stack` (by key), or past `maxResolveDepth` of them, stays the object as
-written. -/
-partial def Side.inline (s : Side) (stack : List String) (j : J) : J :=
-  match s.declRef? j with
-  | some (x, sibs) =>
-    if stack.length ≥ maxResolveDepth || stack.contains x then j
-    else s.inline (x :: stack) (merge (s.rawTarget x) sibs)
-  | none =>
-    match j with
-    | .obj kvs => .obj (kvs.map fun (k, v) => (k, s.inline stack v))
-    | .arr xs => .arr (xs.map (s.inline stack))
-    | j => j
 
 /-! ## A document's components -/
 
