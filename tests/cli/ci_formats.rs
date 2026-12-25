@@ -470,6 +470,42 @@ fn github_annotates_breaking_first_then_review() {
     ));
 }
 
+/// A shared type's edits are repeated as facts of the type itself, ahead of the
+/// edit to a type no operation uses. The runner drops all but the first ten.
+#[test]
+fn github_annotates_every_edit_before_a_repeated_one() {
+    let dir = TempDir::new().unwrap();
+    let spec = |format: &str, kind: &str| {
+        let fields: serde_json::Map<String, Value> = (0..5)
+            .map(|n| (format!("f{n}"), json!({"type": "string", "format": format})))
+            .collect();
+        json!({"openapi": "3.0.0", "info": {"title": "t", "version": "1"},
+               "paths": {"/a": {"get": {"responses": {"200": {"description": "ok",
+                   "content": {"application/json":
+                       {"schema": {"$ref": "#/components/schemas/Used"}}}}}}}},
+               "components": {"schemas": {
+                   "Used": {"type": "object", "properties": fields},
+                   "Unused": {"type": "object", "properties": {"z": {"type": kind}}}}}})
+    };
+    let old = write_spec(&dir, "old.json", &spec("uuid", "string"));
+    let new = write_spec(&dir, "new.json", &spec("email", "integer"));
+    let doc = json_doc(&old, &new, &[]);
+    let changes = doc["changes"].as_array().unwrap();
+    assert_eq!(changes.len(), 11);
+    assert_eq!(
+        changes[10]["native"]["pointer"],
+        "/types/Unused/properties/z/type"
+    );
+    let found = github(&old, &new, &[]);
+    assert!(found.iter().all(|a| a.command == "warning"), "{found:#?}");
+    let repeats: Vec<bool> = found
+        .iter()
+        .map(|a| a.message.contains("Same edit as vc2_"))
+        .collect();
+    assert_eq!(repeats, [vec![false; 6], vec![true; 5]].concat());
+    assert!(found[5].message.contains("/types/Unused/properties/z/type"));
+}
+
 #[test]
 fn junit_has_one_case_per_operation_or_type() {
     for (old, new) in PAIRS {

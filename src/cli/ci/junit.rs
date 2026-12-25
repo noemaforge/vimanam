@@ -18,12 +18,12 @@ enum Outcome {
     Passed,
 }
 
-struct Case {
+struct Case<'a> {
     class: String,
     name: String,
     outcome: Outcome,
     message: String,
-    lines: Vec<String>,
+    lines: Vec<&'a str>,
 }
 
 pub(super) fn write<W: Write>(
@@ -54,14 +54,14 @@ pub(super) fn write<W: Write>(
     writeln!(writer, "</testsuites>")
 }
 
-fn cases(report: &Report<'_>, findings: &[Finding<'_>]) -> Vec<Case> {
+fn cases<'a>(report: &Report<'_>, findings: &'a [Finding<'_>]) -> Vec<Case<'a>> {
     let subjects = Subjects::new(report);
-    let mut groups: IndexMap<Subject, Vec<&Finding<'_>>> = IndexMap::new();
+    let mut groups: IndexMap<Subject, Vec<&'a Finding<'_>>> = IndexMap::new();
     for finding in findings {
         let subject = subjects.of(finding.change);
         groups.entry(subject).or_default().push(finding);
     }
-    let mut cases: Vec<Case> = groups
+    let mut cases: Vec<Case<'a>> = groups
         .into_iter()
         .map(|(subject, findings)| changed_case(subject, findings))
         .collect();
@@ -101,7 +101,7 @@ fn cases(report: &Report<'_>, findings: &[Finding<'_>]) -> Vec<Case> {
     cases
 }
 
-fn changed_case(subject: Subject, mut findings: Vec<&Finding<'_>>) -> Case {
+fn changed_case<'a>(subject: Subject, mut findings: Vec<&'a Finding<'_>>) -> Case<'a> {
     let blocks = |f: &Finding<'_>| !f.change.accepted && f.change.severity == Severity::Breaking;
     let total = findings.len();
     let breaking = findings.iter().filter(|f| blocks(f)).count();
@@ -131,11 +131,11 @@ fn changed_case(subject: Subject, mut findings: Vec<&Finding<'_>>) -> Case {
         name: subject.name,
         outcome,
         message,
-        lines: findings.iter().map(|f| f.text.clone()).collect(),
+        lines: findings.iter().map(|f| f.text.as_str()).collect(),
     }
 }
 
-fn write_case<W: Write>(writer: &mut W, case: &Case) -> io::Result<()> {
+fn write_case<W: Write>(writer: &mut W, case: &Case<'_>) -> io::Result<()> {
     write!(
         writer,
         r#"    <testcase classname="{}" name="{}" time="0""#,
@@ -154,8 +154,12 @@ fn write_case<W: Write>(writer: &mut W, case: &Case) -> io::Result<()> {
         write!(writer, r#" message="{}""#, attribute(&case.message))?;
     }
     write!(writer, ">")?;
-    let head = (!case.message.is_empty()).then_some(&case.message);
-    for (index, line) in head.into_iter().chain(&case.lines).enumerate() {
+    let head = (!case.message.is_empty()).then_some(case.message.as_str());
+    for (index, line) in head
+        .into_iter()
+        .chain(case.lines.iter().copied())
+        .enumerate()
+    {
         if index > 0 {
             writeln!(writer)?;
         }

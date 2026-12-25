@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::io::{self, Write};
 
+use serde::{Serialize, Serializer};
 use serde_json::{Map, Value, json};
 
 use super::{Finding, Level, MAX_USES, Report, break_commands, inline};
@@ -11,6 +12,69 @@ const SCHEMA: &str =
     "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json";
 const DOCS: &str = "https://docs.vimanam.dev/diff/";
 const SOURCE_ROOT: &str = "%SRCROOT%";
+
+#[derive(Serialize)]
+struct Log<'a> {
+    #[serde(rename = "$schema")]
+    schema: &'static str,
+    version: &'static str,
+    runs: [Run<'a>; 1],
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Run<'a> {
+    tool: Value,
+    invocations: [Value; 1],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    original_uri_base_ids: Option<Value>,
+    results: Results<'a>,
+    properties: Value,
+}
+
+/// Builds each result only while it is written: a large diff has thousands,
+/// and each one as a [`Value`] takes many times the space of its text.
+struct Results<'a> {
+    report: &'a Report<'a>,
+    findings: &'a [Finding<'a>],
+    rules: &'a BTreeMap<&'a str, usize>,
+}
+
+impl Serialize for Results<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.findings.iter().map(|finding| {
+            let rule_index = self.rules[finding.change.native_kind.as_str()];
+            result(self.report, finding, rule_index)
+        }))
+    }
+}
+
+/// Applies [`break_commands`] to each complete line written to it.
+struct CommandBreaker<'a, W> {
+    inner: &'a mut W,
+    line: Vec<u8>,
+}
+
+impl<W: Write> Write for CommandBreaker<'_, W> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        for part in bytes.split_inclusive(|&byte| byte == b'\n') {
+            self.line.extend_from_slice(part);
+            if part.ends_with(b"\n") {
+                let line = std::str::from_utf8(&self.line).map_err(io::Error::other)?;
+                // `#` occurs only inside JSON strings, so the escape does not
+                // change a value.
+                let line = break_commands(line, "\\u005b");
+                self.inner.write_all(line.as_bytes())?;
+                self.line.clear();
+            }
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
+    }
+}
 
 pub(super) fn write<W: Write>(
     writer: &mut W,
@@ -25,10 +89,6 @@ pub(super) fn write<W: Write>(
     for (index, position) in rules.values_mut().enumerate() {
         *position = index;
     }
-    let results: Vec<Value> = findings
-        .iter()
-        .map(|finding| result(report, finding, rules[finding.change.native_kind.as_str()]))
-        .collect();
     let mut driver = json!({
         "name": "vimanam",
         "semanticVersion": env!("CARGO_PKG_VERSION"),
@@ -62,24 +122,34 @@ pub(super) fn write<W: Write>(
             })
             .collect();
     }
-    let mut run = json!({
-        "tool": {"driver": driver},
-        "invocations": [invocation],
-    });
-    if report.spec.relative {
-        run["originalUriBaseIds"] = json!({
-            SOURCE_ROOT: {"description": {"text": "The root of the source tree."}}
-        });
-    }
-    run["results"] = Value::Array(results);
-    run["properties"] = json!({
-        "oldFileSha256": report.old_sha,
-        "newFileSha256": report.new_sha,
-    });
-    let log = json!({"$schema": SCHEMA, "version": "2.1.0", "runs": [run]});
-    // `#` occurs only inside JSON strings, so the escape does not change a value.
-    let text = serde_json::to_string_pretty(&log)?;
-    writeln!(writer, "{}", break_commands(&text, "\\u005b"))
+    let log = Log {
+        schema: SCHEMA,
+        version: "2.1.0",
+        runs: [Run {
+            tool: json!({"driver": driver}),
+            invocations: [invocation],
+            original_uri_base_ids: report.spec.relative.then(|| {
+                json!({
+                    SOURCE_ROOT: {"description": {"text": "The root of the source tree."}}
+                })
+            }),
+            results: Results {
+                report,
+                findings,
+                rules: &rules,
+            },
+            properties: json!({
+                "oldFileSha256": report.old_sha,
+                "newFileSha256": report.new_sha,
+            }),
+        }],
+    };
+    let mut writer = CommandBreaker {
+        inner: writer,
+        line: Vec::new(),
+    };
+    serde_json::to_writer_pretty(&mut writer, &log)?;
+    writeln!(writer)
 }
 
 fn artifact(report: &Report<'_>) -> Value {
@@ -184,4 +254,25 @@ fn descriptor(id: &str) -> Value {
 /// taken for a placeholder with a value.
 fn plain(text: &str) -> String {
     text.replace("](", "] (")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_command_split_over_two_writes_is_broken_up() {
+        let mut out = Vec::new();
+        let mut writer = CommandBreaker {
+            inner: &mut out,
+            line: Vec::new(),
+        };
+        for part in ["\"a#", "#", "[b]\"\n\"##vso", "[c]\"\n"] {
+            writer.write_all(part.as_bytes()).unwrap();
+        }
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "\"a##\\u005bb]\"\n\"##vso\\u005bc]\"\n"
+        );
+    }
 }
