@@ -1,0 +1,255 @@
+{
+ "pair": "openai-a01e367-373f26a",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "CreateTranscriptionRequest@request/properties/chunking_strategy/anyOf/0/anyOf/0/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CreateCompletionResponse@response/properties/object/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ConversationItemList@response/properties/object/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "LiveSessionCreateResponse@response/properties/transport/oneOf/1/properties/type/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ListAuditLogsResponse@response/properties/object/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "ListCertificatesResponse@response/properties/object/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "OrganizationCertificateActivationResponse@response/properties/object/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "OrganizationCertificateDeactivationResponse@response/properties/object/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DeleteCertificateResponse@response/properties/object/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "OrganizationDataRetention@response/properties/object/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ListProjectCertificatesResponse@response/properties/object/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "OrganizationProjectCertificateActivationResponse@response/properties/object/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "OrganizationProjectCertificateDeactivationResponse@response/properties/object/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ProjectDataRetention@response/properties/object/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "ProjectGroupListResource@response/properties/object/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ProjectGroup@response/properties/object/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ProjectGroupDeletedResource@response/properties/object/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "ProjectSpendAlertListResource@response/properties/object/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ProjectSpendAlert@response/properties/object/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ProjectSpendAlertDeletedResource@response/properties/object/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "OrganizationSpendAlertListResource@response/properties/object/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "OrganizationSpendAlert@response/properties/object/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "OrganizationSpendAlertDeletedResource@response/properties/object/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "UpdateOrganizationSpendLimitBody@request/properties/notification_channel/anyOf/0",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "UpdateProjectSpendLimitBody@request/properties/notification_channel/anyOf/0",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CompactResponseMethodPublicBody@request/properties/safety_identifier",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "CompactResource@response/properties/safety_identifier",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CompactResource@response/properties/service_tier",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "BetaCompactResponseMethodPublicBody@request/properties/safety_identifier",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "BetaCompactResource@response/properties/safety_identifier",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "BetaCompactResource@response/properties/service_tier",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "LiveSIPTransport@request/properties/type/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "LiveWebRTCTransport@request/properties/type/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "LiveWebRTCTransport@response/properties/type/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "LiveCallAcceptSession@request/properties/type/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "OrganizationCertificate@response/properties/object/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "OrganizationProjectCertificate@response/properties/object/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "SpendAlertNotificationChannel@request/properties/type/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "SpendAlertNotificationChannel@response/properties/type/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TranscriptionChunkingStrategy@unused/oneOf/0/enum",
+   "op": "respelled",
+   "rule": "R7",
+   "label": "non-breaking",
+   "checked": true
+  }
+ ]
+}

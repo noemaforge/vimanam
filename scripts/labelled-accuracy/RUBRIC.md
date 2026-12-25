@@ -53,10 +53,11 @@ formats.
 
 - **Evidence beats the document.** If the project's changelog or source shows
   that the service didn't change and only its description was corrected, the
-  label is what happens to consumers (usually `non-breaking`). The entry is
-  tagged `spec-correction` and also carries `face_value`, the label the two
-  documents alone would earn. Results are given both ways, because no tool that
-  reads only the documents can tell.
+  label is what happens to consumers (usually `non-breaking`), and the entry is
+  tagged `spec-correction`. If they show a change of behaviour that the schema
+  edit hides, the entry is tagged `behaviour-change`. Both kinds also carry
+  `face_value`, the label the two documents alone would earn. Results are given
+  both ways, because no tool that reads only the documents can tell.
 - **Announced instability doesn't excuse a break.** A removed preview or alpha
   element is `breaking`, tagged `unstable`.
 - **One cause, one real change.** A tool may report one edit in several records.

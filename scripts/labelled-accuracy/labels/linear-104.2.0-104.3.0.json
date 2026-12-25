@@ -1,0 +1,127 @@
+{
+ "pair": "linear-104.2.0-104.3.0",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "Document.sharedWith",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DocumentFilter.sharedWith",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DocumentSearchResult.sharedWith",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "IssueCollectionFilter.triagedFromTeam",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "IssueFilter.triagedFromTeam",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "NullableDocumentFilter.sharedWith",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "NullableIssueFilter.triagedFromTeam",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "OtherNotificationType.pullRequestReminder",
+   "op": "added",
+   "rule": "R12",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "Subscription.documentArchived(filter:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Subscription.documentContentCreated(filter:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Subscription.documentContentUpdated(filter:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Subscription.documentCreated(filter:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Subscription.documentUnarchived(filter:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Subscription.documentUpdated(filter:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "UserFlagType.addToChatShortcutUsed",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "UserFlagType.workbenchConnectDeviceDismissed",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DocumentContentSubscriptionFilter",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DocumentSharedUser",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DocumentSubscriptionFilter",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking",
+   "checked": true
+  }
+ ]
+}

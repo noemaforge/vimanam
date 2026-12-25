@@ -1,0 +1,114 @@
+{
+ "pair": "octokit-b64979a-4b94ff4",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "EnterpriseOwnerInfo.pendingUnaffiliatedMemberInvitations",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Mutation.acceptEnterpriseMemberInvitation",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "Mutation.cancelEnterpriseMemberInvitation",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Mutation.inviteEnterpriseMember",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Query.enterpriseMemberInvitation",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "Query.enterpriseMemberInvitationByToken",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "AcceptEnterpriseMemberInvitationInput",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AcceptEnterpriseMemberInvitationPayload",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CancelEnterpriseMemberInvitationInput",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CancelEnterpriseMemberInvitationPayload",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "EnterpriseMemberInvitation",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "EnterpriseMemberInvitationConnection",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "EnterpriseMemberInvitationEdge",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "EnterpriseMemberInvitationOrder",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "EnterpriseMemberInvitationOrderField",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "InviteEnterpriseMemberInput",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "InviteEnterpriseMemberPayload",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking",
+   "checked": true
+  }
+ ]
+}

@@ -1,0 +1,497 @@
+{
+ "pair": "csi-0.3.0-1.0.0",
+ "labelled_by": "AI agent, no human review",
+ "outside_the_documents": [
+  {
+   "what": "The meaning of `target_path` changed. That is prose, not schema.",
+   "label": "out-of-scope",
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  }
+ ],
+ "entries": [
+  {
+   "coordinate": "file:csi.proto#package",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The package went from `csi.v0` to `csi.v1`: every type name and every gRPC method path changed.",
+   "impacts": [
+    "wire",
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.GetPluginCapabilitiesResponse#2",
+   "op": "renumbered",
+   "label": "breaking",
+   "reason": "`capabilities` moved to number 1.",
+   "impacts": [
+    "wire"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.CreateVolumeRequest#5/name",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "Field renamed under the same number.",
+   "impacts": [
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.CreateVolumeRequest#5#option:(csi_secret)",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "The option marks a field as secret for logging. It changes neither the encoding nor what is accepted.",
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.VolumeContentSource#2",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "csi.v1.VolumeContentSource.SnapshotSource#1/name",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "Field renamed under the same number.",
+   "impacts": [
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.Volume#2/name",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "Field renamed under the same number.",
+   "impacts": [
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.Volume#3/name",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "Field renamed under the same number.",
+   "impacts": [
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.DeleteVolumeRequest#2/name",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "Field renamed under the same number.",
+   "impacts": [
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.DeleteVolumeRequest#2#option:(csi_secret)",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "The option marks a field as secret for logging. It changes neither the encoding nor what is accepted.",
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.ControllerPublishVolumeRequest#5/name",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "Field renamed under the same number.",
+   "impacts": [
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.ControllerPublishVolumeRequest#5#option:(csi_secret)",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "The option marks a field as secret for logging. It changes neither the encoding nor what is accepted.",
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.ControllerPublishVolumeRequest#6/name",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "Field renamed under the same number.",
+   "impacts": [
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.ControllerPublishVolumeResponse#1/name",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "Field renamed under the same number.",
+   "impacts": [
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.ControllerUnpublishVolumeRequest#3/name",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "Field renamed under the same number.",
+   "impacts": [
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.ControllerUnpublishVolumeRequest#3#option:(csi_secret)",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "The option marks a field as secret for logging. It changes neither the encoding nor what is accepted.",
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.ValidateVolumeCapabilitiesRequest#2",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `volume_capabilities` (VolumeCapability) to `volume_context` (map<string,string>).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.ValidateVolumeCapabilitiesRequest#3",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `volume_attributes` (map<string,string>) to `volume_capabilities` (VolumeCapability).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.ValidateVolumeCapabilitiesRequest#4",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `accessible_topology` (Topology) to `parameters` (map<string,string>).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.ValidateVolumeCapabilitiesRequest#5",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "csi.v1.ValidateVolumeCapabilitiesResponse#1",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `supported` (bool) to `confirmed` (Confirmed).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.ControllerGetCapabilitiesResponse#2",
+   "op": "renumbered",
+   "label": "breaking",
+   "reason": "`capabilities` moved to number 1.",
+   "impacts": [
+    "wire"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.CreateSnapshotRequest#3/name",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "Field renamed under the same number.",
+   "impacts": [
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.CreateSnapshotRequest#3#option:(csi_secret)",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "The option marks a field as secret for logging. It changes neither the encoding nor what is accepted.",
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.Snapshot#2/name",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "Field renamed under the same number.",
+   "impacts": [
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.Snapshot#4",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `created_at` (int64) to `creation_time` (.google.protobuf.Timestamp).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.Snapshot#5",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `status` (SnapshotStatus) to `ready_to_use` (bool).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.SnapshotStatus",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Message removed.",
+   "impacts": [
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.DeleteSnapshotRequest#2/name",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "Field renamed under the same number.",
+   "impacts": [
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.DeleteSnapshotRequest#2#option:(csi_secret)",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "The option marks a field as secret for logging. It changes neither the encoding nor what is accepted.",
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.NodeStageVolumeRequest#2/name",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "Field renamed under the same number.",
+   "impacts": [
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.NodeStageVolumeRequest#5/name",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "Field renamed under the same number.",
+   "impacts": [
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.NodeStageVolumeRequest#5#option:(csi_secret)",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "The option marks a field as secret for logging. It changes neither the encoding nor what is accepted.",
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.NodeStageVolumeRequest#6/name",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "Field renamed under the same number.",
+   "impacts": [
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.NodePublishVolumeRequest#2/name",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "Field renamed under the same number.",
+   "impacts": [
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.NodePublishVolumeRequest#7/name",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "Field renamed under the same number.",
+   "impacts": [
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.NodePublishVolumeRequest#7#option:(csi_secret)",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "The option marks a field as secret for logging. It changes neither the encoding nor what is accepted.",
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.NodePublishVolumeRequest#8/name",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "Field renamed under the same number.",
+   "impacts": [
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.NodeGetIdRequest",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Message removed.",
+   "impacts": [
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.NodeGetIdResponse",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Message removed.",
+   "impacts": [
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.[google.protobuf.FieldOptions]",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "csi.v1.VolumeContentSource.VolumeSource",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "csi.v1.ValidateVolumeCapabilitiesResponse.Confirmed",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "csi.v1.NodeGetVolumeStatsRequest",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "csi.v1.NodeGetVolumeStatsResponse",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "csi.v1.VolumeUsage",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "csi.v1.PluginCapability.Service.Type.ACCESSIBILITY_CONSTRAINTS",
+   "op": "renamed",
+   "label": "breaking",
+   "reason": "Enum value renamed under the same number.",
+   "impacts": [
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.ControllerServiceCapability.RPC.Type.CLONE_VOLUME",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "csi.v1.ControllerServiceCapability.RPC.Type.PUBLISH_READONLY",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "csi.v1.NodeServiceCapability.RPC.Type.GET_VOLUME_STATS",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "csi.v1.Node/NodeGetId",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Method removed.",
+   "impacts": [
+    "wire",
+    "source"
+   ],
+   "link": "https://github.com/container-storage-interface/spec/releases/tag/v1.0.0"
+  },
+  {
+   "coordinate": "csi.v1.Node/NodeGetVolumeStats",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking"
+  }
+ ]
+}

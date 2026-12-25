@@ -1,0 +1,154 @@
+{
+ "pair": "immich-1.116.2-1.117.0",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "GET /server/version-history",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /search/random <200/$ref",
+   "op": "inlined",
+   "label": "non-breaking",
+   "reason": "The response stopped naming a component. The change of shape is recorded at /type."
+  },
+  {
+   "coordinate": "POST /search/random <200/type",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The response was an object with `albums` and `assets`. It is now a bare array of assets.",
+   "link": "https://github.com/immich-app/immich/blob/v1.117.0/open-api/immich-openapi-specs.json"
+  },
+  {
+   "coordinate": "RandomSearchDto@request/properties/page",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "`page` is gone from the request, so an old client that asks for page 2 no longer gets it.",
+   "link": "https://github.com/immich-app/immich/pull/13040"
+  },
+  {
+   "coordinate": "ServerAboutResponseDto@response/properties/thirdPartyBugFeatureUrl",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ServerAboutResponseDto@response/properties/thirdPartyDocumentationUrl",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ServerAboutResponseDto@response/properties/thirdPartySourceUrl",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "ServerAboutResponseDto@response/properties/thirdPartySupportUrl",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "SystemConfigImageDto@response/properties/previewFormat",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Required response property removed. Its value moved into the new `preview` and `thumbnail` objects.",
+   "link": "https://github.com/immich-app/immich/releases/tag/v1.117.0"
+  },
+  {
+   "coordinate": "SystemConfigImageDto@response/properties/previewSize",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Required response property removed. Its value moved into the new `preview` and `thumbnail` objects.",
+   "link": "https://github.com/immich-app/immich/releases/tag/v1.117.0"
+  },
+  {
+   "coordinate": "SystemConfigImageDto@response/properties/quality",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Required response property removed. Its value moved into the new `preview` and `thumbnail` objects.",
+   "link": "https://github.com/immich-app/immich/releases/tag/v1.117.0"
+  },
+  {
+   "coordinate": "SystemConfigImageDto@response/properties/thumbnailFormat",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Required response property removed. Its value moved into the new `preview` and `thumbnail` objects.",
+   "link": "https://github.com/immich-app/immich/releases/tag/v1.117.0"
+  },
+  {
+   "coordinate": "SystemConfigImageDto@response/properties/thumbnailSize",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Required response property removed. Its value moved into the new `preview` and `thumbnail` objects.",
+   "link": "https://github.com/immich-app/immich/releases/tag/v1.117.0"
+  },
+  {
+   "coordinate": "SystemConfigImageDto@response/properties/preview",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "SystemConfigImageDto@response/properties/thumbnail",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "SystemConfigImageDto@request/properties/previewFormat",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Request property removed. The setting is now sent inside `preview` or `thumbnail`.",
+   "link": "https://github.com/immich-app/immich/releases/tag/v1.117.0"
+  },
+  {
+   "coordinate": "SystemConfigImageDto@request/properties/previewSize",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Request property removed. The setting is now sent inside `preview` or `thumbnail`.",
+   "link": "https://github.com/immich-app/immich/releases/tag/v1.117.0"
+  },
+  {
+   "coordinate": "SystemConfigImageDto@request/properties/quality",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Request property removed. The setting is now sent inside `preview` or `thumbnail`.",
+   "link": "https://github.com/immich-app/immich/releases/tag/v1.117.0"
+  },
+  {
+   "coordinate": "SystemConfigImageDto@request/properties/thumbnailFormat",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Request property removed. The setting is now sent inside `preview` or `thumbnail`.",
+   "link": "https://github.com/immich-app/immich/releases/tag/v1.117.0"
+  },
+  {
+   "coordinate": "SystemConfigImageDto@request/properties/thumbnailSize",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Request property removed. The setting is now sent inside `preview` or `thumbnail`.",
+   "link": "https://github.com/immich-app/immich/releases/tag/v1.117.0"
+  },
+  {
+   "coordinate": "SystemConfigImageDto@request/properties/preview",
+   "op": "added",
+   "label": "breaking",
+   "reason": "New required request property. An old request that lacks it is invalid."
+  },
+  {
+   "coordinate": "SystemConfigImageDto@request/properties/thumbnail",
+   "op": "added",
+   "label": "breaking",
+   "reason": "New required request property. An old request that lacks it is invalid."
+  }
+ ]
+}

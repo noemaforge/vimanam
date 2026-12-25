@@ -1,0 +1,13 @@
+{
+ "pair": "octokit-503d8f1-597478f",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "Issue.closedByPullRequestsReferences",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  }
+ ]
+}

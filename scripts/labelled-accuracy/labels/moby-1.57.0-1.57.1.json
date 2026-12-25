@@ -1,0 +1,46 @@
+{
+ "pair": "moby-1.57.0-1.57.1",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "Service@response/properties/UpdateStatus/properties/State/enum/rollback_completed",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "The daemon has reported these states for years. The document caught up.",
+   "face_value": "needs-review",
+   "link": "https://github.com/moby/moby/blob/api/v1.55.0/api/types/swarm/service.go",
+   "tags": [
+    "spec-correction"
+   ]
+  },
+  {
+   "coordinate": "Service@response/properties/UpdateStatus/properties/State/enum/rollback_paused",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "The daemon has reported these states for years. The document caught up.",
+   "face_value": "needs-review",
+   "link": "https://github.com/moby/moby/blob/api/v1.55.0/api/types/swarm/service.go",
+   "tags": [
+    "spec-correction"
+   ]
+  },
+  {
+   "coordinate": "Service@response/properties/UpdateStatus/properties/State/enum/rollback_started",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "The daemon has reported these states for years. The document caught up.",
+   "face_value": "needs-review",
+   "link": "https://github.com/moby/moby/blob/api/v1.55.0/api/types/swarm/service.go",
+   "tags": [
+    "spec-correction"
+   ]
+  },
+  {
+   "coordinate": "Service@response/properties/PreviousSpec",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  }
+ ]
+}

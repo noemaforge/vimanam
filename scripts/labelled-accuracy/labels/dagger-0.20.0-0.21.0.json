@@ -1,0 +1,495 @@
+{
+ "pair": "dagger-0.20.0-0.21.0",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "Binding.asDiffStat",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Binding.asHTTPState",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Binding.asUp",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "Binding.asUpGroup",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Changeset.diffStats",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Check.checkType",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CheckGroup.run(failFast:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Container.withDirectory(permissions:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Container.withMountedDirectory(readOnly:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Container.dockerHealthcheck",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Container.withDockerHealthcheck",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Container.withoutDockerHealthcheck",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Directory.withDirectory(permissions:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "EngineCacheEntry.dagqlCall",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "EngineCacheEntry.recordTypes",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Env.checks(noGenerate:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Env.services",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Env.withDiffStatInput",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Env.withDiffStatOutput",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Env.withHTTPStateInput",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Env.withHTTPStateOutput",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Env.withUpGroupInput",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Env.withUpGroupOutput",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Env.withUpInput",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Env.withUpOutput",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "Function.sourceModuleName",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Function.withUp",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GitRef.tree(includeTags:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Module.checks(noGenerate:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Module.runtime#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The output field became nullable."
+  },
+  {
+   "coordinate": "Module.serve(entrypoint:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Module.services",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ModuleSource.generatedContextChangeset",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "Query.cacheVolume(source:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Query.cacheVolume(sharing:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Query.cacheVolume(owner:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "Query.currentTypeDefs(returnAllTypes:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "Query.currentTypeDefs(hideCore:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Query.currentWorkspace(skipMigrationCheck:)",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Argument removed. The field is marked experimental.",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "Query.http(checksum:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Query.changeset",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Query.id",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Query.loadClientFilesyncMirrorFromID",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "Query.loadDiffStatFromID",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Query.loadHTTPStateFromID",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Query.loadHealthcheckConfigFromID",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Query.loadQueryFromID",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Query.loadRemoteGitMirrorFromID",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Query.loadUpFromID",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Query.loadUpGroupFromID",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TypeDef.name",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Workspace.root",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Field removed. The type is reached only through an experimental field.",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "Workspace.address",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Workspace.checks",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Workspace.configPath",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Workspace.generators",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Workspace.hasConfig",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Workspace.initialized",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Workspace.path",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Workspace.services",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Workspace.update",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ClientFilesyncMirror",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ClientFilesyncMirrorID",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DiffStat",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DiffStatID",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DiffStatKind",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "HTTPState",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "HTTPStateID",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "HealthcheckConfig",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "HealthcheckConfigID",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "QueryID",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "RemoteGitMirror",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "RemoteGitMirrorID",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Up",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "UpGroup",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "UpGroupID",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "UpID",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "@cache",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "New directive on definitions."
+  },
+  {
+   "coordinate": "@up",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "New directive on definitions."
+  }
+ ]
+}

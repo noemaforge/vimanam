@@ -1,0 +1,13 @@
+{
+ "pair": "substrait-0.109.0-0.110.0",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "substrait.ReferenceRel#2",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking",
+   "checked": true
+  }
+ ]
+}

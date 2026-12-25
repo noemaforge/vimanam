@@ -1,0 +1,33 @@
+{
+ "pair": "immich-1.117.0-1.118.0",
+ "labelled_by": "AI agent, no human review",
+ "outside_the_documents": [
+  {
+   "what": "The release notes list the removal of the `/server-info` routes as breaking. Neither document contains them.",
+   "label": "out-of-scope",
+   "link": "https://github.com/immich-app/immich/releases/tag/v1.118.0"
+  }
+ ],
+ "entries": [
+  {
+   "coordinate": "GET /people/{id}/assets",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Operation removed. It was marked deprecated, but it worked in 1.117.0.",
+   "link": "https://github.com/immich-app/immich/releases/tag/v1.118.0"
+  },
+  {
+   "coordinate": "JobCommandDto@request/required/force",
+   "op": "removed",
+   "label": "non-breaking",
+   "reason": "`force` became optional in the request."
+  },
+  {
+   "coordinate": "AssetJobName@request/enum/refresh-faces",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking",
+   "checked": true
+  }
+ ]
+}

@@ -1,0 +1,1022 @@
+{
+ "pair": "memos-0.21.0-0.22.0",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "GET /api/v1/idp",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/idp",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/idp/{idpId}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v1/idp/{idpId}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v1/idp/{idpId}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/memo",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/memo",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/memo/{memoId}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v1/memo/{memoId}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v1/memo/{memoId}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/memo/{memoId}/organizer",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v1/memo/{memoId}/relation",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/memo/{memoId}/relation",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v1/memo/{memoId}/relation/{relatedMemoId}/type/{relationType}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/memo/all",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v1/memo/stats",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/ping",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/resource",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/resource",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DELETE /api/v1/resource/{resourceId}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v1/resource/{resourceId}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/resource/blob",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/status",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/storage",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/storage",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v1/storage/{storageId}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v1/storage/{storageId}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/system/setting",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/system/setting",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/system/vacuum",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v1/tag",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/tag",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/tag/delete",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/tag/suggestion",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/user",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/user",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/user/{id}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DELETE /api/v1/user/{id}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v1/user/{id}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/user/me",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/user/name/{username}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "GET /o/get/GetImage",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/activities/{id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/status",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/identityProviders",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/identityProviders",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/inboxes",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/markdown/link:metadata",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/markdown/parse",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/markdown:restore",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/memos",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/memos",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/memos/stats",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/memos:export",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/memos:search",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DELETE /api/v1/reactions/{reactionId}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/resources",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/resources",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/resources:search",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/users",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/users",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/users:search",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/webhooks",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/webhooks",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v1/webhooks/{id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v1/webhooks/{id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v1/webhooks/{webhook.id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/workspace/profile",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/workspace/{name}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v1/workspace/{setting.name}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v1/{identityProvider.name}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v1/{inbox.name}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v1/{memo.name}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/{name_1}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DELETE /api/v1/{name_1}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/{name_2}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v1/{name_2}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/{name_3}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v1/{name_3}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v1/{name_4}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/{name}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v1/{name}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/{name}/access_tokens",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/{name}/access_tokens",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v1/{name}/access_tokens/{accessToken}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/{name}/comments",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/{name}/comments",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v1/{name}/reactions",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/{name}/reactions",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/{name}/relations",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v1/{name}/relations",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/{name}/resources",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v1/{name}/resources",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/{name}/setting",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/{name}:rebuild",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/{parent}/tags",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v1/{parent}/tags/{tag}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "PATCH /api/v1/{parent}/tags:rename",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v1/{resource.name}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v1/{setting.name}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v1/{user.name}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /file/{name}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /file/{name}/avatar",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin#operationId",
+   "op": "changed",
+   "rule": "R14",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin#tags",
+   "op": "changed",
+   "rule": "R14",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin ?query:username",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin ?query:password",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin ?query:neverExpire",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin >body",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "The request body is gone. The credentials are now read from query parameters.",
+   "link": "https://github.com/usememos/memos/releases/tag/v0.22.0"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin <200/$ref",
+   "op": "retargeted",
+   "label": "needs-review",
+   "reason": "The response names another component. The differences in shape are recorded on that component."
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin <400",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin <401",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin <403",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin <500",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin <default",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin/sso#operationId",
+   "op": "changed",
+   "rule": "R14",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin/sso#tags",
+   "op": "changed",
+   "rule": "R14",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin/sso ?query:idpId",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin/sso ?query:code",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin/sso ?query:redirectUri",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin/sso >body",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "The request body is gone. The credentials are now read from query parameters.",
+   "link": "https://github.com/usememos/memos/releases/tag/v0.22.0"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin/sso <200/$ref",
+   "op": "retargeted",
+   "label": "needs-review",
+   "reason": "The response names another component. The differences in shape are recorded on that component."
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin/sso <400",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin/sso <401",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin/sso <403",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin/sso <404",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin/sso <500",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin/sso <default",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signout#operationId",
+   "op": "changed",
+   "rule": "R14",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signout#tags",
+   "op": "changed",
+   "rule": "R14",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signout <200/type",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The response was a boolean and is now an object.",
+   "link": "https://github.com/usememos/memos/blob/v0.21.0/server/route/api/v1/auth.go"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signout <default",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signup#operationId",
+   "op": "changed",
+   "rule": "R14",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signup#tags",
+   "op": "changed",
+   "rule": "R14",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signup ?query:username",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signup ?query:password",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signup >body",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "The request body is gone. The credentials are now read from query parameters.",
+   "link": "https://github.com/usememos/memos/releases/tag/v0.22.0"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signup <200/$ref",
+   "op": "retargeted",
+   "label": "needs-review",
+   "reason": "The response names another component. The differences in shape are recorded on that component."
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signup <400",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signup <401",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signup <403",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signup <404",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signup <500",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signup <default",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "v1User@response/properties/avatarURL",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Response property removed.",
+   "link": "https://github.com/usememos/memos/releases/tag/v0.22.0"
+  },
+  {
+   "coordinate": "v1User@response/properties/createdTs",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Response property removed.",
+   "link": "https://github.com/usememos/memos/releases/tag/v0.22.0"
+  },
+  {
+   "coordinate": "v1User@response/properties/id/format",
+   "op": "added",
+   "label": "needs-review",
+   "reason": "`format: int32` added in a response. It changes generated types only."
+  },
+  {
+   "coordinate": "v1User@response/properties/passwordHash",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Response property removed.",
+   "link": "https://github.com/usememos/memos/releases/tag/v0.22.0"
+  },
+  {
+   "coordinate": "v1User@response/properties/role/$ref",
+   "op": "retargeted",
+   "label": "needs-review",
+   "reason": "The property names another component. The differences in values are recorded on that component."
+  },
+  {
+   "coordinate": "v1User@response/properties/rowStatus/$ref",
+   "op": "retargeted",
+   "label": "needs-review",
+   "reason": "The property names another component. The differences in values are recorded on that component."
+  },
+  {
+   "coordinate": "v1User@response/properties/updatedTs",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Response property removed.",
+   "link": "https://github.com/usememos/memos/releases/tag/v0.22.0"
+  },
+  {
+   "coordinate": "v1User@response/properties/name",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "v1User@response/properties/avatarUrl",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "v1User@response/properties/description",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "v1User@response/properties/password",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "v1User@response/properties/createTime",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "v1User@response/properties/updateTime",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "UserRole@response/enum/ROLE_UNSPECIFIED",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "UserRole@response/default",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "Default added in a response."
+  },
+  {
+   "coordinate": "v1RowStatus@response/enum/ACTIVE",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "v1RowStatus@response/enum/NORMAL",
+   "op": "removed",
+   "label": "non-breaking",
+   "reason": "The value is no longer sent. Its replacement `ACTIVE` has its own entry."
+  },
+  {
+   "coordinate": "v1RowStatus@response/enum/ROW_STATUS_UNSPECIFIED",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "v1RowStatus@response/default",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "Default added in a response."
+  }
+ ]
+}

@@ -1,0 +1,46 @@
+{
+ "pair": "otel-1.4.0-1.5.0",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "opentelemetry.proto.logs.v1.LogRecord#12",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#18",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Field removed. `attributes` duplicated `attribute_indices`.",
+   "impacts": [
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#22",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Label",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Message removed. Nothing in the files used it, but code generated from it is gone.",
+   "impacts": [
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  }
+ ]
+}

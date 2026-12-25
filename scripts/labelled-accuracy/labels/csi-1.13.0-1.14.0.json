@@ -1,0 +1,57 @@
+{
+ "pair": "csi-1.13.0-1.14.0",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "csi.v1.ControllerUnpublishVolumeRequest#4",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "csi.v1.NodeGetInfoRequest#1",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "csi.v1.ControllerGetNodeInfoRequest",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "csi.v1.ControllerGetNodeInfoResponse",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "csi.v1.ControllerServiceCapability.RPC.Type.GET_NODE_INFO",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "csi.v1.NodeServiceCapability.RPC.Type.NODE_INFO_FROM_CONTROLLER",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "csi.v1.ControllerUnpublishVolumeRequest.Reason",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "csi.v1.Controller/ControllerGetNodeInfo",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking",
+   "checked": true
+  }
+ ]
+}

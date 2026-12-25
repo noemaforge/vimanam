@@ -1,0 +1,370 @@
+{
+ "pair": "gitea-1.23.8-1.24.0",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "GET /admin/actions/runners",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /admin/actions/runners/registration-token",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /admin/actions/runners/{runner_id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /admin/actions/runners/{runner_id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /orgs/{org}/actions/runners",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /orgs/{org}/actions/runners/registration-token",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /orgs/{org}/actions/runners/{runner_id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /orgs/{org}/actions/runners/{runner_id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /orgs/{org}/rename",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /packages/{owner}/{type}/{name}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /packages/{owner}/{type}/{name}/-/latest",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /packages/{owner}/{type}/{name}/-/link/{repo_name}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /packages/{owner}/{type}/{name}/-/unlink",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /repos/{owner}/{repo}/actions/artifacts",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /repos/{owner}/{repo}/actions/artifacts/{artifact_id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/zip",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /repos/{owner}/{repo}/actions/runners",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /repos/{owner}/{repo}/actions/runners/registration-token",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /repos/{owner}/{repo}/actions/runners/{runner_id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DELETE /repos/{owner}/{repo}/actions/runners/{runner_id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /repos/{owner}/{repo}/actions/runs/{run}/artifacts",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /repos/{owner}/{repo}/actions/workflows",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PUT /repos/{owner}/{repo}/actions/workflows/{workflow_id}/disable",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PUT /repos/{owner}/{repo}/actions/workflows/{workflow_id}/enable",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /repos/{owner}/{repo}/file-contents",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /repos/{owner}/{repo}/file-contents",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PUT /repos/{owner}/{repo}/issues/{index}/lock",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /repos/{owner}/{repo}/issues/{index}/lock",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /user/actions/runners",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /user/actions/runners/registration-token",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /user/actions/runners/{runner_id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /user/actions/runners/{runner_id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /admin/hooks ?query:type",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /repos/{owner}/{repo}/pulls ?query:sort/enum/recentclose",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /repos/{owner}/{repo}/pulls ?query:base_branch",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /repos/{owner}/{repo}/stargazers <403",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /user/starred <403",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /user/starred/{owner}/{repo} <403",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /user/starred/{owner}/{repo} <403",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /users/{username}/starred <403",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "PublicKey@response/properties/last_used_at",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Secret@response/properties/description",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CreateOrUpdateSecretOption@request/properties/description",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "ActionVariable@response/properties/description",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "UpdateVariableOption@request/properties/description",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CreateVariableOption@request/properties/description",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "PackageFile@response/properties/Size",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "The Go field had no JSON tag in 1.23.8, so the server sent `Size`. Version 1.24.0 adds the tag `size`, and `Size` disappears from the response.",
+   "link": "https://github.com/go-gitea/gitea/blob/v1.23.8/modules/structs/package.go"
+  },
+  {
+   "coordinate": "PackageFile@response/properties/size",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "MigrateRepoOptions@request/properties/service/enum/codecommit",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "ContentsResponse@response/properties/last_author_date",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ContentsResponse@response/properties/last_committer_date",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GeneralAPISettings@response/properties/default_max_response_size",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "AccessToken@response/properties/created_at",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AccessToken@response/properties/last_used_at",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  }
+ ]
+}

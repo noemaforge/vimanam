@@ -1,0 +1,497 @@
+{
+ "pair": "stripe-a402765-0aaf9a6",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "GET /v1/fabric/service/integration_config",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Operation removed. It wasn't marked deprecated."
+  },
+  {
+   "coordinate": "POST /v1/fabric/service/subscribe",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Operation removed. It wasn't marked deprecated."
+  },
+  {
+   "coordinate": "POST /v1/terminal/refunds",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /v1/customers >body/properties/tax_id_data/items/properties/type/enum/lk_vat",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/customers/{customer}/subscriptions >body/properties/payment_settings/properties/payment_method_types/anyOf/0/items/enum/pay_by_bank",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/customers/{customer}/subscriptions/{subscription_exposed_id} >body/properties/payment_settings/properties/payment_method_types/anyOf/0/items/enum/pay_by_bank",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/customers/{customer}/tax_ids >body/properties/type/enum/lk_vat",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /v1/files ?query:purpose/enum/terminal_wifi_certificate",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /v1/files ?query:purpose/enum/terminal_wifi_private_key",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/files >body/properties/purpose/enum/terminal_wifi_certificate",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/files >body/properties/purpose/enum/terminal_wifi_private_key",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /v1/invoices >body/properties/payment_settings/properties/payment_method_types/anyOf/0/items/enum/pay_by_bank",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/invoices/create_preview >body/properties/customer_details/properties/tax_ids/items/properties/type/enum/lk_vat",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/invoices/{invoice} >body/properties/payment_settings/properties/payment_method_types/anyOf/0/items/enum/pay_by_bank",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/payment_intents >body/properties/payment_method_options/properties/us_bank_account/anyOf/0/properties/transaction_purpose",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/payment_intents/{intent} >body/properties/payment_method_options/properties/us_bank_account/anyOf/0/properties/transaction_purpose",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /v1/payment_intents/{intent}/confirm >body/properties/payment_method_options/properties/us_bank_account/anyOf/0/properties/transaction_purpose",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /v1/payment_links/{payment_link} >body/properties/optional_items",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /v1/subscription_items/{item} >body/properties/payment_behavior",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/subscriptions >body/properties/payment_settings/properties/payment_method_types/anyOf/0/items/enum/pay_by_bank",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/subscriptions/{subscription_exposed_id} >body/properties/payment_settings/properties/payment_method_types/anyOf/0/items/enum/pay_by_bank",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/tax/calculations >body/properties/customer_details/properties/tax_ids/items/properties/type/enum/lk_vat",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/tax/registrations >body/properties/country_options/properties/lk",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/tax_ids >body/properties/type/enum/lk_vat",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/terminal/configurations >body/properties/cellular",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/terminal/configurations/{configuration} >body/properties/cellular",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints >body/properties/api_version/enum/2026-02-25.clover",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints >body/properties/enabled_events/items/enum/billing.credit_grant.created",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints >body/properties/enabled_events/items/enum/reserve.hold.created",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints >body/properties/enabled_events/items/enum/reserve.hold.updated",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints >body/properties/enabled_events/items/enum/reserve.plan.created",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints >body/properties/enabled_events/items/enum/reserve.plan.disabled",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints >body/properties/enabled_events/items/enum/reserve.plan.expired",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints >body/properties/enabled_events/items/enum/reserve.plan.updated",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints >body/properties/enabled_events/items/enum/reserve.release.created",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints/{webhook_endpoint} >body/properties/enabled_events/items/enum/billing.credit_grant.created",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints/{webhook_endpoint} >body/properties/enabled_events/items/enum/reserve.hold.created",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints/{webhook_endpoint} >body/properties/enabled_events/items/enum/reserve.hold.updated",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints/{webhook_endpoint} >body/properties/enabled_events/items/enum/reserve.plan.created",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints/{webhook_endpoint} >body/properties/enabled_events/items/enum/reserve.plan.disabled",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints/{webhook_endpoint} >body/properties/enabled_events/items/enum/reserve.plan.expired",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints/{webhook_endpoint} >body/properties/enabled_events/items/enum/reserve.plan.updated",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints/{webhook_endpoint} >body/properties/enabled_events/items/enum/reserve.release.created",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "tax_id@response/properties/type/enum/lk_vat",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "file@response/properties/purpose/enum/terminal_wifi_certificate",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "file@response/properties/purpose/enum/terminal_wifi_private_key",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "terminal.configuration@response/properties/cellular",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "deleted_terminal.reader@response/properties/device_type",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "deleted_terminal.reader@response/properties/serial_number",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "subscriptions_resource_payment_settings@response/properties/payment_method_types/items/enum/pay_by_bank",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "invoices_payment_settings@response/properties/payment_method_types/items/enum/pay_by_bank",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "invoices_resource_invoice_tax_id@response/properties/type/enum/lk_vat",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "payments_primitives_payment_records_resource_payment_method_details@response/properties/affirm/$ref",
+   "op": "retargeted",
+   "rule": "R17",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "payments_primitives_payment_records_resource_payment_method_details@response/properties/afterpay_clearpay/$ref",
+   "op": "retargeted",
+   "rule": "R17",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "payments_primitives_payment_records_resource_payment_method_details@response/properties/bancontact/$ref",
+   "op": "retargeted",
+   "rule": "R17",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "payments_primitives_payment_records_resource_payment_method_details@response/properties/boleto/$ref",
+   "op": "retargeted",
+   "label": "needs-review",
+   "reason": "`$ref` now names another component. The two differences in shape are recorded on that component."
+  },
+  {
+   "coordinate": "payments_primitives_payment_records_resource_payment_method_details@response/properties/cashapp/$ref",
+   "op": "retargeted",
+   "rule": "R17",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "payments_primitives_payment_records_resource_payment_method_details@response/properties/giropay/$ref",
+   "op": "retargeted",
+   "rule": "R17",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "payments_primitives_payment_records_resource_payment_method_details@response/properties/kakao_pay/$ref",
+   "op": "retargeted",
+   "rule": "R17",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "payments_primitives_payment_records_resource_payment_method_details@response/properties/multibanco/$ref",
+   "op": "retargeted",
+   "rule": "R17",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "payments_primitives_payment_records_resource_payment_method_details@response/properties/naver_pay/$ref",
+   "op": "retargeted",
+   "rule": "R17",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "payments_primitives_payment_records_resource_payment_method_details@response/properties/oxxo/$ref",
+   "op": "retargeted",
+   "rule": "R17",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "insights_resources_payment_evaluation_insights@response/properties/card_issuer_decline",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Response property removed."
+  },
+  {
+   "coordinate": "subscription_schedule_phase_configuration@response/properties/discounts/items/$ref",
+   "op": "retargeted",
+   "rule": "R17",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "tax_product_registrations_resource_country_options@response/properties/lk",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "payment_method_details_card_present@response/properties/location",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "payment_method_details_card_present@response/properties/reader",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "payment_method_details_interac_present@response/properties/location",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "payment_method_details_interac_present@response/properties/reader",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "payment_pages_checkout_session_tax_id@response/properties/type/enum/lk_vat",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "mandate_bacs_debit@response/properties/display_name",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "mandate_bacs_debit@response/properties/service_user_number",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "payment_method_details_payment_record_boleto@response/properties/tax_id/nullable",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "A response property that was never null may now be null."
+  },
+  {
+   "coordinate": "payment_method_details_payment_record_boleto@response/required/tax_id",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "A response property that was always present may now be absent."
+  },
+  {
+   "coordinate": "payment_method_details_payment_record_us_bank_account@response/properties/expected_debit_date/nullable",
+   "op": "changed",
+   "label": "non-breaking",
+   "reason": "A nullable response property is never null any more."
+  },
+  {
+   "coordinate": "payment_intent_payment_method_options_us_bank_account@response/properties/transaction_purpose",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "subscription_schedule_add_invoice_item@response/properties/discounts/items/$ref",
+   "op": "retargeted",
+   "rule": "R17",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "subscription_schedule_configuration_item@response/properties/discounts/items/$ref",
+   "op": "retargeted",
+   "rule": "R17",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "tax_product_resource_customer_details_resource_tax_id@response/properties/type/enum/lk_vat",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review"
+  }
+ ]
+}

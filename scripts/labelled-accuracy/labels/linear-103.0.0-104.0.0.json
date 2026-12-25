@@ -1,0 +1,189 @@
+{
+ "pair": "linear-103.0.0-104.0.0",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "AgentActivity.sourceMetadata#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The scalar changed from `JSON` to `JSONObject`, so generated types and scalar settings no longer match. The value sent may well be the same."
+  },
+  {
+   "coordinate": "AgentSession.context#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The scalar changed from `JSON` to `JSONObject`, so generated types and scalar settings no longer match. The value sent may well be the same."
+  },
+  {
+   "coordinate": "AgentSession.plan#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The scalar changed from `JSON` to `JSONObject`, so generated types and scalar settings no longer match. The value sent may well be the same."
+  },
+  {
+   "coordinate": "AgentSession.sourceMetadata#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The scalar changed from `JSON` to `JSONObject`, so generated types and scalar settings no longer match. The value sent may well be the same."
+  },
+  {
+   "coordinate": "CustomView.filterTimezone",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CustomViewNotificationSubscription.customView#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The output field became nullable."
+  },
+  {
+   "coordinate": "CustomerNotificationSubscription.customer#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The output field became nullable."
+  },
+  {
+   "coordinate": "CycleNotificationSubscription.cycle#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The output field became nullable."
+  },
+  {
+   "coordinate": "DateComparator.timezone",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DateComparator.today",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Document.generalAccess",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Document.personalUser",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DocumentCreateInput.personalUserId",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DocumentSearchResult.generalAccess",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DocumentSearchResult.personalUser",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DocumentUpdateInput.personalUserId",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "InitiativeNotificationSubscription.initiative#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The output field became nullable."
+  },
+  {
+   "coordinate": "LabelNotificationSubscription.label#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The output field became nullable."
+  },
+  {
+   "coordinate": "Mutation.integrationGithubConnect(addLinkingInstallation:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Mutation.documentShare",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "Mutation.documentUnshare",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "Mutation.documentUpdateGeneralAccess",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "NullableDateComparator.timezone",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "NullableDateComparator.today",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "NullableTimelessDateComparator.timezone",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "NullableTimelessDateComparator.today",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ProjectNotificationSubscription.project#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The output field became nullable."
+  },
+  {
+   "coordinate": "TeamNotificationSubscription.team#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The output field became nullable."
+  },
+  {
+   "coordinate": "UserNotificationSubscription.user#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The output field became nullable."
+  },
+  {
+   "coordinate": "ViewPreferencesValues.reviewFieldRisk",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  }
+ ]
+}

@@ -1,0 +1,20 @@
+{
+ "pair": "immich-3.0.0-3.0.1",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "UserPreferencesResponseDto@response/properties/recentlyAdded",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "UserPreferencesUpdateDto@request/properties/recentlyAdded",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  }
+ ]
+}

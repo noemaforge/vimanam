@@ -1,0 +1,75 @@
+{
+ "pair": "saleor-3.23.55-3.23.56",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "Mutation.categoryCreate(parentExternalReference:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Mutation.collectionAddProducts(products:)#type",
+   "op": "changed",
+   "label": "non-breaking",
+   "reason": "The argument became nullable."
+  },
+  {
+   "coordinate": "Mutation.collectionAddProducts(productExternalReferences:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Mutation.collectionRemoveProducts(products:)#type",
+   "op": "changed",
+   "label": "non-breaking",
+   "reason": "The argument became nullable."
+  },
+  {
+   "coordinate": "Mutation.collectionRemoveProducts(productExternalReferences:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ProductCreateInput.categoryExternalReference",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "ProductCreateInput.collectionExternalReferences",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "ProductBulkCreateInput.categoryExternalReference",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ProductBulkCreateInput.collectionExternalReferences",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ProductInput.categoryExternalReference",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ProductInput.collectionExternalReferences",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  }
+ ]
+}

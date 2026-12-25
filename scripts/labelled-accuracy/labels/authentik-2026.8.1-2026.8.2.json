@@ -1,0 +1,139 @@
+{
+ "pair": "authentik-2026.8.1-2026.8.2",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "MicrosoftEntraProviderRequest@request/properties/client_secret/writeOnly",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "`writeOnly` was added to a request-only component. What a request may send is unchanged."
+  },
+  {
+   "coordinate": "MicrosoftEntraProvider@response/properties/client_secret",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "A stored secret is no longer returned. A client that read it back now finds nothing. This is a security fix, and it still changes what consumers get.",
+   "link": "https://github.com/goauthentik/authentik/compare/version/2026.8.1...version/2026.8.2"
+  },
+  {
+   "coordinate": "PatchedMicrosoftEntraProviderRequest@request/properties/client_secret/writeOnly",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "`writeOnly` was added to a request-only component. What a request may send is unchanged."
+  },
+  {
+   "coordinate": "SCIMProviderRequest@request/properties/token/writeOnly",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "`writeOnly` was added to a request-only component. What a request may send is unchanged."
+  },
+  {
+   "coordinate": "SCIMProvider@response/properties/token",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "A stored secret is no longer returned. A client that read it back now finds nothing. This is a security fix, and it still changes what consumers get.",
+   "link": "https://github.com/goauthentik/authentik/compare/version/2026.8.1...version/2026.8.2"
+  },
+  {
+   "coordinate": "PatchedSCIMProviderRequest@request/properties/token/writeOnly",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "`writeOnly` was added to a request-only component. What a request may send is unchanged."
+  },
+  {
+   "coordinate": "KerberosSourceRequest@request/properties/sync_ccache/writeOnly",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "`writeOnly` was added to a request-only component. What a request may send is unchanged."
+  },
+  {
+   "coordinate": "KerberosSourceRequest@request/properties/spnego_ccache/writeOnly",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "`writeOnly` was added to a request-only component. What a request may send is unchanged."
+  },
+  {
+   "coordinate": "KerberosSource@response/properties/sync_ccache",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "A stored secret is no longer returned. A client that read it back now finds nothing. This is a security fix, and it still changes what consumers get.",
+   "link": "https://github.com/goauthentik/authentik/compare/version/2026.8.1...version/2026.8.2"
+  },
+  {
+   "coordinate": "KerberosSource@response/properties/spnego_ccache",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "A stored secret is no longer returned. A client that read it back now finds nothing. This is a security fix, and it still changes what consumers get.",
+   "link": "https://github.com/goauthentik/authentik/compare/version/2026.8.1...version/2026.8.2"
+  },
+  {
+   "coordinate": "PatchedKerberosSourceRequest@request/properties/sync_ccache/writeOnly",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "`writeOnly` was added to a request-only component. What a request may send is unchanged."
+  },
+  {
+   "coordinate": "PatchedKerberosSourceRequest@request/properties/spnego_ccache/writeOnly",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "`writeOnly` was added to a request-only component. What a request may send is unchanged."
+  },
+  {
+   "coordinate": "AuthenticatorEmailStageRequest@request/properties/password/writeOnly",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "`writeOnly` was added to a request-only component. What a request may send is unchanged."
+  },
+  {
+   "coordinate": "AuthenticatorEmailStage@response/properties/password",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "A stored secret is no longer returned. A client that read it back now finds nothing. This is a security fix, and it still changes what consumers get.",
+   "link": "https://github.com/goauthentik/authentik/compare/version/2026.8.1...version/2026.8.2"
+  },
+  {
+   "coordinate": "PatchedAuthenticatorEmailStageRequest@request/properties/password/writeOnly",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "`writeOnly` was added to a request-only component. What a request may send is unchanged."
+  },
+  {
+   "coordinate": "AuthenticatorSMSStageRequest@request/properties/auth/writeOnly",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "`writeOnly` was added to a request-only component. What a request may send is unchanged."
+  },
+  {
+   "coordinate": "AuthenticatorSMSStageRequest@request/properties/auth_password/writeOnly",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "`writeOnly` was added to a request-only component. What a request may send is unchanged."
+  },
+  {
+   "coordinate": "AuthenticatorSMSStage@response/properties/auth",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "A stored secret is no longer returned. A client that read it back now finds nothing. This is a security fix, and it still changes what consumers get.",
+   "link": "https://github.com/goauthentik/authentik/compare/version/2026.8.1...version/2026.8.2"
+  },
+  {
+   "coordinate": "AuthenticatorSMSStage@response/properties/auth_password",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "A stored secret is no longer returned. A client that read it back now finds nothing. This is a security fix, and it still changes what consumers get.",
+   "link": "https://github.com/goauthentik/authentik/compare/version/2026.8.1...version/2026.8.2"
+  },
+  {
+   "coordinate": "PatchedAuthenticatorSMSStageRequest@request/properties/auth/writeOnly",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "`writeOnly` was added to a request-only component. What a request may send is unchanged."
+  },
+  {
+   "coordinate": "PatchedAuthenticatorSMSStageRequest@request/properties/auth_password/writeOnly",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "`writeOnly` was added to a request-only component. What a request may send is unchanged."
+  }
+ ]
+}

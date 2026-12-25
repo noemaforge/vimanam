@@ -1,0 +1,13 @@
+{
+ "pair": "protovalidate-1.2.0-1.3.0",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "buf.validate.StringRules#24#option:(predefined).cel",
+   "op": "changed",
+   "label": "needs-review",
+   "reason": "The strict HTTP header name check no longer lets a comma through. The documented rule never allowed one, and it depends on the runtime whether it evaluates this expression.",
+   "link": "https://github.com/bufbuild/protovalidate/blob/v1.3.0/proto/protovalidate/buf/validate/validate.proto"
+  }
+ ]
+}

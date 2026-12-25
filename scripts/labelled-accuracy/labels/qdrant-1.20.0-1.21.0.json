@@ -1,0 +1,299 @@
+{
+ "pair": "qdrant-1.20.0-1.21.0",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "GET /cluster/settings/shared_indexing",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "PUT /cluster/settings/shared_indexing",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "CreateCollection@request/properties/rescoring_strategy",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "UpdateCollection@request/properties/rescoring_strategy",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "QueryRequest@request/properties/with_prefetch_scores",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "QueryResponse@response/properties/error",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "QueryRequestBatch@request/properties/on_error",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "HardwareUsage@response/properties/cpu/nullable",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "A usage counter in the response may now be null. The server type changed from `usize` to `Option<usize>`.",
+   "link": "https://github.com/qdrant/qdrant/blob/v1.21.0/lib/api/src/rest/models.rs"
+  },
+  {
+   "coordinate": "HardwareUsage@response/properties/payload_io_read/nullable",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "A usage counter in the response may now be null. The server type changed from `usize` to `Option<usize>`.",
+   "link": "https://github.com/qdrant/qdrant/blob/v1.21.0/lib/api/src/rest/models.rs"
+  },
+  {
+   "coordinate": "HardwareUsage@response/properties/payload_io_write/nullable",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "A usage counter in the response may now be null. The server type changed from `usize` to `Option<usize>`.",
+   "link": "https://github.com/qdrant/qdrant/blob/v1.21.0/lib/api/src/rest/models.rs"
+  },
+  {
+   "coordinate": "HardwareUsage@response/properties/payload_index_io_read/nullable",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "A usage counter in the response may now be null. The server type changed from `usize` to `Option<usize>`.",
+   "link": "https://github.com/qdrant/qdrant/blob/v1.21.0/lib/api/src/rest/models.rs"
+  },
+  {
+   "coordinate": "HardwareUsage@response/properties/payload_index_io_write/nullable",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "A usage counter in the response may now be null. The server type changed from `usize` to `Option<usize>`.",
+   "link": "https://github.com/qdrant/qdrant/blob/v1.21.0/lib/api/src/rest/models.rs"
+  },
+  {
+   "coordinate": "HardwareUsage@response/properties/vector_io_read/nullable",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "A usage counter in the response may now be null. The server type changed from `usize` to `Option<usize>`.",
+   "link": "https://github.com/qdrant/qdrant/blob/v1.21.0/lib/api/src/rest/models.rs"
+  },
+  {
+   "coordinate": "HardwareUsage@response/properties/vector_io_write/nullable",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "A usage counter in the response may now be null. The server type changed from `usize` to `Option<usize>`.",
+   "link": "https://github.com/qdrant/qdrant/blob/v1.21.0/lib/api/src/rest/models.rs"
+  },
+  {
+   "coordinate": "HardwareUsage@response/properties/remote_io_cached_read",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "HardwareUsage@response/properties/remote_io_non_cached_read",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "HardwareUsage@response/properties/updated_bytes",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "HardwareUsage@response/properties/updated_indexed_bytes",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "HardwareUsage@response/required/cpu",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "A usage counter that was always present may now be left out (`skip_serializing_if`).",
+   "link": "https://github.com/qdrant/qdrant/blob/v1.21.0/lib/api/src/rest/models.rs"
+  },
+  {
+   "coordinate": "HardwareUsage@response/required/payload_index_io_read",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "A usage counter that was always present may now be left out (`skip_serializing_if`).",
+   "link": "https://github.com/qdrant/qdrant/blob/v1.21.0/lib/api/src/rest/models.rs"
+  },
+  {
+   "coordinate": "HardwareUsage@response/required/payload_index_io_write",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "A usage counter that was always present may now be left out (`skip_serializing_if`).",
+   "link": "https://github.com/qdrant/qdrant/blob/v1.21.0/lib/api/src/rest/models.rs"
+  },
+  {
+   "coordinate": "HardwareUsage@response/required/payload_io_read",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "A usage counter that was always present may now be left out (`skip_serializing_if`).",
+   "link": "https://github.com/qdrant/qdrant/blob/v1.21.0/lib/api/src/rest/models.rs"
+  },
+  {
+   "coordinate": "HardwareUsage@response/required/payload_io_write",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "A usage counter that was always present may now be left out (`skip_serializing_if`).",
+   "link": "https://github.com/qdrant/qdrant/blob/v1.21.0/lib/api/src/rest/models.rs"
+  },
+  {
+   "coordinate": "HardwareUsage@response/required/vector_io_read",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "A usage counter that was always present may now be left out (`skip_serializing_if`).",
+   "link": "https://github.com/qdrant/qdrant/blob/v1.21.0/lib/api/src/rest/models.rs"
+  },
+  {
+   "coordinate": "HardwareUsage@response/required/vector_io_write",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "A usage counter that was always present may now be left out (`skip_serializing_if`).",
+   "link": "https://github.com/qdrant/qdrant/blob/v1.21.0/lib/api/src/rest/models.rs"
+  },
+  {
+   "coordinate": "CollectionConfig@response/properties/rescoring_strategy",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "HnswConfigDiff@request/properties/indexing_algorithm",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "HnswConfigDiff@request/properties/indexing_effort",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "StrictModeConfig@request/properties/require_tenant_filter",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "SearchParams@request/properties/max_sparse_dims",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ScoredPoint@response/properties/prefetch",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "FeatureFlags@response/properties/persist_proxy_segments",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Response property removed. It reports an internal feature flag, so few clients read it."
+  },
+  {
+   "coordinate": "FeatureFlags@response/properties/versioned_deletes",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "FeatureFlags@response/properties/pipnn_graph_building",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "HnswConfig@response/properties/ef_construct/nullable",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "A collection setting in the response may now be null."
+  },
+  {
+   "coordinate": "HnswConfig@response/properties/indexing_algorithm",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "HnswConfig@response/properties/indexing_effort",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "HnswConfig@response/required/ef_construct",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "A collection setting that was always present may now be absent."
+  },
+  {
+   "coordinate": "StrictModeConfigOutput@response/properties/require_tenant_filter",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "Query@request/anyOf/7",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DistributedReplicaTelemetry@response/properties/history",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CollectionConfigTelemetry@response/properties/rescoring_strategy",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "LocalShardTelemetry@response/properties/history",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "HnswConfigDiff@response/properties/indexing_algorithm",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "HnswConfigDiff@response/properties/indexing_effort",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  }
+ ]
+}

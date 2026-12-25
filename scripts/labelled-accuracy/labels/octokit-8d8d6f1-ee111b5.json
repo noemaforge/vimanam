@@ -1,0 +1,27 @@
+{
+ "pair": "octokit-8d8d6f1-ee111b5",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "Organization.verifiedDomainsList",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Field removed. A query that selects it is no longer valid.",
+   "link": "https://github.com/octokit/graphql-schema/commit/ee111b5"
+  },
+  {
+   "coordinate": "User.verifiedDomainsList",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Field removed. A query that selects it is no longer valid.",
+   "link": "https://github.com/octokit/graphql-schema/commit/ee111b5"
+  },
+  {
+   "coordinate": "@defer",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Executable directive removed. An operation that uses `@defer` is no longer valid.",
+   "link": "https://github.com/octokit/graphql-schema/commit/ee111b5"
+  }
+ ]
+}

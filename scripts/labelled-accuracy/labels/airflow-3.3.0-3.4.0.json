@@ -1,0 +1,1723 @@
+{
+ "pair": "airflow-3.3.0-3.4.0",
+ "labelled_by": "AI agent, no human review",
+ "outside_the_documents": [
+  {
+   "what": "Audit log rows without a Dag now need another permission. The document describes no permissions.",
+   "label": "out-of-scope",
+   "link": "https://github.com/apache/airflow/blob/3.4.0/RELEASE_NOTES.rst"
+  }
+ ],
+ "entries": [
+  {
+   "coordinate": "GET /api/v2/backfills/{backfill_id}/dag_runs",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v2/dagBundles",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v2/dagBundles/{bundle_name}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v2/dagBundles/{bundle_name}/files",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v2/dags/bulk",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagVersions/diff",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/assets ?query:uri",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/assets/events ?query:source_task_instance_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/assets/events ?query:partition_key",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/assets/events ?query:partition_key_regexp_pattern",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/assets/events ?query:extra",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v2/assets/{asset_id}/materialize >body/required",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The body was optional and is now required. In 3.3.0 the handler took `body: MaterializeAssetBody | None = None`.",
+   "link": "https://github.com/apache/airflow/blob/3.4.0/airflow-core/src/airflow/api_fastapi/core_api/routes/public/assets.py"
+  },
+  {
+   "coordinate": "POST /api/v2/assets/{asset_id}/materialize >body/$ref",
+   "op": "extracted",
+   "label": "non-breaking",
+   "reason": "The component was named inside a union before and is named directly now."
+  },
+  {
+   "coordinate": "POST /api/v2/assets/{asset_id}/materialize >body/anyOf",
+   "op": "restructured",
+   "label": "breaking",
+   "reason": "A `null` body was accepted and is no longer. Same edit as the body becoming required.",
+   "link": "https://github.com/apache/airflow/blob/3.4.0/airflow-core/src/airflow/api_fastapi/core_api/routes/public/assets.py"
+  },
+  {
+   "coordinate": "POST /api/v2/backfills <503",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v2/backfills/dry_run <400",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v2/backfills/dry_run <503",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v2/connections/test <400",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id} <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns ?query:partition_date_gte",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns ?query:partition_date_lte",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns ?query:teams",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns ?query:tags",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns ?query:tags_match_mode",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns <400",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/wait <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v2/dagWarnings ?query:warning_type/anyOf/1",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v2/dags ?query:is_scheduled",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v2/dags/{dag_id} <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v2/dags/{dag_id}/favorite <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/eventLogs ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/eventLogs ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v2/eventLogs ?query:task_instance_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/eventLogs ?query:owner_display_name_pattern",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/eventLogs ?query:owner_display_name_prefix_pattern",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/eventLogs ?query:teams",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/eventLogs <400",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/links ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/links ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/links <400",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/links <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v2/jobs ?query:dag_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/jobs ?query:teams",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store ?query:map_index/minimum",
+   "op": "removed",
+   "label": "non-breaking",
+   "reason": "The lower bound on a query parameter was dropped, so more values are accepted."
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store <400",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store <400",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} ?query:map_index/minimum",
+   "op": "removed",
+   "label": "non-breaking",
+   "reason": "The lower bound on a query parameter was dropped, so more values are accepted."
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} <400",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PUT /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} ?query:map_index/minimum",
+   "op": "removed",
+   "label": "non-breaking",
+   "reason": "The lower bound on a query parameter was dropped, so more values are accepted."
+  },
+  {
+   "coordinate": "PUT /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "PUT /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PUT /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} <400",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PUT /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} ?query:map_index/minimum",
+   "op": "removed",
+   "label": "non-breaking",
+   "reason": "The lower bound on a query parameter was dropped, so more values are accepted."
+  },
+  {
+   "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} <400",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} ?query:map_index/minimum",
+   "op": "removed",
+   "label": "non-breaking",
+   "reason": "The lower bound on a query parameter was dropped, so more values are accepted."
+  },
+  {
+   "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} <400",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/xcomEntries/{xcom_key} ?query:map_index/minimum",
+   "op": "removed",
+   "label": "non-breaking",
+   "reason": "The lower bound on a query parameter was dropped, so more values are accepted."
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/xcomEntries/{xcom_key} ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/xcomEntries/{xcom_key} ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/xcomEntries/{xcom_key} <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/xcomEntries/{xcom_key} ?query:map_index/minimum",
+   "op": "removed",
+   "label": "non-breaking",
+   "reason": "The lower bound on a query parameter was dropped, so more values are accepted."
+  },
+  {
+   "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/xcomEntries/{xcom_key} ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/xcomEntries/{xcom_key} ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/xcomEntries/{xcom_key} <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/xcomEntries/{xcom_key} <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/xcomEntries ?query:order_by/default",
+   "op": "changed",
+   "label": "non-breaking",
+   "reason": "The default sort swapped `map_index` for `region_id, region_index`. For every entry an old workflow can create, `region_id` is constant and `region_index` holds the old `map_index`, so the order is the same.",
+   "face_value": "breaking",
+   "link": "https://github.com/apache/airflow/blob/3.4.0/airflow-core/src/airflow/api_fastapi/core_api/routes/public/xcom.py",
+   "tags": [
+    "spec-correction"
+   ]
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/xcomEntries ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/xcomEntries ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/xcomEntries ?query:exclude_internal_keys",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/xcomEntries ?query:teams",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/xcomEntries <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id} ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id} ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id} <400",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id} <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id} ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id} ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id} <400",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id} <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id} ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id} ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/listMapped ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/listMapped ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/listMapped <400",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/dependencies ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/dependencies ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/dependencies <400",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/dependencies <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/dependencies ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/dependencies ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/dependencies <400",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/dependencies <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/tries ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/tries ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/tries <400",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/tries <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/tries ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/tries ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/tries <400",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/tries <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index} ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index} ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index} <400",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index} <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index} ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index} ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances ?query:loop_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances ?query:iteration",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances ?query:teams",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/tries/{task_try_number} ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/tries/{task_try_number} ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/tries/{task_try_number} <400",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/tries/{task_try_number} <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/tries/{task_try_number} ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/tries/{task_try_number} ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/tries/{task_try_number} <400",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/tries/{task_try_number} <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v2/dags/{dag_id}/clearTaskInstances <400",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskGroupInstances/{group_id} ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskGroupInstances/{group_id} ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskGroupInstances/{group_id}/dry_run ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskGroupInstances/{group_id}/dry_run ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskGroupInstances/{group_id}/dry_run <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/dry_run ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/dry_run ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/dry_run <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/dry_run ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/dry_run ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/dry_run <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/tasks/{task_id} ?query:version_number",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v2/variables <404",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/logs/{try_number} ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/logs/{try_number} ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/logs/{try_number} <400",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/logs/{try_number} <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/externalLogUrl/{try_number} ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/externalLogUrl/{try_number} ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/externalLogUrl/{try_number} <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/hitlDetails ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/hitlDetails ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/hitlDetails <400",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/hitlDetails <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/hitlDetails ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/hitlDetails ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/hitlDetails <400",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/hitlDetails/tries/{try_number} ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/hitlDetails/tries/{try_number} ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/hitlDetails/tries/{try_number} <400",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/hitlDetails/tries/{try_number} <409",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/hitlDetails ?query:region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/hitlDetails ?query:region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/hitlDetails ?query:teams",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/hitlDetails <400",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v2/auth/logout#security",
+   "op": "changed",
+   "label": "non-breaking",
+   "reason": "The document now lists two schemes, but both are read with `auto_error=False`, so a request without credentials still works.",
+   "face_value": "breaking",
+   "link": "https://github.com/apache/airflow/blob/3.4.0/airflow-core/src/airflow/api_fastapi/core_api/security.py",
+   "tags": [
+    "spec-correction"
+   ]
+  },
+  {
+   "coordinate": "CreateAssetEventsBody@request/properties/partition_key/anyOf/0/maxLength",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "The database column has held at most 250 characters since before this release, so longer values failed anyway.",
+   "face_value": "breaking",
+   "link": "https://github.com/apache/airflow/blob/3.3.0/airflow-core/src/airflow/models/asset.py",
+   "tags": [
+    "spec-correction"
+   ]
+  },
+  {
+   "coordinate": "CreateAssetEventsBody@request/properties/partition_key/anyOf/0/pattern",
+   "op": "added",
+   "label": "breaking",
+   "reason": "An empty or blank partition key was accepted and is now refused."
+  },
+  {
+   "coordinate": "AssetEventResponse@response/properties/source_task_instance_id",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DAGRunResponse@response/properties/team_name",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "BackfillPostBody@request/properties/max_active_runs/minimum",
+   "op": "added",
+   "label": "breaking",
+   "reason": "Zero and negative values were accepted and are now refused. Few clients will send them.",
+   "link": "https://github.com/apache/airflow/blob/3.4.0/airflow-core/src/airflow/api_fastapi/core_api/datamodels/backfills.py"
+  },
+  {
+   "coordinate": "BackfillPostBody@request/properties/drain_dag",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DAGRunCollectionResponse@response/properties/total_entries_limit",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TriggerDAGRunPostBody@request/properties/bundle_version",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TriggerDAGRunPostBody@request/properties/drain_dag",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DAGSourceResponse@response/properties/language",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DagWarningType@request/enum/duplicate dag id",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DagWarningType@request/enum/task group cycle",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DAGPatchBody@request/properties/is_paused/anyOf",
+   "op": "restructured",
+   "label": "non-breaking",
+   "reason": "The request property also accepts null now."
+  },
+  {
+   "coordinate": "DAGPatchBody@request/properties/scheduling_state",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DAGPatchBody@request/required/is_paused",
+   "op": "removed",
+   "label": "non-breaking",
+   "reason": "The request property became optional."
+  },
+  {
+   "coordinate": "DAGResponse@response/properties/fileloc/anyOf",
+   "op": "restructured",
+   "label": "breaking",
+   "reason": "A response string that was never null may now be null (`fileloc: str | None`).",
+   "link": "https://github.com/apache/airflow/blob/3.4.0/airflow-core/src/airflow/api_fastapi/core_api/datamodels/dags.py"
+  },
+  {
+   "coordinate": "DAGResponse@response/properties/scheduling_state",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DAGDetailsResponse@response/properties/fileloc/anyOf",
+   "op": "restructured",
+   "label": "breaking",
+   "reason": "A response string that was never null may now be null (`fileloc: str | None`).",
+   "link": "https://github.com/apache/airflow/blob/3.4.0/airflow-core/src/airflow/api_fastapi/core_api/datamodels/dags.py"
+  },
+  {
+   "coordinate": "DAGDetailsResponse@response/properties/asset_expression/anyOf/0/oneOf",
+   "op": "restructured",
+   "label": "non-breaking",
+   "reason": "A free-form response object is now described as one of five shapes, a narrower set."
+  },
+  {
+   "coordinate": "DAGDetailsResponse@response/properties/latest_dag_version/readOnly",
+   "op": "removed",
+   "label": "non-breaking",
+   "reason": "`readOnly` dropped in a response, where it says nothing."
+  },
+  {
+   "coordinate": "DAGDetailsResponse@response/properties/scheduling_state",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DAGDetailsResponse@response/properties/team_name",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "EventLogResponse@response/properties/task_instance_id",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "EventLogResponse@response/properties/owner_display_name",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "EventLogResponse@response/properties/team_name",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ImportErrorResponse@response/properties/source_reference",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ImportErrorResponse@response/properties/file_token",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PoolBody@request/properties/name/pattern",
+   "op": "added",
+   "label": "breaking",
+   "reason": "The 3.3.0 handler stored an empty or blank pool name. It is now refused.",
+   "link": "https://github.com/apache/airflow/blob/3.3.0/airflow-core/src/airflow/api_fastapi/core_api/routes/public/pools.py"
+  },
+  {
+   "coordinate": "XComResponseNative@response/properties/region_id",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "XComResponseNative@response/properties/region_index",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "XComResponseNative@response/properties/team_name",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "XComResponseString@response/properties/region_id",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "XComResponseString@response/properties/region_index",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "XComResponseString@response/properties/team_name",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "XComUpdateBody@request/properties/region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "XComUpdateBody@request/properties/region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "XComCreateBody@request/properties/region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "XComCreateBody@request/properties/region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TaskInstanceResponse@response/properties/region_id",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TaskInstanceResponse@response/properties/region_index",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "TaskInstanceResponse@response/properties/in_loop",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TaskInstanceResponse@response/properties/loop_iteration",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TaskInstanceResponse@response/properties/team_name",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TaskInstanceResponse@response/properties/state_reason",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TaskInstanceResponse@response/properties/retry_at",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PatchTaskInstanceBody@request/properties/region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PatchTaskInstanceBody@request/properties/region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TaskInstanceCollectionResponse@response/properties/total_entries_limit",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TaskInstanceHistoryResponse@response/properties/id",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TaskInstanceHistoryResponse@response/properties/region_id",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TaskInstanceHistoryResponse@response/properties/region_index",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TaskInstanceHistoryResponse@response/properties/loop_iteration",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TaskInstanceHistoryResponse@response/properties/note",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TaskInstanceHistoryResponse@response/properties/state_reason",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TaskInstanceHistoryResponse@response/properties/retry_at",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ClearTaskInstancesBody@request/properties/task_group_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ClearTaskInstancesBody@request/properties/task_instance_ids",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ClearTaskInstancesBody@request/properties/whole_expansion_ids",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ClearTaskInstancesBody@request/properties/include_later_loop_iterations",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ClearTaskInstancesBody@request/properties/keep_task_state",
+   "op": "added",
+   "label": "breaking",
+   "reason": "The new option is off by default, and off is a new behaviour: clearing a task now discards its stored state, where 3.3.0 kept it. An unchanged client loses checkpoints.",
+   "face_value": "non-breaking",
+   "tags": [
+    "behaviour-change"
+   ],
+   "link": "https://github.com/apache/airflow/blob/3.4.0/RELEASE_NOTES.rst"
+  },
+  {
+   "coordinate": "VariableBody@request/properties/key/pattern",
+   "op": "added",
+   "label": "breaking",
+   "reason": "An empty or blank variable key was accepted and is now refused.",
+   "link": "https://github.com/apache/airflow/blob/3.4.0/airflow-core/src/airflow/api_fastapi/core_api/datamodels/variables.py"
+  },
+  {
+   "coordinate": "UpdateHITLDetailPayload@request/properties/request_created_at",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DagRunAssetReference@response/properties/start_date/anyOf",
+   "op": "restructured",
+   "label": "breaking",
+   "reason": "A response timestamp that was never null may now be null."
+  },
+  {
+   "coordinate": "DagRunAssetReference@response/properties/triggering",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DagScheduleAssetReference@response/properties/team_name",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TaskOutletAssetReference@response/properties/team_name",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DAGWarningResponse@response/properties/warning_type/$ref",
+   "op": "inlined",
+   "label": "non-breaking",
+   "reason": "The component is still named, now inside a union."
+  },
+  {
+   "coordinate": "DAGWarningResponse@response/properties/warning_type/anyOf",
+   "op": "restructured",
+   "label": "needs-review",
+   "reason": "The response enum may now also carry a namespaced string from a provider. Same case as a new enum value."
+  },
+  {
+   "coordinate": "JobResponse@response/properties/team_names",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "JobResponse@response/properties/bundle_names",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PluginResponse@response/properties/team_name",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PluginResponse@response/properties/ui_actions",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AssetStateStoreLastUpdatedBy@response/properties/task_instance_id",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AssetStateStoreLastUpdatedBy@response/properties/region_id",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "AssetStateStoreLastUpdatedBy@response/properties/region_index",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "AssetStateStoreLastUpdatedBy@response/properties/try_number",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "XComResponse@response/properties/region_id",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "XComResponse@response/properties/region_index",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "XComResponse@response/properties/team_name",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "BaseInfoResponse@response/properties/status/anyOf/0",
+   "op": "removed",
+   "label": "non-breaking",
+   "reason": "A free string in the response became an enum, a narrower set. This entry is the string leaving the union."
+  },
+  {
+   "coordinate": "BaseInfoResponse@response/properties/status/anyOf/0~2",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "The enum that replaces a free string in the response. Its values were all allowed before."
+  },
+  {
+   "coordinate": "DagProcessorInfoResponse@response/properties/status/anyOf/0",
+   "op": "removed",
+   "label": "non-breaking",
+   "reason": "A free string in the response became an enum, a narrower set. This entry is the string leaving the union."
+  },
+  {
+   "coordinate": "DagProcessorInfoResponse@response/properties/status/anyOf/0~2",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "The enum that replaces a free string in the response. Its values were all allowed before."
+  },
+  {
+   "coordinate": "DagProcessorInfoResponse@response/properties/detailed_status",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DagProcessorInfoResponse@response/properties/instances",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "SchedulerInfoResponse@response/properties/status/anyOf/0",
+   "op": "removed",
+   "label": "non-breaking",
+   "reason": "A free string in the response became an enum, a narrower set. This entry is the string leaving the union."
+  },
+  {
+   "coordinate": "SchedulerInfoResponse@response/properties/status/anyOf/0~2",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "The enum that replaces a free string in the response. Its values were all allowed before."
+  },
+  {
+   "coordinate": "SchedulerInfoResponse@response/properties/detailed_status",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "SchedulerInfoResponse@response/properties/instances",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TriggererInfoResponse@response/properties/status/anyOf/0",
+   "op": "removed",
+   "label": "non-breaking",
+   "reason": "A free string in the response became an enum, a narrower set. This entry is the string leaving the union."
+  },
+  {
+   "coordinate": "TriggererInfoResponse@response/properties/status/anyOf/0~2",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "The enum that replaces a free string in the response. Its values were all allowed before."
+  },
+  {
+   "coordinate": "TriggererInfoResponse@response/properties/detailed_status",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TriggererInfoResponse@response/properties/instances",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ExternalViewResponse@response/properties/destination/enum/asset",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "ExternalViewResponse@response/properties/applies_to",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ReactAppResponse@response/properties/destination/enum/asset",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "ReactAppResponse@response/properties/destination/enum/dag_overview",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "ReactAppResponse@response/properties/destination/enum/task_overview",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "ReactAppResponse@response/properties/applies_to",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "BulkTaskInstanceBody@request/properties/region_id",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "BulkTaskInstanceBody@request/properties/region_index",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "MaterializeAssetBody@unused/properties/bundle_version",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "MaterializeAssetBody@unused/properties/drain_dag",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  }
+ ]
+}

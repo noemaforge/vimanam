@@ -1,0 +1,20 @@
+{
+ "pair": "stripe-2bab976-bcfd59f",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "subscriptions_resource_paused_status_details_subscription@response/properties/type/enum/final_payment_failure",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "subscriptions_resource_paused_status_details_subscription@response/properties/type/enum/first_payment_failure",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review",
+   "checked": true
+  }
+ ]
+}

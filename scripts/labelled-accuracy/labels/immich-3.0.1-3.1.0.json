@@ -1,0 +1,112 @@
+{
+ "pair": "immich-3.0.1-3.1.0",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "GET /memories ?query:for/format",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The query parameter took a date-time. The server now answers 400 to one and wants a plain date.",
+   "face_value": "needs-review",
+   "link": "https://github.com/immich-app/immich/pull/30049"
+  },
+  {
+   "coordinate": "GET /memories ?query:for/pattern",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The new pattern refuses every date-time that the old pattern required.",
+   "link": "https://github.com/immich-app/immich/pull/30049"
+  },
+  {
+   "coordinate": "GET /memories/statistics ?query:for/format",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The query parameter took a date-time. The server now answers 400 to one and wants a plain date.",
+   "face_value": "needs-review",
+   "link": "https://github.com/immich-app/immich/pull/30049"
+  },
+  {
+   "coordinate": "GET /memories/statistics ?query:for/pattern",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The new pattern refuses every date-time that the old pattern required.",
+   "link": "https://github.com/immich-app/immich/pull/30049"
+  },
+  {
+   "coordinate": "POST /search/metadata ?query:key",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /search/metadata ?query:slug",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "SystemConfigFFmpegRealtimeDto@response/properties/resolutions",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "SystemConfigFFmpegRealtimeDto@response/properties/videoCodecs",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "SystemConfigIntegrityChecksumJob@response/properties/percentageLimit/type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "A response integer may now be a fraction, which an integer field in a client can't hold."
+  },
+  {
+   "coordinate": "SystemConfigIntegrityChecksumJob@response/properties/percentageLimit/format",
+   "op": "added",
+   "label": "needs-review",
+   "reason": "`format: double` added in a response. It changes generated types only."
+  },
+  {
+   "coordinate": "SystemConfigIntegrityChecksumJob@response/properties/percentageLimit/maximum",
+   "op": "changed",
+   "label": "non-breaking",
+   "reason": "Upper bound tightened in a response, so every value it can now hold was allowed before."
+  },
+  {
+   "coordinate": "SystemConfigFFmpegRealtimeDto@request/properties/resolutions",
+   "op": "added",
+   "label": "breaking",
+   "reason": "New required request property. An old settings update that lacks it is invalid."
+  },
+  {
+   "coordinate": "SystemConfigFFmpegRealtimeDto@request/properties/videoCodecs",
+   "op": "added",
+   "label": "breaking",
+   "reason": "New required request property. An old settings update that lacks it is invalid."
+  },
+  {
+   "coordinate": "SystemConfigIntegrityChecksumJob@request/properties/percentageLimit/type",
+   "op": "changed",
+   "label": "non-breaking",
+   "reason": "Every integer is still a valid number in the request."
+  },
+  {
+   "coordinate": "SystemConfigIntegrityChecksumJob@request/properties/percentageLimit/format",
+   "op": "added",
+   "label": "needs-review",
+   "reason": "`format: double` added in a request. It changes generated types only."
+  },
+  {
+   "coordinate": "SystemConfigIntegrityChecksumJob@request/properties/percentageLimit/maximum",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The upper bound fell to 1. A client that sent any larger integer, which the old document allowed, is now refused."
+  }
+ ]
+}

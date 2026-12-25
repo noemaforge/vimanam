@@ -1,0 +1,959 @@
+{
+ "pair": "saleor-3.22.0-3.23.0",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "Query.digitalContent",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "Query.digitalContents",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "Query._entities(representations:)#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The argument became non-null. An operation with a nullable variable is no longer valid. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "Query.transactions",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "WebhookEventTypeEnum.PRODUCT_VARIANT_DISCOUNTED_PRICE_UPDATED",
+   "op": "added",
+   "rule": "R12",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "WebhookEventTypeAsyncEnum.PRODUCT_VARIANT_DISCOUNTED_PRICE_UPDATED",
+   "op": "added",
+   "rule": "R12",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "App.problems",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppExtension.mount",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppExtension.target",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppExtension.options",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppExtension.mountName",
+   "op": "added",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppExtension.targetName",
+   "op": "added",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppExtension.settings",
+   "op": "added",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppExtensionMountEnum",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppExtensionTargetEnum",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppExtensionPossibleOptions",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppExtensionOptionsWidget",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "WidgetTargetOptions",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "HttpMethod",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppExtensionOptionsNewTab",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "NewTabTargetOptions",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "WebhookSampleEventTypeEnum.PRODUCT_VARIANT_DISCOUNTED_PRICE_UPDATED",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ShippingMethod.maximumOrderPrice#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ShippingMethod.minimumOrderPrice#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CheckoutSettings.automaticCompletionDelay",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CheckoutSettings.automaticCompletionCutOffDate",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CheckoutSettings.allowLegacyGiftCardUse",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Product.isAvailable(address:)#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Product.mediaById(id:)#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The argument became non-null. An operation that passes a nullable `ID` variable is no longer valid."
+  },
+  {
+   "coordinate": "Product.imageById(id:)#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The argument became non-null. An operation that passes a nullable `ID` variable is no longer valid."
+  },
+  {
+   "coordinate": "Attribute.name#type",
+   "op": "changed",
+   "label": "non-breaking",
+   "reason": "The output field became non-null.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "Attribute.slug#type",
+   "op": "changed",
+   "label": "non-breaking",
+   "reason": "The output field became non-null.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "Attribute.type#type",
+   "op": "changed",
+   "label": "non-breaking",
+   "reason": "The output field became non-null.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "ProductType.hasVariants#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ProductType.isDigital#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ProductVariant.digitalContent",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "ProductVariant.stocks(address:)#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ProductVariant.quantityAvailable(address:)#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DigitalContent",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "DigitalContentUrl",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "Shop.automaticFulfillmentDigitalProducts",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "Shop.defaultDigitalMaxDownloads",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "Shop.defaultDigitalUrlValidDays",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "Shop.preserveAllAddressFields",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Shop.passwordLoginMode",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Shop.useLegacyShippingZoneStockAvailability",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Shop.useLegacyUpdateWebhookEmission",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "User.orders(where:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Checkout.deliveryMethod#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Checkout.delivery",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GiftCardEventsEnum.REFUNDED_IN_ORDER",
+   "op": "added",
+   "rule": "R12",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "OrderLine.digitalContentUrl",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "Payment.partial",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Field removed.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "CheckoutProblem|CheckoutProblemDeliveryMethodInvalid",
+   "op": "added",
+   "rule": "R12",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "CheckoutProblem|CheckoutProblemDeliveryMethodStale",
+   "op": "added",
+   "rule": "R12",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "CustomerEvent.orderLine",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Field removed."
+  },
+  {
+   "coordinate": "DigitalContentCountableConnection",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "DigitalContentCountableEdge",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "ProductTypeFilterInput.configurable#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "ProductTypeEnum.DIGITAL#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "ProductTypeSortField.DIGITAL#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "PageSortField.RANK",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TransactionFilterInput.pspReference",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PaymentMethodTypeEnum.GIFT_CARD",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GiftCardSortField.RANK",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CheckoutSortField.RANK",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppExtensionFilterInput.mount",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppExtensionFilterInput.target",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppExtensionFilterInput.mountName",
+   "op": "added",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppExtensionFilterInput.targetName",
+   "op": "added",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "UserSortField.RANK",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Mutation.digitalContentCreate",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "Mutation.digitalContentDelete",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "Mutation.digitalContentUpdate",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "Mutation.digitalContentUrlCreate",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "Mutation.exportProducts#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Mutation.exportGiftCards#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Mutation.exportVoucherCodes#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Mutation.deliveryOptionsCalculate",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "Mutation.appProblemCreate",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Mutation.appProblemDismiss",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ShopErrorCode.PASSWORD_AUTH_RESTRICTION",
+   "op": "added",
+   "rule": "R12",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "ShopSettingsInput.automaticFulfillmentDigitalProducts",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "ShopSettingsInput.defaultDigitalMaxDownloads",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "ShopSettingsInput.defaultDigitalUrlValidDays",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "ShopSettingsInput.preserveAllAddressFields",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ShopSettingsInput.passwordLoginMode",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ShopSettingsInput.useLegacyShippingZoneStockAvailability",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "ShopSettingsInput.useLegacyUpdateWebhookEmission",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "RefundSettingsUpdate.refundSettings#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The output field became nullable. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "ProductErrorCode.VARIANT_NO_DIGITAL_CONTENT",
+   "op": "removed",
+   "label": "needs-review",
+   "reason": "Enum value removed from an output-only enum. A client may still name it in its own code."
+  },
+  {
+   "coordinate": "ProductErrorCode.INVALID_FILE_TYPE",
+   "op": "added",
+   "rule": "R12",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "ProductErrorCode.UNSUPPORTED_MIME_TYPE",
+   "op": "added",
+   "rule": "R12",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "ProductTypeInput.hasVariants#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DigitalContentCreate",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "DigitalContentUploadInput",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DigitalContentDelete",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "DigitalContentUpdate",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "DigitalContentInput",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "DigitalContentUrlCreate",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking"
+  },
+  {
+   "coordinate": "DigitalContentUrlCreateInput",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "PaymentMethodDetailsInput.giftCard",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DraftOrderCreateInput.voucher#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DraftOrderInput.voucher#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "UploadErrorCode.INVALID_FILE_TYPE",
+   "op": "added",
+   "rule": "R12",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "UploadErrorCode.UNSUPPORTED_MIME_TYPE",
+   "op": "added",
+   "rule": "R12",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "CheckoutSettingsInput.automaticallyCompleteFullyPaidCheckouts#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CheckoutSettingsInput.automaticCompletion",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "CheckoutSettingsInput.allowLegacyGiftCardUse",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppInstallInput.appName#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The input field became non-null. The server always refused a missing value, but an operation that passes a nullable variable is no longer valid. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppInstallInput.manifestUrl#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The input field became non-null. The server always refused a missing value, but an operation that passes a nullable variable is no longer valid. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppManifestExtension.mount",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppManifestExtension.target",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppManifestExtension.mountName",
+   "op": "added",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppManifestExtension.targetName",
+   "op": "added",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppManifestExtension.settings",
+   "op": "added",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AccountErrorCode.DISABLED_AUTHENTICATION_METHOD",
+   "op": "added",
+   "rule": "R12",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "Subscription.productVariantDiscountedPriceUpdated",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppProblem",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppProblemDismissed",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "AppProblemDismissedByEnum",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Delivery",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CheckoutProblemDeliveryMethodStale",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CheckoutProblemDeliveryMethodInvalid",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CustomerOrderWhereInput",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PasswordLoginModeEnum",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "TransactionCountableConnection",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TransactionCountableEdge",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TransactionWhereInput",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TransactionEventFilterInput",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TransactionEventTypeEnumFilterInput",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TransactionSortingInput",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TransactionSortField",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DeliveryOptionsCalculate",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DeliveryOptionsCalculateError",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DeliveryOptionsCalculateErrorCode",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GiftCardPaymentMethodDetailsInput",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "CheckoutAutoCompleteInput",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppProblemCreate",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppProblemCreateError",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppProblemCreateErrorCode",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppProblemCreateInput",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppProblemDismiss",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppProblemDismissError",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppProblemDismissErrorCode",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppProblemDismissInput",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppProblemDismissByAppInput",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppProblemDismissByStaffWithIdsInput",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppProblemDismissByStaffWithKeysInput",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ProductVariantDiscountedPriceUpdated",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GiftCardPaymentMethodDetails",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  }
+ ]
+}

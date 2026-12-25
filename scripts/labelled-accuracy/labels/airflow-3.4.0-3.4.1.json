@@ -1,0 +1,134 @@
+{
+ "pair": "airflow-3.4.0-3.4.1",
+ "labelled_by": "AI agent, no human review",
+ "outside_the_documents": [
+  {
+   "what": "Dag bundles got their own read permission. The document describes no permissions.",
+   "label": "out-of-scope",
+   "link": "https://github.com/apache/airflow/blob/3.4.1/RELEASE_NOTES.rst"
+  }
+ ],
+ "entries": [
+  {
+   "coordinate": "POST /api/v2/connections/test >body/$ref",
+   "op": "retargeted",
+   "label": "breaking",
+   "reason": "The body takes a new component. A partial connection, which the old document allowed, is now answered with 422.",
+   "face_value": "needs-review",
+   "tags": [
+    "behaviour-change"
+   ],
+   "link": "https://github.com/apache/airflow/blob/3.4.1/RELEASE_NOTES.rst"
+  },
+  {
+   "coordinate": "POST /api/v2/connections/test <400",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v2/connections/test <404",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v2/eventLogs ?query:cursor",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "AssetEventResponse@response/properties/source_region_id",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AssetEventResponse@response/properties/source_region_index",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ConnectionTestBody@request/properties/conn_type/anyOf",
+   "op": "restructured",
+   "label": "non-breaking",
+   "reason": "The request property also accepts null now."
+  },
+  {
+   "coordinate": "ConnectionTestBody@request/required/conn_type",
+   "op": "removed",
+   "label": "non-breaking",
+   "reason": "The request property became optional."
+  },
+  {
+   "coordinate": "DagBundleDetailResponse@response/properties/import_error_count/anyOf",
+   "op": "restructured",
+   "label": "non-breaking",
+   "reason": "A nullable response count is never null any more."
+  },
+  {
+   "coordinate": "DagWarningType@request/enum/asset partition pending",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "EventLogCollectionResponse@response/properties/total_entries_limit",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "EventLogCollectionResponse@response/properties/next_cursor",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "EventLogCollectionResponse@response/properties/previous_cursor",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DagBundleResponse@response/properties/import_error_count/anyOf",
+   "op": "restructured",
+   "label": "non-breaking",
+   "reason": "A nullable response count is never null any more."
+  },
+  {
+   "coordinate": "DagBundleFileResponse@response/properties/import_error_count/anyOf",
+   "op": "restructured",
+   "label": "non-breaking",
+   "reason": "A nullable response count is never null any more."
+  },
+  {
+   "coordinate": "DagWarningType@response/enum/asset partition pending",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "ExternalViewResponse@response/properties/show_icon_with_label",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ReactAppResponse@response/properties/show_icon_with_label",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  }
+ ]
+}

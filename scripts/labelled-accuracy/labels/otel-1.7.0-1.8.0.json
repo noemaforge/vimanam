@@ -1,0 +1,450 @@
+{
+ "pair": "otel-1.7.0-1.8.0",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.ProfilesDictionary#6/type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The element type changed to a message whose field numbers carry other types.",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.ProfilesDictionary#7",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `attribute_units` (AttributeUnit) to `stack_table` (Stack).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#1/label",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "A repeated field became singular, so a reader merges several values into one.",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#3",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `location_indices` (int32) to `time_unix_nano` (fixed64).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#4",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `time_nanos` (int64) to `duration_nano` (uint64).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#5",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `duration_nanos` (int64) to `period_type` (ValueType).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#6",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `period_type` (ValueType) to `period` (int64).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#7",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `period` (int64) to `comment_strindices` (int32).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#8",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `comment_strindices` (int32) to `profile_id` (bytes).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#9",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `default_sample_type_index` (int32) to `dropped_attributes_count` (uint32).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#10",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `profile_id` (bytes) to `original_payload_format` (string).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#11",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `dropped_attributes_count` (uint32) to `original_payload` (bytes).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#12",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `original_payload_format` (string) to `attribute_indices` (int32).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#13",
+   "op": "renumbered",
+   "label": "breaking",
+   "reason": "`original_payload` moved to number 11.",
+   "impacts": [
+    "wire"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#14",
+   "op": "renumbered",
+   "label": "breaking",
+   "reason": "`attribute_indices` moved to number 12.",
+   "impacts": [
+    "wire"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.AttributeUnit",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Message removed.",
+   "impacts": [
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Sample#1/name",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "Same number and type, new name and new meaning: an index into another table.",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Sample#2",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `locations_length` (int32) to `values` (int64).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Sample#3",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `value` (int64) to `attribute_indices` (int32).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Sample#4/name",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The number now belongs to another field.",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Sample#4/label",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "A repeated field became singular.",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Sample#5",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `link_index` (int32) to `timestamps_unix_nano` (fixed64).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Sample#6",
+   "op": "renumbered",
+   "label": "breaking",
+   "reason": "`timestamps_unix_nano` moved to number 5.",
+   "impacts": [
+    "wire"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Mapping#6",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Field `has_functions` removed.",
+   "impacts": [
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Mapping#7",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Field `has_filenames` removed.",
+   "impacts": [
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Mapping#8",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Field `has_line_numbers` removed.",
+   "impacts": [
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Mapping#9",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Field `has_inline_frames` removed.",
+   "impacts": [
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Location#1/label",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "`optional` dropped, so generated code loses the presence check.",
+   "impacts": [
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Location#4",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `is_folded` (bool) to `attribute_indices` (int32).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Location#5",
+   "op": "renumbered",
+   "label": "breaking",
+   "reason": "`attribute_indices` moved to number 4.",
+   "impacts": [
+    "wire"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Stack",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.KeyValueAndUnit",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking",
+   "checked": true
+  }
+ ]
+}
