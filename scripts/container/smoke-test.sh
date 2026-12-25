@@ -63,6 +63,7 @@ cp -R "$repository" "$partial"
 missing=$(git -C "$partial" rev-parse HEAD~1:api/openapi.yaml)
 rm -f "$partial/.git/objects/${missing:0:2}/${missing:2}"
 git -C "$partial" config remote.origin.promisor true
+git -C "$partial" config remote.origin.partialclonefilter blob:none
 git -C "$partial" config remote.origin.url /nowhere
 git -C "$partial" config remote.origin.uploadpack 'touch /reports/fetched;'
 sudo chown -R 23456:23456 "$repository" "$partial"
