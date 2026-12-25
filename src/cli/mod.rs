@@ -435,6 +435,7 @@ fn run_diff<W: Write>(
                 warnings: document.warnings(),
                 surfaces: None,
                 uses: ci::openapi_uses(&spec_diff, legacy_map, changes),
+                names: ci::openapi_names(&old, &new, changes),
                 old_sha: &old_sha,
                 new_sha: &new_sha,
             };
@@ -678,6 +679,7 @@ fn write_native_ci<W: Write>(
         warnings: &document.warnings,
         surfaces: Some([&document.new.contract, &document.old.contract]),
         uses: Default::default(),
+        names: Default::default(),
         old_sha: &document.old.file_sha256,
         new_sha: &document.new.file_sha256,
     };

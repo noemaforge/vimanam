@@ -5,7 +5,7 @@ use std::io::{self, Write};
 
 use serde_json::{Map, Value, json};
 
-use super::{Finding, Level, MAX_USES, Report, inline};
+use super::{Finding, Level, MAX_USES, Report, break_commands, inline};
 
 const SCHEMA: &str =
     "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json";
@@ -77,8 +77,9 @@ pub(super) fn write<W: Write>(
         "newFileSha256": report.new_sha,
     });
     let log = json!({"$schema": SCHEMA, "version": "2.1.0", "runs": [run]});
-    serde_json::to_writer_pretty(&mut *writer, &log)?;
-    writeln!(writer)
+    // `#` occurs only inside JSON strings, so the escape does not change a value.
+    let text = serde_json::to_string_pretty(&log)?;
+    writeln!(writer, "{}", break_commands(&text, "\\u005b"))
 }
 
 fn artifact(report: &Report<'_>) -> Value {
@@ -174,8 +175,13 @@ fn descriptor(id: &str) -> Value {
 }
 
 /// SARIF reads `[text](target)` in a plain message as a link, so spec text must
-/// not form one. Braces stay as they are: the messages have no arguments, and
-/// viewers show a doubled `{{id}}` literally.
+/// not form one.
+///
+/// Braces stay single. That departs from SARIF 2.1.0 section 3.11.5, which says
+/// a literal `{` or `}` SHALL be written `{{` or `}}`. The common VS Code viewer
+/// does not undo the doubling and would show the path `/pets/{id}` as
+/// `/pets/{{id}}`. The messages have no `arguments`, so a single brace cannot be
+/// taken for a placeholder with a value.
 fn plain(text: &str) -> String {
     text.replace("](", "] (")
 }

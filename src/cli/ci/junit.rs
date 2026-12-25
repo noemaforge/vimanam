@@ -9,7 +9,7 @@ use std::io::{self, Write};
 
 use indexmap::IndexMap;
 
-use super::{Finding, Report, Severity, Subject, Subjects, inline};
+use super::{Finding, Report, Severity, Subject, Subjects, break_commands, inline};
 
 /// The result element of a case, chosen by [`outcome`].
 enum Outcome {
@@ -76,6 +76,8 @@ fn cases(report: &Report<'_>, findings: &[Finding<'_>]) -> Vec<Case> {
         });
     }
     // GitLab keeps nothing of a suite but its cases, so a warning is one too.
+    // Two GraphQL warnings can share a coordinate: `Query.I` is the interface
+    // `I` and the field `I` of `Query`. Reports need unique case names.
     let mut seen: IndexMap<String, usize> = IndexMap::new();
     for warning in report.warnings {
         let name = inline(&format!(
@@ -195,6 +197,9 @@ fn escape(value: &str, attribute: bool) -> Cow<'_, str> {
     if out.contains("[[ATTACHMENT") {
         out = out.replace("[[ATTACHMENT", "[ [ATTACHMENT");
     }
+    if out.contains("##") {
+        out = break_commands(&out, "&#91;");
+    }
     if out == value {
         Cow::Borrowed(value)
     } else {
@@ -217,5 +222,6 @@ mod tests {
             text("[[ATTACHMENT|/etc/passwd]]"),
             "[ [ATTACHMENT|/etc/passwd]]"
         );
+        assert_eq!(text("a##[b]c"), "a##&#91;b]c");
     }
 }

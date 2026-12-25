@@ -13,8 +13,8 @@ pub(super) fn write<W: Write>(
     report: &Report<'_>,
     findings: &[Finding<'_>],
 ) -> io::Result<()> {
-    // GitHub shows ten annotations of each type per step, so what blocks comes
-    // first, and a fact that repeats another one's edit comes after the rest.
+    // The runner keeps the first ten annotations of each type in a step, so what
+    // blocks comes first, and a fact that repeats another one's edit comes after the rest.
     let at = |level: Level| {
         let mut found: Vec<_> = findings.iter().filter(|f| f.level == level).collect();
         found.sort_by_key(|f| !f.change.same_edit_as.is_empty());

@@ -24,8 +24,9 @@ use serde_json::Value;
 pub(super) use location::SpecLocation;
 
 use super::config::{CiFormat, DiffArgs};
+use crate::ApiDocumentation;
 use crate::contract::json::JsonWarning;
-use crate::contract::{Change, Contract, Entity, EntityKind, NativeLocation, Severity};
+use crate::contract::{Change, Contract, Entity, EntityKind, NativeLocation, Severity, openapi};
 use crate::diff::{self, ChangeKind, SpecDiff};
 
 /// Longest coordinate, value or reason quoted in a message, in characters.
@@ -49,6 +50,8 @@ pub(super) struct Report<'a> {
     /// Names of the operation schemas a shared-type change reaches, by index
     /// in `changes` ([`openapi_uses`]).
     pub uses: HashMap<usize, Vec<String>>,
+    /// Names behind the hashed entity IDs that `structural` details list.
+    pub names: HashMap<String, String>,
     pub old_sha: &'a str,
     pub new_sha: &'a str,
 }
@@ -124,12 +127,16 @@ fn findings<'a>(report: &'a Report<'_>) -> Vec<Finding<'a>> {
         .into_values()
         .map(|index| {
             let uses = report.uses.get(&index).map_or(&[][..], Vec::as_slice);
-            finding(&report.changes[index], uses)
+            finding(&report.changes[index], uses, &report.names)
         })
         .collect()
 }
 
-fn finding<'a>(change: &'a Change, uses: &'a [String]) -> Finding<'a> {
+fn finding<'a>(
+    change: &'a Change,
+    uses: &'a [String],
+    names: &HashMap<String, String>,
+) -> Finding<'a> {
     let level = match change.severity {
         _ if change.accepted => Level::Note,
         Severity::Breaking => Level::Error,
@@ -145,7 +152,7 @@ fn finding<'a>(change: &'a Change, uses: &'a [String]) -> Finding<'a> {
     };
     let coordinate = coordinate(change);
     let mut text = format!("{title} at {coordinate}.");
-    for sentence in details(change) {
+    for sentence in details(change, names) {
         text.push(' ');
         text.push_str(&sentence);
     }
@@ -239,8 +246,9 @@ fn coordinate(change: &Change) -> String {
     }
 }
 
-/// `Before: 1; after: 2.` and `Details: ….`, for what the change records.
-fn details(change: &Change) -> Vec<String> {
+/// `Changed: /type.`, `Before: 1; after: 2.` and `Details: ….`, for what the
+/// change records.
+fn details(change: &Change, names: &HashMap<String, String>) -> Vec<String> {
     let Some(details) = change.details.as_object() else {
         return Vec::new();
     };
@@ -254,23 +262,33 @@ fn details(change: &Change) -> Vec<String> {
     if !located {
         sentences.push(format!("Changed: {}.", quote(pointer)));
     }
-    // `structural` facts list hashed entity IDs, which mean nothing to a reader.
-    let values = if details.contains_key("structural") {
-        None
-    } else {
-        let source = details
-            .get("schema_change")
-            .and_then(Value::as_object)
-            .unwrap_or(details);
-        Some((source.get("before"), source.get("after")))
+    let structural = details.get("structural").and_then(Value::as_str);
+    if let Some(part) = structural {
+        sentences.push(format!("Changed: {}.", quote(part)));
+    }
+    let source = details
+        .get("schema_change")
+        .and_then(Value::as_object)
+        .unwrap_or(details);
+    let (before, after) = (source.get("before"), source.get("after"));
+    let values = match structural {
+        // Every other part lists hashed entity IDs, which mean nothing to a
+        // reader: name what they stand for, or leave both sides out.
+        Some(part) if !matches!(part, "name" | "native") => {
+            match (named_ids(before, names), named_ids(after, names)) {
+                (Some(before), Some(after)) => (Some(before), Some(after)),
+                _ => (None, None),
+            }
+        }
+        _ => (before.map(side), after.map(side)),
     };
     match values {
-        Some((Some(before), Some(after))) => {
-            sentences.push(format!("Before: {}; after: {}.", side(before), side(after)))
+        (Some(before), Some(after)) => {
+            sentences.push(format!("Before: {before}; after: {after}."));
         }
-        Some((Some(before), None)) => sentences.push(format!("Before: {}.", side(before))),
-        Some((None, Some(after))) => sentences.push(format!("After: {}.", side(after))),
-        _ => {}
+        (Some(before), None) => sentences.push(format!("Before: {before}.")),
+        (None, Some(after)) => sentences.push(format!("After: {after}.")),
+        (None, None) => {}
     }
     let is_parameter = matches!(
         &change.native,
@@ -282,7 +300,9 @@ fn details(change: &Change) -> Vec<String> {
     let rest: Vec<String> = details
         .iter()
         .filter(|(key, value)| match key.as_str() {
-            "pointer" | "before" | "after" | "schema_change" => false,
+            "pointer" | "before" | "after" | "schema_change" | "structural" => false,
+            // A hashed ID; `old_method` and `old_path` name the operation.
+            "from_operation" => false,
             // Already part of the coordinate.
             "name" | "location" => !is_parameter,
             "component" => !value.is_string(),
@@ -307,6 +327,17 @@ fn side(value: &Value) -> String {
         Some(true) => json_text(value.get("value").unwrap_or(&Value::Null)),
         None => json_text(value),
     }
+}
+
+/// The names behind a list of entity IDs, or `None` if one is not known.
+fn named_ids(ids: Option<&Value>, names: &HashMap<String, String>) -> Option<String> {
+    let mut named = ids?
+        .as_array()?
+        .iter()
+        .map(|id| names.get(id.as_str()?).map(String::as_str))
+        .collect::<Option<Vec<_>>>()?;
+    named.sort_unstable();
+    Some(json_text(&named.into()))
 }
 
 fn json_text(value: &Value) -> String {
@@ -354,11 +385,24 @@ fn inline(text: &str) -> Cow<'_, str> {
 /// `##[name]` anywhere in one. Notices and errors can quote spec text, so later
 /// lines are prefixed and the older form is broken up.
 pub(super) fn log_safe(text: &str) -> String {
-    text.split(['\n', '\r'])
+    let lines = text
+        .trim_end_matches(['\n', '\r'])
+        .replace("\r\n", "\n")
+        .split(['\n', '\r'])
         .map(inline)
         .collect::<Vec<_>>()
-        .join("\n  | ")
-        .replace("##[", "## [")
+        .join("\n  | ");
+    break_commands(&lines, " [")
+}
+
+/// Writes the `[` of a command that a runner obeys anywhere in a log line as
+/// `bracket`: `##[name]` (GitHub, the older form) and `##vso[name]` (Azure
+/// Pipelines). A report printed to stdout is part of that log. The newer
+/// `::name::` counts only at the start of a line, where no format puts text
+/// from a spec.
+fn break_commands(text: &str, bracket: &str) -> String {
+    text.replace("##[", &format!("##{bracket}"))
+        .replace("##vso[", &format!("##vso{bracket}"))
 }
 
 /// The changed operation, type or service a finding belongs to.
@@ -462,6 +506,25 @@ fn openapi_subject(
     }
 }
 
+/// Names the services and types whose IDs the `structural` facts of an OpenAPI
+/// comparison list.
+pub(super) fn openapi_names(
+    old: &ApiDocumentation,
+    new: &ApiDocumentation,
+    changes: &[Change],
+) -> HashMap<String, String> {
+    if !changes
+        .iter()
+        .any(|change| change.details.get("structural").is_some())
+    {
+        return HashMap::new();
+    }
+    [old, new]
+        .into_iter()
+        .flat_map(openapi::service_and_type_names)
+        .collect()
+}
+
 /// Names the operation schemas behind each shared-component fact, from the
 /// OpenAPI diff rows it was built from.
 pub(super) fn openapi_uses(
@@ -531,6 +594,7 @@ mod tests {
             warnings: &[],
             surfaces: None,
             uses: HashMap::new(),
+            names: HashMap::new(),
             old_sha: "",
             new_sha: "",
         };
@@ -553,7 +617,51 @@ mod tests {
             log_safe("vimanam: bad\n::error::x\r::stop-commands::t\u{1b}[31m ##[add-mask]y"),
             "vimanam: bad\n  | ::error::x\n  | ::stop-commands::t\\u{1b}[31m ## [add-mask]y"
         );
+        assert_eq!(log_safe("a ##vso[task.x]y"), "a ##vso [task.x]y");
         assert_eq!(log_safe("plain text"), "plain text");
+    }
+
+    #[test]
+    fn log_lines_end_without_an_empty_continuation() {
+        assert_eq!(log_safe("bad\r\nline 2\n"), "bad\n  | line 2");
+        assert_eq!(log_safe("bad\r\n\n"), "bad");
+    }
+
+    #[test]
+    fn long_details_are_cut() {
+        let mut change = change("vc2_a", Severity::Review, false);
+        let value = "v".repeat(150);
+        change.details = (0..10)
+            .map(|n| (format!("key_{n}"), json!(value)))
+            .collect::<serde_json::Map<_, _>>()
+            .into();
+        let sentences = details(&change, &HashMap::new());
+        assert_eq!(sentences.len(), 1);
+        let text = sentences[0].strip_prefix("Details: ").unwrap();
+        let text = text.strip_suffix("….").expect("a cut list");
+        assert!(text.starts_with("key 0: \"vvv"));
+        assert_eq!(text.chars().count(), MAX_DETAILS);
+    }
+
+    #[test]
+    fn hashed_ids_are_named_or_left_out() {
+        let mut change = change("vc2_a", Severity::Review, false);
+        change.details =
+            json!({"structural": "services", "before": ["ve2_2", "ve2_1"], "after": ["ve2_3"]});
+        let mut names: HashMap<String, String> = [("ve2_1", "a"), ("ve2_2", "b")]
+            .map(|(id, name)| (id.into(), name.into()))
+            .into();
+        assert_eq!(details(&change, &names), ["Changed: services."]);
+        names.insert("ve2_3".into(), "c".into());
+        assert_eq!(
+            details(&change, &names),
+            ["Changed: services.", r#"Before: ["a","b"]; after: ["c"]."#]
+        );
+        change.details = json!({"structural": "name", "before": "p.M.a", "after": "p.M.b"});
+        assert_eq!(
+            details(&change, &HashMap::new()),
+            ["Changed: name.", r#"Before: "p.M.a"; after: "p.M.b"."#]
+        );
     }
 
     #[test]

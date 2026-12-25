@@ -161,6 +161,7 @@ fn unescape_xml(text: &str) -> String {
             "#9" => "\t",
             "#10" => "\n",
             "#13" => "\r",
+            "#91" => "[",
             other => panic!("unknown entity {other:?}"),
         });
         out.push_str(rest);
@@ -323,7 +324,15 @@ fn sarif_is_valid_and_has_one_result_per_change_id() {
             })
             .collect();
         assert!(rules.is_sorted_by(|a, b| a < b), "{rules:?}");
+        let properties = &log["runs"][0]["properties"];
+        assert_ne!(doc["old"]["file_sha256"], doc["new"]["file_sha256"]);
+        assert_eq!(properties["oldFileSha256"], doc["old"]["file_sha256"]);
+        assert_eq!(properties["newFileSha256"], doc["new"]["file_sha256"]);
         for (result, change) in results.iter().zip(changes) {
+            assert_eq!(
+                result["properties"].get("sameEditAs"),
+                change.get("same_edit_as")
+            );
             let id = &change["id"];
             assert_eq!(result["ruleId"], change["native_kind"]);
             assert_eq!(
@@ -347,6 +356,33 @@ fn sarif_is_valid_and_has_one_result_per_change_id() {
             assert!(text.contains(id.as_str().unwrap()));
             assert_eq!(result["suppressions"], json!([]));
         }
+    }
+}
+
+/// Every message of a comparison: SARIF, annotations, then JUnit.
+fn messages(old: &str, new: &str) -> [Vec<String>; 3] {
+    let sarif = sarif(old, new, &[]);
+    let sarif = results(&sarif).iter();
+    let github = github(old, new, &[]).into_iter();
+    let junit = junit(old, new, &[]);
+    let junit = junit.children.iter().flat_map(|case| &case.children);
+    [
+        sarif
+            .map(|r| r["message"]["text"].as_str().unwrap().to_string())
+            .collect(),
+        github.map(|a| a.message).collect(),
+        junit
+            .flat_map(|child| child.text.lines().map(str::to_string))
+            .collect(),
+    ]
+}
+
+fn assert_every_format_says(old: &str, new: &str, wanted: &str) {
+    for messages in messages(old, new) {
+        assert!(
+            messages.iter().any(|text| text.contains(wanted)),
+            "{wanted}: {messages:#?}"
+        );
     }
 }
 
@@ -501,6 +537,56 @@ fn protobuf_cases_are_named_after_the_message() {
 }
 
 #[test]
+fn protobuf_messages_name_the_changed_part_and_both_values() {
+    let dir = TempDir::new().unwrap();
+    let write = |name: &str, field: &str| {
+        let path = dir.path().join(name);
+        let text = format!("syntax = \"proto3\";\npackage p;\nmessage M {{ string {field}; }}\n");
+        fs::write(&path, text).unwrap();
+        path.to_str().unwrap().to_string()
+    };
+    let old = write("old.proto", "name = 2");
+    let renamed = write("renamed.proto", "title = 2 [json_name=\"name\"]");
+    assert_every_format_says(
+        &old,
+        &renamed,
+        "at p.M.name #2. Changed: name. Before: \"p.M.name\"; after: \"p.M.title\".",
+    );
+    let json_name = write("json.proto", "name = 2 [json_name=\"other\"]");
+    assert_every_format_says(
+        &old,
+        &json_name,
+        "at p.M.name #2. Changed: /json_name. Before: \"name\"; after: \"other\".",
+    );
+}
+
+#[test]
+fn openapi_messages_have_names_instead_of_entity_ids() {
+    let dir = TempDir::new().unwrap();
+    let spec = |path: &str, tags: &[&str], target: &str| {
+        let operation = json!({"operationId": "getA", "tags": tags,
+            "responses": {"200": {"description": "ok"}}});
+        json!({"openapi": "3.0.0", "info": {"title": "t", "version": "1"},
+            "paths": {path: {"get": operation}},
+            "components": {"schemas": {"Cat": {"type": "object"}, "Dog/s": {"type": "object"},
+                "Box": {"type": "object", "properties": {
+                    "pet": {"$ref": format!("#/components/schemas/{target}")}}}}}})
+    };
+    let old = write_spec(&dir, "old.json", &spec("/v1/a", &["pets", "cats"], "Cat"));
+    let new = write_spec(&dir, "new.json", &spec("/v2/a", &["dogs"], "Dog~1s"));
+    for wanted in [
+        "at GET /v2/a. Changed: services. Before: [\"cats\",\"pets\"]; after: [\"dogs\"].",
+        "at /types/Box. Changed: references. Before: [\"Cat\"]; after: [\"Dog/s\"].",
+        "at GET /v2/a. Details: old method: \"GET\"; old path: \"/v1/a\"; matched by: \"operation_id\".",
+    ] {
+        assert_every_format_says(&old, &new, wanted);
+    }
+    for text in messages(&old, &new).concat() {
+        assert!(!text.contains("ve2_"), "{text}");
+    }
+}
+
+#[test]
 fn exit_codes_match_json_and_do_not_depend_on_the_format() {
     for (old, new) in PAIRS {
         for gate in [&[][..], &["--fail-on-breaking"][..]] {
@@ -596,6 +682,47 @@ fn accepted_changes_are_shown_but_do_not_fail() {
                 assert!(skipped.text.contains("Accepted: agreed with <clients>."));
             }
         }
+    }
+}
+
+#[test]
+fn an_accepted_non_breaking_change_gets_no_notice() {
+    let dir = TempDir::new().unwrap();
+    let doc = json_doc(DIFF_OLD, DIFF_NEW, &[]);
+    let all = ids(&doc, |_| true);
+    let all: Vec<&str> = all.iter().map(String::as_str).collect();
+    let accept = accept_file(&dir, &all);
+    let args = ["--accept", accept.as_str()];
+    let quiet = ids(&doc, |c| c["severity"] == "non_breaking");
+    assert!(!quiet.is_empty());
+    let found = github(DIFF_OLD, DIFF_NEW, &args);
+    assert_eq!(found.len(), all.len() - quiet.len());
+    assert!(found.iter().all(|a| a.command == "notice"));
+    for id in &quiet {
+        assert!(found.iter().all(|a| !a.message.contains(id.as_str())));
+    }
+}
+
+#[test]
+fn a_failed_case_lists_what_blocks_first() {
+    let dir = TempDir::new().unwrap();
+    let doc = json_doc(DIFF_OLD, DIFF_NEW, &[]);
+    let both = ids(&doc, |c| {
+        let native = &c["native"];
+        c["severity"] == "breaking"
+            && native["method"] == "GET"
+            && native["path"] == "/widgets/{id}"
+    });
+    assert_eq!(both.len(), 2);
+    // Whichever of the two comes first in the report.
+    for accepted in 0..2 {
+        let accept = accept_file(&dir, &[&both[accepted]]);
+        let suite = junit(DIFF_OLD, DIFF_NEW, &["--accept", accept.as_str()]);
+        let failure = case(&suite, "openapi.operation", "GET /widgets/{id}").child("failure");
+        let lines: Vec<&str> = failure.unwrap().text.lines().collect();
+        assert_eq!(lines[0], "1 of 2 changes breaking");
+        assert!(lines[1].contains(&both[1 - accepted]), "{lines:#?}");
+        assert!(lines[2].contains(&both[accepted]), "{lines:#?}");
     }
 }
 
@@ -784,6 +911,55 @@ fn spec_text_cannot_inject_commands_or_markup() {
 }
 
 #[test]
+fn a_report_on_stdout_has_no_older_runner_command() {
+    let dir = TempDir::new().unwrap();
+    let path = "/a##[add-mask]zz##vso[task.x]y";
+    let spec = |paths: Value| {
+        json!({"openapi": "3.0.0", "paths": paths,
+        "info": {"title": "t", "version": "1"}})
+    };
+    let operation = json!({"get": {"responses": {"200": {"description": "ok"}}}});
+    let old = write_spec(&dir, "old.json", &spec(json!({path: operation})));
+    let new = write_spec(&dir, "new.json", &spec(json!({})));
+    let doc = json_doc(&old, &new, &[]);
+    let id = ids(&doc, |c| c["native_kind"] == "endpoint_removed");
+    let accept = dir.path().join("accept.toml");
+    fs::write(
+        &accept,
+        format!(
+            "[[accept]]\nid = \"{}\"\nreason = \"\"\"x\n::error::##[debug]y\"\"\"\n",
+            id[0]
+        ),
+    )
+    .unwrap();
+    let args = ["--accept", accept.to_str().unwrap()];
+    for format in ["sarif", "junit"] {
+        let log = stdout(&old, &new, &[&args[..], &["--format", format]].concat());
+        assert_eq!(annotations(&log), [], "{log}");
+        assert!(!log.contains("##vso["), "{log}");
+    }
+    // The parsed values are the ones from the spec.
+    let log = sarif(&old, &new, &args);
+    let removed = results(&log)
+        .iter()
+        .find(|r| r["ruleId"] == "endpoint_removed")
+        .unwrap();
+    let name = format!("GET {path}");
+    assert!(removed["message"]["text"].as_str().unwrap().contains(&name));
+    assert_eq!(
+        removed["locations"][0]["logicalLocations"][0]["fullyQualifiedName"],
+        name
+    );
+    assert_eq!(
+        removed["suppressions"][0]["justification"],
+        "x\n::error::##[debug]y"
+    );
+    let suite = junit(&old, &new, &args);
+    let skipped = case(&suite, "openapi.operation", &name).child("skipped");
+    assert!(skipped.unwrap().text.contains(&name));
+}
+
+#[test]
 fn errors_that_quote_the_input_cannot_inject_commands() {
     let dir = TempDir::new().unwrap();
     let name = "a\n::error::x ##[error]y.json";
@@ -860,6 +1036,12 @@ fn an_unparsed_definition_warns_in_every_format() {
     {
         assert_eq!(notification["message"]["text"], warning["message"]);
         assert_eq!(notification["properties"]["spec"], warning["spec"]);
+        // Only the new file is in the checkout.
+        let location = &notification["locations"][0]["physicalLocation"]["artifactLocation"];
+        match warning["spec"].as_str().unwrap() {
+            "new" => assert!(location["uri"].as_str().unwrap().ends_with("/new.json")),
+            _ => assert_eq!(notification.get("locations"), None),
+        }
     }
     assert_eq!(
         run["tool"]["driver"]["notifications"][0]["id"],
