@@ -1,0 +1,26 @@
+name: tmp skipped ancestor (removed before merge)
+on:
+  pull_request:
+    paths: ['.github/workflows/tmp-skip*.yml']
+permissions: {}
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    steps: [{run: echo host}]
+  homebrew:
+    needs: host
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    steps: [{run: echo homebrew}]
+  announce:
+    needs: [host, homebrew]
+    if: ${{ always() && needs.host.result == 'success' }}
+    runs-on: ubuntu-24.04
+    steps: [{run: echo announce}]
+  without-condition:
+    needs: [host, announce]
+    uses: ./.github/workflows/tmp-skip-callee.yml
+  with-condition:
+    needs: [host, announce]
+    if: ${{ !cancelled() && needs.announce.result == 'success' }}
+    uses: ./.github/workflows/tmp-skip-callee.yml

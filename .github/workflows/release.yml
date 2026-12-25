@@ -370,3 +370,18 @@ jobs:
         with:
           persist-credentials: false
           submodules: recursive
+
+  custom-container-image:
+    needs:
+      - plan
+      - announce
+    if: ${{ !cancelled() && needs.announce.result == 'success' }}
+    uses: ./.github/workflows/container-image.yml
+    with:
+      plan: ${{ needs.plan.outputs.val }}
+    secrets: inherit
+    permissions:
+      "attestations": "write"
+      "contents": "write"
+      "id-token": "write"
+      "packages": "write"

@@ -20,7 +20,10 @@ pr-run-mode = "skip"
 installers = ["shell", "powershell", "homebrew"]
 # Publish the Homebrew formula to a self-hosted tap on each release
 publish-jobs = ["homebrew", "./publish-crate"]
-github-custom-job-permissions = { "publish-crate" = { contents = "read" } }
+# Build, sign and publish the container image once everything above is done
+post-announce-jobs = ["./container-image"]
+# container-image's own jobs each take only the part of this they need.
+github-custom-job-permissions = { "publish-crate" = { contents = "read" }, "container-image" = { contents = "write", packages = "write", id-token = "write", attestations = "write" } }
 # Tap repo that receives the generated formula (-> `brew install noemaforge/tap/vimanam`)
 tap = "noemaforge/homebrew-tap"
 formula = "vimanam"
