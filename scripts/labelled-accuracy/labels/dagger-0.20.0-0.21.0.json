@@ -491,5 +491,402 @@
    "label": "non-breaking",
    "reason": "New directive on definitions."
   }
- ]
+ ],
+ "ids": {
+  "vc2_0070a07e2861f0c971ea6c42e425693f6bb37fd082e35ca535830c870faf91f2": {
+   "covers": [
+    "Query.cacheVolume(source:)"
+   ]
+  },
+  "vc2_00dd3143b96bff83fa68e7ec971ea00c8f81fd55f7b3652fbfe7dc98754b1c96": {
+   "covers": [
+    "Query.loadUpFromID"
+   ]
+  },
+  "vc2_01327de28c6f90ace66c246f76ab39c2f9b285077d1fe26648529f2a3f24516c": {
+   "covers": [
+    "UpGroupID"
+   ]
+  },
+  "vc2_01956d517d0acdee96e199df1b90e1e98ff2d2c5fae7ac35494f404d4f0d5085": {
+   "covers": [
+    "Workspace.initialized"
+   ]
+  },
+  "vc2_044d34e610c1e0bf654757bb1b8e3432c0ad09a800a65c5ff62be14d81faa1c2": {
+   "covers": [
+    "Env.withDiffStatInput"
+   ]
+  },
+  "vc2_06d2cf2d7c935803bbe1a9c5dbf6b70043d20729db5d8d537242838de3410e3c": {
+   "covers": [
+    "EngineCacheEntry.recordTypes"
+   ]
+  },
+  "vc2_0796606b3f98a3ea37a2135698f51643a7eb005d1824710599f922b93898d4d1": {
+   "covers": [
+    "Workspace.address"
+   ]
+  },
+  "vc2_09686aab37b845984e8f3c1754421c52decfc81e03fbebaa7f2b2889a2610610": {
+   "covers": [
+    "Workspace.services"
+   ]
+  },
+  "vc2_0ec38ad89dde09af20fef16d108355968e8c3897588adb33d6db97fb1e9c39da": {
+   "covers": [
+    "Container.withDockerHealthcheck"
+   ]
+  },
+  "vc2_13cecbff942158f8a0731e96e107b1c9c6ca45abfcc5f41a1a63a6d34831895d": {
+   "covers": [
+    "Module.checks(noGenerate:)"
+   ]
+  },
+  "vc2_159ffcae18d529ce1f674623f72b8321f6b877c931cf9a02b885b05abd1e81e0": {
+   "covers": [
+    "Binding.asUp"
+   ]
+  },
+  "vc2_1882a6bca6ef9946927950ec4f4250b13b7d9d64d8b95fcf99a87763d9d09d4d": {
+   "covers": [
+    "DiffStatID"
+   ]
+  },
+  "vc2_25395e6d3f76938cb438142f7abb7d2788cc782b19d152c1c98893131d4ee345": {
+   "covers": [
+    "UpGroup"
+   ]
+  },
+  "vc2_28642cdf324be1b2ab41b777c005f62bc90df6ed51a47a256cdbd17436f9455d": {
+   "covers": [
+    "TypeDef.name"
+   ]
+  },
+  "vc2_29857c89e66cf25e608a5b0bf0bd81c5c529b6f4937ff979a3301ccfc9aa5e8e": {
+   "covers": [
+    "QueryID"
+   ]
+  },
+  "vc2_2c31b32701828fd5a4a4f581de85ae331081d9d5b3e823b53612f8178fea75a9": {
+   "covers": [
+    "Query.loadUpGroupFromID"
+   ]
+  },
+  "vc2_306cd1ef13f34fce1e4168bbb7731ceee3a27dde11fa533bdef40f7a7de28f86": {
+   "covers": [
+    "Query.currentWorkspace(skipMigrationCheck:)"
+   ]
+  },
+  "vc2_338b255134efa67835f51ae31d2612879e252bacdef4dac7efdf62e272900eb7": {
+   "covers": [
+    "Binding.asHTTPState"
+   ]
+  },
+  "vc2_3847219a7c28ffe59f29ebbcced3f93472226f12b2b0ad37909a79813f782820": {
+   "covers": [
+    "ClientFilesyncMirrorID"
+   ]
+  },
+  "vc2_39c8dfe9f7b00439e3661d41cba1387a1050be7b37072a4fbe3d55a1ebe0cae5": {
+   "covers": [
+    "EngineCacheEntry.dagqlCall"
+   ]
+  },
+  "vc2_3acebc7cca1df951cb1d593cb5f7b66fd5d07bb7662f5ca2c25feadbe873cec6": {
+   "covers": [
+    "Module.serve(entrypoint:)"
+   ]
+  },
+  "vc2_3b749cda60cf4efbb83ca66336837a420960bdaa6e7fb3f3b872ceb7731fd157": {
+   "covers": [
+    "Env.checks(noGenerate:)"
+   ]
+  },
+  "vc2_3d937a545d691fad21cb52c7a6d37f3e349a6c34326bbb07b0bdaefc10a36871": {
+   "covers": [
+    "Workspace.hasConfig"
+   ]
+  },
+  "vc2_489ce5ff78ee834b141aed038cc91f97f26f977398f1786d67ab845e3167d989": {
+   "covers": [
+    "Workspace.generators"
+   ]
+  },
+  "vc2_4bdf966a928a673b2297676f9fe2ce7d2e9adb9a695d80bed184a61d7f6c2087": {
+   "covers": [
+    "HTTPState"
+   ]
+  },
+  "vc2_5a399338b0cb24c4cade6f75218d0911bb5a997036ae8d63c630a85b7a4325fc": {
+   "covers": [
+    "Up"
+   ]
+  },
+  "vc2_5b7bae3ac2f2b822cf9d488d69ffa8069a3b3d15facbe1417796c3fd7dc338ab": {
+   "covers": [
+    "UpID"
+   ]
+  },
+  "vc2_5d8349085fcdcdaedfe039b67be074a956967171302ec7774c6534964b0d3e29": {
+   "covers": [
+    "Query.http(checksum:)"
+   ]
+  },
+  "vc2_611b55f34764fc0ff22226c537b43a995e95c55961c1054f408a74a8ce6ff9c2": {
+   "covers": [
+    "Query.loadClientFilesyncMirrorFromID"
+   ]
+  },
+  "vc2_617808fa87ef8d0cda6d713d04e04c6f4c5a663324a0f164b833e8c462ba8e57": {
+   "covers": [
+    "Query.cacheVolume(sharing:)"
+   ]
+  },
+  "vc2_62b210d82408dc4c3ddbed23bf1fa67be658cf7d6a610e1d1a57f0ebc501a159": {
+   "covers": [
+    "Query.currentTypeDefs(returnAllTypes:)"
+   ]
+  },
+  "vc2_68bcb4e6273663da8581dfe604d808fa19d97178809c7cdea43cf04def9e38a5": {
+   "covers": [
+    "Binding.asDiffStat"
+   ]
+  },
+  "vc2_6bb3a3142b00b9919a896406aa2cd91fa59bd002d0bd6859cbd78c5766368fd2": {
+   "covers": [
+    "CheckGroup.run(failFast:)"
+   ]
+  },
+  "vc2_6e0f552cac752e89417bbc24c900b58d06a34b655f4c7ea9d37354676173ada6": {
+   "covers": [
+    "Module.runtime#type"
+   ]
+  },
+  "vc2_755c9b71559c4952c8c8e86e269d3a297d4986e3b9c558119c8253e10ad7bb78": {
+   "covers": [
+    "Query.cacheVolume(owner:)"
+   ]
+  },
+  "vc2_78ee709d1d8712b4431fa458e5391f2503a091375c4bc0a396c81c7cc2e522de": {
+   "covers": [
+    "RemoteGitMirrorID"
+   ]
+  },
+  "vc2_7a4f57b14b55a6fd2ab8e3363ea0be8996961ff0ddd76ebf2407711f2bea1eed": {
+   "covers": [
+    "Query.currentTypeDefs(hideCore:)"
+   ]
+  },
+  "vc2_7d515c6428593d80df0783d0219dcd36e9e577c7c4e2983a87492c06b1f84f6b": {
+   "covers": [
+    "Env.withUpGroupOutput"
+   ]
+  },
+  "vc2_8154e02b051222f5321def3638e98bbfe519c2b8c0a5581d8f9c209afb02ad1d": {
+   "covers": [
+    "Workspace.path"
+   ]
+  },
+  "vc2_82a3f7c76eb3e1d2ff3e6d584bd409ed953d58f706e87659be89ca1e04285e51": {
+   "covers": [
+    "Workspace.checks"
+   ]
+  },
+  "vc2_83d5461b3d241e97fe652d0aec4ab68686b3f70f419a995e00831f280f2412d7": {
+   "covers": [
+    "Binding.asUpGroup"
+   ]
+  },
+  "vc2_919d9326c5c8b17c69a24eb1def98e18e249c113010c145c5820caaca122ae59": {
+   "covers": [
+    "Workspace.configPath"
+   ]
+  },
+  "vc2_93725647ca9bedf48bd242c1d5c8989de2b463fa199ebe580f088258b3d5623b": {
+   "covers": [
+    "Check.checkType"
+   ]
+  },
+  "vc2_941c4ce892f498135fab029b33bc9e89f035775c9451b7273484f0f6fa85ef2c": {
+   "covers": [
+    "Query.changeset"
+   ]
+  },
+  "vc2_967661b9d076560a2c4154d8d60b488262808c458723b1d75844566fb206cfff": {
+   "covers": [
+    "Container.withoutDockerHealthcheck"
+   ]
+  },
+  "vc2_990b6feddb5f64d7ca9856cc5aa648fe94258788cb0a33c25995b35edc157f0a": {
+   "covers": [
+    "HTTPStateID"
+   ]
+  },
+  "vc2_9fe4343b3705eb2704085f09b02f29dff24e17d9ab4a65db22fcf9971bc4b6f6": {
+   "covers": [
+    "Changeset.diffStats"
+   ]
+  },
+  "vc2_a0f09ddf4e196c3459130a9689f131a7154e10c249c43ae8fdbd0f29b23b5908": {
+   "covers": [
+    "ClientFilesyncMirror"
+   ]
+  },
+  "vc2_a33ae0538bc812eb6139107910a7e69185e3e813a7a582fd19d601e33ace6928": {
+   "covers": [
+    "GitRef.tree(includeTags:)"
+   ]
+  },
+  "vc2_a4949f11691d35ee1183ad2efeaf15f8b023624ae1f5ef29bbe8cd1c82de3981": {
+   "covers": [
+    "Query.loadHealthcheckConfigFromID"
+   ]
+  },
+  "vc2_a5ef9c89b3be9a75ce8b98272f9bc80b76dd6038533878201986d7a4b26f741f": {
+   "covers": [
+    "DiffStat"
+   ]
+  },
+  "vc2_a9fe423cab1fd0b20faa927d3d67e7ab92f91a7534a1a0cacd6104be2f778392": {
+   "covers": [
+    "Module.services"
+   ]
+  },
+  "vc2_ae2a6858a0f47f8dbfb822ae4c7ae4e6f279e6e353c7a5389cba87a10c777d61": {
+   "covers": [
+    "Query.loadQueryFromID"
+   ]
+  },
+  "vc2_af30cbddb584b52fb0a5138063c0cff0bfa3e15f9815fa39a579039a25966fa8": {
+   "covers": [
+    "Function.withUp"
+   ]
+  },
+  "vc2_b02dc24755c57a966a7666b19296166baae8b0e6e8390729954c8d46e59ec25b": {
+   "covers": [
+    "Container.withDirectory(permissions:)"
+   ]
+  },
+  "vc2_b5014e8f71a6a91c10c9bd97bc7f08d24edf6c2ce248caff62e9b1760cdddcaf": {
+   "covers": [
+    "Container.dockerHealthcheck"
+   ]
+  },
+  "vc2_bba0cc83b342cc2c19e77512e8682eeb7a90cc43f71396f91338517b5f9d37fd": {
+   "covers": [
+    "Workspace.root"
+   ]
+  },
+  "vc2_c1f0ce0a3757b6efb0f71ebfb61e46b98d81971ab9402fd7fa160d54be047a81": {
+   "covers": [
+    "ModuleSource.generatedContextChangeset"
+   ]
+  },
+  "vc2_c5e918ba9cdb9589b97b6ac11a22519e1356b9aa8dec55afe555ccd6a5ddbb66": {
+   "covers": [
+    "Workspace.update"
+   ]
+  },
+  "vc2_c6ee07cf5458d48b4fe82eaed948d4aea193e5494dd7dc88d0505bde5fa25bd5": {
+   "covers": [
+    "Query.loadRemoteGitMirrorFromID"
+   ]
+  },
+  "vc2_c72260a9ed0c1c703cc2cc929542317241d2fc5662c5195a3aeffebc6301e1ae": {
+   "covers": [
+    "Env.withHTTPStateOutput"
+   ]
+  },
+  "vc2_cd235ffbb803791a25cf4446ea1c3147b43ab17ed7c92f9b71e8f989c242061f": {
+   "covers": [
+    "Function.sourceModuleName"
+   ]
+  },
+  "vc2_cd98fd7478bdb92d88d11dadef77b56026210cb9b3b6689335d88e762e9a2421": {
+   "covers": [
+    "@cache"
+   ]
+  },
+  "vc2_d260ffc236df178b31df56558bf75e6186f067f1d50576a4742064514fb7ef4e": {
+   "covers": [
+    "Query.id"
+   ]
+  },
+  "vc2_d8068cf11f249f8d18e06da5ff72ede05776751aa5765893b76258ac05ee5473": {
+   "covers": [
+    "Env.services"
+   ]
+  },
+  "vc2_d839c6510b25a43f3819f38918b931f9243bdeb566ce423db7c337992cc4a171": {
+   "covers": [
+    "Env.withUpInput"
+   ]
+  },
+  "vc2_da35eaa17f2a840bea3dfe4b7e38761088aa2de9ffbb3a1b9666861a7bfa1a57": {
+   "covers": [
+    "DiffStatKind"
+   ]
+  },
+  "vc2_dae91de3a568d425993d09f02fb8d103f6c953791e899a735d1b85ee1d9a60fa": {
+   "covers": [
+    "@up"
+   ]
+  },
+  "vc2_df86a4aa51d7a36406104801d10521ff30703bbf3dbb3925d46399331d351403": {
+   "covers": [
+    "Env.withDiffStatOutput"
+   ]
+  },
+  "vc2_e248d565bf054b1a95c23a0c8c3c056770d8c46e4aaa6e2739db031198599361": {
+   "covers": [
+    "RemoteGitMirror"
+   ]
+  },
+  "vc2_e42646f1d891c6fc818dc14c0c6e9a4f65e153c6c0f8544338305c0421ca376f": {
+   "covers": [
+    "Container.withMountedDirectory(readOnly:)"
+   ]
+  },
+  "vc2_e98517758a7081abc7f2f748c45240854186f32e075e7c35d9d4cb13d5b1f5f7": {
+   "covers": [
+    "Directory.withDirectory(permissions:)"
+   ]
+  },
+  "vc2_ea2ca2f20b8f8e40597d5165d7eecf6eed1faaef68b829e6768c19bebca9cd79": {
+   "covers": [
+    "HealthcheckConfig"
+   ]
+  },
+  "vc2_eae400c1e9556f1e42dc6acfc4ccd82e7289e75ec10d0cbcb4d27b371919270e": {
+   "covers": [
+    "Env.withUpOutput"
+   ]
+  },
+  "vc2_ef33347f376906ee8aa9d5d5652de38272245bd508ef15fe694127ae1c0a0c72": {
+   "covers": [
+    "Env.withUpGroupInput"
+   ]
+  },
+  "vc2_f7ab43bf590ffc2c475c821ac3d3e9fa8defc353ff96357b4fed6660822a7f2f": {
+   "covers": [
+    "HealthcheckConfigID"
+   ]
+  },
+  "vc2_fa117f270525f2073eb4d9315880ae760f9318c86a00ca509dac4dbf4f33432f": {
+   "covers": [
+    "Query.loadDiffStatFromID"
+   ]
+  },
+  "vc2_fd875b04091cb196f2973f76464aa610fa1878eba3cb8935c8e882ce9cbb2982": {
+   "covers": [
+    "Query.loadHTTPStateFromID"
+   ]
+  },
+  "vc2_fd90a92f58184c0fdf07880d183f3bb589f1f8fbbd494ecb74ea8ca8f8a9a1fd": {
+   "covers": [
+    "Env.withHTTPStateInput"
+   ]
+  }
+ }
 }

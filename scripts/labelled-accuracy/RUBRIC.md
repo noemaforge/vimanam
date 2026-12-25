@@ -174,6 +174,19 @@ entry names the rule (`R...`, listed in the labels file with its wording), and a
 sample is checked one by one. The results report how many labels were made this
 way and how many of those were checked individually.
 
+## From changes to change IDs
+
+Vimanam's v2 JSON often describes one edit in several records: one for the use,
+one for the named type, one for each side of a rename. The `ids` map in each
+labels file ties every `vc2_` ID to the changes that the record is about. The
+match uses names and pointers only (`match.py`), and the tie was made and
+committed with severities hidden. A record takes the strictest label of the
+changes it covers.
+
+Some records have no change of their own to point to. They get a fixed label from
+the `derived` rules (`D1` to `D7`) in `labels/rules.json`. These were written
+before the first score.
+
 ## Changes after scoring
 
 None yet.

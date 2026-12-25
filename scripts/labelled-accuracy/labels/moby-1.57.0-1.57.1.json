@@ -42,5 +42,47 @@
    "label": "non-breaking",
    "checked": true
   }
- ]
+ ],
+ "ids": {
+  "vc2_130f05830df561fae74c4e95a3dcb519964e1abc7e9f7ad95b65a15d58aecab4": {
+   "covers": [
+    "Service@response/properties/PreviousSpec"
+   ]
+  },
+  "vc2_1b0ec5fa22585ed690bd752f2ac58a87bc3befb8729eb9a370f2c8d466e5a825": {
+   "covers": [
+    "Service@response/properties/UpdateStatus/properties/State/enum/rollback_started"
+   ]
+  },
+  "vc2_2176ff4615b46ea1b7e8667d7c004c2a0ea6ea871c926c798d288013c34c97f6": {
+   "covers": [
+    "Service@response/properties/UpdateStatus/properties/State/enum/rollback_completed"
+   ]
+  },
+  "vc2_5dd2d079c4b98c7566734e7ab6c1ffc6c81e9a5e2f7caebaeb6d1c282fbf3550": {
+   "covers": [
+    "Service@response/properties/UpdateStatus/properties/State/enum/rollback_completed"
+   ]
+  },
+  "vc2_95da024e89720d6a51f493a72e2b44cffc758e97b24adae0577888eca5d92c4a": {
+   "covers": [
+    "Service@response/properties/PreviousSpec"
+   ]
+  },
+  "vc2_a2e0081be6de15a99dfe4d04cdc720ffdeae9b0d6969b3f81d759e3e200548ee": {
+   "covers": [
+    "Service@response/properties/UpdateStatus/properties/State/enum/rollback_paused"
+   ]
+  },
+  "vc2_b0778a0b06e24d975dd664a0e6afcce6503299e7a76312f973a4b1f9fa2d76a4": {
+   "covers": [
+    "Service@response/properties/UpdateStatus/properties/State/enum/rollback_paused"
+   ]
+  },
+  "vc2_fb643b7d8a4cd5516721bb144623765f7b1ce5c36e46d87df7ff27155f9e013a": {
+   "covers": [
+    "Service@response/properties/UpdateStatus/properties/State/enum/rollback_started"
+   ]
+  }
+ }
 }

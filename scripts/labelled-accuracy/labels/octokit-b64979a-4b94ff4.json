@@ -110,5 +110,92 @@
    "label": "non-breaking",
    "checked": true
   }
- ]
+ ],
+ "ids": {
+  "vc2_0c4ea3a2dff24d6a3b9d87a36dd1ab8d5f9d1fa0a2866a2ddc39aba156f67d9e": {
+   "covers": [
+    "EnterpriseMemberInvitation"
+   ]
+  },
+  "vc2_0dd2f8d79e5e72ad0a8541a86b1917b7ea8de9358d644aaee4a53fc2a555c8a9": {
+   "covers": [
+    "CancelEnterpriseMemberInvitationPayload"
+   ]
+  },
+  "vc2_1fd00a0e49677f175fdb8e6284bbd7a997b34c2aaf5803380f252304f69160a5": {
+   "covers": [
+    "EnterpriseMemberInvitationOrderField"
+   ]
+  },
+  "vc2_4d71f4f9311a356015f456dbf0ae4b688638d946093ad24fc8a6a76c9649e9ef": {
+   "covers": [
+    "EnterpriseMemberInvitationOrder"
+   ]
+  },
+  "vc2_56dae52e09e147e92bf9abcde0cac28bb07980e4c16e783a7538cb4b1d95965b": {
+   "covers": [
+    "Mutation.inviteEnterpriseMember"
+   ]
+  },
+  "vc2_5f5fa5e4915912b49019aa1c6a6873604f501400e660802c223bf8d3c708c3fc": {
+   "covers": [
+    "InviteEnterpriseMemberPayload"
+   ]
+  },
+  "vc2_a35f4dcfc8bb88d67302cf8571fcbb415240228a41fc53fab07a02e8bea23c9f": {
+   "covers": [
+    "AcceptEnterpriseMemberInvitationInput"
+   ]
+  },
+  "vc2_a4dc017e97cdd16803f703575f7157e7d8142d812f8d2aaf621013e0c1a2ff8c": {
+   "covers": [
+    "EnterpriseMemberInvitationConnection"
+   ]
+  },
+  "vc2_a5d51a385a565d9c6601cb91fa332babe49bd8893ba8f73d4a3a0d9fd9cfad13": {
+   "covers": [
+    "Mutation.acceptEnterpriseMemberInvitation"
+   ]
+  },
+  "vc2_ab7f81f1c35d2fd47af062c6146b3d83ef3f81d4df0269e06cc84d129440b0dd": {
+   "covers": [
+    "AcceptEnterpriseMemberInvitationPayload"
+   ]
+  },
+  "vc2_ad68a00ae0a4609309cb467d254e9d61f789ee107042c8ed5d7668d06de78ec0": {
+   "covers": [
+    "Query.enterpriseMemberInvitationByToken"
+   ]
+  },
+  "vc2_adb85cab7c4eb541a32556996e722b79865ac0cdb0658330e0348f5119a45312": {
+   "covers": [
+    "EnterpriseOwnerInfo.pendingUnaffiliatedMemberInvitations"
+   ]
+  },
+  "vc2_b7018ee1a089735bbaf59c377fd9c324edea2836c6dc97c05153840678cedcc2": {
+   "covers": [
+    "Mutation.cancelEnterpriseMemberInvitation"
+   ]
+  },
+  "vc2_ba0762d5345b15083d7c1be5756d4822c2329b148958087fdd2cb1a821c6fd69": {
+   "covers": [
+    "Query.enterpriseMemberInvitation"
+   ]
+  },
+  "vc2_d2fb50dd5ec9a188391bd14882b159c21b7455bbef70f759e6865d2ddc9eeba8": {
+   "covers": [
+    "EnterpriseMemberInvitationEdge"
+   ]
+  },
+  "vc2_d46ef29f858507e91acdf335a819e885ab266c726b06f1b51e93d2e3b5025a80": {
+   "covers": [
+    "InviteEnterpriseMemberInput"
+   ]
+  },
+  "vc2_faf4b5f7b9da5dbfe03b29f10216f3ddc991d50348c4468ade0a84ae3e9bbd19": {
+   "covers": [
+    "CancelEnterpriseMemberInvitationInput"
+   ]
+  }
+ }
 }

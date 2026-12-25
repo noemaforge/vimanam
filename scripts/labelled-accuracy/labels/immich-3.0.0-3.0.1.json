@@ -16,5 +16,57 @@
    "label": "non-breaking",
    "checked": true
   }
- ]
+ ],
+ "ids": {
+  "vc2_369645018621fc38868be3e7ceb948ebe6b63a27d4f6de66cfc29fb208cbdff7": {
+   "covers": [
+    "UserPreferencesResponseDto@response/properties/recentlyAdded"
+   ]
+  },
+  "vc2_56585b8c6047bd76531dd7d5bd2215c0229a73ef58290fa69b336955238a97cd": {
+   "covers": [
+    "UserPreferencesResponseDto@response/properties/recentlyAdded"
+   ]
+  },
+  "vc2_63eda92e0ae99f616878d26edaec9f9b3cc7c7c59a2344a0d250f2f8f96775ab": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_70d963dc9f4bd4201ca5d86a901cd476cdcf10585af40f9e65526ce8dcb58cde": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_72f1d1ce94c998cb4a663e7ed1c9a75cd23e607a6ab61f589cfcc82b769b4969": {
+   "covers": [
+    "UserPreferencesUpdateDto@request/properties/recentlyAdded"
+   ]
+  },
+  "vc2_8adffff4eb1ea41d57cb9e0a94921ddb15e51f3a0dc16beb502bf0f62f36700e": {
+   "covers": [
+    "UserPreferencesResponseDto@response/properties/recentlyAdded"
+   ]
+  },
+  "vc2_c70a407fd638ab4749f6afe9071e9ead1fd0d4142d87d752eb2e98a05cf21cea": {
+   "covers": [
+    "UserPreferencesUpdateDto@request/properties/recentlyAdded"
+   ]
+  },
+  "vc2_dc0c332938be2bf4ef3a04100cc389d2d233e119e815c8b4beb2d9aebe7b9884": {
+   "covers": [
+    "UserPreferencesResponseDto@response/properties/recentlyAdded"
+   ]
+  },
+  "vc2_f17b94b64e3b172a0299b070adbbfef433f0af0071a49bab4c7394ab8b710577": {
+   "covers": [
+    "UserPreferencesUpdateDto@request/properties/recentlyAdded"
+   ]
+  },
+  "vc2_f862374a1c277f03099fa8c497df573c880b95fff863c3004bfd85031468aed1": {
+   "covers": [
+    "UserPreferencesResponseDto@response/properties/recentlyAdded"
+   ]
+  }
+ }
 }

@@ -29,5 +29,32 @@
    "label": "non-breaking",
    "checked": true
   }
- ]
+ ],
+ "ids": {
+  "vc2_0ff05207de1fb232ef9c13de91b8e8c49b587fd9e44945e6cdc0167428b8f2c7": {
+   "covers": [
+    "JobCommandDto@request/required/force"
+   ]
+  },
+  "vc2_5e4badeeff1eaf8657d8bf9ea062fd2bb081b5b27c2c83f795cedb83dc6aed7b": {
+   "covers": [
+    "AssetJobName@request/enum/refresh-faces"
+   ]
+  },
+  "vc2_7b48a6916bb0c8716dc765082b7a8343a45759b898c4049adcc295b89a7c5482": {
+   "covers": [
+    "AssetJobName@request/enum/refresh-faces"
+   ]
+  },
+  "vc2_85503182e790ada1fe74f30c7e12e165cb9ccf07fdb28956d130b0aadce0f16d": {
+   "covers": [
+    "GET /people/{id}/assets"
+   ]
+  },
+  "vc2_d8f80cb3853f9e2fc5e33722ad3e0c302386d6cdb98cfd3e73fe1f7663062b72": {
+   "covers": [
+    "JobCommandDto@request/required/force"
+   ]
+  }
+ }
 }

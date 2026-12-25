@@ -16,5 +16,27 @@
    "label": "needs-review",
    "checked": true
   }
- ]
+ ],
+ "ids": {
+  "vc2_159aaaf4f40b2d64fd489911e83be83eebc21eff5979bea73aef911fea83558e": {
+   "covers": [
+    "subscriptions_resource_paused_status_details_subscription@response/properties/type/enum/first_payment_failure"
+   ]
+  },
+  "vc2_2ad17089c9a5067e0c5679ba86bdcf7d97d24f7e3e704571295daa715e667f90": {
+   "covers": [
+    "subscriptions_resource_paused_status_details_subscription@response/properties/type/enum/final_payment_failure"
+   ]
+  },
+  "vc2_9c4a4d19e1c2095822807660506898536414292e316026bc99419e2598500697": {
+   "covers": [
+    "subscriptions_resource_paused_status_details_subscription@response/properties/type/enum/final_payment_failure"
+   ]
+  },
+  "vc2_ad471a5a4ea20a03c67295527004c5c76534761c2c289a8045805ba1a77f3d5a": {
+   "covers": [
+    "subscriptions_resource_paused_status_details_subscription@response/properties/type/enum/first_payment_failure"
+   ]
+  }
+ }
 }

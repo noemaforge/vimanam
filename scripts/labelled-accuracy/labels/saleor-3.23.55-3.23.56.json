@@ -71,5 +71,62 @@
    "label": "non-breaking",
    "checked": true
   }
- ]
+ ],
+ "ids": {
+  "vc2_22436333a2cf9ce8277172996d7a5d3bc2e639d65ab1735eba55f1b628d0aa12": {
+   "covers": [
+    "ProductInput.collectionExternalReferences"
+   ]
+  },
+  "vc2_28f07b9a5a91df7d085cb997793b7f1e9adee9d1137d99ea3f2acc3a8417fb19": {
+   "covers": [
+    "Mutation.collectionAddProducts(products:)#type"
+   ]
+  },
+  "vc2_2eb26a15b7b7efb3662336711afafcb082c497817745cf651c680a5f3c2a2148": {
+   "covers": [
+    "ProductInput.categoryExternalReference"
+   ]
+  },
+  "vc2_38ed5612efa3f0ff2a4c70cb5aebfb1589c68db517091cb8884822fb51426293": {
+   "covers": [
+    "Mutation.collectionRemoveProducts(productExternalReferences:)"
+   ]
+  },
+  "vc2_5d01c43facf7609b5a07b9c0514583bc61d9dc912906b36eb5cfe030bbd81002": {
+   "covers": [
+    "ProductBulkCreateInput.categoryExternalReference"
+   ]
+  },
+  "vc2_70a2192304e03c76aeaf8d7d8fab6536a961eac337a7dfdc04bc52c387d1a624": {
+   "covers": [
+    "ProductCreateInput.collectionExternalReferences"
+   ]
+  },
+  "vc2_aaf08adffe0b23a25b0caff2764d33c42c72cd26b81558c23b0c127b163cb9ca": {
+   "covers": [
+    "Mutation.collectionRemoveProducts(products:)#type"
+   ]
+  },
+  "vc2_b365741f8fc81f1e857fb161ae399226b71704e7165e6c0659669a827e73fc46": {
+   "covers": [
+    "Mutation.collectionAddProducts(productExternalReferences:)"
+   ]
+  },
+  "vc2_ba80eb6ea4e6bd40baf0d04c478fad0d0663f7d86c96a93b08d7cb6f252bc01a": {
+   "covers": [
+    "ProductBulkCreateInput.collectionExternalReferences"
+   ]
+  },
+  "vc2_ca4c747506a42e88fae6c9ce86788f10e548b080260715cf438840fcfff001ec": {
+   "covers": [
+    "ProductCreateInput.categoryExternalReference"
+   ]
+  },
+  "vc2_ea821ae2609fc786401f2c0559d73499896658d46c1ab9571abc7297c3456c7c": {
+   "covers": [
+    "Mutation.categoryCreate(parentExternalReference:)"
+   ]
+  }
+ }
 }

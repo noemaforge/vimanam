@@ -295,5 +295,698 @@
    "rule": "R3",
    "label": "non-breaking"
   }
- ]
+ ],
+ "ids": {
+  "vc2_0138635f33e1789b57ecf72168c79a1840593cbe9b3de4a2f25b629a5112e6a6": {
+   "covers": [
+    "HardwareUsage@response/properties/updated_bytes"
+   ]
+  },
+  "vc2_02dada74db2d2de373f038d7612471a55da90cdedcb15f73cbe0eeed48c5ec07": {
+   "covers": [
+    "HardwareUsage@response/properties/remote_io_non_cached_read"
+   ]
+  },
+  "vc2_0677e84ad9e54af1c707501b163ea369a08abfe5fde85c367abb716fa896e420": {
+   "covers": [
+    "Query@request/anyOf/7"
+   ]
+  },
+  "vc2_0a28b9d6aa9e6d489977570114602e9a00202b8d92e64697897e477dc0a74e7f": {
+   "covers": [
+    "CollectionConfigTelemetry@response/properties/rescoring_strategy"
+   ]
+  },
+  "vc2_0a9f84354ec4b373a8c7139d3dd1e2a45dc2172e2bc11c1793174f1b36a45baa": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_127baa717e563763f414b754fc968a11324eca91176a2cdf3d9903f0a5939713": {
+   "covers": [
+    "HnswConfig@response/properties/indexing_algorithm"
+   ]
+  },
+  "vc2_12cb06ddc49e351ba7be52f848ab2c404df38d668804aade8f4d8c468c6c8c17": {
+   "covers": [
+    "ScoredPoint@response/properties/prefetch"
+   ]
+  },
+  "vc2_13197961192b02693ae4863e486882adbd47d9e59a88137c9712736ced1079ac": {
+   "covers": [
+    "DistributedReplicaTelemetry@response/properties/history"
+   ]
+  },
+  "vc2_13d4b0dde5b0e869fe5bc2fba31d8edc38cf0bc272587855ecfcc4aade43a4b1": {
+   "covers": [
+    "StrictModeConfig@request/properties/require_tenant_filter"
+   ]
+  },
+  "vc2_14a7d51deefaa34682ac50a7805e986a3adf8d02512991778354e5e9e37d162d": {
+   "covers": [
+    "HnswConfigDiff@request/properties/indexing_algorithm",
+    "HnswConfigDiff@response/properties/indexing_algorithm"
+   ]
+  },
+  "vc2_14b57e45b2a6119ccca4dcea7cd16ac92047ed6620d57ec9ce2175c95177c842": {
+   "covers": [
+    "FeatureFlags@response/properties/persist_proxy_segments"
+   ]
+  },
+  "vc2_1aa4f550ee50f089fbbabbab9401d298df22de2ff61dfea0672b893aa74c8be9": {
+   "covers": [
+    "HnswConfig@response/required/ef_construct"
+   ]
+  },
+  "vc2_1ac47435ae30097481da7e6e1d740b8b9be59d443086bc3ca7d481cdf13b2d6b": {
+   "covers": [
+    "HardwareUsage@response/required/payload_index_io_read"
+   ]
+  },
+  "vc2_1b1fae97b02b95c34637e65abe96e16d0f6357a57687ffa3466f8fdd58551ae1": {
+   "covers": [
+    "HardwareUsage@response/properties/cpu/nullable"
+   ]
+  },
+  "vc2_1ce1184dc5bb7f73e5a3ecc1d025c7a7e56634e2f4f90f8e1a35ccf16b84c7a7": {
+   "covers": [
+    "HardwareUsage@response/required/payload_index_io_write"
+   ]
+  },
+  "vc2_1f0f749b05afac373bd42656a36e190c06dc770181bd572542d59ddeb8bc8a8b": {
+   "covers": [
+    "HnswConfigDiff@response/properties/indexing_effort"
+   ]
+  },
+  "vc2_205877d1b7e76c887e13e9ffe94d78ff47e27bc0169a17e2b4580dca0282b2cb": {
+   "covers": [
+    "QueryRequestBatch@request/properties/on_error"
+   ]
+  },
+  "vc2_2461cc602543328a55c0925bccedd9aaa42df19b7a9287254afd38a1d4808116": {
+   "covers": [
+    "HnswConfigDiff@request/properties/indexing_algorithm"
+   ]
+  },
+  "vc2_2a58e5cc606042a8c61a6b6d7a941ef00d8abe6f3afbae899174eee3b5981e22": {
+   "covers": [
+    "HardwareUsage@response/properties/payload_io_read/nullable"
+   ]
+  },
+  "vc2_2c2b5a31d32fd975a7ced9a26dc01a2086524c849dce8ae3ec0b9c94fc9d9d17": {
+   "covers": [
+    "UpdateCollection@request/properties/rescoring_strategy"
+   ]
+  },
+  "vc2_2e115991a1d3d6519584be6591f3b7f1a76a064619981d6e733f2706350af4d1": {
+   "covers": [
+    "HardwareUsage@response/required/vector_io_write"
+   ]
+  },
+  "vc2_3329418673784b249b02f8ec82b8ab5d9223400d779e395b4d5b9fa46ee3783b": {
+   "covers": [
+    "SearchParams@request/properties/max_sparse_dims"
+   ]
+  },
+  "vc2_3447bb824f6beb6f98b7d727f9798dc453319a03ff9fb3cdd6688e90b332b454": {
+   "covers": [
+    "HnswConfig@response/properties/indexing_effort"
+   ]
+  },
+  "vc2_34bee3b0fd8a83f135292ae2bfb43312223698249cff740721cac0df0f739a39": {
+   "covers": [
+    "CollectionConfig@response/properties/rescoring_strategy"
+   ]
+  },
+  "vc2_356065e5996bb352c9ded8efa4408914ba648df39d93932f6b13cb0f2cf8c025": {
+   "covers": [
+    "CollectionConfigTelemetry@response/properties/rescoring_strategy"
+   ]
+  },
+  "vc2_358fe70931c57d464324b49e3971e9ebe99840ceacb7a4bf120bc31bce4b6c4f": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_3601257c68557a00842e8dbba74d5bbf6feefc542863070ebb5799cd31a24aa9": {
+   "covers": [
+    "CollectionConfigTelemetry@response/properties/rescoring_strategy"
+   ]
+  },
+  "vc2_3b41595301ae920d15b6fd1ad7afeb8ba31afb389418119689de9cb1f1f3fe90": {
+   "covers": [
+    "LocalShardTelemetry@response/properties/history"
+   ]
+  },
+  "vc2_3bad7c061d061734f49d3d3839d48f212495ee7fdeb1dcf4f5abcf315740ce1c": {
+   "covers": [
+    "HardwareUsage@response/properties/remote_io_cached_read"
+   ]
+  },
+  "vc2_404315d458feb5fda48a621d63306bd611a2b2b02f0a219757293c0fab3569c5": {
+   "covers": [
+    "CollectionConfig@response/properties/rescoring_strategy"
+   ]
+  },
+  "vc2_407aa89a86f2715b6cfcbb05c3fafe6ab00bafc3c70bf70add8b50c5f8a610d4": {
+   "covers": [
+    "HardwareUsage@response/properties/vector_io_read/nullable"
+   ]
+  },
+  "vc2_40be3497f7b906cda5c0c1de1ad041515370c210905d22471afc0c35f13933f8": {
+   "covers": [
+    "QueryResponse@response/properties/error"
+   ]
+  },
+  "vc2_47f583ae18bb50f56f29eff34dc6d142604fa48865000f235306e110d3c674df": {
+   "covers": [
+    "HardwareUsage@response/properties/payload_index_io_read/nullable"
+   ]
+  },
+  "vc2_4bba993a7b40e794bae640f26c745ce57147fa0ae8040cab9cbd4099188bed3b": {
+   "covers": [
+    "HnswConfig@response/properties/indexing_effort"
+   ]
+  },
+  "vc2_4e0405158cf6a39835b2f099dc8420e8cec0c3d31c08fcac4966d2f30d5ca8a5": {
+   "covers": [
+    "Query@request/anyOf/7"
+   ]
+  },
+  "vc2_50a76acc5592c32ccffb4500eefcf787c256424e67ab3ac7c92366972078ef9d": {
+   "covers": [
+    "Query@request/anyOf/7"
+   ]
+  },
+  "vc2_5673081d92a3119b3caf994b14426cf9ffa78496fe073f6836222bff7ecd7d61": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_5702ce5df6a9259815c654706cf8dd99de0a63ee1db841da1c2a5db9db97ec7c": {
+   "covers": [
+    "HardwareUsage@response/properties/updated_indexed_bytes"
+   ]
+  },
+  "vc2_5787dfdf21716ba71b52b7f071ba63cc9d88e275c28296b0f15c37797abab16a": {
+   "covers": [
+    "HardwareUsage@response/required/payload_io_write"
+   ]
+  },
+  "vc2_57bfde51639c51d184cb90dfe04ce79968a70ce3eb7129d0615482c0c4c9eb8f": {
+   "covers": [
+    "HardwareUsage@response/required/vector_io_read"
+   ]
+  },
+  "vc2_596a0c26849506d5e404f373bc0ac031adde9a41b26b1a2234374974fa1b2f39": {
+   "covers": [
+    "SearchParams@request/properties/max_sparse_dims"
+   ]
+  },
+  "vc2_5bb9e6bcf6aaaad1f4a5c9f2f1d7ac41149e09ff570b43e63e027393cb67f895": {
+   "covers": [
+    "StrictModeConfig@request/properties/require_tenant_filter"
+   ]
+  },
+  "vc2_5f3d96ca31165f5159e270f418307aebb6e8cbf902970a559216ac0985244867": {
+   "covers": [
+    "HnswConfigDiff@request/properties/indexing_algorithm",
+    "HnswConfigDiff@request/properties/indexing_effort",
+    "HnswConfigDiff@response/properties/indexing_algorithm",
+    "HnswConfigDiff@response/properties/indexing_effort"
+   ]
+  },
+  "vc2_5f752db4560b86964bd31461d59c04ee4399d65880eb3528ec99c1c53d650656": {
+   "covers": [
+    "Query@request/anyOf/7"
+   ]
+  },
+  "vc2_620399079959290afc2a9e226cf45ec629eb22271f6f888c55fd534469bbb3b9": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_6334f44f26ba51cd4b306c0e09e61d96abbdf809269ad0afb55902e82ce2cf7e": {
+   "covers": [
+    "CollectionConfig@response/properties/rescoring_strategy"
+   ]
+  },
+  "vc2_635a603bb898df6f29a111e43f48f354d7302e8d706ee13fe6b6971fb32d71b7": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_64fe1bb7f06cc93d47202a1e041581c59e83fc80db6a60dc52b95758c940ffff": {
+   "covers": [
+    "QueryRequest@request/properties/with_prefetch_scores"
+   ]
+  },
+  "vc2_65588e439d70d8a27bc074a5918ca99a31b1c5afdfc6716505f3c9fa12a7bc9c": {
+   "covers": [
+    "Query@request/anyOf/7"
+   ]
+  },
+  "vc2_663e6d5dea131becea14e4bd933e6399fba306bad492ff2fc5c4a1b1006a397c": {
+   "covers": [
+    "HardwareUsage@response/properties/payload_io_write/nullable"
+   ]
+  },
+  "vc2_685a6089f255d15a9c4142ae58a73f732e8e3e758132d8cae4577e64a1259caa": {
+   "covers": [
+    "HardwareUsage@response/properties/cpu/nullable"
+   ]
+  },
+  "vc2_68ca09a6d94eeaae037fdeace0157fe368c9c385919dbef77f68da159d546674": {
+   "covers": [
+    "QueryRequestBatch@request/properties/on_error"
+   ]
+  },
+  "vc2_6d0639896076469123235679d4901f1b26fa24618940dea28d034dd6392151f5": {
+   "covers": [
+    "FeatureFlags@response/properties/pipnn_graph_building"
+   ]
+  },
+  "vc2_70e085348db09e15c307605693ee703e0f6ed7a3fb7eb63769e2cdc6e5d50457": {
+   "covers": [
+    "CollectionConfigTelemetry@response/properties/rescoring_strategy"
+   ]
+  },
+  "vc2_71ea0056f63393788db0012cef9faecd799e5b1f50b188193a13eddf74cd09ac": {
+   "covers": [
+    "DistributedReplicaTelemetry@response/properties/history"
+   ]
+  },
+  "vc2_75c4bdf8a49bc779585498e381f6e460dc7ac60155d166f39586ed2cf2b69902": {
+   "covers": [
+    "HardwareUsage@response/required/payload_index_io_read"
+   ]
+  },
+  "vc2_762035f5e6caefbdb154b1243fb73e79218152b0d33f134518a222fb3ea6e251": {
+   "covers": [
+    "Query@request/anyOf/7"
+   ]
+  },
+  "vc2_76540d1e0ea3d4dba0fc9828c1f0e371b40ba5a5bc70c3f578ee380c8abf136a": {
+   "covers": [
+    "Query@request/anyOf/7"
+   ]
+  },
+  "vc2_7743bb206b32e7e13bb40e713447fedbd9c5af8c4159293113413770b260b987": {
+   "covers": [
+    "Query@request/anyOf/7"
+   ]
+  },
+  "vc2_782e5b4f91f5141fa592cdbb6ebfaa80b70e49f8ea83c6ff8f9e5734eb84cb06": {
+   "covers": [
+    "Query@request/anyOf/7"
+   ]
+  },
+  "vc2_79b1e595f8477afb0e8e02633a3d9a00bf58f1be5cc8bef75cb628e316b7a2a5": {
+   "covers": [
+    "HardwareUsage@response/properties/payload_index_io_write/nullable"
+   ]
+  },
+  "vc2_79b8bfa7a07f50b1305fcb3b8f8564a753daca644ff17ce131540a76e68babbb": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_7b1ab1f5be7a7cc940b6b1884390a3bbe661431f4249caa23800fff7b9e758e7": {
+   "covers": [
+    "HardwareUsage@response/properties/vector_io_read/nullable"
+   ]
+  },
+  "vc2_7c063dcaee2051ed84c50b344e2a58fac1be701f369af23694dab6e585844d1e": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_7c5165f883fcfc619c40dd7b7ab9ce597cac8e807763e4a148bf3801fcf6699a": {
+   "covers": [
+    "QueryRequest@request/properties/with_prefetch_scores"
+   ]
+  },
+  "vc2_7ca9d9ce5c86c50bd3067707a2b3c5ccb86fbea9896a2bb4de5b18946f986bab": {
+   "covers": [
+    "HardwareUsage@response/required/vector_io_write"
+   ]
+  },
+  "vc2_7ccc38a8ef021cac7322c62f013376fc4656634a5c5bf1bcf532dc59a62b02bf": {
+   "covers": [
+    "CreateCollection@request/properties/rescoring_strategy"
+   ]
+  },
+  "vc2_7fe5a8585cbcad0614e7e777cdf6bb39b6e181417e2e5ba46097831d4c70f09a": {
+   "covers": [
+    "HnswConfigDiff@request/properties/indexing_effort",
+    "HnswConfigDiff@response/properties/indexing_effort"
+   ]
+  },
+  "vc2_80a4f72c49077bb649bd28b8be00f0beb55e1f9a62349c1a3c500493f3574cf2": {
+   "covers": [
+    "QueryRequest@request/properties/with_prefetch_scores"
+   ]
+  },
+  "vc2_80e32ebc276aa04cff79056a7f329aae064c55ce4432fecbe3365cf4ccefa244": {
+   "covers": [
+    "HardwareUsage@response/properties/payload_index_io_write/nullable"
+   ]
+  },
+  "vc2_81b81cf725ae973ad3640171dea800f6cc32c074c9dd47bed7966cb6763f96ab": {
+   "covers": [
+    "HardwareUsage@response/required/vector_io_read"
+   ]
+  },
+  "vc2_8417e6e5b7e044f4e8ecfc6bc82b262cad7904745e911daf8eab9f36db293701": {
+   "covers": [
+    "HardwareUsage@response/properties/vector_io_write/nullable"
+   ]
+  },
+  "vc2_864fb0f1290afb1f50c24f978eeb8bb331764e18112eb4f9c2ed5648ea1d8add": {
+   "covers": [
+    "FeatureFlags@response/properties/persist_proxy_segments"
+   ]
+  },
+  "vc2_885a4ca572fc099b165dad6c053e102b73073dffb998fff96cb562c9372a3393": {
+   "covers": [
+    "Query@request/anyOf/7"
+   ]
+  },
+  "vc2_88c657dfb32a2742129afee7978a79253492b058176cfe61c1d843fb05d56f33": {
+   "covers": [
+    "Query@request/anyOf/7"
+   ]
+  },
+  "vc2_89baa7167715f22f4b5463fb05d5a1dfc8772529a8f5ec1659b19c06a0d06521": {
+   "covers": [
+    "HnswConfig@response/properties/ef_construct/nullable",
+    "HnswConfig@response/required/ef_construct"
+   ]
+  },
+  "vc2_8b3a8c7d367c2adc650407cae55a8e7259f3031680dc0bcc366e53a26da36e91": {
+   "covers": [
+    "HnswConfig@response/properties/indexing_algorithm"
+   ]
+  },
+  "vc2_8ffaf4f0b8e07c66ef8c6e8d06291f8544e81938656c52539f64d98b4c42a8d1": {
+   "covers": [
+    "HardwareUsage@response/properties/updated_indexed_bytes"
+   ]
+  },
+  "vc2_92cdef90cd5e2c5f70df0d8753c766f785da408d710bdc452f681b97b75399c2": {
+   "covers": [
+    "QueryResponse@response/properties/error"
+   ]
+  },
+  "vc2_95e61ec250869325b544c857dbec14ef9a0ada209e8e559ef1a7ddca30746050": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_9859f10fea6b2d20b7bf24ed9488d4c21cc27e1a46e96497546075a945f2ef34": {
+   "covers": [
+    "HardwareUsage@response/properties/payload_index_io_read/nullable"
+   ]
+  },
+  "vc2_9865d3e6c2f66ef8166a407e524eaf4dc96a8c3bf62e8132ed53583c83a3b716": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_99b697813eb85d004641d89693e9050d51e0994f20c621cb8f532f3cb268f5b4": {
+   "covers": [
+    "StrictModeConfigOutput@response/properties/require_tenant_filter"
+   ]
+  },
+  "vc2_9a16b1fbe924ed813615c794d47c23628715a543ef9da36c5be6128b5f2da9e6": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_9f11f6f1d32f719a8b166ae7f2487b04a128c8e9fd80db9f8aa80a562bbe96da": {
+   "covers": [
+    "Query@request/anyOf/7"
+   ]
+  },
+  "vc2_a107fd6b2adb34b7192bf2d007064b82df0dfc1ddb3ef7a18ce2b5961256ce00": {
+   "covers": [
+    "StrictModeConfigOutput@response/properties/require_tenant_filter"
+   ]
+  },
+  "vc2_a1c3727e5723a1a52561ba47bc5692cf3e7403a815fc430025073ba2012678ac": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_a1ff0332cb3feb0740e28aaf37c39629ae4cf4d1ff7fbe0d6256e2f48b3486e8": {
+   "covers": [
+    "LocalShardTelemetry@response/properties/history"
+   ]
+  },
+  "vc2_aa0f757c4ccadeb58a5f946a5405d1ccbbc7691dbd809f1e32ebf8308f4499f7": {
+   "covers": [
+    "HardwareUsage@response/required/payload_io_read"
+   ]
+  },
+  "vc2_aac6e0dc03924672b908376c0b2854e22f3046c24ea7281e1c18cad1b1a841c4": {
+   "covers": [
+    "HardwareUsage@response/required/cpu"
+   ]
+  },
+  "vc2_aaf4ea5660d043a4b6e7e2a60e0d877a6c6cde5ccce09081d8ce147c5a376c24": {
+   "covers": [
+    "HnswConfigDiff@response/properties/indexing_algorithm"
+   ]
+  },
+  "vc2_ac763c87d5b0b2003a44bb9b54fbb8eb27e087c06a6774ea38c97575d1caa929": {
+   "covers": [
+    "CreateCollection@request/properties/rescoring_strategy"
+   ]
+  },
+  "vc2_ac837756488a7e40e6e4d056c56e9d25fce30ec6128ff6674168076890df5fc7": {
+   "covers": [
+    "Query@request/anyOf/7"
+   ]
+  },
+  "vc2_afbf211e0e0575cc09e7d977ede5ed09c823bc425c5758f4363f13916074831e": {
+   "covers": [
+    "UpdateCollection@request/properties/rescoring_strategy"
+   ]
+  },
+  "vc2_b007cb1df203f54257841d32f1d73bce43ec003b6e226ff2f90326e98526d6f4": {
+   "covers": [
+    "HardwareUsage@response/properties/remote_io_cached_read"
+   ]
+  },
+  "vc2_b19cfe3397765617b7d07d8c6d2eeca5f4eb680bd7b8c6e8ef5c7ec12d28fb10": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_b2dd4bd6cf8327a3c0bce1b6031cf7c2ab4b282f9e684197c35ec6b09e48fcb3": {
+   "covers": [
+    "HardwareUsage@response/required/cpu"
+   ]
+  },
+  "vc2_b59d1d173d95dcfe2af8534de1590dc60b05975d367158c3d62b9d049c5544cb": {
+   "covers": [
+    "Query@request/anyOf/7"
+   ]
+  },
+  "vc2_b60fe11da6acef48249a15f249d36e5a11d0a44d15e857729f6631ee5f110899": {
+   "covers": [
+    "Query@request/anyOf/7"
+   ]
+  },
+  "vc2_b7ce511ebfd0b508ae30da29c66a418bccbca232668ec8544353e91fb6d3be6d": {
+   "covers": [
+    "HnswConfig@response/properties/ef_construct/nullable"
+   ]
+  },
+  "vc2_b8cd40510792a95d798b00d1b8c5c72559d484134b104e2c53fbe36579d33be6": {
+   "covers": [
+    "ScoredPoint@response/properties/prefetch"
+   ]
+  },
+  "vc2_b9617dfbe12210dc4fd0cb9f54cf0cb508b0b4dab61f7f328983d5043b2c70cd": {
+   "covers": [
+    "HardwareUsage@response/required/payload_io_read"
+   ]
+  },
+  "vc2_b9f0769e5a636cc01c1e21edbc5f9a08702f592f2a67dafd28d7ee04cb30ef24": {
+   "covers": [
+    "ScoredPoint@response/properties/prefetch"
+   ]
+  },
+  "vc2_bc024b82620e6924621ee3f2f552adc8cbfe99c1d3e3190065ef250c862588ef": {
+   "covers": [
+    "Query@request/anyOf/7"
+   ]
+  },
+  "vc2_bc4ba04c90d471db13cba652495f4f92084c3290da7d5cae5068ade987ea223d": {
+   "covers": [
+    "HnswConfig@response/required/ef_construct"
+   ]
+  },
+  "vc2_c15e667d7d5a993ec33b488eaed370bd2d0fc567f1c4c65e0eb5145e6b37995f": {
+   "covers": [
+    "HnswConfigDiff@request/properties/indexing_effort"
+   ]
+  },
+  "vc2_c25e10f562beed30c3250eb8366737115c4aa4174ecfa3001b8ff857c774cdae": {
+   "covers": [
+    "Query@request/anyOf/7"
+   ]
+  },
+  "vc2_c3fa9cf6118ba0bce1ef8b290370b67036f50470e8c08ff7bec285d4eb746346": {
+   "covers": [
+    "GET /cluster/settings/shared_indexing"
+   ]
+  },
+  "vc2_c5c11c4a0e1b20273a349c9b021b0c56ceb1275ef6161391819e008f60d1695c": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_c9da4d311f5c207a636497df063f06232c0a8b30ca01f379da2ba64a3d6f021c": {
+   "covers": [
+    "Query@request/anyOf/7"
+   ]
+  },
+  "vc2_cae4f0b1f4697361116c748aa036eab04f1786c8aa1b53a81429535ae2ebeff0": {
+   "covers": [
+    "FeatureFlags@response/properties/versioned_deletes"
+   ]
+  },
+  "vc2_cb5efa50534063889820ca984a46470f6f723d08398c53f227de8d30918515a2": {
+   "covers": [
+    "Query@request/anyOf/7"
+   ]
+  },
+  "vc2_cd7c5df72fb3497b5c63285eac4f03b810fd57988940de638d8a074234986cd2": {
+   "covers": [
+    "QueryResponse@response/properties/error"
+   ]
+  },
+  "vc2_d22c77f06dd51e7b2c63952244010b58b69446103318726bd1c5c69bca02c510": {
+   "covers": [
+    "Query@request/anyOf/7"
+   ]
+  },
+  "vc2_d4ba28a914ed8486a793b56348ab00dfdbe9f5d292f323a2eda6fac252b51f8e": {
+   "covers": [
+    "FeatureFlags@response/properties/versioned_deletes"
+   ]
+  },
+  "vc2_da7e353d14f2692616221067cc7eb5ef38266cec1e182925ba8050f055c77aa3": {
+   "covers": [
+    "HardwareUsage@response/required/payload_io_write"
+   ]
+  },
+  "vc2_dc8538b056724220c2726a61f41977b3e0cb62cd03c8886a44dbecbce252d0c5": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_e1885c35784572a8e984ea4a6c6327220113f2cf045355b4a19d6990cb533fcc": {
+   "covers": [
+    "DistributedReplicaTelemetry@response/properties/history"
+   ]
+  },
+  "vc2_e39ec8b6bc522b812295d9ae0124fd3e4a2bc74ebdbaddc6d5b144c440aead97": {
+   "covers": [
+    "HardwareUsage@response/properties/payload_io_read/nullable"
+   ]
+  },
+  "vc2_e3b799d8d9c9ea4651ec0d7abbcdc3e7cdaeeefb47f9cbb74b2a9689afd60c15": {
+   "covers": [
+    "LocalShardTelemetry@response/properties/history"
+   ]
+  },
+  "vc2_e749f09b9f692885f8005574422d09ddea1362099e430ca9038fd786d5b8be6c": {
+   "covers": [
+    "FeatureFlags@response/properties/pipnn_graph_building"
+   ]
+  },
+  "vc2_e7894238c1b28beaa3c29b82b7bce5b6bcb028a9ceff5e7ac3662ad1f0bceaad": {
+   "covers": [
+    "Query@request/anyOf/7"
+   ]
+  },
+  "vc2_e93cb7cb761e48b0e468a9ae669f380194c0b084f13208d86d0c8f37a69e95f6": {
+   "covers": [
+    "HardwareUsage@response/properties/vector_io_write/nullable"
+   ]
+  },
+  "vc2_ea9d8af5c311be430fec697183a427c29837b3f7180d44bfdded04206bbae17d": {
+   "covers": [
+    "CreateCollection@request/properties/rescoring_strategy"
+   ]
+  },
+  "vc2_eaa7301258ff718d237ea3a7a30ca78c11afbb19122b9bd991e8b67191a27fe0": {
+   "covers": [
+    "Query@request/anyOf/7"
+   ]
+  },
+  "vc2_ed36071fd69413ebbefb6ca304d145c5e6700215ec69248450f81acdadd27ce6": {
+   "covers": [
+    "Query@request/anyOf/7"
+   ]
+  },
+  "vc2_f18751aae5a1039ede13417f5555ac1f1d0cbe0cbd3604795f1ad55b8692eb2b": {
+   "covers": [
+    "CollectionConfigTelemetry@response/properties/rescoring_strategy"
+   ]
+  },
+  "vc2_f1b6e3797cd55afc384b83b1133c54afd90ec2a101c6db0e6644451a35e9a6b5": {
+   "covers": [
+    "HnswConfig@response/properties/ef_construct/nullable"
+   ]
+  },
+  "vc2_f4e506d0e0f591c577676984a535357e2a84df01e9332ec1e16e6e3bc44c54d5": {
+   "covers": [
+    "UpdateCollection@request/properties/rescoring_strategy"
+   ]
+  },
+  "vc2_f53a465e297b278716d4a54453e6293f541529582c9b0a29038b075d4d282872": {
+   "covers": [
+    "QueryRequestBatch@request/properties/on_error"
+   ]
+  },
+  "vc2_f7e459607c0558b7e1a8639777a1094e035dab7e9533a06eacf52becd013c7fb": {
+   "covers": [
+    "PUT /cluster/settings/shared_indexing"
+   ]
+  },
+  "vc2_f8ffa0315458c224afb9fc3102ec1bf3ee9778ea677e43437657875b2027b2c9": {
+   "covers": [
+    "HardwareUsage@response/properties/remote_io_non_cached_read"
+   ]
+  },
+  "vc2_fb3f4c24c7464dc3e9517de089c4934211bceadca3cd4ab44766d2e58fef3b8e": {
+   "covers": [
+    "Query@request/anyOf/7"
+   ]
+  },
+  "vc2_fbe715d53909785ebf72e26c6a913db1f432bc78a0b43af324a5e4f5ca2c6012": {
+   "covers": [
+    "HardwareUsage@response/required/payload_index_io_write"
+   ]
+  },
+  "vc2_fd55e067deb5270167e34a62e04d086290c8851521ddcb75a8c8f53dcb5f2108": {
+   "covers": [
+    "HardwareUsage@response/properties/payload_io_write/nullable"
+   ]
+  },
+  "vc2_feef3078436f9a42c8efcfb350a5a50e71631122194ee2b27953a63042a80aa7": {
+   "covers": [
+    "HardwareUsage@response/properties/updated_bytes"
+   ]
+  },
+  "vc2_ffa75462a1f94247886d7989d07a7f50cd6026ff6405d7c4b6fd5417719e56f0": {
+   "covers": [
+    "Query@request/anyOf/7"
+   ]
+  }
+ }
 }

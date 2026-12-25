@@ -108,5 +108,154 @@
    "label": "breaking",
    "reason": "The upper bound fell to 1. A client that sent any larger integer, which the old document allowed, is now refused."
   }
- ]
+ ],
+ "ids": {
+  "vc2_030a47dfe2071474774ea6365ce9498b7f07f26349ff169d55e8dd94c6c54e08": {
+   "covers": [
+    "GET /memories/statistics ?query:for/pattern"
+   ]
+  },
+  "vc2_056678925390e25a60970b58f7466019ba1f7dc358e145798eef1bb673570751": {
+   "covers": [
+    "SystemConfigIntegrityChecksumJob@request/properties/percentageLimit/type"
+   ]
+  },
+  "vc2_08571ac1352813764b5cffb73a3338582ccd0103479138c8022702fccd8bce96": {
+   "covers": [
+    "GET /memories/statistics ?query:for/format"
+   ]
+  },
+  "vc2_1a4fed9a502380df64299779c81fd8553af7169e81df5f816c792c6b44f32aa3": {
+   "covers": [
+    "GET /memories ?query:for/pattern"
+   ]
+  },
+  "vc2_1b95ed4217597c01eb27924227ecabaa1b7165d6875ed457e5dc31cc1dd1f95a": {
+   "covers": [
+    "GET /memories ?query:for/format"
+   ]
+  },
+  "vc2_1ebce5a227ffbeceb3f63e5291c11bc5bbd6d3e64bb0e1e007d795ff2eed47b5": {
+   "covers": [
+    "POST /search/metadata ?query:key"
+   ]
+  },
+  "vc2_3206bce1491c7d69dc67b36a8886c0cc40342f736697440c149df5cb43295db0": {
+   "covers": [
+    "SystemConfigFFmpegRealtimeDto@response/properties/videoCodecs"
+   ]
+  },
+  "vc2_33e70335b8040a2c610d507c93a4676787824f8e04f945c5714f065359fa315a": {
+   "covers": [
+    "SystemConfigFFmpegRealtimeDto@request/properties/videoCodecs"
+   ]
+  },
+  "vc2_4ac8d555b2863669d45c63913489937387e703ec944b578a422921861ab6819c": {
+   "covers": [
+    "SystemConfigFFmpegRealtimeDto@request/properties/resolutions"
+   ]
+  },
+  "vc2_55d29a5e945d0a5f07d591d5ceb4ebe29b74182db0d06968cbacb931dd5f1d87": {
+   "covers": [
+    "SystemConfigFFmpegRealtimeDto@request/properties/videoCodecs"
+   ]
+  },
+  "vc2_56d1384e27eec8916e46ac8dcbb7c61dd197a9610d3fadd589a1d20ccb2fd064": {
+   "covers": [
+    "SystemConfigFFmpegRealtimeDto@request/properties/videoCodecs"
+   ]
+  },
+  "vc2_6d7caf128100cf805f5ad3ff54440896dc9e0fb501f049975d5c85ad819a4be8": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_74a9c4f4c1dcd9e4ec529380dd6792cf650ec0864d5f353dd681a092af4a6d21": {
+   "covers": [
+    "SystemConfigIntegrityChecksumJob@request/properties/percentageLimit/format",
+    "SystemConfigIntegrityChecksumJob@response/properties/percentageLimit/format"
+   ]
+  },
+  "vc2_7862cacb17c9aabd4ac59e799f0f0e4a41ab97cbb4c3a7b38e078435ab73c0ba": {
+   "covers": [
+    "SystemConfigFFmpegRealtimeDto@request/properties/resolutions"
+   ]
+  },
+  "vc2_81db295a71a578b58741cf38b304b1c5c9aad7219f49349b4bc870d4884ec987": {
+   "covers": [
+    "SystemConfigIntegrityChecksumJob@response/properties/percentageLimit/maximum"
+   ]
+  },
+  "vc2_88909cb87004f81ac0744f37ed1e25ed0923a36f781e02a1b1894a470e125176": {
+   "covers": [
+    "SystemConfigFFmpegRealtimeDto@request/properties/resolutions",
+    "SystemConfigFFmpegRealtimeDto@request/properties/videoCodecs"
+   ]
+  },
+  "vc2_8c6cae48a386e71b1ea3a5ee82424ffa8c2d09335d72fc491c4c69cf338ff0ab": {
+   "covers": [
+    "SystemConfigFFmpegRealtimeDto@request/properties/resolutions"
+   ]
+  },
+  "vc2_92c1b250075e152ef17d32428b3e3f48c39ed1668098cb80d133b6638499e176": {
+   "covers": [
+    "SystemConfigFFmpegRealtimeDto@request/properties/videoCodecs"
+   ]
+  },
+  "vc2_9aefdac2b3a74a09e0f104e1e7cebca379d838ef5570c9d7e4a062282d266cc9": {
+   "covers": [
+    "SystemConfigFFmpegRealtimeDto@response/properties/resolutions"
+   ]
+  },
+  "vc2_ac270141db1739920721f2e681e8560c53b9dfc8168c8def6db1e9be1e34d12b": {
+   "covers": [
+    "SystemConfigFFmpegRealtimeDto@response/properties/videoCodecs"
+   ]
+  },
+  "vc2_b3e6432274575d00a4cee67560e72211a474db21303004cd9f7ddf69566ef8b9": {
+   "covers": [
+    "SystemConfigIntegrityChecksumJob@response/properties/percentageLimit/type"
+   ]
+  },
+  "vc2_b5f8666b22b83874a0a4cf3dbca209ed81f6e4d5fa79d0ce52c688277c9af2da": {
+   "covers": [
+    "SystemConfigIntegrityChecksumJob@request/properties/percentageLimit/maximum"
+   ]
+  },
+  "vc2_bbdeae240570df4f4989807d4319d8f9c254db6c43bda78a0a1fab3dfb91eb5c": {
+   "covers": [
+    "POST /search/metadata ?query:slug"
+   ]
+  },
+  "vc2_c8cab65e052513d47b8feea9238507787d4c0ed4b901a0902939ab6622d05462": {
+   "covers": [
+    "SystemConfigIntegrityChecksumJob@request/properties/percentageLimit/maximum"
+   ]
+  },
+  "vc2_c9386a7ceae3ccd9d0732fc74d78076eaf238c0706afd6245bc757f05fd2fccd": {
+   "covers": [
+    "SystemConfigFFmpegRealtimeDto@request/properties/resolutions"
+   ]
+  },
+  "vc2_ca813847bc4f2ad929b242500a55df9bb216ee8586dddbc819b51f5ae2e743ae": {
+   "covers": [
+    "SystemConfigIntegrityChecksumJob@request/properties/percentageLimit/format"
+   ]
+  },
+  "vc2_de1901af58e912d2a7e6322ed0557b2e01938fbef8b91f7ac04dc65c2f519eb2": {
+   "covers": [
+    "SystemConfigFFmpegRealtimeDto@response/properties/resolutions"
+   ]
+  },
+  "vc2_def5109e9b82ecd447af0f461a146815bfcbe7648af5e488de177ab08fd3f64b": {
+   "covers": [
+    "SystemConfigIntegrityChecksumJob@response/properties/percentageLimit/type"
+   ]
+  },
+  "vc2_fc03d7f753e60476e3c213fecadbc41a8a13f2552273245021b752dbba891e74": {
+   "covers": [
+    "SystemConfigIntegrityChecksumJob@response/properties/percentageLimit/format"
+   ]
+  }
+ }
 }
