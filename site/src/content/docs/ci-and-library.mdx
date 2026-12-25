@@ -139,7 +139,7 @@ For GraphQL SDL, set `spec` to a `.graphql` or `.graphqls` file. For GraphQL int
       --spec api/openapi.yaml --format github --fail-on-breaking
 ```
 
-Write to the log, not to a file: the runner reads the annotations from the step's output. GitHub shows at most 10 errors, 10 warnings and 10 notices per step, and 50 annotations per job. Vimanam writes breaking changes first, and every finding stays in the log.
+Write to the log, not to a file: the runner reads the annotations from the step's output. The [runner](https://github.com/actions/runner/blob/main/src/Runner.Worker/ExecutionContext.cs) makes annotations from the first 10 errors, 10 warnings and 10 notices of a step. A [GitHub community answer](https://github.com/orgs/community/discussions/26680) also gives a limit of 50 per job, which GitHub's documentation does not state. Vimanam writes breaking changes first, and every finding stays in the log.
 
 #### GitHub code scanning (SARIF)
 
@@ -147,6 +147,7 @@ Write to the log, not to a file: the runner reads the annotations from the step'
 permissions:
   contents: read
   security-events: write
+  actions: read # only private repositories need this
 
 steps:
   - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -172,7 +173,7 @@ steps:
 - The `vc2_` ID is the alert's fingerprint, so an alert keeps its identity while the change stays the same. `upload-sarif` computes fingerprints from source lines and logs `inconsistent fingerprint` warnings because it finds another one. It keeps Vimanam's.
 - Code scanning closes an alert when a later upload no longer has it. A comparison with the previous commit therefore reports only the latest change; compare with a release tag to keep alerts open until the next release.
 - Code scanning ignores SARIF suppressions. Vimanam lowers accepted changes to `note` so they do not block a pull request. The original verdict stays in `properties.severity`.
-- GitHub rejects a run with more than 25,000 results or a file over 10 MB compressed, and shows the first 5,000 results.
+- GitHub rejects a run with more than 25,000 results or a file over 10 MB compressed, and includes only the top 5,000 results, prioritized by severity.
 - Set a different `category` for each spec you upload, or the uploads replace each other.
 
 #### GitLab test reports
