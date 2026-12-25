@@ -83,8 +83,8 @@ coordinate = "/properties/id/type" # optional exact native coordinate
       --strict-accept
 ```
 
-- `vc1_` entries are active only for OpenAPI `--format json --contract 1`; `vc2_` entries are active for every other output (OpenAPI v2 JSON, all Markdown, Protobuf and GraphQL). Entries of the other namespace are silently ignored, including by `--strict-accept`, so one accept file can serve v1 and v2 runs. Matching is exact by ID; optional `path`/`coordinate` only narrow.
-- Accepted changes stay visible in JSON (`accepted: true`, `accept_reason`, `summary.accepted` by severity; severity totals still include them) and Markdown (rows marked `(accepted)` plus an `## Accepted changes (N)` table), and are excluded from `--fail-on-breaking`. Accepted fields are excluded from `vc1_`/`vc2_` IDs. Expired, stale, and scope-mismatched entries warn (stderr, v2 JSON `warnings`, Markdown warning blocks; v1 JSON stderr only).
+- `vc1_` entries are active only for OpenAPI `--format json --contract 1`; `vc2_` entries are active for every other output (OpenAPI v2 JSON, all Markdown, the CI formats, Protobuf and GraphQL). Entries of the other namespace are silently ignored, including by `--strict-accept`, so one accept file can serve v1 and v2 runs. Matching is exact by ID; optional `path`/`coordinate` only narrow.
+- Accepted changes stay visible in JSON (`accepted: true`, `accept_reason`, `summary.accepted` by severity; severity totals still include them) and Markdown (rows marked `(accepted)` plus an `## Accepted changes (N)` table), and are excluded from `--fail-on-breaking`. Accepted fields are excluded from `vc1_`/`vc2_` IDs. Expired, stale, and scope-mismatched entries warn (stderr, v2 JSON `warnings`, Markdown warning blocks, the CI formats; v1 JSON stderr only).
 - `--strict-accept` fails with exit `1` if any active entry is expired, stale, or scope-mismatched. The complete report is written and flushed **before** the strict exit `1`, so do not delete `-o` output on exit `1`. Strict failure takes precedence over `--fail-on-breaking` exit `3`.
 - Default `.vimanam/accept.toml` discovery uses the process current working directory only — no upward search or Git worktree discovery. A Git-ref diff run from a subdirectory can resolve its spec from the repository root while missing `<repo>/.vimanam/accept.toml`; pass an explicit `--accept` path there (the action runs at the repository root).
 - OpenAPI default Markdown and v2 JSON/removal-policy Markdown can diverge on `same_edit_as`-linked shared-component facts: accept both the component fact and the linked independent type fact to clear both outputs.
@@ -126,6 +126,8 @@ For GraphQL SDL, set `spec` to a `.graphql` or `.graphqls` file. For GraphQL int
 
 #### GitHub Actions annotations
 
+These steps are for a workflow that runs on `pull_request`. A `push` event has no `pull_request.base.sha`; for the base revision there, see the next example.
+
 ```yaml
 - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
   with:
@@ -139,42 +141,55 @@ For GraphQL SDL, set `spec` to a `.graphql` or `.graphqls` file. For GraphQL int
       --spec api/openapi.yaml --format github --fail-on-breaking
 ```
 
-Write to the log, not to a file: the runner reads the annotations from the step's output. The [runner](https://github.com/actions/runner/blob/main/src/Runner.Worker/ExecutionContext.cs) makes annotations from the first 10 errors, 10 warnings and 10 notices of a step. A [GitHub community answer](https://github.com/orgs/community/discussions/26680) also gives a limit of 50 per job, which GitHub's documentation does not state. Vimanam writes breaking changes first, and every finding stays in the log.
+Write to the log, not to a file: the runner reads the annotations from the step's output. The [runner](https://github.com/actions/runner/blob/main/src/Runner.Worker/ExecutionContext.cs) makes annotations from the first 10 errors, 10 warnings and 10 notices of a step. A [GitHub community answer](https://github.com/orgs/community/discussions/26680) also gives a limit of 50 per job, which GitHub's documentation does not state.
+
+Vimanam writes breaking changes first, and puts repeats of an edit after the other changes with the same verdict. Findings over the limit are still in the log. Non-breaking changes are not: the last line only counts them, so use `--format json` or Markdown to list them.
 
 #### GitHub code scanning (SARIF)
 
 ```yaml
+on:
+  push:
+    branches: [main]
+  pull_request:
+
 permissions:
   contents: read
   security-events: write
   actions: read # only private repositories need this
 
-steps:
-  - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-    with:
-      fetch-depth: 0
+jobs:
+  api-compatibility:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
-  - name: Compare with the previous commit
-    env:
-      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-    run: |
-      vimanam diff --from-ref "$BASE_SHA" --to-ref HEAD \
-        --spec api/openapi.yaml --format sarif -o vimanam.sarif --fail-on-breaking
+      # Install vimanam here.
 
-  - name: Upload to code scanning
-    if: ${{ !cancelled() && hashFiles('vimanam.sarif') != '' }}
-    uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
-    with:
-      sarif_file: vimanam.sarif
-      category: vimanam-openapi
+      - name: Compare with the base revision
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          vimanam diff --from-ref "$BASE_SHA" --to-ref HEAD \
+            --spec api/openapi.yaml --format sarif -o vimanam.sarif --fail-on-breaking
+
+      - name: Upload to code scanning
+        if: ${{ !cancelled() && hashFiles('vimanam.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: vimanam.sarif
+          category: vimanam-openapi
 ```
 
+- **The base revision depends on the event.** A pull request is compared with its base branch, and a push to `main` with the commit `main` was at before. When a push creates a branch, `github.event.before` is all zeros and the diff fails, so list only branches that already exist under `branches`. After a force push the earlier commit may be missing from the checkout, and the diff fails too.
 - **On a pull request, use the annotations above.** Code scanning adds an alert to the pull request only when the alert's lines are part of the diff. Vimanam reports no source line yet and names line 1, so its alerts usually appear in the repository's code scanning list only.
-- The `vc2_` ID is the alert's fingerprint, so an alert keeps its identity while the change stays the same. `upload-sarif` computes fingerprints from source lines and logs `inconsistent fingerprint` warnings because it finds another one. It keeps Vimanam's.
-- Code scanning closes an alert when a later upload no longer has it. A comparison with the previous commit therefore reports only the latest change; compare with a release tag to keep alerts open until the next release.
-- Code scanning ignores SARIF suppressions. Vimanam lowers accepted changes to `note` so they do not block a pull request. The original verdict stays in `properties.severity`.
+- The `vc2_` ID is the alert's fingerprint, so an alert keeps its identity while the change and the spec's path stay the same. `upload-sarif` computes fingerprints from source lines and logs `inconsistent fingerprint` warnings because it finds another one. It keeps Vimanam's.
+- Code scanning closes an alert when a later upload no longer has it. After a push, the alerts on `main` are therefore only those of the latest push; compare with a release tag to keep alerts open until the next release.
+- Code scanning does not use SARIF suppressions. Vimanam lowers accepted changes to `note`, which by default does not fail the code scanning check. The original verdict stays in `properties.severity`.
 - GitHub rejects a run with more than 25,000 results or a file over 10 MB compressed, and includes only the top 5,000 results, prioritized by severity.
-- Set a different `category` for each spec you upload, or the uploads replace each other.
+- Set a different `category` for each spec you upload. Two uploads with the same category fail within one workflow run, and otherwise the later one replaces the earlier one.
 
 #### GitLab test reports
 
@@ -183,8 +198,10 @@ api-compatibility:
   variables:
     GIT_DEPTH: 0
   script:
-    - vimanam diff --from-ref "$CI_MERGE_REQUEST_DIFF_BASE_SHA" --to-ref HEAD
-      --spec api/openapi.yaml --format junit -o vimanam.xml --fail-on-breaking
+    - vimanam diff
+      --from-ref "${CI_MERGE_REQUEST_TARGET_BRANCH_SHA:-$CI_MERGE_REQUEST_DIFF_BASE_SHA}"
+      --to-ref HEAD --spec api/openapi.yaml
+      --format junit -o vimanam.xml --fail-on-breaking
   artifacts:
     when: always
     reports:
@@ -193,7 +210,9 @@ api-compatibility:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
 ```
 
-The merge request's test summary lists each operation or type with a breaking change as a failed test.
+In a [merged results pipeline](https://docs.gitlab.com/ci/pipelines/merged_results_pipelines/), `HEAD` already contains the target branch, so the example compares it with that branch. GitLab leaves `CI_MERGE_REQUEST_TARGET_BRANCH_SHA` empty in other merge request pipelines, where the base of the merge request diff is used.
+
+The merge request's test summary lists each operation, type or service with a breaking change as a failed test.
 
 #### Jenkins test reports
 
@@ -201,7 +220,8 @@ The merge request's test summary lists each operation or type with a breaking ch
 stage('API compatibility') {
   steps {
     sh '''
-      vimanam diff --from-ref origin/main --to-ref HEAD \
+      git fetch origin +refs/heads/main:refs/remotes/origin/main
+      vimanam diff --from-ref "$(git merge-base origin/main HEAD)" --to-ref HEAD \
         --spec api/openapi.yaml --format junit -o vimanam.xml --fail-on-breaking
     '''
   }
@@ -210,6 +230,8 @@ stage('API compatibility') {
   }
 }
 ```
+
+A multibranch build often fetches only the branch it builds. Without the `git fetch`, `origin/main` may be missing or out of date; if it is missing, Vimanam exits `1` and writes no report. For a private repository the `git fetch` needs [credentials](https://plugins.jenkins.io/git/#plugin-content-git-credentials-binding). `git merge-base` finds where the branch left `main`, so later changes on `main` are not reported as the branch's own.
 
 The [JUnit plugin](https://plugins.jenkins.io/junit/) marks the build unstable when a test fails. With `--fail-on-breaking` the `sh` step also fails it.
 
