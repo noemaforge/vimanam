@@ -174,6 +174,14 @@ class NotesTests(unittest.TestCase):
 
 
 class PinTests(unittest.TestCase):
+    def test_the_signing_identity_is_the_same_everywhere(self):
+        name = image.WORKFLOW.removeprefix("noemaforge/vimanam/")
+        workflow = (ROOT / name).read_text()
+        self.assertIn(f"SIGNER: {image.WORKFLOW}\n", workflow)
+        self.assertIn(f"IMAGE: {image.IMAGE}\n", workflow)
+        guide = ROOT / "site/src/content/docs/installation.mdx"
+        self.assertIn(f"https://github.com/{image.WORKFLOW}@", guide.read_text())
+
     def test_every_image_is_pinned_by_digest(self):
         for name in ("Dockerfile", "Dockerfile.tools"):
             lines = (ROOT / "docker" / name).read_text().splitlines()
