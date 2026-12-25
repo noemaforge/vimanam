@@ -14,7 +14,7 @@ python3 -m unittest discover -s scripts -p 'test_*.py'
 an isolated temporary snapshot, so `--check` never edits the worktree. Action
 SHA pins come from `[dist.github-action-commits]` in `dist-workspace.toml`.
 Update those pins before regenerating when Dependabot changes release actions.
-Do not use bare `dist generate`: it omits two intentional customizations.
+Do not use bare `dist generate`: it omits these customizations.
 
 - The plan job calls `require-green-ci.py` **before any dist commands**, with
   read access to Actions. It resolves the checked-out commit and requires the
@@ -28,11 +28,49 @@ Do not use bare `dist generate`: it omits two intentional customizations.
 - The reusable crates.io publisher runs after successful builds and hosting,
   including prereleases, while the Homebrew tap remains stable-only. Cargo's
   packaged-source verification build is retained; release never runs tests.
+- The container image job has a condition of its own. A prerelease skips the
+  Homebrew job, and GitHub skips later jobs that have an implicit condition
+  after any skipped job (actions/runner#2205).
 
 CI checks the generated output and packaging plan on main and on PRs changing
 manifests, workflow files or release scripts. Ordinary source-only PRs skip that
 step. Gate regression tests always run and use mocked read-only GitHub API
 responses, without publishing or sleeping.
+
+### Container image
+
+`.github/workflows/container-image.yml` runs after everything else in a release
+and publishes `ghcr.io/noemaforge/vimanam`:
+
+1. `release` and `build` download the Linux archives from the GitHub Release,
+   check their checksums and provenance, and build one image per architecture
+   (`container/build.sh`). `container/smoke-test.sh` tests each on its own
+   architecture. These jobs cannot write to the registry.
+2. `assemble` combines the two tested archives (`container/image.py merge`).
+3. `publish` pushes the result by digest, signs and attests the digest, verifies
+   both, and only then moves the tags.
+4. `release-notes` adds the digest and the verification commands to the release
+   notes, between two HTML comments, so repeating it replaces them.
+
+A pull request that changes these files runs steps 1 and 2 on the latest release.
+
+If a job fails, the rest of the release is already complete. Use "Re-run failed
+jobs" on the release run. A version tag is set after signing and never replaced,
+so a repeat checks an already published version and finishes what is missing. A
+repeat runs the workflow as it was at the tag; to fix the workflow itself, make
+a new release.
+
+**Once, after the first image is published:** GitHub creates packages as
+private. An organization owner has to open the
+[package settings](https://github.com/orgs/noemaforge/packages/container/vimanam/settings),
+choose "Change visibility" and make it public. This cannot be undone. If "Public"
+is not offered, allow public packages under the organization's Packages settings
+first. The `publish` job warns until the image can be pulled without signing in.
+The package is linked to this repository by its first publish from the workflow;
+do not push to that name by hand before then.
+
+Dependabot updates the digests in `docker/Dockerfile` (base image) and
+`docker/Dockerfile.tools` (BuildKit and the SBOM scanner).
 
 ## `benchmark-gitrefs.py`
 

@@ -22,6 +22,11 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
   suppressed SARIF results, skipped test cases and notices. Exit codes and
   Markdown output are unchanged. The findings name the spec file and
   the place in it, not a source line. See the CI guide. (#210)
+- Container image `ghcr.io/noemaforge/vimanam` for `linux/amd64` and
+  `linux/arm64`, starting with this release. It holds the released binary, Git
+  and CA certificates, and runs as a non-root user. It is signed with cosign and
+  has an SBOM and SLSA provenance. The docs have GitLab, Jenkins and Buildkite
+  examples and explain verification and mirroring. (#206)
 
 ### Fixed
 

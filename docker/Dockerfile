@@ -6,8 +6,10 @@
 # 2.34, a pinned Debian digest stays pullable, and its packages only change for
 # fixes. Dependabot updates the digest.
 
-# Lists the Rust crates in the SBOM; a binary without audit data names none.
-ARG BUILDKIT_SBOM_SCAN_CONTEXT=true
+# Scanned for the SBOM, because the binary itself does not name its crates.
+FROM scratch AS release
+ARG BUILDKIT_SBOM_SCAN_STAGE=true
+COPY vimanam LICENSE Cargo.lock /
 
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 
@@ -24,8 +26,8 @@ RUN apt-get update \
     && groupadd --gid 65532 vimanam \
     && useradd --uid 65532 --gid 65532 --create-home --shell /bin/sh vimanam
 
-COPY --chmod=0755 vimanam /usr/local/bin/vimanam
-COPY --chmod=0644 LICENSE /usr/local/share/licenses/vimanam/LICENSE
+COPY --from=release --chmod=0755 /vimanam /usr/local/bin/vimanam
+COPY --from=release --chmod=0644 /LICENSE /usr/local/share/licenses/vimanam/LICENSE
 
 ARG VERSION
 ARG REVISION

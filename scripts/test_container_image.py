@@ -177,7 +177,11 @@ class PinTests(unittest.TestCase):
     def test_every_image_is_pinned_by_digest(self):
         for name in ("Dockerfile", "Dockerfile.tools"):
             lines = (ROOT / "docker" / name).read_text().splitlines()
-            sources = [line for line in lines if line.startswith("FROM ")]
+            sources = [
+                line
+                for line in lines
+                if line.startswith("FROM ") and not line.startswith("FROM scratch ")
+            ]
             self.assertTrue(sources)
             for line in sources:
                 self.assertRegex(

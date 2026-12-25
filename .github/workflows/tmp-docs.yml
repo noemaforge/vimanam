@@ -1,0 +1,32 @@
+name: tmp documentation checks (removed before merge)
+on:
+  pull_request:
+    paths: ['.github/workflows/tmp-*.yml']
+permissions: {}
+jobs:
+  identity:
+    permissions:
+      id-token: write
+    uses: ./.github/workflows/tmp-callee.yml
+  mirror:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Public images, pull only
+        shell: bash
+        run: |
+          curl -sSfLO https://github.com/oras-project/oras/releases/download/v1.5.0/oras_1.5.0_linux_amd64.tar.gz
+          echo "a3f9600ede822fa0eacc1160cb27243c1253f62cf2ddada7bebe203c551e6bb6  oras_1.5.0_linux_amd64.tar.gz" | sha256sum -c
+          tar xzf oras_1.5.0_linux_amd64.tar.gz oras
+          cosign trusted-root create --with-default-services --out trusted-root.json
+          echo "== signature and GitHub provenance on one image"
+          cosign verify ghcr.io/renovatebot/renovate:latest --trusted-root trusted-root.json --certificate-identity-regexp '^https://github.com/renovatebot/' --certificate-oidc-issuer https://token.actions.githubusercontent.com | jq -c '.[].critical' | head -5
+          echo "== mirror through files"
+          i=ghcr.io/github/github-mcp-server:latest
+          ./oras resolve $i
+          ./oras cp --include-referrers --to-oci-layout $i ./one:v
+          ./oras cp --include-referrers --from-oci-layout ./one:v --to-oci-layout ./two:v
+          ./oras resolve --oci-layout ./two:v
+          ./oras discover --oci-layout ./two:v
+          echo "== SBOM format"
+          docker buildx imagetools inspect moby/buildkit:v0.35.2 --format '{{ json (index .SBOM "linux/amd64") }}' | jq -c 'keys, (.SPDX.packages|length)'

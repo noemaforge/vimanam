@@ -1,11 +1,11 @@
 ---
 title: "CI pipelines & Rust library"
-description: "Run Vimanam in GitHub Actions for breaking-change gates and doc freshness, or embed the core Rust crate without CLI dependencies."
+description: "Run Vimanam in GitHub Actions, GitLab, Jenkins or Buildkite for breaking-change gates and doc freshness, or embed the core Rust crate without CLI dependencies."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-You can integrate Vimanam into GitHub Actions with `noemaforge/vimanam-action` or call its Rust library directly from your own tooling with zero CLI dependencies.
+You can integrate Vimanam into GitHub Actions with `noemaforge/vimanam-action`, run its [container image](../installation/#container-image) in [other CI systems](#ci-without-github-actions), or call its Rust library directly from your own tooling with zero CLI dependencies.
 
 ## Gate pull requests in GitHub Actions
 
@@ -122,7 +122,7 @@ For GraphQL SDL, set `spec` to a `.graphql` or `.graphqls` file. For GraphQL int
 
 ### Show findings in your CI system
 
-`vimanam diff` can also write its findings as [SARIF, GitHub annotations or JUnit XML](../diff/#output-for-ci-systems). These formats need a release after 2.9.0. The examples call the CLI directly, so [install it](../installation/) in an earlier step.
+`vimanam diff` can also write its findings as [SARIF, GitHub annotations or JUnit XML](../diff/#output-for-ci-systems). These formats need a release after 2.9.0. The examples call the CLI directly, so [install it](../installation/) in an earlier step, or run the job in the [container image](#ci-without-github-actions).
 
 #### GitHub Actions annotations
 
@@ -238,6 +238,89 @@ The [JUnit plugin](https://plugins.jenkins.io/junit/) marks the build unstable w
 Update the action pin to the v2 commit shown above. Existing generation workflows use docs mode by default. Pin `version` to control when the generated output changes. For a Git-based compatibility gate, use `mode: breaking-check` and its named inputs. In docs mode, replace the deprecated whitespace-split `args` input with `extra-args`.
 
 See the [v2 action reference](https://github.com/noemaforge/vimanam-action/blob/2f1bd08566347dff7484e4606884a349736d07fe/README.md#inputs) for the full input and output tables.
+
+## CI without GitHub Actions
+
+These jobs run the [container image](../installation/#container-image), so they install nothing. Each compares a merge or pull request with its base, keeps the JSON report as an artifact, and fails when `vimanam` exits `3` for a breaking change. The report is written first. Replace `VERSION` with a release after 2.9.0, the first ones with an image, or [pin a digest](../installation/#tags-and-digests).
+
+To show the findings as test results, use `--format junit` as in [Show findings in your CI system](#show-findings-in-your-ci-system). That section also explains how each example finds its base commit.
+
+### GitLab
+
+```yaml
+api-compatibility:
+  image:
+    name: ghcr.io/noemaforge/vimanam:VERSION
+    entrypoint: [""]
+  variables:
+    GIT_DEPTH: 0
+  script:
+    - vimanam diff
+      --from-ref "${CI_MERGE_REQUEST_TARGET_BRANCH_SHA:-$CI_MERGE_REQUEST_DIFF_BASE_SHA}"
+      --to-ref HEAD --spec api/openapi.yaml
+      --format json -o vimanam.json --fail-on-breaking
+  artifacts:
+    when: always
+    paths: [vimanam.json]
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+```
+
+GitLab runs `script` in the image's shell, so the entrypoint has to be [cleared](https://docs.gitlab.com/ci/docker/using_docker_images/). To warn without failing the pipeline, add `allow_failure: { exit_codes: [3] }`.
+
+### Jenkins
+
+```groovy
+pipeline {
+  agent any
+  stages {
+    stage('Fetch the base branch') {
+      steps {
+        sh 'git fetch origin +refs/heads/main:refs/remotes/origin/main'
+      }
+    }
+    stage('API compatibility') {
+      agent {
+        docker {
+          image 'ghcr.io/noemaforge/vimanam:VERSION'
+          args "--entrypoint=''"
+          reuseNode true
+        }
+      }
+      steps {
+        sh '''
+          vimanam diff --from-ref "$(git merge-base origin/main HEAD)" --to-ref HEAD \
+            --spec api/openapi.yaml --format json -o vimanam.json --fail-on-breaking
+        '''
+      }
+      post {
+        always { archiveArtifacts artifacts: 'vimanam.json', allowEmptyArchive: true }
+      }
+    }
+  }
+}
+```
+
+This needs the [Docker Pipeline](https://plugins.jenkins.io/docker-workflow/) plugin. Jenkins keeps the container alive with a command of its own, which the image's entrypoint would otherwise receive as arguments. `reuseNode` mounts the workspace that the first stage fetched into. That stage runs on the agent, where the [credentials](https://plugins.jenkins.io/git/#plugin-content-git-credentials-binding) for a private repository belong.
+
+### Buildkite
+
+```yaml
+steps:
+  - label: "API compatibility"
+    if: build.pull_request.id != null
+    artifact_paths: vimanam.json
+    command: |
+      base="$$BUILDKITE_PULL_REQUEST_BASE_BRANCH"
+      git fetch origin "+refs/heads/$$base:refs/remotes/origin/$$base"
+      docker run --rm --user "$$(id -u):$$(id -g)" \
+        --volume "$$PWD:/work" --workdir /work \
+        ghcr.io/noemaforge/vimanam:VERSION \
+        diff --from-ref "$$(git merge-base "origin/$$base" HEAD)" --to-ref HEAD \
+        --spec api/openapi.yaml --format json -o vimanam.json --fail-on-breaking
+```
+
+The `$$` leaves the variables to the job instead of the pipeline upload. The fetch runs on the agent, which has the Git credentials. If your agents use Git mirrors, also mount the mirror at the same path: `--volume "$$BUILDKITE_REPO_MIRROR:$$BUILDKITE_REPO_MIRROR:ro"`. The [Docker plugin](https://github.com/buildkite-plugins/docker-buildkite-plugin) mounts it for you, but needs `entrypoint: ""` and `shell: ["/bin/sh", "-e", "-c"]` for this image.
 
 ## Embed Vimanam as a Rust library
 
