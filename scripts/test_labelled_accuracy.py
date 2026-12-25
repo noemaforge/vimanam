@@ -178,9 +178,9 @@ class Metrics(unittest.TestCase):
         self.assertEqual(match.wilson(5, 10), [23.7, 76.3])
 
     def test_gate_counts_the_build_decision(self):
-        g = match.gate([{"should": True, "did": True}, {"should": True, "did": False}, {"should": False, "did": True}, {"should": False, "did": False}])
-        self.assertEqual([g[k] for k in ("failed_rightly", "passed_wrongly", "failed_wrongly", "passed_rightly")], [1, 1, 1, 1])
-        self.assertEqual(g["right"]["hits"], 2)
+        g = match.gate([{"should": a, "did": b, "named": False} for a in (True, False) for b in (True, False)] + [{"should": True, "did": True, "named": True}])
+        self.assertEqual([g[k] for k in ("failed_rightly", "passed_wrongly", "failed_wrongly", "passed_rightly")], [2, 1, 1, 1])
+        self.assertEqual((g["failed_rightly_naming_a_real_break"], g["right"]["hits"]), (1, 3))
 
     def test_one_verdict_per_change_is_the_strictest(self):
         findings = [{"covers": ["a"], "verdict": "non-breaking"}, {"covers": ["a", "b"], "verdict": "needs-review"}, {"covers": ["a"], "verdict": "breaking"}]

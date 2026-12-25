@@ -202,3 +202,8 @@ Labels changed after the first score, with the reason for each:
    for graphql-inspector alike. After that, every entry whose label is unusual
    for its kind of edit was read again in all pairs, whether or not a tool
    disagreed. No other error turned up.
+
+The rubric itself has one clarification from after the first score: a directive
+applied to a schema element, such as `@doc` or Saleor's `@webhookEventsInfo`, is
+`out-of-scope`, like a description. The raw comparison never listed these. They
+came up because graphql-inspector 8 reports them. No label changed.

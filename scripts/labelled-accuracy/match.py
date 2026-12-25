@@ -553,10 +553,15 @@ def average(values: list[float | None]) -> dict:
 
 
 def gate(rows: list[dict]) -> dict:
-    """Was failing the build right? One row per pair with `should` and `did`."""
+    """Was failing the build right? One row per pair with `should`, `did` and `named`.
+
+    A build can fail on a pair with a real break for the wrong reason only.
+    `named` says that at least one real break was among the breaking findings.
+    """
     n = defaultdict(int)
     for r in rows:
         n[(r["should"], r["did"])] += 1
-    return {"pairs": len(rows), "failed_rightly": n[(True, True)], "failed_wrongly": n[(False, True)],
+    return {"pairs": len(rows), "failed_rightly": n[(True, True)],
+            "failed_rightly_naming_a_real_break": sum(r["should"] and r["did"] and r["named"] for r in rows), "failed_wrongly": n[(False, True)],
             "passed_rightly": n[(False, False)], "passed_wrongly": n[(True, False)],
             "right": ratio(n[(True, True)] + n[(False, False)], len(rows))}

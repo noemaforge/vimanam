@@ -424,7 +424,7 @@ def summarise(per_pair: dict[str, tuple], pairs: list[dict]) -> dict:
         each = {i: match.score([(a, b) for a, b, _ in per_pair[i][0]]) for i in ids}
         total = match.score([(a, b) for i in ids for a, b, _ in per_pair[i][0]])
         total["average_over_pairs"] = {k: match.average([s[k]["percent"] for s in each.values()]) for k in ("precision", "recall", "surfaced")}
-        gates = [{"should": s["labels"]["breaking"] > 0, "did": per_pair[i][1]} for i, s in each.items()]
+        gates = [{"should": s["labels"]["breaking"] > 0, "did": per_pair[i][1], "named": s["true_positives"] > 0} for i, s in each.items()]
         total["gate"] = match.gate(gates)
         out[fmt] = total
     return out

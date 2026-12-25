@@ -430,6 +430,50 @@ The three files are identical to those of 2.8.0 apart from the recorded version.
 The `--exclude-extension` figures in the release notes are medians of four or
 five runs of `/usr/bin/time -l`, not from a script in this directory.
 
+## `benchmark-labelled-accuracy.py`
+
+Measures precision and recall of breaking verdicts on 31 real version pairs whose
+changes have labels. The [published page](https://docs.vimanam.dev/benchmarks/v2-9-labelled-accuracy/)
+explains the results. AI agents made the labels, and no person checked them.
+
+| File in `labelled-accuracy/` | Content |
+|---|---|
+| `RUBRIC.md` | Selection rule, what each label means, and every label changed after scoring |
+| `corpus.json` | Each pair's repository, commits, paths, SHA-256 and licence, and what was left out |
+| `labels/<pair>.json` | One entry per change, and the `vc2_` IDs that are about it |
+| `labels/rules.json` | The wording of the rules behind the rule-based labels |
+| `compare.py` | Comparison of two raw documents that uses no tool; it decides what gets a label |
+| `match.py` | Matches tool findings to labelled changes, and computes the metrics |
+
+`run` needs `yq`, `oasdiff`, `buf` and `graphql-inspector`. The other commands need
+only Vimanam, and `yq` for the comparison of YAML inputs.
+
+```bash
+# Download about 100 MB of pinned inputs and check their hashes.
+python3 scripts/benchmark-labelled-accuracy.py fetch --cache /tmp/labelled
+
+# Score a release. Two runs give the same file.
+python3 scripts/benchmark-labelled-accuracy.py run --cache /tmp/labelled \
+  --binary "$CANDIDATE" --output scripts/benchmark-labelled-accuracy-v29-results.json
+
+# What .github/workflows/labelled-accuracy.yml runs.
+python3 scripts/benchmark-labelled-accuracy.py gate --cache /tmp/labelled --binary target/release/vimanam
+```
+
+The gate fails in three cases:
+
+- **A real break is no longer reported as breaking, or precision fell.** This is a
+  regression, unless the label is wrong. Correct a label only with evidence from the
+  documents, and log it in `RUBRIC.md`.
+- **A change ID has no label, or a labelled ID is gone.** Vimanam now describes a
+  change differently. Run `bind`, which ties new IDs to the labels by name and
+  prints the ones it can't place, without their severity. Add those to `ids` by
+  hand, each with a label and a reason.
+- **A raw change has no label.** `corpus.json` or `compare.py` changed.
+
+After an intended improvement, run `run` again and commit the new results, so that
+the gate holds the better figures.
+
 ## `compare-baseline.sh`
 
 Runs a released vimanam binary and a fresh build of the working tree over the same matrix of CLI invocations, then compares stdout, stderr, exit code and any files or directories written, byte for byte. Use it to prove a refactor changes no behaviour, or to see exactly which outputs an intentional change affects.

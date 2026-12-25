@@ -114,6 +114,7 @@ export default defineConfig({
           label: 'Benchmarks',
           items: [
             { label: 'Overview & methodology', slug: 'benchmarks' },
+            { label: 'v2.9 labelled accuracy', slug: 'benchmarks/v2-9-labelled-accuracy' },
             { label: 'v2.8 render and context', slug: 'benchmarks/v2-8' },
             { label: 'v2.8 vs v2.7.1 upgrade', slug: 'benchmarks/v2-8-vs-v2-7-1' },
             { label: 'v2.8 vs external tools', slug: 'benchmarks/v2-8-external-tools' },
