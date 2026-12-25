@@ -478,7 +478,8 @@ def inspector(index: Index, message: str) -> list[str]:
     return []
 
 
-def buf(index: Index, item: dict, package: str) -> list[str]:
+def buf(index: Index, item: dict, package: str, map_fields: dict) -> list[str]:
+    """`map_fields` gives the number of each old map field by its entry type, `Message.FieldEntry`."""
     text, kind = item["message"], item["type"]
     if kind == "FILE_SAME_PACKAGE":
         return [c for c in index.entries if c.endswith("#package")]
@@ -489,9 +490,9 @@ def buf(index: Index, item: dict, package: str) -> list[str]:
     if m:
         name = f"{package}.{m[1]}"
         found = protobuf_element(index, name, {})
-        if not found and name.endswith("Entry"):  # a map field that was renamed
-            fields = index.under(name.rpartition(".")[0] + "#")
-            found = [c for c in fields if c.endswith("/name")] or fields
+        if m[1] in map_fields:
+            message, _, _ = name.rpartition(".")
+            found = protobuf_field(index, message, map_fields[m[1]]) or found
         return found
     m = re.search(r'enum value "(\d+)"(?: with name "([^"]+)")? on enum "([^"]+)"', text, re.I)
     if m:

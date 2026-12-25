@@ -1,0 +1,8267 @@
+{
+ "schema_version": 1,
+ "labels_made_by": "AI agents, no human review",
+ "vimanam": "vimanam 2.9.0",
+ "baselines": {
+  "oasdiff": "oasdiff version 1.46.0",
+  "buf": "1.76.0",
+  "graphql-inspector": "8.0.1",
+  "yq": "yq (https://github.com/mikefarah/yq/) version v4.55.1"
+ },
+ "label_counts": {
+  "graphql": {
+   "breaking": 66,
+   "by_stated_rule": 254,
+   "by_stated_rule_and_checked": 45,
+   "change_ids": 312,
+   "decided_with_a_source_link": 34,
+   "evidence_overrides_documents": 0,
+   "needs-review": 13,
+   "non-breaking": 232,
+   "one_by_one": 57,
+   "pairs": 8
+  },
+  "openapi": {
+   "breaking": 114,
+   "by_stated_rule": 647,
+   "by_stated_rule_and_checked": 139,
+   "change_ids": 1419,
+   "decided_with_a_source_link": 64,
+   "evidence_overrides_documents": 12,
+   "needs-review": 63,
+   "non-breaking": 611,
+   "one_by_one": 141,
+   "pairs": 15
+  },
+  "protobuf": {
+   "breaking": 64,
+   "by_stated_rule": 25,
+   "by_stated_rule_and_checked": 11,
+   "change_ids": 755,
+   "decided_with_a_source_link": 73,
+   "evidence_overrides_documents": 0,
+   "needs-review": 1,
+   "non-breaking": 33,
+   "one_by_one": 73,
+   "pairs": 8
+  }
+ },
+ "tools": {
+  "buf_file": {
+   "protobuf": {
+    "labels": {
+     "breaking": 64,
+     "needs-review": 1,
+     "non-breaking": 33
+    },
+    "true_positives": 52,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 12,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 12,
+    "precision": {
+     "hits": 52,
+     "of": 52,
+     "percent": 100.0,
+     "interval_95": [
+      93.1,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 52,
+     "of": 52,
+     "percent": 100.0,
+     "interval_95": [
+      93.1,
+      100.0
+     ]
+    },
+    "recall": {
+     "hits": 52,
+     "of": 64,
+     "percent": 81.2,
+     "interval_95": [
+      70.0,
+      88.9
+     ]
+    },
+    "surfaced": {
+     "hits": 52,
+     "of": 64,
+     "percent": 81.2,
+     "interval_95": [
+      70.0,
+      88.9
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 100.0,
+      "pairs": 3
+     },
+     "recall": {
+      "percent": 87.5,
+      "pairs": 3
+     },
+     "surfaced": {
+      "percent": 87.5,
+      "pairs": 3
+     }
+    },
+    "gate": {
+     "pairs": 8,
+     "failed_rightly": 3,
+     "failed_wrongly": 0,
+     "passed_rightly": 5,
+     "passed_wrongly": 0,
+     "right": {
+      "hits": 8,
+      "of": 8,
+      "percent": 100.0,
+      "interval_95": [
+       67.6,
+       100.0
+      ]
+     }
+    }
+   },
+   "all": {
+    "labels": {
+     "breaking": 64,
+     "needs-review": 1,
+     "non-breaking": 33
+    },
+    "true_positives": 52,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 12,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 12,
+    "precision": {
+     "hits": 52,
+     "of": 52,
+     "percent": 100.0,
+     "interval_95": [
+      93.1,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 52,
+     "of": 52,
+     "percent": 100.0,
+     "interval_95": [
+      93.1,
+      100.0
+     ]
+    },
+    "recall": {
+     "hits": 52,
+     "of": 64,
+     "percent": 81.2,
+     "interval_95": [
+      70.0,
+      88.9
+     ]
+    },
+    "surfaced": {
+     "hits": 52,
+     "of": 64,
+     "percent": 81.2,
+     "interval_95": [
+      70.0,
+      88.9
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 100.0,
+      "pairs": 3
+     },
+     "recall": {
+      "percent": 87.5,
+      "pairs": 3
+     },
+     "surfaced": {
+      "percent": 87.5,
+      "pairs": 3
+     }
+    },
+    "gate": {
+     "pairs": 8,
+     "failed_rightly": 3,
+     "failed_wrongly": 0,
+     "passed_rightly": 5,
+     "passed_wrongly": 0,
+     "right": {
+      "hits": 8,
+      "of": 8,
+      "percent": 100.0,
+      "interval_95": [
+       67.6,
+       100.0
+      ]
+     }
+    }
+   }
+  },
+  "buf_file_documents_only": {
+   "protobuf": {
+    "labels": {
+     "breaking": 64,
+     "needs-review": 1,
+     "non-breaking": 33
+    },
+    "true_positives": 52,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 12,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 12,
+    "precision": {
+     "hits": 52,
+     "of": 52,
+     "percent": 100.0,
+     "interval_95": [
+      93.1,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 52,
+     "of": 52,
+     "percent": 100.0,
+     "interval_95": [
+      93.1,
+      100.0
+     ]
+    },
+    "recall": {
+     "hits": 52,
+     "of": 64,
+     "percent": 81.2,
+     "interval_95": [
+      70.0,
+      88.9
+     ]
+    },
+    "surfaced": {
+     "hits": 52,
+     "of": 64,
+     "percent": 81.2,
+     "interval_95": [
+      70.0,
+      88.9
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 100.0,
+      "pairs": 3
+     },
+     "recall": {
+      "percent": 87.5,
+      "pairs": 3
+     },
+     "surfaced": {
+      "percent": 87.5,
+      "pairs": 3
+     }
+    },
+    "gate": {
+     "pairs": 8,
+     "failed_rightly": 3,
+     "failed_wrongly": 0,
+     "passed_rightly": 5,
+     "passed_wrongly": 0,
+     "right": {
+      "hits": 8,
+      "of": 8,
+      "percent": 100.0,
+      "interval_95": [
+       67.6,
+       100.0
+      ]
+     }
+    }
+   },
+   "all": {
+    "labels": {
+     "breaking": 64,
+     "needs-review": 1,
+     "non-breaking": 33
+    },
+    "true_positives": 52,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 12,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 12,
+    "precision": {
+     "hits": 52,
+     "of": 52,
+     "percent": 100.0,
+     "interval_95": [
+      93.1,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 52,
+     "of": 52,
+     "percent": 100.0,
+     "interval_95": [
+      93.1,
+      100.0
+     ]
+    },
+    "recall": {
+     "hits": 52,
+     "of": 64,
+     "percent": 81.2,
+     "interval_95": [
+      70.0,
+      88.9
+     ]
+    },
+    "surfaced": {
+     "hits": 52,
+     "of": 64,
+     "percent": 81.2,
+     "interval_95": [
+      70.0,
+      88.9
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 100.0,
+      "pairs": 3
+     },
+     "recall": {
+      "percent": 87.5,
+      "pairs": 3
+     },
+     "surfaced": {
+      "percent": 87.5,
+      "pairs": 3
+     }
+    },
+    "gate": {
+     "pairs": 8,
+     "failed_rightly": 3,
+     "failed_wrongly": 0,
+     "passed_rightly": 5,
+     "passed_wrongly": 0,
+     "right": {
+      "hits": 8,
+      "of": 8,
+      "percent": 100.0,
+      "interval_95": [
+       67.6,
+       100.0
+      ]
+     }
+    }
+   }
+  },
+  "buf_wire": {
+   "protobuf": {
+    "labels": {
+     "breaking": 34,
+     "needs-review": 1,
+     "non-breaking": 63
+    },
+    "true_positives": 20,
+    "false_positives": 5,
+    "needs_review_called_breaking": 0,
+    "missed": 14,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 14,
+    "precision": {
+     "hits": 20,
+     "of": 25,
+     "percent": 80.0,
+     "interval_95": [
+      60.9,
+      91.1
+     ]
+    },
+    "precision_strict": {
+     "hits": 20,
+     "of": 25,
+     "percent": 80.0,
+     "interval_95": [
+      60.9,
+      91.1
+     ]
+    },
+    "recall": {
+     "hits": 20,
+     "of": 34,
+     "percent": 58.8,
+     "interval_95": [
+      42.2,
+      73.6
+     ]
+    },
+    "surfaced": {
+     "hits": 20,
+     "of": 34,
+     "percent": 58.8,
+     "interval_95": [
+      42.2,
+      73.6
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 60.9,
+      "pairs": 3
+     },
+     "recall": {
+      "percent": 44.6,
+      "pairs": 2
+     },
+     "surfaced": {
+      "percent": 44.6,
+      "pairs": 2
+     }
+    },
+    "gate": {
+     "pairs": 8,
+     "failed_rightly": 2,
+     "failed_wrongly": 1,
+     "passed_rightly": 5,
+     "passed_wrongly": 0,
+     "right": {
+      "hits": 7,
+      "of": 8,
+      "percent": 87.5,
+      "interval_95": [
+       52.9,
+       97.8
+      ]
+     }
+    }
+   },
+   "all": {
+    "labels": {
+     "breaking": 34,
+     "needs-review": 1,
+     "non-breaking": 63
+    },
+    "true_positives": 20,
+    "false_positives": 5,
+    "needs_review_called_breaking": 0,
+    "missed": 14,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 14,
+    "precision": {
+     "hits": 20,
+     "of": 25,
+     "percent": 80.0,
+     "interval_95": [
+      60.9,
+      91.1
+     ]
+    },
+    "precision_strict": {
+     "hits": 20,
+     "of": 25,
+     "percent": 80.0,
+     "interval_95": [
+      60.9,
+      91.1
+     ]
+    },
+    "recall": {
+     "hits": 20,
+     "of": 34,
+     "percent": 58.8,
+     "interval_95": [
+      42.2,
+      73.6
+     ]
+    },
+    "surfaced": {
+     "hits": 20,
+     "of": 34,
+     "percent": 58.8,
+     "interval_95": [
+      42.2,
+      73.6
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 60.9,
+      "pairs": 3
+     },
+     "recall": {
+      "percent": 44.6,
+      "pairs": 2
+     },
+     "surfaced": {
+      "percent": 44.6,
+      "pairs": 2
+     }
+    },
+    "gate": {
+     "pairs": 8,
+     "failed_rightly": 2,
+     "failed_wrongly": 1,
+     "passed_rightly": 5,
+     "passed_wrongly": 0,
+     "right": {
+      "hits": 7,
+      "of": 8,
+      "percent": 87.5,
+      "interval_95": [
+       52.9,
+       97.8
+      ]
+     }
+    }
+   }
+  },
+  "graphql_inspector": {
+   "graphql": {
+    "labels": {
+     "breaking": 66,
+     "needs-review": 13,
+     "non-breaking": 232
+    },
+    "true_positives": 66,
+    "false_positives": 0,
+    "needs_review_called_breaking": 1,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 66,
+     "of": 66,
+     "percent": 100.0,
+     "interval_95": [
+      94.5,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 66,
+     "of": 67,
+     "percent": 98.5,
+     "interval_95": [
+      92.0,
+      99.7
+     ]
+    },
+    "recall": {
+     "hits": 66,
+     "of": 66,
+     "percent": 100.0,
+     "interval_95": [
+      94.5,
+      100.0
+     ]
+    },
+    "surfaced": {
+     "hits": 66,
+     "of": 66,
+     "percent": 100.0,
+     "interval_95": [
+      94.5,
+      100.0
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 100.0,
+      "pairs": 4
+     },
+     "recall": {
+      "percent": 100.0,
+      "pairs": 4
+     },
+     "surfaced": {
+      "percent": 100.0,
+      "pairs": 4
+     }
+    },
+    "gate": {
+     "pairs": 8,
+     "failed_rightly": 4,
+     "failed_wrongly": 0,
+     "passed_rightly": 4,
+     "passed_wrongly": 0,
+     "right": {
+      "hits": 8,
+      "of": 8,
+      "percent": 100.0,
+      "interval_95": [
+       67.6,
+       100.0
+      ]
+     }
+    }
+   },
+   "all": {
+    "labels": {
+     "breaking": 66,
+     "needs-review": 13,
+     "non-breaking": 232
+    },
+    "true_positives": 66,
+    "false_positives": 0,
+    "needs_review_called_breaking": 1,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 66,
+     "of": 66,
+     "percent": 100.0,
+     "interval_95": [
+      94.5,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 66,
+     "of": 67,
+     "percent": 98.5,
+     "interval_95": [
+      92.0,
+      99.7
+     ]
+    },
+    "recall": {
+     "hits": 66,
+     "of": 66,
+     "percent": 100.0,
+     "interval_95": [
+      94.5,
+      100.0
+     ]
+    },
+    "surfaced": {
+     "hits": 66,
+     "of": 66,
+     "percent": 100.0,
+     "interval_95": [
+      94.5,
+      100.0
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 100.0,
+      "pairs": 4
+     },
+     "recall": {
+      "percent": 100.0,
+      "pairs": 4
+     },
+     "surfaced": {
+      "percent": 100.0,
+      "pairs": 4
+     }
+    },
+    "gate": {
+     "pairs": 8,
+     "failed_rightly": 4,
+     "failed_wrongly": 0,
+     "passed_rightly": 4,
+     "passed_wrongly": 0,
+     "right": {
+      "hits": 8,
+      "of": 8,
+      "percent": 100.0,
+      "interval_95": [
+       67.6,
+       100.0
+      ]
+     }
+    }
+   }
+  },
+  "graphql_inspector_documents_only": {
+   "graphql": {
+    "labels": {
+     "breaking": 66,
+     "needs-review": 13,
+     "non-breaking": 232
+    },
+    "true_positives": 66,
+    "false_positives": 0,
+    "needs_review_called_breaking": 1,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 66,
+     "of": 66,
+     "percent": 100.0,
+     "interval_95": [
+      94.5,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 66,
+     "of": 67,
+     "percent": 98.5,
+     "interval_95": [
+      92.0,
+      99.7
+     ]
+    },
+    "recall": {
+     "hits": 66,
+     "of": 66,
+     "percent": 100.0,
+     "interval_95": [
+      94.5,
+      100.0
+     ]
+    },
+    "surfaced": {
+     "hits": 66,
+     "of": 66,
+     "percent": 100.0,
+     "interval_95": [
+      94.5,
+      100.0
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 100.0,
+      "pairs": 4
+     },
+     "recall": {
+      "percent": 100.0,
+      "pairs": 4
+     },
+     "surfaced": {
+      "percent": 100.0,
+      "pairs": 4
+     }
+    },
+    "gate": {
+     "pairs": 8,
+     "failed_rightly": 4,
+     "failed_wrongly": 0,
+     "passed_rightly": 4,
+     "passed_wrongly": 0,
+     "right": {
+      "hits": 8,
+      "of": 8,
+      "percent": 100.0,
+      "interval_95": [
+       67.6,
+       100.0
+      ]
+     }
+    }
+   },
+   "all": {
+    "labels": {
+     "breaking": 66,
+     "needs-review": 13,
+     "non-breaking": 232
+    },
+    "true_positives": 66,
+    "false_positives": 0,
+    "needs_review_called_breaking": 1,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 66,
+     "of": 66,
+     "percent": 100.0,
+     "interval_95": [
+      94.5,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 66,
+     "of": 67,
+     "percent": 98.5,
+     "interval_95": [
+      92.0,
+      99.7
+     ]
+    },
+    "recall": {
+     "hits": 66,
+     "of": 66,
+     "percent": 100.0,
+     "interval_95": [
+      94.5,
+      100.0
+     ]
+    },
+    "surfaced": {
+     "hits": 66,
+     "of": 66,
+     "percent": 100.0,
+     "interval_95": [
+      94.5,
+      100.0
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 100.0,
+      "pairs": 4
+     },
+     "recall": {
+      "percent": 100.0,
+      "pairs": 4
+     },
+     "surfaced": {
+      "percent": 100.0,
+      "pairs": 4
+     }
+    },
+    "gate": {
+     "pairs": 8,
+     "failed_rightly": 4,
+     "failed_wrongly": 0,
+     "passed_rightly": 4,
+     "passed_wrongly": 0,
+     "right": {
+      "hits": 8,
+      "of": 8,
+      "percent": 100.0,
+      "interval_95": [
+       67.6,
+       100.0
+      ]
+     }
+    }
+   }
+  },
+  "oasdiff": {
+   "openapi": {
+    "labels": {
+     "breaking": 114,
+     "needs-review": 63,
+     "non-breaking": 611
+    },
+    "true_positives": 87,
+    "false_positives": 22,
+    "needs_review_called_breaking": 16,
+    "missed": 27,
+    "missed_but_sent_to_review": 11,
+    "missed_and_called_non_breaking": 9,
+    "missed_silently": 7,
+    "precision": {
+     "hits": 87,
+     "of": 109,
+     "percent": 79.8,
+     "interval_95": [
+      71.3,
+      86.3
+     ]
+    },
+    "precision_strict": {
+     "hits": 87,
+     "of": 125,
+     "percent": 69.6,
+     "interval_95": [
+      61.1,
+      77.0
+     ]
+    },
+    "recall": {
+     "hits": 87,
+     "of": 114,
+     "percent": 76.3,
+     "interval_95": [
+      67.7,
+      83.2
+     ]
+    },
+    "surfaced": {
+     "hits": 98,
+     "of": 114,
+     "percent": 86.0,
+     "interval_95": [
+      78.4,
+      91.2
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 78.1,
+      "pairs": 8
+     },
+     "recall": {
+      "percent": 50.9,
+      "pairs": 10
+     },
+     "surfaced": {
+      "percent": 58.3,
+      "pairs": 10
+     }
+    },
+    "gate": {
+     "pairs": 15,
+     "failed_rightly": 8,
+     "failed_wrongly": 2,
+     "passed_rightly": 3,
+     "passed_wrongly": 2,
+     "right": {
+      "hits": 11,
+      "of": 15,
+      "percent": 73.3,
+      "interval_95": [
+       48.0,
+       89.1
+      ]
+     }
+    }
+   },
+   "openapi_3": {
+    "labels": {
+     "breaking": 63,
+     "needs-review": 32,
+     "non-breaking": 428
+    },
+    "true_positives": 45,
+    "false_positives": 22,
+    "needs_review_called_breaking": 16,
+    "missed": 18,
+    "missed_but_sent_to_review": 8,
+    "missed_and_called_non_breaking": 9,
+    "missed_silently": 1,
+    "precision": {
+     "hits": 45,
+     "of": 67,
+     "percent": 67.2,
+     "interval_95": [
+      55.3,
+      77.2
+     ]
+    },
+    "precision_strict": {
+     "hits": 45,
+     "of": 83,
+     "percent": 54.2,
+     "interval_95": [
+      43.6,
+      64.5
+     ]
+    },
+    "recall": {
+     "hits": 45,
+     "of": 63,
+     "percent": 71.4,
+     "interval_95": [
+      59.3,
+      81.1
+     ]
+    },
+    "surfaced": {
+     "hits": 53,
+     "of": 63,
+     "percent": 84.1,
+     "interval_95": [
+      73.2,
+      91.1
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 75.0,
+      "pairs": 7
+     },
+     "recall": {
+      "percent": 53.1,
+      "pairs": 8
+     },
+     "surfaced": {
+      "percent": 61.6,
+      "pairs": 8
+     }
+    },
+    "gate": {
+     "pairs": 11,
+     "failed_rightly": 7,
+     "failed_wrongly": 2,
+     "passed_rightly": 1,
+     "passed_wrongly": 1,
+     "right": {
+      "hits": 8,
+      "of": 11,
+      "percent": 72.7,
+      "interval_95": [
+       43.4,
+       90.3
+      ]
+     }
+    }
+   },
+   "swagger_2": {
+    "labels": {
+     "breaking": 51,
+     "needs-review": 31,
+     "non-breaking": 183
+    },
+    "true_positives": 42,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 9,
+    "missed_but_sent_to_review": 3,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 6,
+    "precision": {
+     "hits": 42,
+     "of": 42,
+     "percent": 100.0,
+     "interval_95": [
+      91.6,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 42,
+     "of": 42,
+     "percent": 100.0,
+     "interval_95": [
+      91.6,
+      100.0
+     ]
+    },
+    "recall": {
+     "hits": 42,
+     "of": 51,
+     "percent": 82.4,
+     "interval_95": [
+      69.7,
+      90.4
+     ]
+    },
+    "surfaced": {
+     "hits": 45,
+     "of": 51,
+     "percent": 88.2,
+     "interval_95": [
+      76.6,
+      94.5
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 100.0,
+      "pairs": 1
+     },
+     "recall": {
+      "percent": 42.0,
+      "pairs": 2
+     },
+     "surfaced": {
+      "percent": 45.0,
+      "pairs": 2
+     }
+    },
+    "gate": {
+     "pairs": 4,
+     "failed_rightly": 1,
+     "failed_wrongly": 0,
+     "passed_rightly": 2,
+     "passed_wrongly": 1,
+     "right": {
+      "hits": 3,
+      "of": 4,
+      "percent": 75.0,
+      "interval_95": [
+       30.1,
+       95.4
+      ]
+     }
+    }
+   },
+   "all": {
+    "labels": {
+     "breaking": 114,
+     "needs-review": 63,
+     "non-breaking": 611
+    },
+    "true_positives": 87,
+    "false_positives": 22,
+    "needs_review_called_breaking": 16,
+    "missed": 27,
+    "missed_but_sent_to_review": 11,
+    "missed_and_called_non_breaking": 9,
+    "missed_silently": 7,
+    "precision": {
+     "hits": 87,
+     "of": 109,
+     "percent": 79.8,
+     "interval_95": [
+      71.3,
+      86.3
+     ]
+    },
+    "precision_strict": {
+     "hits": 87,
+     "of": 125,
+     "percent": 69.6,
+     "interval_95": [
+      61.1,
+      77.0
+     ]
+    },
+    "recall": {
+     "hits": 87,
+     "of": 114,
+     "percent": 76.3,
+     "interval_95": [
+      67.7,
+      83.2
+     ]
+    },
+    "surfaced": {
+     "hits": 98,
+     "of": 114,
+     "percent": 86.0,
+     "interval_95": [
+      78.4,
+      91.2
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 78.1,
+      "pairs": 8
+     },
+     "recall": {
+      "percent": 50.9,
+      "pairs": 10
+     },
+     "surfaced": {
+      "percent": 58.3,
+      "pairs": 10
+     }
+    },
+    "gate": {
+     "pairs": 15,
+     "failed_rightly": 8,
+     "failed_wrongly": 2,
+     "passed_rightly": 3,
+     "passed_wrongly": 2,
+     "right": {
+      "hits": 11,
+      "of": 15,
+      "percent": 73.3,
+      "interval_95": [
+       48.0,
+       89.1
+      ]
+     }
+    }
+   }
+  },
+  "oasdiff_documents_only": {
+   "openapi": {
+    "labels": {
+     "breaking": 115,
+     "needs-review": 69,
+     "non-breaking": 604
+    },
+    "true_positives": 87,
+    "false_positives": 20,
+    "needs_review_called_breaking": 18,
+    "missed": 28,
+    "missed_but_sent_to_review": 12,
+    "missed_and_called_non_breaking": 9,
+    "missed_silently": 7,
+    "precision": {
+     "hits": 87,
+     "of": 107,
+     "percent": 81.3,
+     "interval_95": [
+      72.9,
+      87.6
+     ]
+    },
+    "precision_strict": {
+     "hits": 87,
+     "of": 125,
+     "percent": 69.6,
+     "interval_95": [
+      61.1,
+      77.0
+     ]
+    },
+    "recall": {
+     "hits": 87,
+     "of": 115,
+     "percent": 75.7,
+     "interval_95": [
+      67.1,
+      82.6
+     ]
+    },
+    "surfaced": {
+     "hits": 99,
+     "of": 115,
+     "percent": 86.1,
+     "interval_95": [
+      78.6,
+      91.3
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 78.5,
+      "pairs": 8
+     },
+     "recall": {
+      "percent": 50.2,
+      "pairs": 10
+     },
+     "surfaced": {
+      "percent": 63.4,
+      "pairs": 10
+     }
+    },
+    "gate": {
+     "pairs": 15,
+     "failed_rightly": 7,
+     "failed_wrongly": 3,
+     "passed_rightly": 2,
+     "passed_wrongly": 3,
+     "right": {
+      "hits": 9,
+      "of": 15,
+      "percent": 60.0,
+      "interval_95": [
+       35.7,
+       80.2
+      ]
+     }
+    }
+   },
+   "openapi_3": {
+    "labels": {
+     "breaking": 62,
+     "needs-review": 35,
+     "non-breaking": 426
+    },
+    "true_positives": 45,
+    "false_positives": 20,
+    "needs_review_called_breaking": 18,
+    "missed": 17,
+    "missed_but_sent_to_review": 8,
+    "missed_and_called_non_breaking": 9,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 45,
+     "of": 65,
+     "percent": 69.2,
+     "interval_95": [
+      57.2,
+      79.1
+     ]
+    },
+    "precision_strict": {
+     "hits": 45,
+     "of": 83,
+     "percent": 54.2,
+     "interval_95": [
+      43.6,
+      64.5
+     ]
+    },
+    "recall": {
+     "hits": 45,
+     "of": 62,
+     "percent": 72.6,
+     "interval_95": [
+      60.4,
+      82.1
+     ]
+    },
+    "surfaced": {
+     "hits": 53,
+     "of": 62,
+     "percent": 85.5,
+     "interval_95": [
+      74.7,
+      92.2
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 75.4,
+      "pairs": 7
+     },
+     "recall": {
+      "percent": 59.7,
+      "pairs": 7
+     },
+     "surfaced": {
+      "percent": 70.6,
+      "pairs": 7
+     }
+    },
+    "gate": {
+     "pairs": 11,
+     "failed_rightly": 6,
+     "failed_wrongly": 3,
+     "passed_rightly": 1,
+     "passed_wrongly": 1,
+     "right": {
+      "hits": 7,
+      "of": 11,
+      "percent": 63.6,
+      "interval_95": [
+       35.4,
+       84.8
+      ]
+     }
+    }
+   },
+   "swagger_2": {
+    "labels": {
+     "breaking": 53,
+     "needs-review": 34,
+     "non-breaking": 178
+    },
+    "true_positives": 42,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 11,
+    "missed_but_sent_to_review": 4,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 7,
+    "precision": {
+     "hits": 42,
+     "of": 42,
+     "percent": 100.0,
+     "interval_95": [
+      91.6,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 42,
+     "of": 42,
+     "percent": 100.0,
+     "interval_95": [
+      91.6,
+      100.0
+     ]
+    },
+    "recall": {
+     "hits": 42,
+     "of": 53,
+     "percent": 79.2,
+     "interval_95": [
+      66.5,
+      88.0
+     ]
+    },
+    "surfaced": {
+     "hits": 46,
+     "of": 53,
+     "percent": 86.8,
+     "interval_95": [
+      75.2,
+      93.5
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 100.0,
+      "pairs": 1
+     },
+     "recall": {
+      "percent": 28.0,
+      "pairs": 3
+     },
+     "surfaced": {
+      "percent": 46.7,
+      "pairs": 3
+     }
+    },
+    "gate": {
+     "pairs": 4,
+     "failed_rightly": 1,
+     "failed_wrongly": 0,
+     "passed_rightly": 1,
+     "passed_wrongly": 2,
+     "right": {
+      "hits": 2,
+      "of": 4,
+      "percent": 50.0,
+      "interval_95": [
+       15.0,
+       85.0
+      ]
+     }
+    }
+   },
+   "all": {
+    "labels": {
+     "breaking": 115,
+     "needs-review": 69,
+     "non-breaking": 604
+    },
+    "true_positives": 87,
+    "false_positives": 20,
+    "needs_review_called_breaking": 18,
+    "missed": 28,
+    "missed_but_sent_to_review": 12,
+    "missed_and_called_non_breaking": 9,
+    "missed_silently": 7,
+    "precision": {
+     "hits": 87,
+     "of": 107,
+     "percent": 81.3,
+     "interval_95": [
+      72.9,
+      87.6
+     ]
+    },
+    "precision_strict": {
+     "hits": 87,
+     "of": 125,
+     "percent": 69.6,
+     "interval_95": [
+      61.1,
+      77.0
+     ]
+    },
+    "recall": {
+     "hits": 87,
+     "of": 115,
+     "percent": 75.7,
+     "interval_95": [
+      67.1,
+      82.6
+     ]
+    },
+    "surfaced": {
+     "hits": 99,
+     "of": 115,
+     "percent": 86.1,
+     "interval_95": [
+      78.6,
+      91.3
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 78.5,
+      "pairs": 8
+     },
+     "recall": {
+      "percent": 50.2,
+      "pairs": 10
+     },
+     "surfaced": {
+      "percent": 63.4,
+      "pairs": 10
+     }
+    },
+    "gate": {
+     "pairs": 15,
+     "failed_rightly": 7,
+     "failed_wrongly": 3,
+     "passed_rightly": 2,
+     "passed_wrongly": 3,
+     "right": {
+      "hits": 9,
+      "of": 15,
+      "percent": 60.0,
+      "interval_95": [
+       35.7,
+       80.2
+      ]
+     }
+    }
+   }
+  },
+  "vimanam": {
+   "openapi": {
+    "labels": {
+     "breaking": 114,
+     "needs-review": 63,
+     "non-breaking": 611
+    },
+    "true_positives": 103,
+    "false_positives": 12,
+    "needs_review_called_breaking": 17,
+    "missed": 11,
+    "missed_but_sent_to_review": 10,
+    "missed_and_called_non_breaking": 1,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 103,
+     "of": 115,
+     "percent": 89.6,
+     "interval_95": [
+      82.6,
+      93.9
+     ]
+    },
+    "precision_strict": {
+     "hits": 103,
+     "of": 132,
+     "percent": 78.0,
+     "interval_95": [
+      70.2,
+      84.2
+     ]
+    },
+    "recall": {
+     "hits": 103,
+     "of": 114,
+     "percent": 90.4,
+     "interval_95": [
+      83.5,
+      94.5
+     ]
+    },
+    "surfaced": {
+     "hits": 113,
+     "of": 114,
+     "percent": 99.1,
+     "interval_95": [
+      95.2,
+      99.8
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 69.3,
+      "pairs": 12
+     },
+     "recall": {
+      "percent": 78.8,
+      "pairs": 10
+     },
+     "surfaced": {
+      "percent": 99.0,
+      "pairs": 10
+     }
+    },
+    "gate": {
+     "pairs": 15,
+     "failed_rightly": 10,
+     "failed_wrongly": 2,
+     "passed_rightly": 3,
+     "passed_wrongly": 0,
+     "right": {
+      "hits": 13,
+      "of": 15,
+      "percent": 86.7,
+      "interval_95": [
+       62.1,
+       96.3
+      ]
+     }
+    }
+   },
+   "openapi_3": {
+    "labels": {
+     "breaking": 63,
+     "needs-review": 32,
+     "non-breaking": 428
+    },
+    "true_positives": 52,
+    "false_positives": 11,
+    "needs_review_called_breaking": 2,
+    "missed": 11,
+    "missed_but_sent_to_review": 10,
+    "missed_and_called_non_breaking": 1,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 52,
+     "of": 63,
+     "percent": 82.5,
+     "interval_95": [
+      71.4,
+      90.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 52,
+     "of": 65,
+     "percent": 80.0,
+     "interval_95": [
+      68.7,
+      87.9
+     ]
+    },
+    "recall": {
+     "hits": 52,
+     "of": 63,
+     "percent": 82.5,
+     "interval_95": [
+      71.4,
+      90.0
+     ]
+    },
+    "surfaced": {
+     "hits": 62,
+     "of": 63,
+     "percent": 98.4,
+     "interval_95": [
+      91.5,
+      99.7
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 70.2,
+      "pairs": 9
+     },
+     "recall": {
+      "percent": 73.4,
+      "pairs": 8
+     },
+     "surfaced": {
+      "percent": 98.8,
+      "pairs": 8
+     }
+    },
+    "gate": {
+     "pairs": 11,
+     "failed_rightly": 8,
+     "failed_wrongly": 1,
+     "passed_rightly": 2,
+     "passed_wrongly": 0,
+     "right": {
+      "hits": 10,
+      "of": 11,
+      "percent": 90.9,
+      "interval_95": [
+       62.3,
+       98.4
+      ]
+     }
+    }
+   },
+   "swagger_2": {
+    "labels": {
+     "breaking": 51,
+     "needs-review": 31,
+     "non-breaking": 183
+    },
+    "true_positives": 51,
+    "false_positives": 1,
+    "needs_review_called_breaking": 15,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 51,
+     "of": 52,
+     "percent": 98.1,
+     "interval_95": [
+      89.9,
+      99.7
+     ]
+    },
+    "precision_strict": {
+     "hits": 51,
+     "of": 67,
+     "percent": 76.1,
+     "interval_95": [
+      64.7,
+      84.7
+     ]
+    },
+    "recall": {
+     "hits": 51,
+     "of": 51,
+     "percent": 100.0,
+     "interval_95": [
+      93.0,
+      100.0
+     ]
+    },
+    "surfaced": {
+     "hits": 51,
+     "of": 51,
+     "percent": 100.0,
+     "interval_95": [
+      93.0,
+      100.0
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 66.7,
+      "pairs": 3
+     },
+     "recall": {
+      "percent": 100.0,
+      "pairs": 2
+     },
+     "surfaced": {
+      "percent": 100.0,
+      "pairs": 2
+     }
+    },
+    "gate": {
+     "pairs": 4,
+     "failed_rightly": 2,
+     "failed_wrongly": 1,
+     "passed_rightly": 1,
+     "passed_wrongly": 0,
+     "right": {
+      "hits": 3,
+      "of": 4,
+      "percent": 75.0,
+      "interval_95": [
+       30.1,
+       95.4
+      ]
+     }
+    }
+   },
+   "protobuf": {
+    "labels": {
+     "breaking": 64,
+     "needs-review": 1,
+     "non-breaking": 33
+    },
+    "true_positives": 64,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 64,
+     "of": 64,
+     "percent": 100.0,
+     "interval_95": [
+      94.3,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 64,
+     "of": 64,
+     "percent": 100.0,
+     "interval_95": [
+      94.3,
+      100.0
+     ]
+    },
+    "recall": {
+     "hits": 64,
+     "of": 64,
+     "percent": 100.0,
+     "interval_95": [
+      94.3,
+      100.0
+     ]
+    },
+    "surfaced": {
+     "hits": 64,
+     "of": 64,
+     "percent": 100.0,
+     "interval_95": [
+      94.3,
+      100.0
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 100.0,
+      "pairs": 3
+     },
+     "recall": {
+      "percent": 100.0,
+      "pairs": 3
+     },
+     "surfaced": {
+      "percent": 100.0,
+      "pairs": 3
+     }
+    },
+    "gate": {
+     "pairs": 8,
+     "failed_rightly": 3,
+     "failed_wrongly": 0,
+     "passed_rightly": 5,
+     "passed_wrongly": 0,
+     "right": {
+      "hits": 8,
+      "of": 8,
+      "percent": 100.0,
+      "interval_95": [
+       67.6,
+       100.0
+      ]
+     }
+    }
+   },
+   "graphql": {
+    "labels": {
+     "breaking": 66,
+     "needs-review": 13,
+     "non-breaking": 232
+    },
+    "true_positives": 66,
+    "false_positives": 0,
+    "needs_review_called_breaking": 1,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 66,
+     "of": 66,
+     "percent": 100.0,
+     "interval_95": [
+      94.5,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 66,
+     "of": 67,
+     "percent": 98.5,
+     "interval_95": [
+      92.0,
+      99.7
+     ]
+    },
+    "recall": {
+     "hits": 66,
+     "of": 66,
+     "percent": 100.0,
+     "interval_95": [
+      94.5,
+      100.0
+     ]
+    },
+    "surfaced": {
+     "hits": 66,
+     "of": 66,
+     "percent": 100.0,
+     "interval_95": [
+      94.5,
+      100.0
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 100.0,
+      "pairs": 4
+     },
+     "recall": {
+      "percent": 100.0,
+      "pairs": 4
+     },
+     "surfaced": {
+      "percent": 100.0,
+      "pairs": 4
+     }
+    },
+    "gate": {
+     "pairs": 8,
+     "failed_rightly": 4,
+     "failed_wrongly": 0,
+     "passed_rightly": 4,
+     "passed_wrongly": 0,
+     "right": {
+      "hits": 8,
+      "of": 8,
+      "percent": 100.0,
+      "interval_95": [
+       67.6,
+       100.0
+      ]
+     }
+    }
+   },
+   "all": {
+    "labels": {
+     "breaking": 244,
+     "needs-review": 77,
+     "non-breaking": 876
+    },
+    "true_positives": 233,
+    "false_positives": 12,
+    "needs_review_called_breaking": 18,
+    "missed": 11,
+    "missed_but_sent_to_review": 10,
+    "missed_and_called_non_breaking": 1,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 233,
+     "of": 245,
+     "percent": 95.1,
+     "interval_95": [
+      91.6,
+      97.2
+     ]
+    },
+    "precision_strict": {
+     "hits": 233,
+     "of": 263,
+     "percent": 88.6,
+     "interval_95": [
+      84.2,
+      91.9
+     ]
+    },
+    "recall": {
+     "hits": 233,
+     "of": 244,
+     "percent": 95.5,
+     "interval_95": [
+      92.1,
+      97.5
+     ]
+    },
+    "surfaced": {
+     "hits": 243,
+     "of": 244,
+     "percent": 99.6,
+     "interval_95": [
+      97.7,
+      99.9
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 80.6,
+      "pairs": 19
+     },
+     "recall": {
+      "percent": 87.5,
+      "pairs": 17
+     },
+     "surfaced": {
+      "percent": 99.4,
+      "pairs": 17
+     }
+    },
+    "gate": {
+     "pairs": 31,
+     "failed_rightly": 17,
+     "failed_wrongly": 2,
+     "passed_rightly": 12,
+     "passed_wrongly": 0,
+     "right": {
+      "hits": 29,
+      "of": 31,
+      "percent": 93.5,
+      "interval_95": [
+       79.3,
+       98.2
+      ]
+     }
+    }
+   }
+  },
+  "vimanam_documents_only": {
+   "openapi": {
+    "labels": {
+     "breaking": 115,
+     "needs-review": 69,
+     "non-breaking": 604
+    },
+    "true_positives": 104,
+    "false_positives": 11,
+    "needs_review_called_breaking": 17,
+    "missed": 11,
+    "missed_but_sent_to_review": 9,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 2,
+    "precision": {
+     "hits": 104,
+     "of": 115,
+     "percent": 90.4,
+     "interval_95": [
+      83.7,
+      94.6
+     ]
+    },
+    "precision_strict": {
+     "hits": 104,
+     "of": 132,
+     "percent": 78.8,
+     "interval_95": [
+      71.1,
+      84.9
+     ]
+    },
+    "recall": {
+     "hits": 104,
+     "of": 115,
+     "percent": 90.4,
+     "interval_95": [
+      83.7,
+      94.6
+     ]
+    },
+    "surfaced": {
+     "hits": 113,
+     "of": 115,
+     "percent": 98.3,
+     "interval_95": [
+      93.9,
+      99.5
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 77.7,
+      "pairs": 12
+     },
+     "recall": {
+      "percent": 84.2,
+      "pairs": 10
+     },
+     "surfaced": {
+      "percent": 94.2,
+      "pairs": 10
+     }
+    },
+    "gate": {
+     "pairs": 15,
+     "failed_rightly": 10,
+     "failed_wrongly": 2,
+     "passed_rightly": 3,
+     "passed_wrongly": 0,
+     "right": {
+      "hits": 13,
+      "of": 15,
+      "percent": 86.7,
+      "interval_95": [
+       62.1,
+       96.3
+      ]
+     }
+    }
+   },
+   "openapi_3": {
+    "labels": {
+     "breaking": 62,
+     "needs-review": 35,
+     "non-breaking": 426
+    },
+    "true_positives": 52,
+    "false_positives": 11,
+    "needs_review_called_breaking": 2,
+    "missed": 10,
+    "missed_but_sent_to_review": 9,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 1,
+    "precision": {
+     "hits": 52,
+     "of": 63,
+     "percent": 82.5,
+     "interval_95": [
+      71.4,
+      90.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 52,
+     "of": 65,
+     "percent": 80.0,
+     "interval_95": [
+      68.7,
+      87.9
+     ]
+    },
+    "recall": {
+     "hits": 52,
+     "of": 62,
+     "percent": 83.9,
+     "interval_95": [
+      72.8,
+      91.0
+     ]
+    },
+    "surfaced": {
+     "hits": 61,
+     "of": 62,
+     "percent": 98.4,
+     "interval_95": [
+      91.4,
+      99.7
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 70.2,
+      "pairs": 9
+     },
+     "recall": {
+      "percent": 84.5,
+      "pairs": 7
+     },
+     "surfaced": {
+      "percent": 98.8,
+      "pairs": 7
+     }
+    },
+    "gate": {
+     "pairs": 11,
+     "failed_rightly": 7,
+     "failed_wrongly": 2,
+     "passed_rightly": 2,
+     "passed_wrongly": 0,
+     "right": {
+      "hits": 9,
+      "of": 11,
+      "percent": 81.8,
+      "interval_95": [
+       52.3,
+       94.9
+      ]
+     }
+    }
+   },
+   "swagger_2": {
+    "labels": {
+     "breaking": 53,
+     "needs-review": 34,
+     "non-breaking": 178
+    },
+    "true_positives": 52,
+    "false_positives": 0,
+    "needs_review_called_breaking": 15,
+    "missed": 1,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 1,
+    "precision": {
+     "hits": 52,
+     "of": 52,
+     "percent": 100.0,
+     "interval_95": [
+      93.1,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 52,
+     "of": 67,
+     "percent": 77.6,
+     "interval_95": [
+      66.3,
+      85.9
+     ]
+    },
+    "recall": {
+     "hits": 52,
+     "of": 53,
+     "percent": 98.1,
+     "interval_95": [
+      90.1,
+      99.7
+     ]
+    },
+    "surfaced": {
+     "hits": 52,
+     "of": 53,
+     "percent": 98.1,
+     "interval_95": [
+      90.1,
+      99.7
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 100.0,
+      "pairs": 3
+     },
+     "recall": {
+      "percent": 83.3,
+      "pairs": 3
+     },
+     "surfaced": {
+      "percent": 83.3,
+      "pairs": 3
+     }
+    },
+    "gate": {
+     "pairs": 4,
+     "failed_rightly": 3,
+     "failed_wrongly": 0,
+     "passed_rightly": 1,
+     "passed_wrongly": 0,
+     "right": {
+      "hits": 4,
+      "of": 4,
+      "percent": 100.0,
+      "interval_95": [
+       51.0,
+       100.0
+      ]
+     }
+    }
+   },
+   "protobuf": {
+    "labels": {
+     "breaking": 64,
+     "needs-review": 1,
+     "non-breaking": 33
+    },
+    "true_positives": 64,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 64,
+     "of": 64,
+     "percent": 100.0,
+     "interval_95": [
+      94.3,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 64,
+     "of": 64,
+     "percent": 100.0,
+     "interval_95": [
+      94.3,
+      100.0
+     ]
+    },
+    "recall": {
+     "hits": 64,
+     "of": 64,
+     "percent": 100.0,
+     "interval_95": [
+      94.3,
+      100.0
+     ]
+    },
+    "surfaced": {
+     "hits": 64,
+     "of": 64,
+     "percent": 100.0,
+     "interval_95": [
+      94.3,
+      100.0
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 100.0,
+      "pairs": 3
+     },
+     "recall": {
+      "percent": 100.0,
+      "pairs": 3
+     },
+     "surfaced": {
+      "percent": 100.0,
+      "pairs": 3
+     }
+    },
+    "gate": {
+     "pairs": 8,
+     "failed_rightly": 3,
+     "failed_wrongly": 0,
+     "passed_rightly": 5,
+     "passed_wrongly": 0,
+     "right": {
+      "hits": 8,
+      "of": 8,
+      "percent": 100.0,
+      "interval_95": [
+       67.6,
+       100.0
+      ]
+     }
+    }
+   },
+   "graphql": {
+    "labels": {
+     "breaking": 66,
+     "needs-review": 13,
+     "non-breaking": 232
+    },
+    "true_positives": 66,
+    "false_positives": 0,
+    "needs_review_called_breaking": 1,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 66,
+     "of": 66,
+     "percent": 100.0,
+     "interval_95": [
+      94.5,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 66,
+     "of": 67,
+     "percent": 98.5,
+     "interval_95": [
+      92.0,
+      99.7
+     ]
+    },
+    "recall": {
+     "hits": 66,
+     "of": 66,
+     "percent": 100.0,
+     "interval_95": [
+      94.5,
+      100.0
+     ]
+    },
+    "surfaced": {
+     "hits": 66,
+     "of": 66,
+     "percent": 100.0,
+     "interval_95": [
+      94.5,
+      100.0
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 100.0,
+      "pairs": 4
+     },
+     "recall": {
+      "percent": 100.0,
+      "pairs": 4
+     },
+     "surfaced": {
+      "percent": 100.0,
+      "pairs": 4
+     }
+    },
+    "gate": {
+     "pairs": 8,
+     "failed_rightly": 4,
+     "failed_wrongly": 0,
+     "passed_rightly": 4,
+     "passed_wrongly": 0,
+     "right": {
+      "hits": 8,
+      "of": 8,
+      "percent": 100.0,
+      "interval_95": [
+       67.6,
+       100.0
+      ]
+     }
+    }
+   },
+   "all": {
+    "labels": {
+     "breaking": 245,
+     "needs-review": 83,
+     "non-breaking": 869
+    },
+    "true_positives": 234,
+    "false_positives": 11,
+    "needs_review_called_breaking": 18,
+    "missed": 11,
+    "missed_but_sent_to_review": 9,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 2,
+    "precision": {
+     "hits": 234,
+     "of": 245,
+     "percent": 95.5,
+     "interval_95": [
+      92.1,
+      97.5
+     ]
+    },
+    "precision_strict": {
+     "hits": 234,
+     "of": 263,
+     "percent": 89.0,
+     "interval_95": [
+      84.6,
+      92.2
+     ]
+    },
+    "recall": {
+     "hits": 234,
+     "of": 245,
+     "percent": 95.5,
+     "interval_95": [
+      92.1,
+      97.5
+     ]
+    },
+    "surfaced": {
+     "hits": 243,
+     "of": 245,
+     "percent": 99.2,
+     "interval_95": [
+      97.1,
+      99.8
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 85.9,
+      "pairs": 19
+     },
+     "recall": {
+      "percent": 90.7,
+      "pairs": 17
+     },
+     "surfaced": {
+      "percent": 96.6,
+      "pairs": 17
+     }
+    },
+    "gate": {
+     "pairs": 31,
+     "failed_rightly": 17,
+     "failed_wrongly": 2,
+     "passed_rightly": 12,
+     "passed_wrongly": 0,
+     "right": {
+      "hits": 29,
+      "of": 31,
+      "percent": 93.5,
+      "interval_95": [
+       79.3,
+       98.2
+      ]
+     }
+    }
+   }
+  },
+  "vimanam_wire": {
+   "protobuf": {
+    "labels": {
+     "breaking": 34,
+     "needs-review": 1,
+     "non-breaking": 63
+    },
+    "true_positives": 22,
+    "false_positives": 5,
+    "needs_review_called_breaking": 0,
+    "missed": 12,
+    "missed_but_sent_to_review": 1,
+    "missed_and_called_non_breaking": 11,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 22,
+     "of": 27,
+     "percent": 81.5,
+     "interval_95": [
+      63.3,
+      91.8
+     ]
+    },
+    "precision_strict": {
+     "hits": 22,
+     "of": 27,
+     "percent": 81.5,
+     "interval_95": [
+      63.3,
+      91.8
+     ]
+    },
+    "recall": {
+     "hits": 22,
+     "of": 34,
+     "percent": 64.7,
+     "interval_95": [
+      47.9,
+      78.5
+     ]
+    },
+    "surfaced": {
+     "hits": 23,
+     "of": 34,
+     "percent": 67.6,
+     "interval_95": [
+      50.8,
+      80.9
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 42.3,
+      "pairs": 2
+     },
+     "recall": {
+      "percent": 45.9,
+      "pairs": 2
+     },
+     "surfaced": {
+      "percent": 47.9,
+      "pairs": 2
+     }
+    },
+    "gate": {
+     "pairs": 8,
+     "failed_rightly": 1,
+     "failed_wrongly": 1,
+     "passed_rightly": 5,
+     "passed_wrongly": 1,
+     "right": {
+      "hits": 6,
+      "of": 8,
+      "percent": 75.0,
+      "interval_95": [
+       40.9,
+       92.9
+      ]
+     }
+    }
+   },
+   "all": {
+    "labels": {
+     "breaking": 34,
+     "needs-review": 1,
+     "non-breaking": 63
+    },
+    "true_positives": 22,
+    "false_positives": 5,
+    "needs_review_called_breaking": 0,
+    "missed": 12,
+    "missed_but_sent_to_review": 1,
+    "missed_and_called_non_breaking": 11,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 22,
+     "of": 27,
+     "percent": 81.5,
+     "interval_95": [
+      63.3,
+      91.8
+     ]
+    },
+    "precision_strict": {
+     "hits": 22,
+     "of": 27,
+     "percent": 81.5,
+     "interval_95": [
+      63.3,
+      91.8
+     ]
+    },
+    "recall": {
+     "hits": 22,
+     "of": 34,
+     "percent": 64.7,
+     "interval_95": [
+      47.9,
+      78.5
+     ]
+    },
+    "surfaced": {
+     "hits": 23,
+     "of": 34,
+     "percent": 67.6,
+     "interval_95": [
+      50.8,
+      80.9
+     ]
+    },
+    "average_over_pairs": {
+     "precision": {
+      "percent": 42.3,
+      "pairs": 2
+     },
+     "recall": {
+      "percent": 45.9,
+      "pairs": 2
+     },
+     "surfaced": {
+      "percent": 47.9,
+      "pairs": 2
+     }
+    },
+    "gate": {
+     "pairs": 8,
+     "failed_rightly": 1,
+     "failed_wrongly": 1,
+     "passed_rightly": 5,
+     "passed_wrongly": 1,
+     "right": {
+      "hits": 6,
+      "of": 8,
+      "percent": 75.0,
+      "interval_95": [
+       40.9,
+       92.9
+      ]
+     }
+    }
+   }
+  }
+ },
+ "vimanam_records": {
+  "graphql": {
+   "all": {
+    "records": 312,
+    "called_breaking": 67,
+    "needs_review_called_breaking": 1,
+    "precision": {
+     "hits": 66,
+     "of": 66,
+     "percent": 100.0,
+     "interval_95": [
+      94.5,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 66,
+     "of": 67,
+     "percent": 98.5,
+     "interval_95": [
+      92.0,
+      99.7
+     ]
+    }
+   },
+   "without_restatements": {
+    "records": 311,
+    "called_breaking": 67,
+    "needs_review_called_breaking": 1,
+    "precision": {
+     "hits": 66,
+     "of": 66,
+     "percent": 100.0,
+     "interval_95": [
+      94.5,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 66,
+     "of": 67,
+     "percent": 98.5,
+     "interval_95": [
+      92.0,
+      99.7
+     ]
+    }
+   }
+  },
+  "openapi": {
+   "all": {
+    "records": 1419,
+    "called_breaking": 190,
+    "needs_review_called_breaking": 17,
+    "precision": {
+     "hits": 146,
+     "of": 173,
+     "percent": 84.4,
+     "interval_95": [
+      78.2,
+      89.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 146,
+     "of": 190,
+     "percent": 76.8,
+     "interval_95": [
+      70.3,
+      82.3
+     ]
+    }
+   },
+   "without_restatements": {
+    "records": 861,
+    "called_breaking": 145,
+    "needs_review_called_breaking": 17,
+    "precision": {
+     "hits": 106,
+     "of": 128,
+     "percent": 82.8,
+     "interval_95": [
+      75.3,
+      88.4
+     ]
+    },
+    "precision_strict": {
+     "hits": 106,
+     "of": 145,
+     "percent": 73.1,
+     "interval_95": [
+      65.4,
+      79.7
+     ]
+    }
+   }
+  },
+  "protobuf": {
+   "all": {
+    "records": 755,
+    "called_breaking": 382,
+    "needs_review_called_breaking": 0,
+    "precision": {
+     "hits": 382,
+     "of": 382,
+     "percent": 100.0,
+     "interval_95": [
+      99.0,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 382,
+     "of": 382,
+     "percent": 100.0,
+     "interval_95": [
+      99.0,
+      100.0
+     ]
+    }
+   },
+   "without_restatements": {
+    "records": 493,
+    "called_breaking": 382,
+    "needs_review_called_breaking": 0,
+    "precision": {
+     "hits": 382,
+     "of": 382,
+     "percent": 100.0,
+     "interval_95": [
+      99.0,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 382,
+     "of": 382,
+     "percent": 100.0,
+     "interval_95": [
+      99.0,
+      100.0
+     ]
+    }
+   }
+  }
+ },
+ "vimanam_rules": {
+  "graphql": {
+   "ARG_MADE_NON_NULL": {
+    "called_breaking": {
+     "breaking": 3,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 3,
+     "of": 3,
+     "percent": 100.0,
+     "interval_95": [
+      43.9,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "ARG_REMOVED": {
+    "called_breaking": {
+     "breaking": 1,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 1,
+     "of": 1,
+     "percent": 100.0,
+     "interval_95": [
+      20.7,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "DIRECTIVE_REMOVED": {
+    "called_breaking": {
+     "breaking": 1,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 1,
+     "of": 1,
+     "percent": 100.0,
+     "interval_95": [
+      20.7,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "ENUM_VALUE_REMOVED": {
+    "called_breaking": {
+     "breaking": 0,
+     "needs-review": 1,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "records_about_missed_breaks": 0
+   },
+   "FIELD_MADE_NULLABLE": {
+    "called_breaking": {
+     "breaking": 10,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 10,
+     "of": 10,
+     "percent": 100.0,
+     "interval_95": [
+      72.2,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "FIELD_REMOVED": {
+    "called_breaking": {
+     "breaking": 21,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 21,
+     "of": 21,
+     "percent": 100.0,
+     "interval_95": [
+      84.5,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "FIELD_TYPE_CHANGED": {
+    "called_breaking": {
+     "breaking": 4,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 4,
+     "of": 4,
+     "percent": 100.0,
+     "interval_95": [
+      51.0,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "INPUT_FIELD_MADE_NON_NULL": {
+    "called_breaking": {
+     "breaking": 2,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 2,
+     "of": 2,
+     "percent": 100.0,
+     "interval_95": [
+      34.2,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "INPUT_FIELD_REMOVED": {
+    "called_breaking": {
+     "breaking": 5,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 5,
+     "of": 5,
+     "percent": 100.0,
+     "interval_95": [
+      56.6,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "TYPE_REMOVED": {
+    "called_breaking": {
+     "breaking": 19,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 19,
+     "of": 19,
+     "percent": 100.0,
+     "interval_95": [
+      83.2,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   }
+  },
+  "openapi": {
+   "component_schema_changed request $ref changed": {
+    "called_breaking": {
+     "breaking": 0,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "records_about_missed_breaks": 1
+   },
+   "component_schema_changed request maximum changed": {
+    "called_breaking": {
+     "breaking": 0,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "records_about_missed_breaks": 1
+   },
+   "component_schema_changed request minimum added": {
+    "called_breaking": {
+     "breaking": 0,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "records_about_missed_breaks": 1
+   },
+   "component_schema_changed request pattern added": {
+    "called_breaking": {
+     "breaking": 0,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "records_about_missed_breaks": 3
+   },
+   "component_schema_changed request properties/* added": {
+    "called_breaking": {
+     "breaking": 0,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "records_about_missed_breaks": 1
+   },
+   "component_schema_changed request properties/* removed": {
+    "called_breaking": {
+     "breaking": 6,
+     "needs-review": 0,
+     "non-breaking": 5
+    },
+    "precision": {
+     "hits": 6,
+     "of": 11,
+     "percent": 54.5,
+     "interval_95": [
+      28.0,
+      78.7
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "component_schema_changed request required/* added": {
+    "called_breaking": {
+     "breaking": 4,
+     "needs-review": 0,
+     "non-breaking": 6
+    },
+    "precision": {
+     "hits": 4,
+     "of": 10,
+     "percent": 40.0,
+     "interval_95": [
+      16.8,
+      68.7
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "component_schema_changed request type added": {
+    "called_breaking": {
+     "breaking": 0,
+     "needs-review": 0,
+     "non-breaking": 2
+    },
+    "precision": {
+     "hits": 0,
+     "of": 2,
+     "percent": 0.0,
+     "interval_95": [
+      0.0,
+      65.8
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "component_schema_changed request type changed": {
+    "called_breaking": {
+     "breaking": 0,
+     "needs-review": 0,
+     "non-breaking": 1
+    },
+    "precision": {
+     "hits": 0,
+     "of": 1,
+     "percent": 0.0,
+     "interval_95": [
+      0.0,
+      79.3
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "component_schema_changed request type removed": {
+    "called_breaking": {
+     "breaking": 0,
+     "needs-review": 0,
+     "non-breaking": 2
+    },
+    "precision": {
+     "hits": 0,
+     "of": 2,
+     "percent": 0.0,
+     "interval_95": [
+      0.0,
+      65.8
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "component_schema_changed response nullable added": {
+    "called_breaking": {
+     "breaking": 9,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 9,
+     "of": 9,
+     "percent": 100.0,
+     "interval_95": [
+      70.1,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "component_schema_changed response properties/* removed": {
+    "called_breaking": {
+     "breaking": 19,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 19,
+     "of": 19,
+     "percent": 100.0,
+     "interval_95": [
+      83.2,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "component_schema_changed response required/* removed": {
+    "called_breaking": {
+     "breaking": 9,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 9,
+     "of": 9,
+     "percent": 100.0,
+     "interval_95": [
+      70.1,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "component_schema_changed response type added": {
+    "called_breaking": {
+     "breaking": 0,
+     "needs-review": 1,
+     "non-breaking": 3
+    },
+    "precision": {
+     "hits": 0,
+     "of": 3,
+     "percent": 0.0,
+     "interval_95": [
+      0.0,
+      56.1
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "component_schema_changed response type changed": {
+    "called_breaking": {
+     "breaking": 1,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 1,
+     "of": 1,
+     "percent": 100.0,
+     "interval_95": [
+      20.7,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "component_schema_changed response type removed": {
+    "called_breaking": {
+     "breaking": 3,
+     "needs-review": 1,
+     "non-breaking": 1
+    },
+    "precision": {
+     "hits": 3,
+     "of": 4,
+     "percent": 75.0,
+     "interval_95": [
+      30.1,
+      95.4
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "endpoint_removed": {
+    "called_breaking": {
+     "breaking": 45,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 45,
+     "of": 45,
+     "percent": 100.0,
+     "interval_95": [
+      92.1,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "parameter_removed request": {
+    "called_breaking": {
+     "breaking": 3,
+     "needs-review": 0,
+     "non-breaking": 1
+    },
+    "precision": {
+     "hits": 3,
+     "of": 4,
+     "percent": 75.0,
+     "interval_95": [
+      30.1,
+      95.4
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "parameter_required_changed request": {
+    "called_breaking": {
+     "breaking": 1,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 1,
+     "of": 1,
+     "percent": 100.0,
+     "interval_95": [
+      20.7,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "parameter_schema_changed request format changed": {
+    "called_breaking": {
+     "breaking": 0,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "records_about_missed_breaks": 2
+   },
+   "parameter_schema_changed request pattern changed": {
+    "called_breaking": {
+     "breaking": 0,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "records_about_missed_breaks": 2
+   },
+   "parameter_schema_changed request type changed": {
+    "called_breaking": {
+     "breaking": 0,
+     "needs-review": 0,
+     "non-breaking": 1
+    },
+    "precision": {
+     "hits": 0,
+     "of": 1,
+     "percent": 0.0,
+     "interval_95": [
+      0.0,
+      79.3
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "request_schema_changed request additionalProperties added": {
+    "called_breaking": {
+     "breaking": 1,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 1,
+     "of": 1,
+     "percent": 100.0,
+     "interval_95": [
+      20.7,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "request_schema_changed request type added": {
+    "called_breaking": {
+     "breaking": 1,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 1,
+     "of": 1,
+     "percent": 100.0,
+     "interval_95": [
+      20.7,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "response_removed response": {
+    "called_breaking": {
+     "breaking": 0,
+     "needs-review": 15,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "records_about_missed_breaks": 0
+   },
+   "response_schema_changed response properties/* removed": {
+    "called_breaking": {
+     "breaking": 2,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 2,
+     "of": 2,
+     "percent": 100.0,
+     "interval_95": [
+      34.2,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "response_schema_changed response type changed": {
+    "called_breaking": {
+     "breaking": 2,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 2,
+     "of": 2,
+     "percent": 100.0,
+     "interval_95": [
+      34.2,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "surface_changed": {
+    "called_breaking": {
+     "breaking": 40,
+     "needs-review": 0,
+     "non-breaking": 5
+    },
+    "precision": {
+     "hits": 40,
+     "of": 45,
+     "percent": 88.9,
+     "interval_95": [
+      76.5,
+      95.2
+     ]
+    },
+    "records_about_missed_breaks": 6
+   }
+  },
+  "protobuf": {
+   "ENUM_NO_DELETE": {
+    "called_breaking": {
+     "breaking": 5,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 5,
+     "of": 5,
+     "percent": 100.0,
+     "interval_95": [
+      56.6,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "ENUM_VALUE_NO_DELETE": {
+    "called_breaking": {
+     "breaking": 22,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 22,
+     "of": 22,
+     "percent": 100.0,
+     "interval_95": [
+      85.1,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "FIELD_NO_DELETE": {
+    "called_breaking": {
+     "breaking": 166,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 166,
+     "of": 166,
+     "percent": 100.0,
+     "interval_95": [
+      97.7,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "FIELD_NO_DELETE_UNLESS_NUMBER_RESERVED": {
+    "called_breaking": {
+     "breaking": 9,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 9,
+     "of": 9,
+     "percent": 100.0,
+     "interval_95": [
+      70.1,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "FIELD_SAME_CARDINALITY": {
+    "called_breaking": {
+     "breaking": 9,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 9,
+     "of": 9,
+     "percent": 100.0,
+     "interval_95": [
+      70.1,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "FIELD_SAME_JSON_NAME": {
+    "called_breaking": {
+     "breaking": 17,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 17,
+     "of": 17,
+     "percent": 100.0,
+     "interval_95": [
+      81.6,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "FIELD_SAME_NAME": {
+    "called_breaking": {
+     "breaking": 17,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 17,
+     "of": 17,
+     "percent": 100.0,
+     "interval_95": [
+      81.6,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "FIELD_SAME_PRESENCE": {
+    "called_breaking": {
+     "breaking": 5,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 5,
+     "of": 5,
+     "percent": 100.0,
+     "interval_95": [
+      56.6,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "FIELD_SAME_TYPE": {
+    "called_breaking": {
+     "breaking": 16,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 16,
+     "of": 16,
+     "percent": 100.0,
+     "interval_95": [
+      80.6,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "FILE_SAME_PACKAGE": {
+    "called_breaking": {
+     "breaking": 1,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 1,
+     "of": 1,
+     "percent": 100.0,
+     "interval_95": [
+      20.7,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "MESSAGE_NO_DELETE": {
+    "called_breaking": {
+     "breaking": 85,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 85,
+     "of": 85,
+     "percent": 100.0,
+     "interval_95": [
+      95.7,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "ONEOF_NO_DELETE": {
+    "called_breaking": {
+     "breaking": 5,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 5,
+     "of": 5,
+     "percent": 100.0,
+     "interval_95": [
+      56.6,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "RPC_NO_DELETE": {
+    "called_breaking": {
+     "breaking": 21,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 21,
+     "of": 21,
+     "percent": 100.0,
+     "interval_95": [
+      84.5,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "SERVICE_NO_DELETE": {
+    "called_breaking": {
+     "breaking": 3,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 3,
+     "of": 3,
+     "percent": 100.0,
+     "interval_95": [
+      43.9,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   },
+   "TYPE_NO_DELETE": {
+    "called_breaking": {
+     "breaking": 1,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "precision": {
+     "hits": 1,
+     "of": 1,
+     "percent": 100.0,
+     "interval_95": [
+      20.7,
+      100.0
+     ]
+    },
+    "records_about_missed_breaks": 0
+   }
+  }
+ },
+ "pairs": [
+  {
+   "pair": "immich-1.116.2-1.117.0",
+   "format": "openapi",
+   "kind": "feature",
+   "labels": {
+    "breaking": 14,
+    "non-breaking": 8
+   },
+   "build_should_fail": true,
+   "vimanam_records": 50,
+   "build_fails": {
+    "oasdiff": true,
+    "vimanam": true
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 14,
+     "needs-review": 0,
+     "non-breaking": 8
+    },
+    "true_positives": 14,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 14,
+     "of": 14,
+     "percent": 100.0,
+     "interval_95": [
+      78.5,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 14,
+     "of": 14,
+     "percent": 100.0,
+     "interval_95": [
+      78.5,
+      100.0
+     ]
+    },
+    "recall": {
+     "hits": 14,
+     "of": 14,
+     "percent": 100.0,
+     "interval_95": [
+      78.5,
+      100.0
+     ]
+    },
+    "surfaced": {
+     "hits": 14,
+     "of": 14,
+     "percent": 100.0,
+     "interval_95": [
+      78.5,
+      100.0
+     ]
+    }
+   },
+   "breaking_changes": [
+    {
+     "coordinate": "POST /search/random <200/type",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "RandomSearchDto@request/properties/page",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "needs-review",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "SystemConfigImageDto@response/properties/previewFormat",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "SystemConfigImageDto@response/properties/previewSize",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "SystemConfigImageDto@response/properties/quality",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "SystemConfigImageDto@response/properties/thumbnailFormat",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "SystemConfigImageDto@response/properties/thumbnailSize",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "SystemConfigImageDto@request/properties/previewFormat",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "needs-review",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "SystemConfigImageDto@request/properties/previewSize",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "needs-review",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "SystemConfigImageDto@request/properties/quality",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "needs-review",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "SystemConfigImageDto@request/properties/thumbnailFormat",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "needs-review",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "SystemConfigImageDto@request/properties/thumbnailSize",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "needs-review",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "SystemConfigImageDto@request/properties/preview",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "SystemConfigImageDto@request/properties/thumbnail",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    }
+   ]
+  },
+  {
+   "pair": "immich-1.117.0-1.118.0",
+   "format": "openapi",
+   "kind": "feature",
+   "labels": {
+    "breaking": 1,
+    "non-breaking": 2
+   },
+   "build_should_fail": true,
+   "vimanam_records": 5,
+   "build_fails": {
+    "oasdiff": false,
+    "vimanam": true
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 1,
+     "needs-review": 0,
+     "non-breaking": 2
+    },
+    "true_positives": 1,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 1,
+     "of": 1,
+     "percent": 100.0,
+     "interval_95": [
+      20.7,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 1,
+     "of": 1,
+     "percent": 100.0,
+     "interval_95": [
+      20.7,
+      100.0
+     ]
+    },
+    "recall": {
+     "hits": 1,
+     "of": 1,
+     "percent": 100.0,
+     "interval_95": [
+      20.7,
+      100.0
+     ]
+    },
+    "surfaced": {
+     "hits": 1,
+     "of": 1,
+     "percent": 100.0,
+     "interval_95": [
+      20.7,
+      100.0
+     ]
+    }
+   },
+   "breaking_changes": [
+    {
+     "coordinate": "GET /people/{id}/assets",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    }
+   ]
+  },
+  {
+   "pair": "immich-3.0.0-3.0.1",
+   "format": "openapi",
+   "kind": "maintenance",
+   "labels": {
+    "non-breaking": 2
+   },
+   "build_should_fail": false,
+   "vimanam_records": 10,
+   "build_fails": {
+    "oasdiff": false,
+    "vimanam": false
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 0,
+     "needs-review": 0,
+     "non-breaking": 2
+    },
+    "true_positives": 0,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "precision_strict": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "recall": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "surfaced": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    }
+   },
+   "breaking_changes": []
+  },
+  {
+   "pair": "immich-3.0.1-3.1.0",
+   "format": "openapi",
+   "kind": "feature",
+   "labels": {
+    "breaking": 8,
+    "needs-review": 2,
+    "non-breaking": 6
+   },
+   "build_should_fail": true,
+   "vimanam_records": 29,
+   "build_fails": {
+    "oasdiff": true,
+    "vimanam": true
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 8,
+     "needs-review": 2,
+     "non-breaking": 6
+    },
+    "true_positives": 3,
+    "false_positives": 1,
+    "needs_review_called_breaking": 0,
+    "missed": 5,
+    "missed_but_sent_to_review": 5,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 3,
+     "of": 4,
+     "percent": 75.0,
+     "interval_95": [
+      30.1,
+      95.4
+     ]
+    },
+    "precision_strict": {
+     "hits": 3,
+     "of": 4,
+     "percent": 75.0,
+     "interval_95": [
+      30.1,
+      95.4
+     ]
+    },
+    "recall": {
+     "hits": 3,
+     "of": 8,
+     "percent": 37.5,
+     "interval_95": [
+      13.7,
+      69.4
+     ]
+    },
+    "surfaced": {
+     "hits": 8,
+     "of": 8,
+     "percent": 100.0,
+     "interval_95": [
+      67.6,
+      100.0
+     ]
+    }
+   },
+   "breaking_changes": [
+    {
+     "coordinate": "GET /memories ?query:for/format",
+     "label": "breaking",
+     "face_value": "needs-review",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "GET /memories ?query:for/pattern",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "needs-review",
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "GET /memories/statistics ?query:for/format",
+     "label": "breaking",
+     "face_value": "needs-review",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "GET /memories/statistics ?query:for/pattern",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "needs-review",
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "SystemConfigIntegrityChecksumJob@response/properties/percentageLimit/type",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "SystemConfigFFmpegRealtimeDto@request/properties/resolutions",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "SystemConfigFFmpegRealtimeDto@request/properties/videoCodecs",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "SystemConfigIntegrityChecksumJob@request/properties/percentageLimit/type",
+     "label": "non-breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "SystemConfigIntegrityChecksumJob@request/properties/percentageLimit/maximum",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    }
+   ]
+  },
+  {
+   "pair": "authentik-2026.8.1-2026.8.2",
+   "format": "openapi",
+   "kind": "maintenance",
+   "labels": {
+    "breaking": 7,
+    "non-breaking": 14
+   },
+   "build_should_fail": true,
+   "vimanam_records": 44,
+   "build_fails": {
+    "oasdiff": true,
+    "vimanam": true
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 7,
+     "needs-review": 0,
+     "non-breaking": 14
+    },
+    "true_positives": 7,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 7,
+     "of": 7,
+     "percent": 100.0,
+     "interval_95": [
+      64.6,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 7,
+     "of": 7,
+     "percent": 100.0,
+     "interval_95": [
+      64.6,
+      100.0
+     ]
+    },
+    "recall": {
+     "hits": 7,
+     "of": 7,
+     "percent": 100.0,
+     "interval_95": [
+      64.6,
+      100.0
+     ]
+    },
+    "surfaced": {
+     "hits": 7,
+     "of": 7,
+     "percent": 100.0,
+     "interval_95": [
+      64.6,
+      100.0
+     ]
+    }
+   },
+   "breaking_changes": [
+    {
+     "coordinate": "MicrosoftEntraProvider@response/properties/client_secret",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "SCIMProvider@response/properties/token",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "KerberosSource@response/properties/sync_ccache",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "KerberosSource@response/properties/spnego_ccache",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "AuthenticatorEmailStage@response/properties/password",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "AuthenticatorSMSStage@response/properties/auth",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "AuthenticatorSMSStage@response/properties/auth_password",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    }
+   ]
+  },
+  {
+   "pair": "stripe-a402765-0aaf9a6",
+   "format": "openapi",
+   "kind": "feature",
+   "labels": {
+    "breaking": 5,
+    "needs-review": 21,
+    "non-breaking": 53
+   },
+   "build_should_fail": true,
+   "vimanam_records": 141,
+   "build_fails": {
+    "oasdiff": true,
+    "vimanam": true
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 5,
+     "needs-review": 21,
+     "non-breaking": 53
+    },
+    "true_positives": 5,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 5,
+     "of": 5,
+     "percent": 100.0,
+     "interval_95": [
+      56.6,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 5,
+     "of": 5,
+     "percent": 100.0,
+     "interval_95": [
+      56.6,
+      100.0
+     ]
+    },
+    "recall": {
+     "hits": 5,
+     "of": 5,
+     "percent": 100.0,
+     "interval_95": [
+      56.6,
+      100.0
+     ]
+    },
+    "surfaced": {
+     "hits": 5,
+     "of": 5,
+     "percent": 100.0,
+     "interval_95": [
+      56.6,
+      100.0
+     ]
+    }
+   },
+   "breaking_changes": [
+    {
+     "coordinate": "GET /v1/fabric/service/integration_config",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /v1/fabric/service/subscribe",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "tax_id@response/properties/type/enum/lk_vat",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "file@response/properties/purpose/enum/terminal_wifi_certificate",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "file@response/properties/purpose/enum/terminal_wifi_private_key",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "subscriptions_resource_payment_settings@response/properties/payment_method_types/items/enum/pay_by_bank",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "invoices_payment_settings@response/properties/payment_method_types/items/enum/pay_by_bank",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "invoices_resource_invoice_tax_id@response/properties/type/enum/lk_vat",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "insights_resources_payment_evaluation_insights@response/properties/card_issuer_decline",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "payment_pages_checkout_session_tax_id@response/properties/type/enum/lk_vat",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "payment_method_details_payment_record_boleto@response/properties/tax_id/nullable",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "payment_method_details_payment_record_boleto@response/required/tax_id",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "tax_product_resource_customer_details_resource_tax_id@response/properties/type/enum/lk_vat",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    }
+   ]
+  },
+  {
+   "pair": "stripe-2bab976-bcfd59f",
+   "format": "openapi",
+   "kind": "feature",
+   "labels": {
+    "needs-review": 2
+   },
+   "build_should_fail": false,
+   "vimanam_records": 4,
+   "build_fails": {
+    "oasdiff": true,
+    "vimanam": false
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 0,
+     "needs-review": 2,
+     "non-breaking": 0
+    },
+    "true_positives": 0,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "precision_strict": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "recall": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "surfaced": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    }
+   },
+   "breaking_changes": [
+    {
+     "coordinate": "subscriptions_resource_paused_status_details_subscription@response/properties/type/enum/final_payment_failure",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "subscriptions_resource_paused_status_details_subscription@response/properties/type/enum/first_payment_failure",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    }
+   ]
+  },
+  {
+   "pair": "qdrant-1.20.0-1.21.0",
+   "format": "openapi",
+   "kind": "feature",
+   "labels": {
+    "breaking": 17,
+    "non-breaking": 28
+   },
+   "build_should_fail": true,
+   "vimanam_records": 137,
+   "build_fails": {
+    "oasdiff": true,
+    "vimanam": true
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 17,
+     "needs-review": 0,
+     "non-breaking": 28
+    },
+    "true_positives": 17,
+    "false_positives": 1,
+    "needs_review_called_breaking": 0,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 17,
+     "of": 18,
+     "percent": 94.4,
+     "interval_95": [
+      74.2,
+      99.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 17,
+     "of": 18,
+     "percent": 94.4,
+     "interval_95": [
+      74.2,
+      99.0
+     ]
+    },
+    "recall": {
+     "hits": 17,
+     "of": 17,
+     "percent": 100.0,
+     "interval_95": [
+      81.6,
+      100.0
+     ]
+    },
+    "surfaced": {
+     "hits": 17,
+     "of": 17,
+     "percent": 100.0,
+     "interval_95": [
+      81.6,
+      100.0
+     ]
+    }
+   },
+   "breaking_changes": [
+    {
+     "coordinate": "HardwareUsage@response/properties/cpu/nullable",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "HardwareUsage@response/properties/payload_io_read/nullable",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "HardwareUsage@response/properties/payload_io_write/nullable",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "HardwareUsage@response/properties/payload_index_io_read/nullable",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "HardwareUsage@response/properties/payload_index_io_write/nullable",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "HardwareUsage@response/properties/vector_io_read/nullable",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "HardwareUsage@response/properties/vector_io_write/nullable",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "HardwareUsage@response/required/cpu",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "HardwareUsage@response/required/payload_index_io_read",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "HardwareUsage@response/required/payload_index_io_write",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "HardwareUsage@response/required/payload_io_read",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "HardwareUsage@response/required/payload_io_write",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "HardwareUsage@response/required/vector_io_read",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "HardwareUsage@response/required/vector_io_write",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "FeatureFlags@response/properties/persist_proxy_segments",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "HnswConfig@response/properties/ef_construct/nullable",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "HnswConfig@response/required/ef_construct",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "Query@request/anyOf/7",
+     "label": "non-breaking",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    }
+   ]
+  },
+  {
+   "pair": "openai-a01e367-373f26a",
+   "format": "openapi",
+   "kind": "feature",
+   "labels": {
+    "non-breaking": 40
+   },
+   "build_should_fail": false,
+   "vimanam_records": 32,
+   "build_fails": {
+    "oasdiff": true,
+    "vimanam": true
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 0,
+     "needs-review": 0,
+     "non-breaking": 40
+    },
+    "true_positives": 0,
+    "false_positives": 2,
+    "needs_review_called_breaking": 0,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 0,
+     "of": 2,
+     "percent": 0.0,
+     "interval_95": [
+      0.0,
+      65.8
+     ]
+    },
+    "precision_strict": {
+     "hits": 0,
+     "of": 2,
+     "percent": 0.0,
+     "interval_95": [
+      0.0,
+      65.8
+     ]
+    },
+    "recall": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "surfaced": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    }
+   },
+   "breaking_changes": [
+    {
+     "coordinate": "CreateTranscriptionRequest@request/properties/chunking_strategy/anyOf/0/anyOf/0/enum",
+     "label": "non-breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": null
+     }
+    },
+    {
+     "coordinate": "UpdateOrganizationSpendLimitBody@request/properties/notification_channel/anyOf/0",
+     "label": "non-breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "UpdateProjectSpendLimitBody@request/properties/notification_channel/anyOf/0",
+     "label": "non-breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "LiveSIPTransport@request/properties/type/enum",
+     "label": "non-breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": null
+     }
+    },
+    {
+     "coordinate": "LiveWebRTCTransport@request/properties/type/enum",
+     "label": "non-breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": null
+     }
+    },
+    {
+     "coordinate": "LiveCallAcceptSession@request/properties/type/enum",
+     "label": "non-breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": null
+     }
+    },
+    {
+     "coordinate": "SpendAlertNotificationChannel@request/properties/type/enum",
+     "label": "non-breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": null
+     }
+    }
+   ]
+  },
+  {
+   "pair": "airflow-3.3.0-3.4.0",
+   "format": "openapi",
+   "kind": "feature",
+   "labels": {
+    "breaking": 10,
+    "needs-review": 5,
+    "non-breaking": 260
+   },
+   "build_should_fail": true,
+   "vimanam_records": 470,
+   "build_fails": {
+    "oasdiff": true,
+    "vimanam": true
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 10,
+     "needs-review": 5,
+     "non-breaking": 260
+    },
+    "true_positives": 5,
+    "false_positives": 3,
+    "needs_review_called_breaking": 1,
+    "missed": 5,
+    "missed_but_sent_to_review": 4,
+    "missed_and_called_non_breaking": 1,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 5,
+     "of": 8,
+     "percent": 62.5,
+     "interval_95": [
+      30.6,
+      86.3
+     ]
+    },
+    "precision_strict": {
+     "hits": 5,
+     "of": 9,
+     "percent": 55.6,
+     "interval_95": [
+      26.7,
+      81.1
+     ]
+    },
+    "recall": {
+     "hits": 5,
+     "of": 10,
+     "percent": 50.0,
+     "interval_95": [
+      23.7,
+      76.3
+     ]
+    },
+    "surfaced": {
+     "hits": 9,
+     "of": 10,
+     "percent": 90.0,
+     "interval_95": [
+      59.6,
+      98.2
+     ]
+    }
+   },
+   "breaking_changes": [
+    {
+     "coordinate": "POST /api/v2/assets/{asset_id}/materialize >body/required",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v2/assets/{asset_id}/materialize >body/anyOf",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "GET /api/v2/dagWarnings ?query:warning_type/anyOf/1",
+     "label": "non-breaking",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "GET /api/v2/auth/logout#security",
+     "label": "non-breaking",
+     "face_value": "breaking",
+     "tags": [
+      "spec-correction"
+     ],
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": null
+     }
+    },
+    {
+     "coordinate": "CreateAssetEventsBody@request/properties/partition_key/anyOf/0/maxLength",
+     "label": "non-breaking",
+     "face_value": "breaking",
+     "tags": [
+      "spec-correction"
+     ],
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "CreateAssetEventsBody@request/properties/partition_key/anyOf/0/pattern",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "BackfillPostBody@request/properties/max_active_runs/minimum",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "DAGPatchBody@request/properties/is_paused/anyOf",
+     "label": "non-breaking",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "DAGResponse@response/properties/fileloc/anyOf",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "DAGDetailsResponse@response/properties/fileloc/anyOf",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "DAGDetailsResponse@response/properties/asset_expression/anyOf/0/oneOf",
+     "label": "non-breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "PoolBody@request/properties/name/pattern",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "ClearTaskInstancesBody@request/properties/keep_task_state",
+     "label": "breaking",
+     "face_value": "non-breaking",
+     "tags": [
+      "behaviour-change"
+     ],
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "non-breaking"
+     }
+    },
+    {
+     "coordinate": "VariableBody@request/properties/key/pattern",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "DagRunAssetReference@response/properties/start_date/anyOf",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "DagRunAssetReference@response/properties/triggering",
+     "label": "non-breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "non-breaking"
+     }
+    },
+    {
+     "coordinate": "DagScheduleAssetReference@response/properties/team_name",
+     "label": "non-breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "non-breaking"
+     }
+    },
+    {
+     "coordinate": "TaskOutletAssetReference@response/properties/team_name",
+     "label": "non-breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "non-breaking"
+     }
+    },
+    {
+     "coordinate": "DAGWarningResponse@response/properties/warning_type/anyOf",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "BaseInfoResponse@response/properties/status/anyOf/0",
+     "label": "non-breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "BaseInfoResponse@response/properties/status/anyOf/0~2",
+     "label": "non-breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "DagProcessorInfoResponse@response/properties/status/anyOf/0",
+     "label": "non-breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "DagProcessorInfoResponse@response/properties/status/anyOf/0~2",
+     "label": "non-breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "SchedulerInfoResponse@response/properties/status/anyOf/0",
+     "label": "non-breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "SchedulerInfoResponse@response/properties/status/anyOf/0~2",
+     "label": "non-breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "TriggererInfoResponse@response/properties/status/anyOf/0",
+     "label": "non-breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "TriggererInfoResponse@response/properties/status/anyOf/0~2",
+     "label": "non-breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "ExternalViewResponse@response/properties/destination/enum/asset",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "ReactAppResponse@response/properties/destination/enum/asset",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "ReactAppResponse@response/properties/destination/enum/dag_overview",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "ReactAppResponse@response/properties/destination/enum/task_overview",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    }
+   ]
+  },
+  {
+   "pair": "airflow-3.4.0-3.4.1",
+   "format": "openapi",
+   "kind": "maintenance",
+   "labels": {
+    "breaking": 1,
+    "needs-review": 2,
+    "non-breaking": 15
+   },
+   "build_should_fail": true,
+   "vimanam_records": 38,
+   "build_fails": {
+    "oasdiff": true,
+    "vimanam": true
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 1,
+     "needs-review": 2,
+     "non-breaking": 15
+    },
+    "true_positives": 0,
+    "false_positives": 4,
+    "needs_review_called_breaking": 1,
+    "missed": 1,
+    "missed_but_sent_to_review": 1,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 0,
+     "of": 4,
+     "percent": 0.0,
+     "interval_95": [
+      0.0,
+      49.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 0,
+     "of": 5,
+     "percent": 0.0,
+     "interval_95": [
+      0.0,
+      43.4
+     ]
+    },
+    "recall": {
+     "hits": 0,
+     "of": 1,
+     "percent": 0.0,
+     "interval_95": [
+      0.0,
+      79.3
+     ]
+    },
+    "surfaced": {
+     "hits": 1,
+     "of": 1,
+     "percent": 100.0,
+     "interval_95": [
+      20.7,
+      100.0
+     ]
+    }
+   },
+   "breaking_changes": [
+    {
+     "coordinate": "POST /api/v2/connections/test >body/$ref",
+     "label": "breaking",
+     "face_value": "needs-review",
+     "tags": [
+      "behaviour-change"
+     ],
+     "verdicts": {
+      "oasdiff": null,
+      "vimanam": "needs-review"
+     }
+    },
+    {
+     "coordinate": "POST /api/v2/connections/test <400",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "ConnectionTestBody@request/properties/conn_type/anyOf",
+     "label": "non-breaking",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "DagBundleDetailResponse@response/properties/import_error_count/anyOf",
+     "label": "non-breaking",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "DagBundleResponse@response/properties/import_error_count/anyOf",
+     "label": "non-breaking",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "DagBundleFileResponse@response/properties/import_error_count/anyOf",
+     "label": "non-breaking",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "DagWarningType@response/enum/asset partition pending",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "needs-review"
+     }
+    }
+   ]
+  },
+  {
+   "pair": "gitea-1.23.8-1.24.0",
+   "format": "openapi",
+   "kind": "feature",
+   "labels": {
+    "breaking": 1,
+    "non-breaking": 57
+   },
+   "build_should_fail": true,
+   "vimanam_records": 83,
+   "build_fails": {
+    "oasdiff": false,
+    "vimanam": true
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 1,
+     "needs-review": 0,
+     "non-breaking": 57
+    },
+    "true_positives": 1,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 1,
+     "of": 1,
+     "percent": 100.0,
+     "interval_95": [
+      20.7,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 1,
+     "of": 1,
+     "percent": 100.0,
+     "interval_95": [
+      20.7,
+      100.0
+     ]
+    },
+    "recall": {
+     "hits": 1,
+     "of": 1,
+     "percent": 100.0,
+     "interval_95": [
+      20.7,
+      100.0
+     ]
+    },
+    "surfaced": {
+     "hits": 1,
+     "of": 1,
+     "percent": 100.0,
+     "interval_95": [
+      20.7,
+      100.0
+     ]
+    }
+   },
+   "breaking_changes": [
+    {
+     "coordinate": "PackageFile@response/properties/Size",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": null,
+      "vimanam": "breaking"
+     }
+    }
+   ]
+  },
+  {
+   "pair": "moby-1.56-1.57",
+   "format": "openapi",
+   "kind": "feature",
+   "labels": {
+    "non-breaking": 40
+   },
+   "build_should_fail": false,
+   "vimanam_records": 1,
+   "build_fails": {
+    "oasdiff": false,
+    "vimanam": true
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 0,
+     "needs-review": 0,
+     "non-breaking": 40
+    },
+    "true_positives": 0,
+    "false_positives": 1,
+    "needs_review_called_breaking": 0,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 0,
+     "of": 1,
+     "percent": 0.0,
+     "interval_95": [
+      0.0,
+      79.3
+     ]
+    },
+    "precision_strict": {
+     "hits": 0,
+     "of": 1,
+     "percent": 0.0,
+     "interval_95": [
+      0.0,
+      79.3
+     ]
+    },
+    "recall": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "surfaced": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    }
+   },
+   "breaking_changes": [
+    {
+     "coordinate": "POST /build ?header:Content-type",
+     "label": "non-breaking",
+     "face_value": "breaking",
+     "tags": [
+      "spec-correction"
+     ],
+     "verdicts": {
+      "oasdiff": "needs-review",
+      "vimanam": "breaking"
+     }
+    }
+   ]
+  },
+  {
+   "pair": "moby-1.57.0-1.57.1",
+   "format": "openapi",
+   "kind": "maintenance",
+   "labels": {
+    "non-breaking": 4
+   },
+   "build_should_fail": false,
+   "vimanam_records": 8,
+   "build_fails": {
+    "oasdiff": false,
+    "vimanam": false
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 0,
+     "needs-review": 0,
+     "non-breaking": 4
+    },
+    "true_positives": 0,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "precision_strict": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "recall": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "surfaced": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    }
+   },
+   "breaking_changes": []
+  },
+  {
+   "pair": "memos-0.21.0-0.22.0",
+   "format": "openapi",
+   "kind": "feature",
+   "labels": {
+    "breaking": 50,
+    "needs-review": 31,
+    "non-breaking": 82
+   },
+   "build_should_fail": true,
+   "vimanam_records": 367,
+   "build_fails": {
+    "oasdiff": true,
+    "vimanam": true
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 50,
+     "needs-review": 31,
+     "non-breaking": 82
+    },
+    "true_positives": 50,
+    "false_positives": 0,
+    "needs_review_called_breaking": 15,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 50,
+     "of": 50,
+     "percent": 100.0,
+     "interval_95": [
+      92.9,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 50,
+     "of": 65,
+     "percent": 76.9,
+     "interval_95": [
+      65.4,
+      85.5
+     ]
+    },
+    "recall": {
+     "hits": 50,
+     "of": 50,
+     "percent": 100.0,
+     "interval_95": [
+      92.9,
+      100.0
+     ]
+    },
+    "surfaced": {
+     "hits": 50,
+     "of": 50,
+     "percent": 100.0,
+     "interval_95": [
+      92.9,
+      100.0
+     ]
+    }
+   },
+   "breaking_changes": [
+    {
+     "coordinate": "GET /api/v1/idp",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/idp",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "GET /api/v1/idp/{idpId}",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "DELETE /api/v1/idp/{idpId}",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "PATCH /api/v1/idp/{idpId}",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "GET /api/v1/memo",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/memo",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "GET /api/v1/memo/{memoId}",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "DELETE /api/v1/memo/{memoId}",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "PATCH /api/v1/memo/{memoId}",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/memo/{memoId}/organizer",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "GET /api/v1/memo/{memoId}/relation",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/memo/{memoId}/relation",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "DELETE /api/v1/memo/{memoId}/relation/{relatedMemoId}/type/{relationType}",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "GET /api/v1/memo/all",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "GET /api/v1/memo/stats",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "GET /api/v1/ping",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "GET /api/v1/resource",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/resource",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "DELETE /api/v1/resource/{resourceId}",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "PATCH /api/v1/resource/{resourceId}",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/resource/blob",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "GET /api/v1/status",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "GET /api/v1/storage",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/storage",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "DELETE /api/v1/storage/{storageId}",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "PATCH /api/v1/storage/{storageId}",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "GET /api/v1/system/setting",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/system/setting",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/system/vacuum",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "GET /api/v1/tag",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/tag",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/tag/delete",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "GET /api/v1/tag/suggestion",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "GET /api/v1/user",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/user",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "GET /api/v1/user/{id}",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "DELETE /api/v1/user/{id}",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "PATCH /api/v1/user/{id}",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "GET /api/v1/user/me",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "GET /api/v1/user/name/{username}",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "GET /o/get/GetImage",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/auth/signin >body",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "needs-review",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/auth/signin <400",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/auth/signin <401",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/auth/signin <403",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/auth/signin <500",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/auth/signin/sso >body",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "needs-review",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/auth/signin/sso <400",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/auth/signin/sso <401",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/auth/signin/sso <403",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/auth/signin/sso <404",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/auth/signin/sso <500",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/auth/signout <200/type",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/auth/signup >body",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": "needs-review",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/auth/signup <400",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/auth/signup <401",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/auth/signup <403",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/auth/signup <404",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "POST /api/v1/auth/signup <500",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": "non-breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "v1User@response/properties/avatarURL",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "v1User@response/properties/createdTs",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "v1User@response/properties/passwordHash",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "v1User@response/properties/rowStatus/$ref",
+     "label": "needs-review",
+     "verdicts": {
+      "oasdiff": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "v1User@response/properties/updatedTs",
+     "label": "breaking",
+     "verdicts": {
+      "oasdiff": null,
+      "vimanam": "breaking"
+     }
+    }
+   ]
+  },
+  {
+   "pair": "otel-1.4.0-1.5.0",
+   "format": "protobuf",
+   "kind": "feature",
+   "labels": {
+    "breaking": 2,
+    "non-breaking": 2
+   },
+   "build_should_fail": true,
+   "vimanam_records": 9,
+   "build_fails": {
+    "buf_file": true,
+    "buf_wire": true,
+    "vimanam": true
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 2,
+     "needs-review": 0,
+     "non-breaking": 2
+    },
+    "true_positives": 2,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 2,
+     "of": 2,
+     "percent": 100.0,
+     "interval_95": [
+      34.2,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 2,
+     "of": 2,
+     "percent": 100.0,
+     "interval_95": [
+      34.2,
+      100.0
+     ]
+    },
+    "recall": {
+     "hits": 2,
+     "of": 2,
+     "percent": 100.0,
+     "interval_95": [
+      34.2,
+      100.0
+     ]
+    },
+    "surfaced": {
+     "hits": 2,
+     "of": 2,
+     "percent": 100.0,
+     "interval_95": [
+      34.2,
+      100.0
+     ]
+    }
+   },
+   "breaking_changes": [
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Profile#18",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Label",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    }
+   ]
+  },
+  {
+   "pair": "otel-1.7.0-1.8.0",
+   "format": "protobuf",
+   "kind": "feature",
+   "labels": {
+    "breaking": 30,
+    "non-breaking": 2
+   },
+   "build_should_fail": true,
+   "vimanam_records": 116,
+   "build_fails": {
+    "buf_file": true,
+    "buf_wire": true,
+    "vimanam": true
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 30,
+     "needs-review": 0,
+     "non-breaking": 2
+    },
+    "true_positives": 30,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 30,
+     "of": 30,
+     "percent": 100.0,
+     "interval_95": [
+      88.6,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 30,
+     "of": 30,
+     "percent": 100.0,
+     "interval_95": [
+      88.6,
+      100.0
+     ]
+    },
+    "recall": {
+     "hits": 30,
+     "of": 30,
+     "percent": 100.0,
+     "interval_95": [
+      88.6,
+      100.0
+     ]
+    },
+    "surfaced": {
+     "hits": 30,
+     "of": 30,
+     "percent": 100.0,
+     "interval_95": [
+      88.6,
+      100.0
+     ]
+    }
+   },
+   "breaking_changes": [
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.ProfilesDictionary#6/type",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.ProfilesDictionary#7",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Profile#1/label",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Profile#3",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Profile#4",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Profile#5",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Profile#6",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Profile#7",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Profile#8",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Profile#9",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Profile#10",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Profile#11",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Profile#12",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Profile#13",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Profile#14",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.AttributeUnit",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Sample#1/name",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Sample#2",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Sample#3",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Sample#4/name",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Sample#4/label",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Sample#5",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Sample#6",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Mapping#6",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Mapping#7",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Mapping#8",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Mapping#9",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Location#1/label",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Location#4",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "opentelemetry.proto.profiles.v1development.Location#5",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": "breaking",
+      "vimanam": "breaking"
+     }
+    }
+   ]
+  },
+  {
+   "pair": "otel-1.11.0-1.11.1",
+   "format": "protobuf",
+   "kind": "maintenance",
+   "labels": {},
+   "build_should_fail": false,
+   "vimanam_records": 0,
+   "build_fails": {
+    "buf_file": false,
+    "buf_wire": false,
+    "vimanam": false
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 0,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "true_positives": 0,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "precision_strict": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "recall": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "surfaced": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    }
+   },
+   "breaking_changes": []
+  },
+  {
+   "pair": "substrait-0.109.0-0.110.0",
+   "format": "protobuf",
+   "kind": "feature",
+   "labels": {
+    "non-breaking": 1
+   },
+   "build_should_fail": false,
+   "vimanam_records": 1,
+   "build_fails": {
+    "buf_file": false,
+    "buf_wire": false,
+    "vimanam": false
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 0,
+     "needs-review": 0,
+     "non-breaking": 1
+    },
+    "true_positives": 0,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "precision_strict": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "recall": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "surfaced": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    }
+   },
+   "breaking_changes": []
+  },
+  {
+   "pair": "protovalidate-1.2.0-1.3.0",
+   "format": "protobuf",
+   "kind": "feature",
+   "labels": {
+    "needs-review": 1
+   },
+   "build_should_fail": false,
+   "vimanam_records": 1,
+   "build_fails": {
+    "buf_file": false,
+    "buf_wire": false,
+    "vimanam": false
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 0,
+     "needs-review": 1,
+     "non-breaking": 0
+    },
+    "true_positives": 0,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "precision_strict": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "recall": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "surfaced": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    }
+   },
+   "breaking_changes": []
+  },
+  {
+   "pair": "protovalidate-0.14.2-1.0.0",
+   "format": "protobuf",
+   "kind": "major",
+   "labels": {},
+   "build_should_fail": false,
+   "vimanam_records": 0,
+   "build_fails": {
+    "buf_file": false,
+    "buf_wire": false,
+    "vimanam": false
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 0,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "true_positives": 0,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "precision_strict": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "recall": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "surfaced": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    }
+   },
+   "breaking_changes": []
+  },
+  {
+   "pair": "csi-1.13.0-1.14.0",
+   "format": "protobuf",
+   "kind": "feature",
+   "labels": {
+    "non-breaking": 8
+   },
+   "build_should_fail": false,
+   "vimanam_records": 18,
+   "build_fails": {
+    "buf_file": false,
+    "buf_wire": false,
+    "vimanam": false
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 0,
+     "needs-review": 0,
+     "non-breaking": 8
+    },
+    "true_positives": 0,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "precision_strict": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "recall": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "surfaced": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    }
+   },
+   "breaking_changes": []
+  },
+  {
+   "pair": "csi-0.3.0-1.0.0",
+   "format": "protobuf",
+   "kind": "major",
+   "labels": {
+    "breaking": 32,
+    "non-breaking": 20
+   },
+   "build_should_fail": true,
+   "vimanam_records": 610,
+   "build_fails": {
+    "buf_file": true,
+    "buf_wire": true,
+    "vimanam": true
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 32,
+     "needs-review": 0,
+     "non-breaking": 20
+    },
+    "true_positives": 32,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 32,
+     "of": 32,
+     "percent": 100.0,
+     "interval_95": [
+      89.3,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 32,
+     "of": 32,
+     "percent": 100.0,
+     "interval_95": [
+      89.3,
+      100.0
+     ]
+    },
+    "recall": {
+     "hits": 32,
+     "of": 32,
+     "percent": 100.0,
+     "interval_95": [
+      89.3,
+      100.0
+     ]
+    },
+    "surfaced": {
+     "hits": 32,
+     "of": 32,
+     "percent": 100.0,
+     "interval_95": [
+      89.3,
+      100.0
+     ]
+    }
+   },
+   "breaking_changes": [
+    {
+     "coordinate": "file:csi.proto#package",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.GetPluginCapabilitiesResponse#2",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": null,
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.CreateVolumeRequest#5/name",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.VolumeContentSource.SnapshotSource#1/name",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": null,
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.Volume#2/name",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": null,
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.Volume#3/name",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.DeleteVolumeRequest#2/name",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.ControllerPublishVolumeRequest#5/name",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.ControllerPublishVolumeRequest#6/name",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.ControllerPublishVolumeResponse#1/name",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.ControllerUnpublishVolumeRequest#3/name",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.ValidateVolumeCapabilitiesRequest#2",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": null,
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.ValidateVolumeCapabilitiesRequest#3",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.ValidateVolumeCapabilitiesRequest#4",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": null,
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.ValidateVolumeCapabilitiesResponse#1",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": null,
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.ControllerGetCapabilitiesResponse#2",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": null,
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.CreateSnapshotRequest#3/name",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.Snapshot#2/name",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": null,
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.Snapshot#4",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": null,
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.Snapshot#5",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": null,
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.SnapshotStatus",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.DeleteSnapshotRequest#2/name",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.NodeStageVolumeRequest#2/name",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.NodeStageVolumeRequest#5/name",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.NodeStageVolumeRequest#6/name",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.NodePublishVolumeRequest#2/name",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.NodePublishVolumeRequest#7/name",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.NodePublishVolumeRequest#8/name",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.NodeGetIdRequest",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.NodeGetIdResponse",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": "breaking",
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.PluginCapability.Service.Type.ACCESSIBILITY_CONSTRAINTS",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": null,
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "csi.v1.Node/NodeGetId",
+     "label": "breaking",
+     "verdicts": {
+      "buf_file": null,
+      "buf_wire": null,
+      "vimanam": "breaking"
+     }
+    }
+   ]
+  },
+  {
+   "pair": "octokit-b64979a-4b94ff4",
+   "format": "graphql",
+   "kind": "feature",
+   "labels": {
+    "non-breaking": 17
+   },
+   "build_should_fail": false,
+   "vimanam_records": 17,
+   "build_fails": {
+    "graphql_inspector": false,
+    "vimanam": false
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 0,
+     "needs-review": 0,
+     "non-breaking": 17
+    },
+    "true_positives": 0,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "precision_strict": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "recall": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "surfaced": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    }
+   },
+   "breaking_changes": []
+  },
+  {
+   "pair": "octokit-8d8d6f1-ee111b5",
+   "format": "graphql",
+   "kind": "feature",
+   "labels": {
+    "breaking": 3
+   },
+   "build_should_fail": true,
+   "vimanam_records": 3,
+   "build_fails": {
+    "graphql_inspector": true,
+    "vimanam": true
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 3,
+     "needs-review": 0,
+     "non-breaking": 0
+    },
+    "true_positives": 3,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 3,
+     "of": 3,
+     "percent": 100.0,
+     "interval_95": [
+      43.9,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 3,
+     "of": 3,
+     "percent": 100.0,
+     "interval_95": [
+      43.9,
+      100.0
+     ]
+    },
+    "recall": {
+     "hits": 3,
+     "of": 3,
+     "percent": 100.0,
+     "interval_95": [
+      43.9,
+      100.0
+     ]
+    },
+    "surfaced": {
+     "hits": 3,
+     "of": 3,
+     "percent": 100.0,
+     "interval_95": [
+      43.9,
+      100.0
+     ]
+    }
+   },
+   "breaking_changes": [
+    {
+     "coordinate": "Organization.verifiedDomainsList",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "User.verifiedDomainsList",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "@defer",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    }
+   ]
+  },
+  {
+   "pair": "octokit-503d8f1-597478f",
+   "format": "graphql",
+   "kind": "feature",
+   "labels": {
+    "non-breaking": 1
+   },
+   "build_should_fail": false,
+   "vimanam_records": 1,
+   "build_fails": {
+    "graphql_inspector": false,
+    "vimanam": false
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 0,
+     "needs-review": 0,
+     "non-breaking": 1
+    },
+    "true_positives": 0,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "precision_strict": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "recall": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "surfaced": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    }
+   },
+   "breaking_changes": []
+  },
+  {
+   "pair": "saleor-3.22.0-3.23.0",
+   "format": "graphql",
+   "kind": "feature",
+   "labels": {
+    "breaking": 48,
+    "needs-review": 12,
+    "non-breaking": 91
+   },
+   "build_should_fail": true,
+   "vimanam_records": 152,
+   "build_fails": {
+    "graphql_inspector": true,
+    "vimanam": true
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 48,
+     "needs-review": 12,
+     "non-breaking": 91
+    },
+    "true_positives": 48,
+    "false_positives": 0,
+    "needs_review_called_breaking": 1,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 48,
+     "of": 48,
+     "percent": 100.0,
+     "interval_95": [
+      92.6,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 48,
+     "of": 49,
+     "percent": 98.0,
+     "interval_95": [
+      89.3,
+      99.6
+     ]
+    },
+    "recall": {
+     "hits": 48,
+     "of": 48,
+     "percent": 100.0,
+     "interval_95": [
+      92.6,
+      100.0
+     ]
+    },
+    "surfaced": {
+     "hits": 48,
+     "of": 48,
+     "percent": 100.0,
+     "interval_95": [
+      92.6,
+      100.0
+     ]
+    }
+   },
+   "breaking_changes": [
+    {
+     "coordinate": "Query.digitalContent",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "Query.digitalContents",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "Query._entities(representations:)#type",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "AppExtension.mount",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "AppExtension.target",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "AppExtension.options",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "AppExtensionMountEnum",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "AppExtensionTargetEnum",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "AppExtensionPossibleOptions",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "AppExtensionOptionsWidget",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "WidgetTargetOptions",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "HttpMethod",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "AppExtensionOptionsNewTab",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "NewTabTargetOptions",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "Product.mediaById(id:)#type",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "Product.imageById(id:)#type",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "ProductVariant.digitalContent",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "DigitalContent",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "DigitalContentUrl",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "Shop.automaticFulfillmentDigitalProducts",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "Shop.defaultDigitalMaxDownloads",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "Shop.defaultDigitalUrlValidDays",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "OrderLine.digitalContentUrl",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "Payment.partial",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "CustomerEvent.orderLine",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "DigitalContentCountableConnection",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "DigitalContentCountableEdge",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "AppExtensionFilterInput.mount",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "AppExtensionFilterInput.target",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "Mutation.digitalContentCreate",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "Mutation.digitalContentDelete",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "Mutation.digitalContentUpdate",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "Mutation.digitalContentUrlCreate",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "ShopSettingsInput.automaticFulfillmentDigitalProducts",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "ShopSettingsInput.defaultDigitalMaxDownloads",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "ShopSettingsInput.defaultDigitalUrlValidDays",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "RefundSettingsUpdate.refundSettings#type",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "ProductErrorCode.VARIANT_NO_DIGITAL_CONTENT",
+     "label": "needs-review",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "DigitalContentCreate",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "DigitalContentUploadInput",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "DigitalContentDelete",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "DigitalContentUpdate",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "DigitalContentInput",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "DigitalContentUrlCreate",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "DigitalContentUrlCreateInput",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "AppInstallInput.appName#type",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "AppInstallInput.manifestUrl#type",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "AppManifestExtension.mount",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "AppManifestExtension.target",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    }
+   ]
+  },
+  {
+   "pair": "saleor-3.23.55-3.23.56",
+   "format": "graphql",
+   "kind": "maintenance",
+   "labels": {
+    "non-breaking": 11
+   },
+   "build_should_fail": false,
+   "vimanam_records": 11,
+   "build_fails": {
+    "graphql_inspector": false,
+    "vimanam": false
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 0,
+     "needs-review": 0,
+     "non-breaking": 11
+    },
+    "true_positives": 0,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "precision_strict": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "recall": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "surfaced": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    }
+   },
+   "breaking_changes": []
+  },
+  {
+   "pair": "dagger-0.20.0-0.21.0",
+   "format": "graphql",
+   "kind": "feature",
+   "labels": {
+    "breaking": 3,
+    "non-breaking": 76
+   },
+   "build_should_fail": true,
+   "vimanam_records": 79,
+   "build_fails": {
+    "graphql_inspector": true,
+    "vimanam": true
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 3,
+     "needs-review": 0,
+     "non-breaking": 76
+    },
+    "true_positives": 3,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 3,
+     "of": 3,
+     "percent": 100.0,
+     "interval_95": [
+      43.9,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 3,
+     "of": 3,
+     "percent": 100.0,
+     "interval_95": [
+      43.9,
+      100.0
+     ]
+    },
+    "recall": {
+     "hits": 3,
+     "of": 3,
+     "percent": 100.0,
+     "interval_95": [
+      43.9,
+      100.0
+     ]
+    },
+    "surfaced": {
+     "hits": 3,
+     "of": 3,
+     "percent": 100.0,
+     "interval_95": [
+      43.9,
+      100.0
+     ]
+    }
+   },
+   "breaking_changes": [
+    {
+     "coordinate": "Module.runtime#type",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "Query.currentWorkspace(skipMigrationCheck:)",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "Workspace.root",
+     "label": "breaking",
+     "tags": [
+      "unstable"
+     ],
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    }
+   ]
+  },
+  {
+   "pair": "linear-103.0.0-104.0.0",
+   "format": "graphql",
+   "kind": "major",
+   "labels": {
+    "breaking": 12,
+    "non-breaking": 18
+   },
+   "build_should_fail": true,
+   "vimanam_records": 30,
+   "build_fails": {
+    "graphql_inspector": true,
+    "vimanam": true
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 12,
+     "needs-review": 0,
+     "non-breaking": 18
+    },
+    "true_positives": 12,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 12,
+     "of": 12,
+     "percent": 100.0,
+     "interval_95": [
+      75.8,
+      100.0
+     ]
+    },
+    "precision_strict": {
+     "hits": 12,
+     "of": 12,
+     "percent": 100.0,
+     "interval_95": [
+      75.8,
+      100.0
+     ]
+    },
+    "recall": {
+     "hits": 12,
+     "of": 12,
+     "percent": 100.0,
+     "interval_95": [
+      75.8,
+      100.0
+     ]
+    },
+    "surfaced": {
+     "hits": 12,
+     "of": 12,
+     "percent": 100.0,
+     "interval_95": [
+      75.8,
+      100.0
+     ]
+    }
+   },
+   "breaking_changes": [
+    {
+     "coordinate": "AgentActivity.sourceMetadata#type",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "AgentSession.context#type",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "AgentSession.plan#type",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "AgentSession.sourceMetadata#type",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "CustomViewNotificationSubscription.customView#type",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "CustomerNotificationSubscription.customer#type",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "CycleNotificationSubscription.cycle#type",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "InitiativeNotificationSubscription.initiative#type",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "LabelNotificationSubscription.label#type",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "ProjectNotificationSubscription.project#type",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "TeamNotificationSubscription.team#type",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    },
+    {
+     "coordinate": "UserNotificationSubscription.user#type",
+     "label": "breaking",
+     "verdicts": {
+      "graphql_inspector": "breaking",
+      "vimanam": "breaking"
+     }
+    }
+   ]
+  },
+  {
+   "pair": "linear-104.2.0-104.3.0",
+   "format": "graphql",
+   "kind": "feature",
+   "labels": {
+    "needs-review": 1,
+    "non-breaking": 18
+   },
+   "build_should_fail": false,
+   "vimanam_records": 19,
+   "build_fails": {
+    "graphql_inspector": false,
+    "vimanam": false
+   },
+   "vimanam": {
+    "labels": {
+     "breaking": 0,
+     "needs-review": 1,
+     "non-breaking": 18
+    },
+    "true_positives": 0,
+    "false_positives": 0,
+    "needs_review_called_breaking": 0,
+    "missed": 0,
+    "missed_but_sent_to_review": 0,
+    "missed_and_called_non_breaking": 0,
+    "missed_silently": 0,
+    "precision": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "precision_strict": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "recall": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    },
+    "surfaced": {
+     "hits": 0,
+     "of": 0,
+     "percent": null,
+     "interval_95": null
+    }
+   },
+   "breaking_changes": []
+  }
+ ],
+ "findings_about_no_labelled_change": [
+  {
+   "tool": "graphql_inspector",
+   "rule": "_ _ was added to _ on field _",
+   "verdict": "non-breaking",
+   "count": 2
+  },
+  {
+   "tool": "graphql_inspector",
+   "rule": "_ _ was added to _ on type _",
+   "verdict": "non-breaking",
+   "count": 2
+  },
+  {
+   "tool": "graphql_inspector",
+   "rule": "_ _ was added to enum _",
+   "verdict": "needs-review",
+   "count": 1
+  },
+  {
+   "tool": "graphql_inspector",
+   "rule": "_ _ was removed from _ on field _",
+   "verdict": "needs-review",
+   "count": 2
+  },
+  {
+   "tool": "graphql_inspector",
+   "rule": "_ _ was removed from _ on type _",
+   "verdict": "needs-review",
+   "count": 2
+  },
+  {
+   "tool": "graphql_inspector",
+   "rule": "_ reason on field _ has changed from _ _ instead. to _ _ ins",
+   "verdict": "non-breaking",
+   "count": 1
+  },
+  {
+   "tool": "graphql_inspector",
+   "rule": "description",
+   "verdict": "non-breaking",
+   "count": 1105
+  },
+  {
+   "tool": "oasdiff",
+   "rule": "api-schema-removed",
+   "verdict": "non-breaking",
+   "count": 3
+  },
+  {
+   "tool": "oasdiff",
+   "rule": "api-version-changed",
+   "verdict": "non-breaking",
+   "count": 8
+  }
+ ]
+}

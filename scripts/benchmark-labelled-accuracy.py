@@ -33,6 +33,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -51,6 +52,7 @@ import match  # noqa: E402
 
 RESULTS = HERE / "benchmark-labelled-accuracy-v29-results.json"
 LABELS = ("breaking", "needs-review", "non-breaking", "out-of-scope")
+VERDICT = {"breaking": "breaking", "review": "needs-review", "non_breaking": "non-breaking"}
 MEMORY_CAP = 4 << 30
 OUTPUT_CAP = 300 << 20
 TIME_LIMIT = 300
@@ -197,6 +199,13 @@ def oasdiff_findings(pair: dict, cache: Path, index: match.Index) -> list[dict]:
              "what": f"{i['id']}: {i.get('operation', '')} {i.get('path', '')} {i['text']}"} for i in items]
 
 
+def inspector_rule(message: str) -> str:
+    """graphql-inspector's text output has no rule names, so name the shape of the sentence."""
+    if re.search(r"^Description |\bdescription\b", message[:200]):
+        return "description"
+    return re.sub(r"\S*[A-Z@`']\S*", "_", message)[:60].strip()
+
+
 def inspector_findings(pair: dict, cache: Path, index: match.Index) -> list[dict]:
     with tempfile.TemporaryDirectory() as tmp:
         paths = []
@@ -208,7 +217,7 @@ def inspector_findings(pair: dict, cache: Path, index: match.Index) -> list[dict
     for line in re.sub(r"\x1b\[[0-9;]*m", "", text).splitlines():
         if m := re.search(r"([✖⚠✔])\s+(.*)$", line):
             verdict = {"✖": "breaking", "⚠": "needs-review", "✔": "non-breaking"}[m[1]]
-            found.append({"covers": match.inspector(index, m[2]), "verdict": verdict, "rule": re.sub(r"\S*[A-Z@`']\S*", "_", m[2])[:60], "what": m[2]})
+            found.append({"covers": match.inspector(index, m[2]), "verdict": verdict, "rule": inspector_rule(m[2]), "what": m[2]})
     return found
 
 
@@ -221,7 +230,13 @@ def buf_findings(pair: dict, cache: Path, index: match.Index, category: str) -> 
     for item in map(json.loads, text.splitlines()):
         source = (new / item["path"]).read_text(encoding="utf-8") if (new / item["path"]).exists() else (old / item["path"]).read_text(encoding="utf-8")
         package = re.search(r"(?m)^\s*package\s+([\w.]+)\s*;", source)
-        found.append({"covers": match.buf(index, item, package[1] if package else ""), "verdict": "breaking", "rule": item["type"],
+        maps = {}
+        for name, message in compare.Proto((old / item["path"]).read_text(encoding="utf-8"), item["path"]).parse()["messages"].items():
+            for number, f in message["fields"].items():
+                if f["type"].startswith("map<"):
+                    entry = "".join(w[:1].upper() + w[1:] for w in f["name"].split("_")) + "Entry"
+                    maps[f"{name}.{entry}".split(".", len(package[1].split(".")) if package else 0)[-1]] = number
+        found.append({"covers": match.buf(index, item, package[1] if package else "", maps), "verdict": "breaking", "rule": item["type"],
                       "what": f"{item['type']}: {item['message']}"})
     return found
 
@@ -351,7 +366,7 @@ def tool_rows(data: dict, findings: list[dict], view: str = "labels") -> list[tu
 def vimanam_findings(index: match.Index, data: dict, changes: list[dict], impact: str | None = None) -> list[dict]:
     out = []
     for c in changes:
-        bound, verdict = data["ids"][c["id"]], {"review": "needs-review"}.get(c["severity"], c["severity"])
+        bound, verdict = data["ids"][c["id"]], VERDICT[c["severity"]]
         if impact and verdict == "breaking" and impact not in (c.get("impacts") or []):
             verdict = "non-breaking"
         schema = (c.get("details") or {}).get("schema_change") or {}
@@ -369,22 +384,47 @@ def vimanam_findings(index: match.Index, data: dict, changes: list[dict], impact
     return out
 
 
+def records_precision(rows: list[tuple]) -> dict:
+    """Of the records that count towards the exit code, how many are about a real break?
+
+    There is no recall here: a second record about a break that another record
+    already calls breaking misses nothing.
+    """
+    called = Counter(label for label, verdict, _ in rows if verdict == "breaking")
+    right, wrong, review = called["breaking"], called["non-breaking"], called["needs-review"]
+    return {"records": len(rows), "called_breaking": sum(called.values()), "needs_review_called_breaking": review,
+            "precision": match.ratio(right, right + wrong), "precision_strict": match.ratio(right, right + wrong + review)}
+
+
 def tool_versions() -> dict:
     first = lambda *cmd: (subprocess.run(cmd, capture_output=True, text=True).stdout.strip().splitlines() or [""])[0]
-    inspector = first("graphql-inspector", "--version")
+    # graphql-inspector doesn't print its version, so read it from the package.
+    path = Path(shutil.which("graphql-inspector") or "/").resolve()
+    packages = [load_json(p / "package.json") for p in path.parents if (p / "package.json").exists()]
+    inspector = next((p["version"] for p in packages if "version" in p), "")
     return {"oasdiff": first("oasdiff", "--version"), "buf": first("buf", "--version"), "graphql-inspector": inspector, "yq": first("yq", "--version")}
 
 
-def summarise(name: str, per_pair: dict[str, list[tuple]], pairs: list[dict]) -> dict:
+def group(pair: dict) -> str:
+    """Swagger 2.0 on its own: `oasdiff` is documented for OpenAPI 3."""
+    return "" if pair["format"] != "openapi" else "swagger_2" if "2.0" in pair["spec"] else "openapi_3"
+
+
+def fails(findings: list[dict]) -> bool:
+    return any(f["verdict"] == "breaking" for f in findings)
+
+
+def summarise(per_pair: dict[str, tuple], pairs: list[dict]) -> dict:
+    """`per_pair` holds each pair's rows and whether the tool would fail its build."""
     out = {}
-    for fmt in ("openapi", "protobuf", "graphql", "all"):
-        ids = [p["id"] for p in pairs if fmt in (p["format"], "all") and p["id"] in per_pair]
+    for fmt in ("openapi", "openapi_3", "swagger_2", "protobuf", "graphql", "all"):
+        ids = [p["id"] for p in pairs if fmt in (p["format"], group(p), "all") and p["id"] in per_pair]
         if not ids:
             continue
-        each = {i: match.score([(a, b) for a, b, _ in per_pair[i]]) for i in ids}
-        total = match.score([(a, b) for i in ids for a, b, _ in per_pair[i]])
+        each = {i: match.score([(a, b) for a, b, _ in per_pair[i][0]]) for i in ids}
+        total = match.score([(a, b) for i in ids for a, b, _ in per_pair[i][0]])
         total["average_over_pairs"] = {k: match.average([s[k]["percent"] for s in each.values()]) for k in ("precision", "recall", "surfaced")}
-        gates = [{"should": s["labels"]["breaking"] > 0, "did": any(b == "breaking" for _, b, _ in per_pair[i])} for i, s in each.items()]
+        gates = [{"should": s["labels"]["breaking"] > 0, "did": per_pair[i][1]} for i, s in each.items()]
         total["gate"] = match.gate(gates)
         out[fmt] = total
     return out
@@ -397,20 +437,23 @@ def evaluate(pairs: list[dict], cache: Path, binary: str, baselines: bool) -> di
     for pair in pairs:
         data = load_labels(pair)
         index = match.Index(data["entries"])
-        if baselines:
+        if shutil.which("yq") or not any(p.suffix in (".yaml", ".yml") for p in sides(pair, cache)):
             check_coordinates(pair, data, structural(pair, cache))
         changes = vimanam_changes(pair, cache, binary)
         check_ids(pair, data, changes)
         found = vimanam_findings(index, data, changes)
+        said_here = verdicts(found)
         for f in found:
             records[pair["format"]].append((f["label"], f["verdict"], f["restates"]))
-            rules[(pair["format"], f["rule"])][(f["label"], f["verdict"])] += 1
+            tally = rules[(pair["format"], f["rule"])]
+            tally[(f["label"], f["verdict"])] += 1
+            tally["missed"] += any(index.label(c) == "breaking" and said_here[c] != "breaking" for c in f["covers"])
         tools = {"vimanam": found}
-        views["vimanam"][pair["id"]] = tool_rows(data, found)
-        views["vimanam_documents_only"][pair["id"]] = tool_rows(data, found, "documents_only")
+        views["vimanam"][pair["id"]] = (tool_rows(data, found), fails(found))
+        views["vimanam_documents_only"][pair["id"]] = (tool_rows(data, found, "documents_only"), fails(found))
         if pair["format"] == "protobuf":
             wire = vimanam_findings(index, data, changes, "wire")
-            views["vimanam_wire"][pair["id"]] = tool_rows(data, wire, "wire")
+            views["vimanam_wire"][pair["id"]] = (tool_rows(data, wire, "wire"), fails(wire))
         if baselines:
             named = {"openapi": lambda: {"oasdiff": oasdiff_findings(pair, cache, index)},
                      "graphql": lambda: {"graphql_inspector": inspector_findings(pair, cache, index)},
@@ -420,9 +463,9 @@ def evaluate(pairs: list[dict], cache: Path, binary: str, baselines: bool) -> di
                 if name == "vimanam":
                     continue
                 view = "wire" if name == "buf_wire" else "labels"
-                views[name][pair["id"]] = tool_rows(data, findings, view)
+                views[name][pair["id"]] = (tool_rows(data, findings, view), fails(findings))
                 if view == "labels":
-                    views[name + "_documents_only"][pair["id"]] = tool_rows(data, findings, "documents_only")
+                    views[name + "_documents_only"][pair["id"]] = (tool_rows(data, findings, "documents_only"), fails(findings))
                 tool_only += [{"pair": pair["id"], "tool": name, "rule": f["rule"], "verdict": f["verdict"], "what": f["what"][:300]}
                               for f in findings if not f["covers"]]
         said = {name: verdicts(f) for name, f in tools.items()}
@@ -436,17 +479,19 @@ def evaluate(pairs: list[dict], cache: Path, binary: str, baselines: bool) -> di
         per_pair.append({"pair": pair["id"], "format": pair["format"], "kind": pair["kind"],
                          "labels": dict(sorted(Counter(e["label"] for e in data["entries"]).items())),
                          "build_should_fail": should, "vimanam_records": len(found),
-                         "build_fails": {name: any(f["verdict"] == "breaking" for f in fs) for name, fs in sorted(tools.items())},
-                         "vimanam": match.score([(a, b) for a, b, _ in views["vimanam"][pair["id"]]]), "breaking_changes": entries})
-    result = {"tools": {n: summarise(n, v, pairs) for n, v in sorted(views.items())}, "vimanam_records": {}, "vimanam_rules": {}, "pairs": per_pair}
+                         "build_fails": {name: fails(fs) for name, fs in sorted(tools.items())},
+                         "vimanam": match.score([(a, b) for a, b, _ in views["vimanam"][pair["id"]][0]]), "breaking_changes": entries})
+    result = {"tools": {n: summarise(v, pairs) for n, v in sorted(views.items())}, "vimanam_records": {}, "vimanam_rules": {}, "pairs": per_pair}
     for fmt, rows in sorted(records.items()):
-        result["vimanam_records"][fmt] = {"all": match.score([(a, b) for a, b, _ in rows]),
-                                          "without_restatements": match.score([(a, b) for a, b, r in rows if not r])}
+        result["vimanam_records"][fmt] = {name: records_precision(part) for name, part in
+                                          (("all", rows), ("without_restatements", [r for r in rows if not r[2]]))}
     for (fmt, rule), n in sorted(rules.items()):
         called = {label: n[(label, "breaking")] for label in LABELS if n[(label, "breaking")]}
-        missed = {v: n[("breaking", v)] for v in ("needs-review", "non-breaking") if n[("breaking", v)]}
-        if called or missed:
-            result["vimanam_rules"].setdefault(fmt, {})[rule] = {"called_breaking_by_label": called, **({"real_breaks_called": missed} if missed else {})}
+        if called or n["missed"]:
+            result["vimanam_rules"].setdefault(fmt, {})[rule] = {
+                "called_breaking": {label: called.get(label, 0) for label in LABELS[:3]},
+                "precision": match.ratio(called.get("breaking", 0), called.get("breaking", 0) + called.get("non-breaking", 0)),
+                "records_about_missed_breaks": n["missed"]}
     if baselines:
         summary = Counter((t["tool"], t["rule"], t["verdict"]) for t in tool_only)
         result["findings_about_no_labelled_change"] = [{"tool": t, "rule": r, "verdict": v, "count": n} for (t, r, v), n in sorted(summary.items())]

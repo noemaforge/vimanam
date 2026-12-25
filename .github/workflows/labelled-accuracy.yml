@@ -1,0 +1,72 @@
+name: labelled-accuracy
+
+# Compares the breaking verdicts of `vimanam diff` with the labels in
+# scripts/labelled-accuracy/. Fails when a labelled real break is no longer
+# reported as breaking, when precision falls below the committed results, or
+# when a change has no label. The inputs are pinned to commits and checked
+# against their SHA-256; nothing in them is executed.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - 'src/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'scripts/benchmark-labelled-accuracy.py'
+      - 'scripts/benchmark-labelled-accuracy-*.json'
+      - 'scripts/labelled-accuracy/**'
+      - '.github/workflows/labelled-accuracy.yml'
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  gate:
+    name: Labelled breaking changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master 2026-06-20
+        with:
+          toolchain: stable
+
+      - name: Cache Rust dependencies and build outputs
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Restore pinned inputs
+        id: inputs
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/labelled-accuracy
+          key: labelled-accuracy-${{ hashFiles('scripts/labelled-accuracy/corpus.json') }}
+
+      # Cached files are checked against the same hashes as fresh downloads.
+      - name: Fetch and verify inputs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/benchmark-labelled-accuracy.py fetch --cache "$RUNNER_TEMP/labelled-accuracy"
+
+      - name: Save pinned inputs
+        if: github.ref == 'refs/heads/main' && steps.inputs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/labelled-accuracy
+          key: ${{ steps.inputs.outputs.cache-primary-key }}
+
+      - run: cargo build --locked --release
+
+      - name: Compare verdicts with the labels
+        run: python3 -I scripts/benchmark-labelled-accuracy.py gate --cache "$RUNNER_TEMP/labelled-accuracy" --binary target/release/vimanam

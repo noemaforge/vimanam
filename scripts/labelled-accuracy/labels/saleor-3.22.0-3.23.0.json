@@ -70,22 +70,22 @@
   {
    "coordinate": "AppExtension.mountName",
    "op": "added",
-   "label": "breaking",
-   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "label": "non-breaking",
+   "reason": "New field or input field, the replacement for a removed one that has its own entry. No old operation selects or sends it.",
    "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
   },
   {
    "coordinate": "AppExtension.targetName",
    "op": "added",
-   "label": "breaking",
-   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "label": "non-breaking",
+   "reason": "New field or input field, the replacement for a removed one that has its own entry. No old operation selects or sends it.",
    "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
   },
   {
    "coordinate": "AppExtension.settings",
    "op": "added",
-   "label": "breaking",
-   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "label": "non-breaking",
+   "reason": "New field or input field, the replacement for a removed one that has its own entry. No old operation selects or sends it.",
    "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
   },
   {
@@ -440,15 +440,15 @@
   {
    "coordinate": "AppExtensionFilterInput.mountName",
    "op": "added",
-   "label": "breaking",
-   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "label": "non-breaking",
+   "reason": "New field or input field, the replacement for a removed one that has its own entry. No old operation selects or sends it.",
    "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
   },
   {
    "coordinate": "AppExtensionFilterInput.targetName",
    "op": "added",
-   "label": "breaking",
-   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "label": "non-breaking",
+   "reason": "New field or input field, the replacement for a removed one that has its own entry. No old operation selects or sends it.",
    "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
   },
   {
@@ -723,22 +723,22 @@
   {
    "coordinate": "AppManifestExtension.mountName",
    "op": "added",
-   "label": "breaking",
-   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "label": "non-breaking",
+   "reason": "New field or input field, the replacement for a removed one that has its own entry. No old operation selects or sends it.",
    "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
   },
   {
    "coordinate": "AppManifestExtension.targetName",
    "op": "added",
-   "label": "breaking",
-   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "label": "non-breaking",
+   "reason": "New field or input field, the replacement for a removed one that has its own entry. No old operation selects or sends it.",
    "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
   },
   {
    "coordinate": "AppManifestExtension.settings",
    "op": "added",
-   "label": "breaking",
-   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "label": "non-breaking",
+   "reason": "New field or input field, the replacement for a removed one that has its own entry. No old operation selects or sends it.",
    "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
   },
   {

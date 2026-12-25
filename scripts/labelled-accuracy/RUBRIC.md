@@ -189,4 +189,16 @@ before the first score.
 
 ## Changes after scoring
 
-None yet.
+Labels changed after the first score, with the reason for each:
+
+1. **Saleor 3.22.0 to 3.23.0, eight entries, `breaking` to `non-breaking`:**
+   `AppExtension.mountName`, `.targetName` and `.settings`, the same three on
+   `AppManifestExtension`, and `AppExtensionFilterInput.mountName` and
+   `.targetName`. All eight are *additions*. They were labelled together with the
+   three fields they replace, and carried the reason "Removed with `mount`,
+   `target` and `options`", which is false for them: the raw schemas show them
+   only on the new side. The rubric makes an added field or optional input field
+   `non-breaking`. The first score showed them as eight misses, for Vimanam and
+   for graphql-inspector alike. After that, every entry whose label is unusual
+   for its kind of edit was read again in all pairs, whether or not a tool
+   disagreed. No other error turned up.
