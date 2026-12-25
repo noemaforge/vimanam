@@ -1,0 +1,285 @@
+name: Container image
+
+# Releases: dist calls this after the GitHub Release, crates.io and Homebrew are
+# done (post-announce-jobs in dist-workspace.toml), so a failure here cannot
+# leave them half finished, and "Re-run failed jobs" repeats only this.
+#
+# Pull requests: the same jobs build and test an image of the latest release.
+# They never log in to a registry, push or sign; those jobs need a release tag.
+
+on:
+  workflow_call:
+    inputs:
+      plan:
+        description: dist's release plan. dist always passes it; it is not used.
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - 'docker/**'
+      - 'scripts/container/**'
+      - 'scripts/test_container_image.py'
+      - '.github/workflows/container-image.yml'
+
+permissions: {}
+
+concurrency:
+  group: container-image-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  IMAGE: ghcr.io/noemaforge/vimanam
+
+jobs:
+  release:
+    name: Find the released version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      revision: ${{ steps.release.outputs.revision }}
+    steps:
+      - name: Resolve the tag and its commit
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            tag=$GITHUB_REF_NAME
+          else
+            tag=$(gh api repos/noemaforge/vimanam/releases/latest --jq .tag_name)
+          fi
+          if ! [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Not a release tag that can name an image: $tag"
+            exit 1
+          fi
+          revision=$(gh api "repos/noemaforge/vimanam/commits/refs/tags/$tag" --jq .sha)
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$revision" != "$GITHUB_SHA" ]; then
+            echo "::error::$tag is now $revision, but this run released $GITHUB_SHA"
+            exit 1
+          fi
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build and test (${{ matrix.arch }})
+    needs: release
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      attestations: read
+    env:
+      ARCH: ${{ matrix.arch }}
+      VERSION: ${{ needs.release.outputs.version }}
+      REVISION: ${{ needs.release.outputs.revision }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build from the verified release binary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/container/build.sh "$VERSION" "$REVISION" "$ARCH" "image-$ARCH.tar"
+
+      - name: Load the image into Docker
+        run: |
+          skopeo copy "oci-archive:image-$ARCH.tar" docker-daemon:vimanam:test
+          # The archive is what gets published, so test exactly its layers.
+          diff <(python3 scripts/container/image.py layers "image-$ARCH.tar" | jq -c .) \
+            <(docker image inspect vimanam:test | jq -c '.[0].RootFS.Layers')
+
+      - name: Test the image
+        run: scripts/container/smoke-test.sh vimanam:test "$VERSION" "$ARCH"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: container-image-${{ matrix.arch }}
+          path: image-${{ matrix.arch }}.tar
+          if-no-files-found: error
+          overwrite: true
+          retention-days: ${{ github.event_name == 'pull_request' && 1 || 30 }}
+
+  assemble:
+    name: Assemble the multi-platform image
+    needs: [release, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      digest: ${{ steps.merge.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: container-image-*
+          merge-multiple: true
+
+      - name: Combine the platforms and check the SBOMs and provenance
+        id: merge
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          digest=$(python3 scripts/container/image.py merge --version "$VERSION" \
+            --output image.tar image-amd64.tar image-arm64.tar)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          # The copy that publishes, but to a directory: it must keep the digest.
+          skopeo copy --all --preserve-digests oci-archive:image.tar dir:copy
+          test "sha256:$(sha256sum copy/manifest.json | cut -d' ' -f1)" = "$digest"
+          jq . copy/manifest.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: multi-platform-image
+          path: image.tar
+          if-no-files-found: error
+          overwrite: true
+          retention-days: ${{ github.event_name == 'pull_request' && 1 || 30 }}
+
+  publish:
+    name: Publish, sign and tag
+    needs: [release, assemble]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # One at a time, so that two releases cannot race for the shared tags.
+    concurrency:
+      group: container-image-publish
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # cosign and actions/attest sign with this workflow's identity
+      attestations: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: multi-platform-image
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+
+      - name: Push by digest, without a tag
+        id: push
+        env:
+          DIGEST: ${{ needs.assemble.outputs.digest }}
+        run: |
+          skopeo copy --all --preserve-digests --retry-times 3 \
+            oci-archive:image.tar "docker://$IMAGE@$DIGEST"
+          # A version tag is never replaced. If it exists, an earlier attempt set
+          # it: go on with that image, and only do what is missing.
+          if skopeo inspect --raw "docker://$IMAGE:$VERSION" > published.json 2> error.txt; then
+            DIGEST=sha256:$(sha256sum published.json | cut -d' ' -f1)
+            echo "::notice::$IMAGE:$VERSION is already published as $DIGEST; keeping it"
+          elif ! grep -qi 'manifest unknown' error.txt; then
+            cat error.txt >&2
+            exit 1
+          fi
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+
+      # An earlier attempt can have stopped anywhere, and the signature and the
+      # provenance can be lost: both are listed in one registry object that each
+      # rewrites. On a first attempt this reports, correctly, that neither exists.
+      - name: Find what is already signed
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+          BUILT: ${{ needs.assemble.outputs.digest }}
+        run: scripts/container/signatures.sh status "$IMAGE@$DIGEST" "$GITHUB_REF" "$BUILT" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Sign the digest
+        if: steps.existing.outputs.signed != 'true'
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: cosign sign --yes "$IMAGE@$DIGEST"
+
+      - name: Attest the build provenance
+        if: steps.existing.outputs.attested != 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+          # Would need another permission, for a record that nothing here reads.
+          create-storage-record: false
+
+      - name: Require the signature and the provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: scripts/container/signatures.sh verify "$IMAGE@$DIGEST" "$GITHUB_REF"
+
+      - name: Move the tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          gh api --paginate 'repos/noemaforge/vimanam/releases?per_page=100' \
+            --jq '.[] | select(.draft | not) | .tag_name' > releases.txt
+          tags=$(python3 scripts/container/image.py tags "$VERSION" < releases.txt)
+          for tag in $tags; do
+            skopeo copy --all --preserve-digests --retry-times 3 \
+              "docker://$IMAGE@$DIGEST" "docker://$IMAGE:$tag"
+            test "sha256:$(skopeo inspect --raw "docker://$IMAGE:$tag" | sha256sum | cut -d' ' -f1)" = "$DIGEST"
+            echo "- \`$IMAGE:$tag\` is \`$DIGEST\`" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Check that anyone can pull it
+        run: |
+          docker logout ghcr.io
+          if ! skopeo inspect --no-creds --raw "docker://$IMAGE:$VERSION" > /dev/null; then
+            echo "::warning::$IMAGE cannot be pulled without signing in. GitHub creates packages as private: an organization owner has to make this one public once (see scripts/README.md)."
+          fi
+
+  release-notes:
+    name: Add the image to the release notes
+    needs: [release, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Add or replace the image section
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.release.outputs.version }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --repo noemaforge/vimanam --json body --jq .body > before.md
+          python3 scripts/container/image.py notes "$VERSION" "$DIGEST" < before.md > after.md
+          gh release edit "$GITHUB_REF_NAME" --repo noemaforge/vimanam --notes-file after.md

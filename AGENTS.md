@@ -25,6 +25,8 @@ Release (`.github/workflows/release.yml`) requires the exact tagged commit's lat
 
 Regenerate release CI with `python3 scripts/generate-release.py`, not bare `dist generate`. Native action SHA pins live in `dist-workspace.toml`; the helper preserves the pre-plan CI guard and crates.io prerelease behavior. `python3 scripts/generate-release.py --check` verifies the full output without editing the worktree. Run gate regressions with `python3 -m unittest discover -s scripts -p 'test_*.py'`. See `scripts/README.md`.
 
+`.github/workflows/container-image.yml` publishes `ghcr.io/noemaforge/vimanam` as dist's post-announce job, after crates.io, from the released and attested Linux binaries (`docker/`, `scripts/container/`). Pull requests that touch those files run its build and smoke tests for both architectures without a registry; only a `v*` tag push publishes. It pushes by digest, signs, attests and verifies before any tag moves, and never replaces a version tag; a repeat makes only what `scripts/container/signatures.sh` finds missing, so "Re-run failed jobs" is safe. The image sets `safe.directory = *`, so keep what makes up for it: `safe.bareRepository`, `GIT_NO_LAZY_FETCH` and the config overrides in `gitrefs::git_command`, the one place that starts Git. See `scripts/README.md`.
+
 Real-world specs for manual testing may live at the repo root: `swagger.json` (small), `openapi.json` and `openapiv2.swagger.json` (~3 MB each). These and the root `*.md` sample outputs (`summary*.md`, `basicoutput.md`, `fulloutput.md`, etc.) are gitignored local artifacts — they won't exist in a fresh clone, and they're not docs to edit.
 
 ## Architecture

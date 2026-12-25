@@ -1487,3 +1487,149 @@ fn warnings_do_not_name_definitions_every_comparison_excludes() {
         );
     }
 }
+
+/// Points every setting that names a command, and that a read-only Git call
+/// could reach, at one that records that it ran. The last commit claims to be
+/// signed, and the index asks for the file system monitor.
+#[cfg(unix)]
+fn plant_commands(repo: &Repo, ran: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let command = repo.root().join(".git/planted");
+    let script = format!("#!/bin/sh\necho \"$*\" >> '{}'\nexit 1\n", ran.display());
+    std::fs::write(&command, script).unwrap();
+    std::fs::set_permissions(&command, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let commit = repo.git(&["cat-file", "commit", "HEAD"]);
+    let (header, message) = commit.split_once("\n\n").unwrap();
+    let signature = "-----BEGIN PGP SIGNATURE-----\n \n iQ\n -----END PGP SIGNATURE-----";
+    std::fs::write(
+        repo.root().join(".git/signed"),
+        format!("{header}\ngpgsig {signature}\n\n{message}\n"),
+    )
+    .unwrap();
+    let signed = repo.git(&["hash-object", "-t", "commit", "-w", ".git/signed"]);
+    repo.git(&["update-ref", "HEAD", &signed]);
+
+    repo.git(&["update-index", "--fsmonitor"]);
+    std::fs::write(
+        repo.root().join(".git/info/attributes"),
+        "* diff=planted filter=planted merge=planted\n",
+    )
+    .unwrap();
+    let command = command.to_str().unwrap();
+    for key in [
+        "core.fsmonitor",
+        "gpg.program",
+        "gpg.ssh.program",
+        "gpg.x509.program",
+        "core.pager",
+        "pager.log",
+        "pager.show",
+        "pager.diff-tree",
+        "core.editor",
+        "core.askPass",
+        "core.sshCommand",
+        "credential.helper",
+        "diff.external",
+        "diff.planted.command",
+        "diff.planted.textconv",
+        "filter.planted.clean",
+        "filter.planted.smudge",
+        "filter.planted.process",
+        "merge.planted.driver",
+    ] {
+        repo.git(&["config", key, command]);
+    }
+    repo.git(&["config", "log.showSignature", "true"]);
+    let _ = std::fs::remove_file(ran);
+}
+
+#[cfg(unix)]
+#[test]
+fn commands_in_the_repository_config_do_not_run() {
+    let Some(repo) = Repo::new() else { return };
+    repo.write("api/spec.json", &std::fs::read(DIFF_OLD).unwrap());
+    repo.commit_at("old", "2026-01-01T00:00:00Z");
+    repo.tag("v1");
+    // Renames make Git compare file contents, where drivers and filters apply.
+    repo.git(&["mv", "api/spec.json", "api/moved.json"]);
+    repo.commit_at("rename", "2026-01-02T00:00:00Z");
+    repo.write("api/moved.json", &std::fs::read(DIFF_NEW).unwrap());
+    repo.commit_at("new", "2026-01-03T00:00:00Z");
+
+    let scratch = tempfile::tempdir().unwrap();
+    let ran = scratch.path().join("ran");
+    plant_commands(&repo, &ran);
+    repo.tag("v2");
+    let _ = std::fs::remove_file(&ran);
+
+    let spec = ["--spec", "api/moved.json", "--format", "json"];
+    let runs = |extra: &[&str]| {
+        let refs = ["--from-ref", "v1", "--to-ref", "v2"];
+        let diff = repo.diff(&[&refs[..], &spec].concat());
+        let history = repo.history(&[&refs[..], &spec, extra].concat());
+        (json_output(&diff), json_output(&history))
+    };
+    for mode in ["tags", "commits"] {
+        let (diff, history) = runs(&["--refs", mode]);
+        assert!(diff["summary"]["breaking"].as_u64().unwrap() > 0);
+        assert!(!history["steps"].as_array().unwrap().is_empty());
+    }
+    assert!(
+        !ran.exists(),
+        "a planted command ran with: {}",
+        std::fs::read_to_string(&ran).unwrap()
+    );
+
+    // The same calls without Vimanam's settings do run it, so the check above
+    // is not passing for want of a trap.
+    for args in [
+        &["diff-tree", "-r", "-M", "v1", "v2"][..],
+        &["show", "-s", "--format=%ct", "v2"],
+    ] {
+        let _ = std::fs::remove_file(&ran);
+        repo.git(args);
+        assert!(
+            ran.exists(),
+            "git {args:?} no longer runs a planted command"
+        );
+    }
+}
+
+/// A partial clone fetches the old spec when it is read. That is Git's own
+/// behaviour and follows the repository's config, and `GIT_NO_LAZY_FETCH`
+/// (Git 2.45 or later) turns it off.
+#[cfg(unix)]
+#[test]
+fn partial_clones_fetch_missing_specs_unless_told_not_to() {
+    let Some(repo) = Repo::new() else { return };
+    repo.write("spec.json", &std::fs::read(DIFF_OLD).unwrap());
+    repo.commit_at("old", "2026-01-01T00:00:00Z");
+    repo.write("spec.json", &std::fs::read(DIFF_NEW).unwrap());
+    repo.commit_at("new", "2026-01-02T00:00:00Z");
+    repo.git(&["config", "uploadpack.allowFilter", "true"]);
+    repo.git(&["config", "uploadpack.allowAnySHA1InWant", "true"]);
+
+    let scratch = tempfile::tempdir().unwrap();
+    let clone = scratch.path().join("clone");
+    let url = format!("file://{}", repo.root().display());
+    let clone_path = clone.to_str().unwrap();
+    repo.git(&["clone", "-q", "--filter=blob:none", &url, clone_path]);
+    let diff = |no_fetch: &str| {
+        vimanam()
+            .current_dir(&clone)
+            .args(["diff", "--from-ref", "HEAD~1", "--to-ref", "HEAD"])
+            .args(["--spec", "spec.json", "--format", "json"])
+            .env("GIT_NO_LAZY_FETCH", no_fetch)
+            .output()
+            .unwrap()
+    };
+    let version = repo.git(&["version"]);
+    let mut version = version["git version ".len()..].split(['.', ' ']);
+    let mut number = || version.next().unwrap().parse::<u32>().unwrap();
+    if (number(), number()) >= (2, 45) {
+        assert_eq_failure(&diff("1"), 1, "Git could not read committed blob");
+    }
+    let fetched = json_output(&diff("0"));
+    assert!(fetched["summary"]["breaking"].as_u64().unwrap() > 0);
+}

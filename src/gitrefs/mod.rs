@@ -1678,8 +1678,16 @@ where
     output
 }
 
-/// Git with this module's fixed hardening: no pager, replace objects, glob
-/// pathspecs, colour, or inherited repository/index/pathspec environment.
+/// Every Git call goes through here, for fixed hardening: no pager, replace
+/// objects, glob pathspecs, colour, or inherited repository/index/pathspec
+/// environment, and no command that the repository's own config names.
+///
+/// Two settings can run one in the subcommands used here: `core.fsmonitor`
+/// when `diff-tree` reads the index, and `log.showSignature`, which makes
+/// `show` and `log` call `gpg.program`. An empty `core.fsmonitor` is off in
+/// every Git version; before 2.36, `false` named a command. A partial clone
+/// still fetches missing objects as its config says, which can run commands:
+/// only `GIT_NO_LAZY_FETCH` prevents that, and such clones have to work.
 fn git_command(directory: &Path) -> Command {
     let mut command = Command::new("git");
     command
@@ -1687,6 +1695,8 @@ fn git_command(directory: &Path) -> Command {
         .arg("--no-replace-objects")
         .arg("--literal-pathspecs")
         .args(["-c", "color.ui=false"])
+        .args(["-c", "core.fsmonitor="])
+        .args(["-c", "log.showSignature=false"])
         .arg("-C")
         .arg(directory)
         .env_remove("GIT_DIR")

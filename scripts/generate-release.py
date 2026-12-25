@@ -65,6 +65,18 @@ def generate():
     workflow = workflow.replace(
         anchor, "  custom-publish-crate:\n    needs:\n      - plan\n      - host\n", 1
     )
+    # A prerelease skips the Homebrew job, and GitHub then skips every later job
+    # without a condition of its own, even though announce ran.
+    anchor = "  custom-container-image:\n    needs:\n      - plan\n      - announce\n"
+    if workflow.count(anchor + "    uses:") != 1:
+        raise RuntimeError(
+            "cargo-dist post-announce hook changed; review the container image job"
+        )
+    workflow = workflow.replace(
+        anchor,
+        anchor + "    if: ${{ !cancelled() && needs.announce.result == 'success' }}\n",
+        1,
+    )
     anchor = '  plan:\n    runs-on: "ubuntu-22.04"\n'
     if workflow.count(anchor) != 1:
         raise RuntimeError("cargo-dist plan job changed; review its token permissions")

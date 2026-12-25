@@ -24,9 +24,12 @@ curl --proto '=https' --tlsv1.2 -LsSf https://github.com/noemaforge/vimanam/rele
 # Cargo prebuilt or from source (MSRV 1.96)
 cargo binstall vimanam
 cargo install vimanam
+
+# Container image with Git, for CI (releases after 2.9.0)
+docker run --rm ghcr.io/noemaforge/vimanam:latest --version
 ```
 
-Windows PowerShell installers, SHA-256 archives, GitHub build-provenance attestations (`gh attestation verify`), shell completions (`bash`, `zsh`, `fish`, `elvish`, `nushell`, `powershell`), and `vimanam man` manual pages are documented in [Installation & completions](https://docs.vimanam.dev/installation/).
+Windows PowerShell installers, SHA-256 archives, GitHub build-provenance attestations (`gh attestation verify`), the signed container image, shell completions (`bash`, `zsh`, `fish`, `elvish`, `nushell`, `powershell`), and `vimanam man` manual pages are documented in [Installation & completions](https://docs.vimanam.dev/installation/).
 
 ## Quickstart
 
@@ -85,7 +88,7 @@ vimanam diff old.graphql new.graphql --context --max-tokens 2000 --fail-on-break
 - **[Deprecation-aware removals](docs/deprecation-removal-policy.md)** — Opt-in notice periods and compatibility gates for supported OpenAPI, GraphQL and Protobuf removals
 - **[Neutral JSON contract v2](https://docs.vimanam.dev/json-contracts/)** — Stable `ve2_`/`vc2_` SHA-256 IDs and `--contract 1` legacy mode
 - **[Vimanam ❤️ Lean](https://docs.vimanam.dev/vimanam-hearts-lean/)** — How Lean 4 proofs, differential oracles, and negative mutation harnesses shaped Vimanam's accuracy and speed
-- **[CI pipelines & Rust library](https://docs.vimanam.dev/ci-and-library/)** — [Vimanam Action v2](https://github.com/noemaforge/vimanam-action/releases/tag/v2) for Markdown generation and compatibility checks, plus Rust embedding with `default-features = false`
+- **[CI pipelines & Rust library](https://docs.vimanam.dev/ci-and-library/)** — [Vimanam Action v2](https://github.com/noemaforge/vimanam-action/releases/tag/v2) for Markdown generation and compatibility checks, GitLab, Jenkins and Buildkite examples, plus Rust embedding with `default-features = false`
 - **[CLI reference](https://docs.vimanam.dev/cli-reference/)** — Complete options, subcommands (`diff`, `completions`, `man`), and exit codes
 - **[Benchmarks & published analysis](https://docs.vimanam.dev/benchmarks/)** — Render and diff timings, offline context replay, BPE token counts, and breaking-change accuracy against `oasdiff`, `buf`, and `graphql-inspector` on public release histories; the [v2.8.0 vs v2.7.1 capture](scripts/README.md#v280-benchmarks) includes local OpenAPI spec timings, `history` timings in repositories with many tags, and accuracy artifacts
 

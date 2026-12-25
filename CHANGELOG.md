@@ -22,6 +22,21 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
   suppressed SARIF results, skipped test cases and notices. Exit codes and
   Markdown output are unchanged. The findings name the spec file and
   the place in it, not a source line. See the CI guide. (#210)
+- Container image `ghcr.io/noemaforge/vimanam` for `linux/amd64` and
+  `linux/arm64`, starting with this release. It holds the released binary, Git
+  and CA certificates, and runs as a non-root user. It is signed with cosign and
+  has an SBOM and SLSA provenance. The docs have GitLab, Jenkins and Buildkite
+  examples and explain verification and mirroring. (#206)
+
+### Security
+
+- `diff --from-ref` and `history` no longer run a command that the repository's
+  own `.git/config` names in `core.fsmonitor`, or in `gpg.program` with
+  `log.showSignature`. A clone does not copy such settings, and Git refuses a
+  repository that another user owns, so this matters for one from an unpacked
+  archive, or where that check is off. A partial clone still fetches missing
+  objects as its config says; set `GIT_NO_LAZY_FETCH=1` (Git 2.45 or later) to
+  prevent that. (#206)
 
 ### Fixed
 

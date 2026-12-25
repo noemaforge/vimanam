@@ -1,6 +1,6 @@
 ---
 title: "Installation & completions"
-description: "Install Vimanam from Homebrew, release installers, Cargo, or GitHub Actions, and configure shell completions and manual pages."
+description: "Install Vimanam from Homebrew, release installers, Cargo, a container image, or GitHub Actions, and configure shell completions and manual pages."
 ---
 
 import { Aside, TabItem, Tabs } from '@astrojs/starlight/components';
@@ -31,6 +31,117 @@ When downloading a release archive directly (for example in a hardened CI image)
 gh attestation verify vimanam-x86_64-unknown-linux-gnu.tar.xz --repo noemaforge/vimanam
 sha256sum -c vimanam-x86_64-unknown-linux-gnu.tar.xz.sha256
 ```
+
+## Container image
+
+`ghcr.io/noemaforge/vimanam` holds the `vimanam` binary from the GitHub Release, Git and CA certificates on Debian, for `linux/amd64` and `linux/arm64`. It is published from the first release after 2.9.0; there is no image for 2.9.0 or earlier.
+
+In these commands, replace `VERSION` with a release, such as `X.Y.Z` without a `v`:
+
+```bash
+docker run --rm ghcr.io/noemaforge/vimanam:VERSION --version
+
+# Compare two commits of the repository in the current directory
+docker run --rm --user "$(id -u):$(id -g)" \
+  --volume "$PWD:/work" --workdir /work \
+  ghcr.io/noemaforge/vimanam:VERSION \
+  diff --from-ref main --to-ref HEAD --spec api/openapi.yaml --output report.md
+```
+
+For CI jobs, see [CI without GitHub Actions](../ci-and-library/#ci-without-github-actions).
+
+### Tags and digests
+
+| Tag | Points to |
+|---|---|
+| `X.Y.Z` | That release. It is not moved after it is published. |
+| `X.Y` | The newest `X.Y` patch release. |
+| `latest` | The highest stable version. A patch for an older line does not move it. |
+
+A pre-release gets only its own version tag. Tags can be moved by whoever controls the registry, so pin the digest where that matters. Each release's notes give it:
+
+```bash
+docker pull ghcr.io/noemaforge/vimanam@sha256:DIGEST
+```
+
+### Verify the image
+
+The release workflow signs each image digest with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) and records signed SLSA build provenance for it. Check the signature with cosign 3 or later:
+
+```bash
+cosign verify ghcr.io/noemaforge/vimanam:VERSION \
+  --certificate-identity https://github.com/noemaforge/vimanam/.github/workflows/container-image.yml@refs/tags/vVERSION \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+The identity names the workflow and the tag it ran for, so a signature made from another repository, workflow or branch fails. cosign accepts anything that this identity signed for the digest, so it also succeeds for an image that has only the provenance below. Either shows that the release workflow published that digest. To require the signature itself, add `| jq -e 'any(.[]; .critical.type == "https://sigstore.dev/cosign/sign/v1")'`.
+
+Check the provenance with the GitHub CLI:
+
+```bash
+gh attestation verify oci://ghcr.io/noemaforge/vimanam:VERSION \
+  --repo noemaforge/vimanam \
+  --signer-workflow noemaforge/vimanam/.github/workflows/container-image.yml \
+  --source-ref refs/tags/vVERSION
+```
+
+Each platform's SBOM is stored in the image index, which the signature covers. It lists the Debian packages and every crate in the release's `Cargo.lock`, including those used only for tests or other platforms:
+
+```bash
+docker buildx imagetools inspect ghcr.io/noemaforge/vimanam:VERSION \
+  --format '{{ json (index .SBOM "linux/amd64") }}'
+```
+
+### Users and mounted repositories
+
+- **User.** The image runs as UID and GID 65532, and works as any other UID, with or without an account in the image. It needs read access to the repository, and write access only where you send output with `--output`. Pass `--user "$(id -u):$(id -g)"` to write to a directory of your own.
+- **Repository ownership.** Git normally refuses a repository that another user owns, which is what a mounted checkout usually is. The image therefore sets `safe.directory = *` in `/etc/gitconfig`. That check protects you from a repository whose own `.git/config` names commands for Git to run, so mount only repositories you trust. The next points cover part of what it did.
+- **Nested repositories.** The image also sets `safe.bareRepository = explicit`, so Git ignores a bare repository that someone committed inside your checkout.
+- **Commands in the repository's config.** `vimanam` turns off `core.fsmonitor` and `log.showSignature` for its own Git calls. Without that, they could run a command that the config names. This does not cover other Git commands that your job runs in the container.
+- **Partial clones.** Git fetches an object that a partial clone lacks when it is read, with the remote, SSH and credential commands in the repository's config. The image turns that off with `GIT_NO_LAZY_FETCH=1`, so a diff that needs a missing object fails with Git's error. Clone without `--filter`, or, for a repository you trust, pass `--env GIT_NO_LAZY_FETCH=0`.
+
+Whatever does run in the container can reach only what you mount and pass in, and the network.
+
+To trust only one directory, reset the list and add it:
+
+```bash
+docker run --rm --volume "$PWD:/work" --workdir /work \
+  --env GIT_CONFIG_COUNT=2 \
+  --env GIT_CONFIG_KEY_0=safe.directory --env GIT_CONFIG_VALUE_0= \
+  --env GIT_CONFIG_KEY_1=safe.directory --env GIT_CONFIG_VALUE_1=/work \
+  ghcr.io/noemaforge/vimanam:VERSION \
+  diff --from-ref main --to-ref HEAD --spec api/openapi.yaml
+```
+
+The image has no SSH client. Fetch private repositories before the container starts.
+
+### Mirror to an internal registry
+
+Copy the image with its signature and provenance, which are separate objects that refer to it. `docker pull` and `docker push` leave them behind and keep only one platform. With [ORAS](https://oras.land/docs/installation) 1.5 or later:
+
+```bash
+oras cp --include-referrers \
+  ghcr.io/noemaforge/vimanam:VERSION registry.example.com/tools/vimanam:VERSION
+```
+
+For an air-gapped network, carry the image and Sigstore's public keys across as files:
+
+```bash
+# Connected side
+oras cp --include-referrers --to-oci-layout \
+  ghcr.io/noemaforge/vimanam:VERSION ./vimanam-image:VERSION
+cosign trusted-root create --with-default-services --out trusted-root.json
+
+# Air-gapped side
+oras cp --include-referrers --from-oci-layout \
+  ./vimanam-image:VERSION registry.example.com/tools/vimanam:VERSION
+cosign verify registry.example.com/tools/vimanam:VERSION \
+  --trusted-root trusted-root.json \
+  --certificate-identity https://github.com/noemaforge/vimanam/.github/workflows/container-image.yml@refs/tags/vVERSION \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+The digest does not change, so a pinned digest works in the mirror too. To check the provenance that was copied, instead of GitHub's own record, add `--bundle-from-oci` to `gh attestation verify`.
 
 ## Enable shell completions
 
@@ -93,4 +204,4 @@ The stdout page and `DIR/vimanam.1` are byte-identical.
 ## Next steps
 
 - See [Quickstart](../quickstart/) to run your first conversion and diff.
-- See [CI pipelines & Rust library](../ci-and-library/) for GitHub Actions workflows and library usage.
+- See [CI pipelines & Rust library](../ci-and-library/) for GitHub Actions, GitLab, Jenkins and Buildkite examples, and library usage.

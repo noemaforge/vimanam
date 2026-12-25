@@ -21,6 +21,8 @@ scripts/compare-baseline.sh          # byte-for-byte output comparison against a
 
 CI (`.github/workflows/ci.yml`) runs `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test` on every push and pull request, plus an MSRV build on Rust 1.96. The release workflow (`.github/workflows/release.yml`) fires on a `v*` tag: it verifies the tag matches the `Cargo.toml` version, publishes to crates.io, and builds cross-platform binaries packaged as compressed archives with SHA256 checksums.
 
+`.github/workflows/container-image.yml` publishes `ghcr.io/noemaforge/vimanam` as dist's post-announce job, after crates.io, from the released and attested Linux binaries (`docker/`, `scripts/container/`). Pull requests that touch those files run its build and smoke tests for both architectures without a registry; only a `v*` tag push publishes. It pushes by digest, signs, attests and verifies before any tag moves, and never replaces a version tag; a repeat makes only what `scripts/container/signatures.sh` finds missing, so "Re-run failed jobs" is safe. The image sets `safe.directory = *`, so keep what makes up for it: `safe.bareRepository`, `GIT_NO_LAZY_FETCH` and the config overrides in `gitrefs::git_command`, the one place that starts Git. See `scripts/README.md`.
+
 Real-world specs for manual testing may live at the repo root: `swagger.json` (small), `openapi.json` and `openapiv2.swagger.json` (~3 MB each). These and the root `*.md` sample outputs (`summary*.md`, `basicoutput.md`, `fulloutput.md`, etc.) are gitignored local artifacts — they won't exist in a fresh clone, and they're not docs to edit.
 
 ## Architecture
