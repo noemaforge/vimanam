@@ -22,6 +22,9 @@ trap cleanup EXIT
 "$root/scripts/container/fetch-release.sh" "$version" "$revision" "$arch" "$context"
 created=$(gh api "repos/noemaforge/vimanam/commits/$revision" --jq .commit.committer.date)
 
+# The scanner reads installed packages only; Cargo.lock needs its own cataloger.
+catalogers=image,+rust-cargo-lock-cataloger
+
 docker buildx create --name "$builder" --driver docker-container \
   --driver-opt "image=$(tool buildkit)" > /dev/null
 docker buildx build --builder "$builder" --progress plain \
@@ -30,7 +33,7 @@ docker buildx build --builder "$builder" --progress plain \
   --build-arg "VERSION=$version" \
   --build-arg "REVISION=$revision" \
   --build-arg "CREATED=$created" \
-  --attest "type=sbom,generator=$(tool sbom-scanner)" \
+  --attest "type=sbom,generator=$(tool sbom-scanner),\"SELECT_CATALOGERS=$catalogers\"" \
   --attest type=provenance,mode=max \
   --output "type=oci,dest=$output" \
   "$context"
