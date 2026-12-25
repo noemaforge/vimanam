@@ -136,6 +136,11 @@ def merge(paths, output, version):
     for digest, data in sorted(blobs.items()):
         files["blobs/sha256/" + digest.removeprefix("sha256:")] = data
     with tarfile.open(output, "w") as tar:
+        # skopeo gives directories it has to create itself to root, and fails.
+        for name in ("blobs", "blobs/sha256"):
+            info = tarfile.TarInfo(name)
+            info.type, info.mode = tarfile.DIRTYPE, 0o755
+            tar.addfile(info)
         for name, data in files.items():
             info = tarfile.TarInfo(name)
             info.size = len(data)
