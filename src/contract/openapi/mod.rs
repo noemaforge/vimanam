@@ -38,6 +38,26 @@ pub(crate) fn is_skipped_deprecation_row(change: &diff::Change) -> bool {
         _ => false,
     }
 }
+
+/// Each service and named type of `doc`, as its entity ID and its name.
+#[cfg(feature = "cli")]
+pub(crate) fn service_and_type_names(
+    doc: &ApiDocumentation,
+) -> impl Iterator<Item = (String, String)> {
+    let services = doc.endpoints.iter().flat_map(|e| &e.services);
+    let services = services.collect::<HashSet<_>>().into_iter();
+    let types = doc.schemas.keys().chain(doc.unparsed_schemas.keys());
+    services
+        .map(|name| (EntityKind::Service, "services", name))
+        .chain(types.map(|name| (EntityKind::Type, "types", name)))
+        .map(|(kind, root, name)| {
+            let coordinate = format!("/{root}/{}", escape(name));
+            (
+                entity_id(Format::Openapi, kind, &coordinate),
+                name.to_string(),
+            )
+        })
+}
 use facts::{compare_aligned, schema_kind};
 #[cfg(test)]
 use pagination::{PAGINATION_LEVELS, pagination_with};

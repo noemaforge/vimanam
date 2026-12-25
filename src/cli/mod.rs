@@ -1,6 +1,7 @@
 //! Optional command-line adapter. Output and notices are supplied by the caller.
 
 mod accept;
+mod ci;
 mod config;
 mod diff_inputs;
 mod history;
@@ -107,6 +108,13 @@ impl OpenApiNeutral {
         }
     }
 
+    fn warnings(&self) -> &[crate::contract::json::JsonWarning] {
+        match self {
+            Self::Full(doc) => &doc.warnings,
+            Self::WithoutSurfaces(doc, _) => &doc.warnings,
+        }
+    }
+
     fn warnings_mut(&mut self) -> &mut Vec<crate::contract::json::JsonWarning> {
         match self {
             Self::Full(doc) => &mut doc.warnings,
@@ -144,7 +152,21 @@ fn legacy_gate_breaking(
     })
 }
 
-/// Runs file-pair or Git-ref `vimanam diff`: parses both specs, writes the comparison
+/// [`run_diff`], with notices and errors made safe for the CI formats. They can
+/// quote spec text, and the GitHub runner obeys commands on stderr too.
+fn run_diff_command<W: Write>(
+    args: &DiffArgs,
+    output: &mut W,
+    notice: &mut dyn FnMut(&str),
+) -> Result<bool> {
+    if args.format.ci().is_none() {
+        return run_diff(args, output, notice);
+    }
+    run_diff(args, output, &mut |text| notice(&ci::log_safe(text)))
+        .map_err(|error| anyhow::anyhow!(ci::log_safe(&format!("{error:#}"))))
+}
+
+/// Compares a file pair or two Git refs: parses both specs, writes the comparison
 /// (with deltas under `--report`) to the file or stdout, and returns exit
 /// status 3 under `--fail-on-breaking` when a breaking change was found. The
 /// full report is always written first.
@@ -153,6 +175,7 @@ fn run_diff<W: Write>(
     output: &mut W,
     notice: &mut dyn FnMut(&str),
 ) -> Result<bool> {
+    check_ci_format(args)?;
     check_omit_surfaces(args)?;
     check_context_token_args(args)?;
     let (exclude_extensions, include_extensions) = check_extension_args(args)?;
@@ -235,6 +258,9 @@ fn run_diff<W: Write>(
             .iter()
             .any(|c| !c.accepted && crate::contract::protobuf::breaking_gate(c, scope));
         match (&args.output, args.format) {
+            (_, DiffFormatArg::Sarif | DiffFormatArg::Github | DiffFormatArg::Junit) => {
+                write_native_ci(args, &new_input, &document, output)?;
+            }
             (Some(path), DiffFormatArg::Json) => {
                 let mut file = create_output_file(path)?;
                 write_neutral_diff(&mut file, document, args.omit_surfaces)?;
@@ -305,41 +331,43 @@ fn run_diff<W: Write>(
         None
     };
 
-    let mut neutral =
-        if args.format == DiffFormatArg::Markdown || (args.contract == 2 && args.omit_surfaces) {
-            let (document, legacy_map) =
-                crate::contract::json::openapi_from_without_surfaces_with_legacy_map(
-                    &old,
-                    &new,
-                    deltas.as_ref(),
-                    &old_sha,
-                    &new_sha,
-                    &spec_diff,
-                    &resolver,
-                    &include_extensions,
-                    reach.as_ref(),
-                )?;
-            Some(OpenApiNeutral::WithoutSurfaces(
-                Box::new(document),
-                legacy_map,
-            ))
-        } else if args.contract == 2 {
-            Some(OpenApiNeutral::Full(Box::new(
-                crate::contract::json::openapi_from(
-                    &old,
-                    &new,
-                    deltas.as_ref(),
-                    &old_sha,
-                    &new_sha,
-                    &spec_diff,
-                    &resolver,
-                    &include_extensions,
-                    reach.as_ref(),
-                )?,
-            )))
-        } else {
-            None
-        };
+    let without_surfaces = args.format == DiffFormatArg::Markdown
+        || args.format.ci().is_some()
+        || (args.contract == 2 && args.omit_surfaces);
+    let mut neutral = if without_surfaces {
+        let (document, legacy_map) =
+            crate::contract::json::openapi_from_without_surfaces_with_legacy_map(
+                &old,
+                &new,
+                deltas.as_ref(),
+                &old_sha,
+                &new_sha,
+                &spec_diff,
+                &resolver,
+                &include_extensions,
+                reach.as_ref(),
+            )?;
+        Some(OpenApiNeutral::WithoutSurfaces(
+            Box::new(document),
+            legacy_map,
+        ))
+    } else if args.contract == 2 {
+        Some(OpenApiNeutral::Full(Box::new(
+            crate::contract::json::openapi_from(
+                &old,
+                &new,
+                deltas.as_ref(),
+                &old_sha,
+                &new_sha,
+                &spec_diff,
+                &resolver,
+                &include_extensions,
+                reach.as_ref(),
+            )?,
+        )))
+    } else {
+        None
+    };
     if mature_notice && let Some(document) = &mut neutral {
         let (summary, changes) = document.summary_and_changes_mut();
         let (old_parsed, new_parsed) = match &unfiltered {
@@ -397,6 +425,22 @@ fn run_diff<W: Write>(
             .has_breaking()
     };
     match (&args.output, args.format) {
+        (_, DiffFormatArg::Sarif | DiffFormatArg::Github | DiffFormatArg::Junit) => {
+            let document = neutral.as_ref().expect("CI formats have v2 facts");
+            let (_, changes) = document.summary_and_changes();
+            let legacy_map = document.legacy_map().map_or(&[][..], Vec::as_slice);
+            let report = ci::Report {
+                spec: new_input.location(),
+                changes,
+                warnings: document.warnings(),
+                surfaces: None,
+                uses: ci::openapi_uses(&spec_diff, legacy_map, changes),
+                names: ci::openapi_names(&old, &new, changes),
+                old_sha: &old_sha,
+                new_sha: &new_sha,
+            };
+            ci::write(args, &report, output)?;
+        }
         (Some(output_path), DiffFormatArg::Markdown) => {
             let mut writer =
                 BufWriter::with_capacity(DIFF_BUF_CAPACITY, create_output_file(output_path)?);
@@ -510,6 +554,36 @@ fn write_openapi_diff<W: Write>(
     }
 }
 
+/// Rejects flags that a CI format (`--format sarif|github|junit`) would ignore,
+/// before reading any input or creating any output (exit 1).
+fn check_ci_format(args: &DiffArgs) -> Result<()> {
+    let Some(format) = args.format.ci() else {
+        return Ok(());
+    };
+    let format = format.flag();
+    anyhow::ensure!(
+        args.contract == 2,
+        "--format {format} requires --contract 2; it reports contract v2 verdicts and change IDs"
+    );
+    anyhow::ensure!(
+        !args.report,
+        "--report cannot be combined with --format {format}; the Deltas section is Markdown and JSON only"
+    );
+    anyhow::ensure!(
+        !args.context,
+        "--context renders Markdown; it cannot be combined with --format {format}"
+    );
+    anyhow::ensure!(
+        !args.omit_surfaces,
+        "--omit-surfaces requires --format json; --format {format} output has no contract surfaces"
+    );
+    anyhow::ensure!(
+        args.include_extensions.is_empty(),
+        "--include-extensions requires --format json; --format {format} output does not include extension metadata"
+    );
+    Ok(())
+}
+
 /// `--omit-surfaces` only has meaning for v2 JSON, the one output that
 /// carries contract surfaces: reject it elsewhere before reading any input or
 /// creating any output (exit 1).
@@ -592,6 +666,26 @@ fn write_neutral_diff<W: Write>(
     }
 }
 
+/// Writes a GraphQL or protobuf comparison in a CI format.
+fn write_native_ci<W: Write>(
+    args: &DiffArgs,
+    new_input: &diff_inputs::Input,
+    document: &crate::contract::json::JsonDiff,
+    output: &mut W,
+) -> Result<()> {
+    let report = ci::Report {
+        spec: new_input.location(),
+        changes: &document.changes,
+        warnings: &document.warnings,
+        surfaces: Some([&document.new.contract, &document.old.contract]),
+        uses: Default::default(),
+        names: Default::default(),
+        old_sha: &document.old.file_sha256,
+        new_sha: &document.new.file_sha256,
+    };
+    ci::write(args, &report, output)
+}
+
 /// GraphQL SDL/introspection diff through the neutral v2 model. Every
 /// argument is validated and both schemas parsed before output is created.
 #[allow(clippy::too_many_arguments)]
@@ -620,12 +714,16 @@ fn run_graphql_diff<W: Write>(
         "--context renders Markdown; it cannot be combined with --format json"
     );
     let (mut old_warnings, mut new_warnings) = (vec![], vec![]);
-    let old = old_input.graphql(&mut old_warnings)?;
-    let new = new_input.graphql(&mut new_warnings)?;
+    let old = old_input.graphql_structured(&mut old_warnings)?;
+    let new = new_input.graphql_structured(&mut new_warnings)?;
+    let mut input_warnings = Vec::new();
     for (side, warnings) in [("old", old_warnings), ("new", new_warnings)] {
-        for warning in warnings {
-            let text = warning.strip_prefix("vimanam: ").unwrap_or(&warning);
-            notice(&format!("vimanam: {side}: {text}"));
+        for mut warning in warnings {
+            // Both specs can have the same path, as with Git refs.
+            warning.message = format!("{side}: {}", warning.message);
+            let warning = duplicate_member_warning(side, warning);
+            notice(&warning.stderr_line());
+            input_warnings.push(warning);
         }
     }
     let mut changes = graphql::diff_with_options(&old, &new, options)?;
@@ -636,12 +734,16 @@ fn run_graphql_diff<W: Write>(
     }
     let mut document =
         crate::contract::json::to_json(old_surface, new_surface, changes, old_sha, new_sha, None);
+    document.warnings = input_warnings;
     let accept_outcome = accept.apply_v2(&mut document.changes, &mut document.summary, args)?;
     accept_outcome.push_json_warnings(&mut document.warnings);
     accept_outcome.emit_notices(notice);
     let accept_messages = accept_outcome.messages();
     let breaking = document.has_breaking();
     match (&args.output, args.format) {
+        (_, DiffFormatArg::Sarif | DiffFormatArg::Github | DiffFormatArg::Junit) => {
+            write_native_ci(args, new_input, &document, output)?;
+        }
         (Some(path), DiffFormatArg::Json) => {
             let mut file = create_output_file(path)?;
             write_neutral_diff(&mut file, document, args.omit_surfaces)?;
@@ -678,6 +780,18 @@ fn run_graphql_diff<W: Write>(
     }
     accept::finish_strict(args, &accept_outcome)?;
     Ok(args.fail_on_breaking && breaking)
+}
+
+fn duplicate_member_warning(
+    spec: &str,
+    warning: crate::contract::graphql::DuplicateWarning,
+) -> crate::contract::json::JsonWarning {
+    crate::contract::json::JsonWarning {
+        code: "duplicate_graphql_member".into(),
+        spec: spec.into(),
+        pointer: warning.coordinate,
+        message: warning.message,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -774,12 +888,7 @@ fn run_surface<W: Write>(
         let contract = crate::contract::graphql::adapt(&document);
         let warnings = raw_warnings
             .into_iter()
-            .map(|warning| JsonWarning {
-                code: "duplicate_graphql_member".into(),
-                spec: "input".into(),
-                pointer: warning.coordinate,
-                message: warning.message,
-            })
+            .map(|warning| duplicate_member_warning("input", warning))
             .collect();
         (contract, warnings)
     } else if input.is_protobuf() {
@@ -1049,7 +1158,7 @@ fn run_with<W: Write>(
             }
             return Ok(false);
         }
-        Some(Commands::Diff(args)) => return run_diff(args, output, notice),
+        Some(Commands::Diff(args)) => return run_diff_command(args, output, notice),
         Some(Commands::Surface(args)) => return run_surface(args, output, notice),
         Some(Commands::History(args)) => return history::run_history(args, output, notice),
         None => {}

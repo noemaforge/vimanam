@@ -252,7 +252,7 @@ let changes_only = json.without_surfaces(); // the --omit-surfaces shape
 - `warnings`: omitted when empty. Each entry has `code`, `spec` (`"input"`), `pointer`, `message`:
   - OpenAPI `unparsed_definition`: pointer is `/definitions/<name>`, message uses single-input wording; these entries are derived directly from parsed `unparsed_schemas` and are not contract entities.
   - GraphQL `duplicate_graphql_member`: pointer is the warning's owner-member coordinate (`Query.x`, `Query.user.arg`, `@tag.name`, `@tag.FIELD`), not a canonical GraphQL schema coordinate; message is the warning text without the `vimanam: ` prefix.
-  - Warnings are also printed to stderr (`vimanam: warning: ...` for OpenAPI, `vimanam: <message>` for GraphQL). Diff JSON behavior is unchanged: OpenAPI warnings keep `old`/`new`, and GraphQL duplicate warnings remain stderr-only in diff JSON. Protobuf emits no warnings.
+  - Warnings are also printed to stderr (`vimanam: warning: ...` for OpenAPI, `vimanam: <message>` for GraphQL). In diff JSON both kinds use `old`/`new`, and a GraphQL message starts with that side (`old: ignoring identical duplicate ...`), as on stderr. Diff JSON has the GraphQL warnings since the release after 2.9.0. Protobuf emits no warnings.
 
 Format detection matches `diff` (directory => GraphQL SDL; `.graphql`/`.graphqls` => SDL; introspection bytes containing a `__schema` object sniffed regardless of extension; protobuf extensions; otherwise OpenAPI JSON/YAML with fallback). Flags are `-I`/`--proto-path` for `.proto` imports, `-o`/`--output` (a file path, not a directory; `-o -` is a literal file), OpenAPI-only `--include-extensions` and `--exclude-extension` (exclusion applied before adapting; inclusion attaches extensions to operation entities without changing `ve2_` IDs), `--no-report` as a no-op, and `--contract` accepted only as `2` (`--contract 1` exits 1). Markdown-only conversion flags passed on `surface` (after the subcommand) exit 1 before any output file is created; flags before `surface` and other diff-only flags are clap usage errors (exit 2). Success exits 0 and never 3.
 
@@ -290,6 +290,5 @@ service; types, custom directives (`@name`), fields, arguments
 coordinates. List-to-connection transitions (Relay `edges { node }` or a
 `nodes` list, with `pageInfo`) are `breaking` pagination facts; connection
 control changes are `review`. Identical duplicate-member warnings are
-`duplicate_graphql_member` in the standalone `vimanam surface` envelope and
-remain stderr-only in diff JSON. See
-[GraphQL contracts](graphql.md).
+`duplicate_graphql_member` in the standalone `vimanam surface` envelope and in
+diff JSON. See [GraphQL contracts](graphql.md).

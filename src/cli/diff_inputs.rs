@@ -9,7 +9,7 @@ use std::{
 use anyhow::{Context, Result, bail};
 use protox::file::{ChainFileResolver, File as ProtoxFile, FileResolver, GoogleFileResolver};
 
-use super::{config::DiffArgs, file_extension, removal_policy::OpenApiEvidence};
+use super::{ci::SpecLocation, config::DiffArgs, file_extension, removal_policy::OpenApiEvidence};
 use crate::{
     diff::ExtensionFilter,
     gitrefs::{MaterializedSpec, Repository},
@@ -123,6 +123,14 @@ impl Input {
             None => Document::from_bytes_reporting_structured(&self.bytes, &label, warnings),
         }
         .with_context(|| format!("Failed to parse GraphQL schema: {label}"))
+    }
+
+    /// Where a CI format says a finding is.
+    pub(super) fn location(&self) -> SpecLocation {
+        match self.snapshot {
+            Some(_) => SpecLocation::in_repository(&self.path),
+            None => SpecLocation::on_disk(&self.path),
+        }
     }
 
     pub fn is_protobuf(&self) -> bool {

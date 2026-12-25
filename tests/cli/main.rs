@@ -1,6 +1,7 @@
 //! Integration tests for the vimanam CLI.
 
 mod accept;
+mod ci_formats;
 mod common;
 mod conversion;
 mod costs;
@@ -17,6 +18,7 @@ mod exclude_extension;
 mod history;
 mod include_operation;
 mod inline_schemas;
+mod json_schema;
 mod neutral_json;
 mod openapi31;
 mod report;

@@ -16,6 +16,9 @@ vimanam diff old.yaml new.yaml --report --fail-on-breaking
 # Machine-readable neutral contract v2 JSON
 vimanam diff old.yaml new.yaml --format json -o diff.json
 
+# SARIF, GitHub annotations or JUnit XML for a CI system
+vimanam diff old.yaml new.yaml --format sarif -o vimanam.sarif
+
 # Protobuf wire-only breaking gate (no protoc required)
 vimanam diff old.proto new.proto -I proto --breaking wire --fail-on-breaking
 
@@ -195,9 +198,9 @@ path = "GET /v1/items" # optional exact OpenAPI operation identity (webhooks: "P
 coordinate = "/properties/id/type" # optional exact native coordinate
 ```
 
-- **Exact IDs and namespaces.** Matching is byte-for-byte on the change ID. `vc1_` entries apply only to OpenAPI `--format json --contract 1`; `vc2_` entries apply to every other diff output (OpenAPI v2 JSON, all Markdown, Protobuf, GraphQL). Entries from the other namespace are silently ignored for that run — not matched, not expired-checked, not warned, and not counted by `--strict-accept` — so one file can serve v1 and v2 runs. A `vc1_` typo in a v2 run produces no signal.
+- **Exact IDs and namespaces.** Matching is byte-for-byte on the change ID. `vc1_` entries apply only to OpenAPI `--format json --contract 1`; `vc2_` entries apply to every other diff output (OpenAPI v2 JSON, all Markdown, the CI formats, Protobuf, GraphQL). Entries from the other namespace are silently ignored for that run — not matched, not expired-checked, not warned, and not counted by `--strict-accept` — so one file can serve v1 and v2 runs. A `vc1_` typo in a v2 run produces no signal.
 - **Narrowing only.** `path` and `coordinate` never broaden a match; when both are present both must match the same change. `path` is `"METHOD path"` for OpenAPI path operations or `"METHOD webhooks/NAME"` for webhooks, and never matches component/type/service facts (which have no method/path). `coordinate` matches a non-empty OpenAPI `native.pointer` (a relative schema/surface pointer such as `/properties/x/type`, not a document JSON pointer), a GraphQL schema coordinate, or a Protobuf fully qualified symbol; OpenAPI operation facts with an empty pointer never match `coordinate` (use `path`), and v1 records never match it. An ID match whose path/coordinate does not match is reported as a scope-mismatch warning and is not applied.
-- **Expiry, stale, and strict.** `expires` is inclusive through that UTC calendar date. `--evaluation-date` works standalone for accept expiry (defaulting to the current UTC date only when an active entry has `expires`); standalone it does not enable removal policy or change removal-policy verdicts. Expired entries stop applying and warn; IDs matching no change warn stale; scope mismatches warn. Warnings go to stderr and v2 JSON `warnings` (`spec: "accept"`, `pointer` is the accept entry ID), and appear as `> **Warning:**` blocks in Markdown; v1 JSON keeps its frozen envelope (stderr only). `--strict-accept` fails with exit `1` when any active entry is expired, stale, or scope-mismatched, **after the complete report has been written and flushed** — do not delete `-o` output on exit `1`. Strict failure takes precedence over `--fail-on-breaking` exit `3`.
+- **Expiry, stale, and strict.** `expires` is inclusive through that UTC calendar date. `--evaluation-date` works standalone for accept expiry (defaulting to the current UTC date only when an active entry has `expires`); standalone it does not enable removal policy or change removal-policy verdicts. Expired entries stop applying and warn; IDs matching no change warn stale; scope mismatches warn. Warnings go to stderr and v2 JSON `warnings` (`spec: "accept"`, `pointer` is the accept entry ID), and appear as `> **Warning:**` blocks in Markdown and [in the CI formats](#output-for-ci-systems); v1 JSON keeps its frozen envelope (stderr only). `--strict-accept` fails with exit `1` when any active entry is expired, stale, or scope-mismatched, **after the complete report has been written and flushed** — do not delete `-o` output on exit `1`. Strict failure takes precedence over `--fail-on-breaking` exit `3`.
 - **Visibility and gates.** Accepted changes are never dropped: v2 and v1 JSON records gain `accepted: true` and `accept_reason` (omitted when absent and excluded from `vc1_`/`vc2_` hashes), `summary.accepted` counts accepted changes by severity while severity totals still include them, Markdown marks accepted rows `(accepted)` and adds an `## Accepted changes (N)` table, and `--fail-on-breaking` ignores accepted breaking changes. Acceptance applies to any severity; only accepted Breaking affects gates. Removal policy runs first, then acceptance, so an accepted change that policy downgraded counts as accepted review.
 - **Default discovery is process cwd only.** Vimanam does not search upward, discover a Git worktree root, or fall back to the input directory. Git-ref input resolution can find a spec from the repository root even when invoked in a subdirectory, while `.vimanam/accept.toml` discovery still uses that subdirectory's cwd; pass explicit `--accept` (the CI action runs at the repository root, so default pickup works there).
 - **Legacy Markdown vs v2 gate divergence.** OpenAPI default Markdown keeps the legacy gate basis, excluding a legacy row when every v2 fact mapped to it is accepted; v2 JSON and removal-policy Markdown gate on `summary.breaking > summary.accepted.breaking`. For a shared-component own edit, a normal `component_schema_changed` fact `vc2_C` and an independent named-type fact `vc2_T` (with `same_edit_as: ["vc2_C"]`) are both breaking. Accepting only `vc2_C` clears default Markdown's legacy row while v2 JSON/removal-policy Markdown still exit `3` on `vc2_T`; accepting only `vc2_T` leaves both gates failing because `vc2_C` remains unaccepted; accept **both** IDs to clear both outputs. A skipped deprecation-pointer legacy row with no corresponding v2 fact is treated as non-gating in default Markdown.
@@ -228,6 +231,30 @@ Pass `--report` to append a `Deltas` section comparing both versions:
 
 - Spec hygiene check counts for old versus new specs (OpenAPI) or entity/type/operation counts (Protobuf and GraphQL)
 - Estimated full-documentation token sizes (`chars / 4`) and net token delta
+
+## Output for CI systems
+
+Three formats show the findings where reviewers already look. They work for OpenAPI, Protobuf and GraphQL, from files or Git refs, in every release after 2.9.0:
+
+| | `--format sarif` | `--format github` | `--format junit` |
+|---|---|---|---|
+| Reads it | Code scanning, SARIF viewers | GitHub Actions log | GitLab, Jenkins, other test reports |
+| Unit | One result per change | One annotation per change | One test case per changed operation, type or service |
+| Breaking | `error` | `::error` | `<failure>` |
+| Needs review | `warning` | `::warning` | Passes, listed in the output |
+| Non-breaking | `note` | Counted in the last log line | Passes, listed in the output |
+| Accepted | `note` with a suppression | `::notice` (none if non-breaking) | `<skipped>`, unless the case has another breaking change |
+| [Input and accept-file warnings](#accepting-known-breaking-changes) | Tool notification | `::warning` | `<skipped>` case in `vimanam.warning` |
+| No changes | No results | One log line | One passing case |
+
+- **Verdicts and IDs are the v2 ones.** Each `vc2_` ID appears once, however many operations a shared type reaches. The message gives the number of uses and names the first three; SARIF also lists the first 20 in `properties.uses` (IDs) and `properties.usedBy` (names). Description and deprecation changes in a shared type can have the number and IDs only. An edit to a shared OpenAPI type is two facts with two IDs, as in JSON, and the second says `Same edit as vc2_...`.
+- **Exit codes do not change.** `--fail-on-breaking`, `--breaking`, `--accept` and `--strict-accept` work as with JSON. `--breaking` narrows only the exit code: a source-only change still shows as breaking under `--breaking wire`.
+- **The location is the new spec file**, relative to the root of its Git repository, else to the current directory, else absolute. The message names the operation, JSON pointer, GraphQL coordinate or Protobuf symbol. Vimanam does not record source positions yet, so it reports no line: SARIF results carry `startLine: 1` because code scanning requires a line, and GitHub puts annotations without one on line 1. For a directory of GraphQL files the location is the directory.
+- **Text from the spec is escaped** for each format, and each message stays on one line. A message cuts each path, name, value and accept reason it quotes to 200 characters, and its list of other details to 600. JUnit case names, SARIF `usedBy` names and suppression justifications, and the messages of input and accept-file warnings are not cut: a cut name could make two test cases look the same.
+- **Spec text cannot run a workflow command.** Runners read commands from both output streams, so this also covers SARIF and JUnit on stdout, and notices and errors on stderr. In SARIF and JUnit it takes only a character escape, so a parser still reads the original text. Two sequences do change, by one added space: `](` in SARIF messages, which viewers would show as a link, and `[[ATTACHMENT` in JUnit, which GitLab would read as a file to attach.
+- **Rejected flags.** `--contract 1`, `--report`, `--context`, `--omit-surfaces` and `--include-extensions` have no meaning here and exit `1` before any output file is created.
+
+See [the CI guide](../ci-and-library/#show-findings-in-your-ci-system) for a workflow with each one.
 
 ## Exit codes for CI gates
 

@@ -10,6 +10,27 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
 
 ## [Unreleased]
 
+**Change ID impact:** None.
+
+### Added
+
+- `vimanam diff --format sarif|github|junit` writes the comparison for CI
+  systems: SARIF 2.1.0 for code scanning, GitHub Actions annotations, and JUnit
+  XML for GitLab and Jenkins. All three work for OpenAPI, Protobuf and GraphQL,
+  from files or Git refs, and use the v2 verdicts and `vc2_` IDs. Each change ID
+  is reported once, however many operations it affects. Accepted changes are
+  suppressed SARIF results, skipped test cases and notices. Exit codes and
+  Markdown output are unchanged. The findings name the spec file and
+  the place in it, not a source line. See the CI guide. (#210)
+
+### Fixed
+
+- `vimanam diff --format json` (contract v2) now lists GraphQL duplicate members
+  in `warnings`, as `duplicate_graphql_member` with `spec` `old` or `new`. They
+  were printed to stderr only, although the contract documents the code. Output
+  for schemas without duplicate members is unchanged, and so are stderr, change
+  IDs and exit codes. (#210)
+
 ## [2.9.0] - 2026-12-22
 
 **Change ID impact:** existing `ve2_` and `vc2_` IDs are preserved, except in

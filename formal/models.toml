@@ -353,7 +353,8 @@ rust = []
 # `adapt` decide which attributes a fragment change touches.
 [[model]]
 lean = "formal/VimanamProofs/Protobuf.lean"
-read_digest = "v1:sha256:db0869820fecde31915eed6cefdb283cea4e25f56830faa99fa8b8bb513005a0"
+read_against = "b0e9c114d117"
+read_digest = "v1:sha256:42f01a3f2f0e5f83bd9294e417857ebd5e45029ec26ce77000da7310f17cd787"
 rust = [
   "src/cli/removal_policy.rs#NumberedRemoval",
   "src/cli/removal_policy.rs#protobuf_removal",

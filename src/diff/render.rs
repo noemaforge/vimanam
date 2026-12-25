@@ -571,7 +571,7 @@ fn write_affected_operations<W: Write>(writer: &mut W, diff: &SpecDiff) -> Resul
 }
 
 /// `response 200`, `request body`, `parameter `limit` (query)`.
-fn use_label(location: &UseLocation) -> String {
+pub(crate) fn use_label(location: &UseLocation) -> String {
     match location {
         UseLocation::Parameter { name, location } => format!("parameter `{name}` ({location})"),
         UseLocation::RequestBody {
