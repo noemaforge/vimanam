@@ -241,7 +241,7 @@ fn schema_cost(
     let (inline_per_use_tokens, inline_bounded) = inline_expansion_tokens(doc, config, reference);
     let inline_total_tokens = use_stats.count.saturating_mul(inline_per_use_tokens);
     let amplification =
-        (definition_tokens > 0).then(|| inline_total_tokens as f64 / definition_tokens as f64);
+        (definition_tokens > 0).then_some(inline_total_tokens as f64 / definition_tokens as f64);
 
     SchemaCost {
         name: short_schema_reference(reference),
