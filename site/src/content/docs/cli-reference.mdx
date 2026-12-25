@@ -93,7 +93,7 @@ Conversion flags cannot be combined with subcommands (`diff`, `history`, `surfac
 | `-I, --proto-path <DIR>` | — | Protobuf import root (repeatable; must stay repository-relative with Git refs) |
 | `--old-proto-path <DIR>` | `-I` | Import root for `OLD` only (repeatable; file-pair `.proto` diffs; replaces `-I` for that side) |
 | `--new-proto-path <DIR>` | `-I` | Import root for `NEW` only (repeatable; file-pair `.proto` diffs; replaces `-I` for that side) |
-| `--format <markdown\|json>` | `markdown` | Output Markdown diff report or JSON contract envelope |
+| `--format <markdown\|json\|sarif\|github\|junit>` | `markdown` | Output a Markdown diff report, the JSON contract envelope, or a [CI format](../diff/#output-for-ci-systems): SARIF 2.1.0, GitHub annotations or JUnit XML. The CI formats require `--contract 2` and reject `--report`, `--context`, `--omit-surfaces` and `--include-extensions` |
 | `--contract <1\|2>` | `2` | JSON contract version (`1` is OpenAPI-only) |
 | `--omit-surfaces` | `false` | v2 JSON only: omit the full `old.contract`/`new.contract` surfaces, keeping hashes, `summary`, `changes` and `deltas` |
 | `--breaking <all\|wire\|source>` | `all` | Protobuf-only scope for `--fail-on-breaking` |

@@ -16,6 +16,9 @@ vimanam diff old.yaml new.yaml --report --fail-on-breaking
 # Machine-readable neutral contract v2 JSON
 vimanam diff old.yaml new.yaml --format json -o diff.json
 
+# SARIF, GitHub annotations or JUnit XML for a CI system
+vimanam diff old.yaml new.yaml --format sarif -o vimanam.sarif
+
 # Protobuf wire-only breaking gate (no protoc required)
 vimanam diff old.proto new.proto -I proto --breaking wire --fail-on-breaking
 
@@ -228,6 +231,29 @@ Pass `--report` to append a `Deltas` section comparing both versions:
 
 - Spec hygiene check counts for old versus new specs (OpenAPI) or entity/type/operation counts (Protobuf and GraphQL)
 - Estimated full-documentation token sizes (`chars / 4`) and net token delta
+
+## Output for CI systems
+
+Three formats show the findings where reviewers already look. They work for OpenAPI, Protobuf and GraphQL, from files or Git refs, in every release after 2.9.0:
+
+| | `--format sarif` | `--format github` | `--format junit` |
+|---|---|---|---|
+| Reads it | Code scanning, SARIF viewers | GitHub Actions log | GitLab, Jenkins, other test reports |
+| Unit | One result per change | One annotation per change | One test case per changed operation, type or service |
+| Breaking | `error` | `::error` | `<failure>` |
+| Needs review | `warning` | `::warning` | Passes, listed in the output |
+| Non-breaking | `note` | Counted in the last log line | Passes, listed in the output |
+| Accepted | `note` with a suppression | `::notice` (none if non-breaking) | `<skipped>`, unless the case has another breaking change |
+| [Input and accept-file warnings](#accepting-known-breaking-changes) | Tool notification | `::warning` | `<skipped>` case in `vimanam.warning` |
+| No changes | No results | One log line | One passing case |
+
+- **Verdicts and IDs are the v2 ones.** Each `vc2_` ID appears once, however many operations a shared type reaches. The message gives the number of uses and names the first three; SARIF also lists the first 20 in `properties.uses` (IDs) and `properties.usedBy` (names). An edit to a shared OpenAPI type is two facts with two IDs, as in JSON, and the second says `Same edit as vc2_...`.
+- **Exit codes do not change.** `--fail-on-breaking`, `--breaking`, `--accept` and `--strict-accept` work as with JSON. `--breaking` narrows only the exit code: a source-only change still shows as breaking under `--breaking wire`.
+- **The location is the new spec file**, relative to the root of its Git repository, else to the current directory, else absolute. The message names the operation, JSON pointer, GraphQL coordinate or Protobuf symbol. Vimanam does not record source positions yet, so it reports no line: SARIF results carry `startLine: 1` because code scanning requires a line, and GitHub puts annotations without one on line 1. For a directory of GraphQL files the location is the directory.
+- **Text from the spec is escaped** for each format, cut to 200 characters per value, and kept on one line. Notices and errors on stderr are also made safe for the GitHub runner, which reads commands from both streams.
+- **Rejected flags.** `--contract 1`, `--report`, `--context`, `--omit-surfaces` and `--include-extensions` have no meaning here and exit `1` before any output file is created.
+
+See [the CI guide](../ci-and-library/#show-findings-in-your-ci-system) for a workflow with each one.
 
 ## Exit codes for CI gates
 

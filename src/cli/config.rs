@@ -352,7 +352,7 @@ pub struct HistoryArgs {
     pub proto_paths: Vec<PathBuf>,
 
     /// Output format (history is JSON-only; Markdown is rejected with status 1)
-    #[arg(long, value_enum, default_value_t = DiffFormatArg::Json)]
+    #[arg(long, default_value = "json", value_parser = history_format())]
     pub format: DiffFormatArg,
 
     /// JSON contract version (history requires contract 2 / vc2 IDs)
@@ -480,8 +480,9 @@ pub struct DiffArgs {
     #[arg(long)]
     pub report_descriptions: bool,
 
-    /// Output format: a Markdown report or machine-readable JSON with stable
-    /// change IDs
+    /// Output format: a Markdown report, machine-readable JSON with stable
+    /// change IDs, or a CI format (SARIF, GitHub annotations, JUnit XML). The
+    /// CI formats use contract v2 verdicts and IDs, one result per change
     #[arg(long, value_enum, default_value_t = DiffFormatArg::Markdown)]
     pub format: DiffFormatArg,
 
@@ -850,6 +851,51 @@ pub enum DiffFormatArg {
     Markdown,
     /// Machine-readable JSON with a stable, content-derived ID per change
     Json,
+    /// SARIF 2.1.0 for code scanning and other static-analysis dashboards
+    Sarif,
+    /// GitHub Actions workflow commands that annotate a pull request
+    Github,
+    /// JUnit XML for GitLab, Jenkins and other test-report views
+    Junit,
+}
+
+/// `history --format` values: the CI formats describe one comparison, not a
+/// timeline.
+fn history_format() -> impl clap::builder::TypedValueParser<Value = DiffFormatArg> {
+    use clap::builder::{PossibleValuesParser, TypedValueParser};
+    let formats = [DiffFormatArg::Markdown, DiffFormatArg::Json];
+    PossibleValuesParser::new(formats.iter().filter_map(ValueEnum::to_possible_value))
+        .try_map(|name| DiffFormatArg::from_str(&name, false))
+}
+
+/// The [`DiffFormatArg`]s made for a CI system (`cli::ci`).
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub(crate) enum CiFormat {
+    Sarif,
+    Github,
+    Junit,
+}
+
+impl DiffFormatArg {
+    pub(crate) fn ci(self) -> Option<CiFormat> {
+        match self {
+            DiffFormatArg::Markdown | DiffFormatArg::Json => None,
+            DiffFormatArg::Sarif => Some(CiFormat::Sarif),
+            DiffFormatArg::Github => Some(CiFormat::Github),
+            DiffFormatArg::Junit => Some(CiFormat::Junit),
+        }
+    }
+}
+
+impl CiFormat {
+    /// The value as written after `--format`.
+    pub(crate) fn flag(self) -> &'static str {
+        match self {
+            CiFormat::Sarif => "sarif",
+            CiFormat::Github => "github",
+            CiFormat::Junit => "junit",
+        }
+    }
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, ValueEnum, Debug)]

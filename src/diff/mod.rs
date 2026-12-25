@@ -142,7 +142,9 @@ pub(crate) use operations::version_normalized_path;
 pub(crate) use render::write_accepted_changes;
 pub use render::write_diff;
 #[cfg(feature = "cli")]
-pub(crate) use render::{write_diff_v2, write_removal_policy_diff};
+pub(crate) use render::{
+    accepted_severity_label, use_label, write_diff_v2, write_removal_policy_diff,
+};
 pub use severity::severity;
 pub use unparsed::UnparsedDefinition;
 #[cfg_attr(not(feature = "cli"), allow(unused_imports))]
