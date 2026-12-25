@@ -712,12 +712,16 @@ fn run_graphql_diff<W: Write>(
         "--context renders Markdown; it cannot be combined with --format json"
     );
     let (mut old_warnings, mut new_warnings) = (vec![], vec![]);
-    let old = old_input.graphql(&mut old_warnings)?;
-    let new = new_input.graphql(&mut new_warnings)?;
+    let old = old_input.graphql_structured(&mut old_warnings)?;
+    let new = new_input.graphql_structured(&mut new_warnings)?;
+    let mut input_warnings = Vec::new();
     for (side, warnings) in [("old", old_warnings), ("new", new_warnings)] {
-        for warning in warnings {
-            let text = warning.strip_prefix("vimanam: ").unwrap_or(&warning);
-            notice(&format!("vimanam: {side}: {text}"));
+        for mut warning in warnings {
+            // Both specs can have the same path, as with Git refs.
+            warning.message = format!("{side}: {}", warning.message);
+            let warning = duplicate_member_warning(side, warning);
+            notice(&warning.stderr_line());
+            input_warnings.push(warning);
         }
     }
     let mut changes = graphql::diff_with_options(&old, &new, options)?;
@@ -728,6 +732,7 @@ fn run_graphql_diff<W: Write>(
     }
     let mut document =
         crate::contract::json::to_json(old_surface, new_surface, changes, old_sha, new_sha, None);
+    document.warnings = input_warnings;
     let accept_outcome = accept.apply_v2(&mut document.changes, &mut document.summary, args)?;
     accept_outcome.push_json_warnings(&mut document.warnings);
     accept_outcome.emit_notices(notice);
@@ -773,6 +778,18 @@ fn run_graphql_diff<W: Write>(
     }
     accept::finish_strict(args, &accept_outcome)?;
     Ok(args.fail_on_breaking && breaking)
+}
+
+fn duplicate_member_warning(
+    spec: &str,
+    warning: crate::contract::graphql::DuplicateWarning,
+) -> crate::contract::json::JsonWarning {
+    crate::contract::json::JsonWarning {
+        code: "duplicate_graphql_member".into(),
+        spec: spec.into(),
+        pointer: warning.coordinate,
+        message: warning.message,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -869,12 +886,7 @@ fn run_surface<W: Write>(
         let contract = crate::contract::graphql::adapt(&document);
         let warnings = raw_warnings
             .into_iter()
-            .map(|warning| JsonWarning {
-                code: "duplicate_graphql_member".into(),
-                spec: "input".into(),
-                pointer: warning.coordinate,
-                message: warning.message,
-            })
+            .map(|warning| duplicate_member_warning("input", warning))
             .collect();
         (contract, warnings)
     } else if input.is_protobuf() {

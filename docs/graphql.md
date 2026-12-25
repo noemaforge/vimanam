@@ -164,7 +164,9 @@ duplicate members appear in `warnings` as
 `{code: "duplicate_graphql_member", spec: "input", pointer: "<owner-member coordinate>", message: ...}`
 (for example `pointer: "Query.x"` or `"@tag.FIELD"`; the pointer is the
 warning's owner-member coordinate, not a canonical schema coordinate) and on
-stderr; conflicting duplicates fail before output is created.
+stderr; conflicting duplicates fail before output is created. `diff --format
+json` has the same warnings with `spec` `old` or `new`, and a message that
+starts with that side.
 
 `--context` (Markdown only) appends focused context for the new schema's root
 fields affected by the changes: a fact on a root field or its arguments, or on

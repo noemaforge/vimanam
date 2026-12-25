@@ -888,6 +888,116 @@ fn an_unparsed_definition_warns_in_every_format() {
 }
 
 #[test]
+fn duplicate_graphql_members_warn_in_every_format() {
+    let dir = TempDir::new().unwrap();
+    let write = |name: &str, text: &str| {
+        let path = dir.path().join(name);
+        fs::write(&path, text).unwrap();
+        path.to_str().unwrap().to_string()
+    };
+    let old = write(
+        "old.graphql",
+        "type Query { user(id: ID!): User  user(id: ID!): User }\ntype User { id: ID }\n",
+    );
+    // The interface `I` and the field `I` share the coordinate `Query.I`.
+    let new = write(
+        "new.graphql",
+        "type Query implements I & I { I: Int  I: Int  user(id: ID!): User }\n\
+         interface I { I: Int }\ntype User { id: ID }\n",
+    );
+    let stale = format!("vc2_{}", "0".repeat(64));
+    let accept = accept_file(&dir, &[&stale]);
+    let args = ["--accept", accept.as_str()];
+    let doc = json_doc(&old, &new, &args);
+    let warnings = doc["warnings"].as_array().unwrap();
+    let keys: Vec<_> = warnings
+        .iter()
+        .map(|w| ["code", "spec", "pointer"].map(|key| w[key].as_str().unwrap()))
+        .collect();
+    let code = "duplicate_graphql_member";
+    assert_eq!(
+        keys,
+        [
+            [code, "old", "Query.user"],
+            [code, "new", "Query.I"],
+            [code, "new", "Query.I"],
+            ["accept_stale", "accept", stale.as_str()],
+        ]
+    );
+    let small = json_doc(&old, &new, &[&args[..], &["--omit-surfaces"]].concat());
+    assert_eq!(small["warnings"], doc["warnings"]);
+
+    // The same text as on stderr, in the same order.
+    let messages: Vec<&str> = warnings
+        .iter()
+        .map(|w| w["message"].as_str().unwrap())
+        .collect();
+    assert!(
+        messages[0].starts_with("old: ignoring identical duplicate GraphQL field Query.user in ")
+    );
+    let output = diff(&old, &new, &[&args[..], &["--format", "json"]].concat());
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    let expected = [
+        format!("vimanam: {}", messages[0]),
+        format!("vimanam: {}", messages[1]),
+        format!("vimanam: {}", messages[2]),
+        format!("vimanam: warning: {}", messages[3]),
+    ];
+    assert_eq!(stderr.lines().collect::<Vec<_>>(), expected);
+
+    let log = sarif(&old, &new, &args);
+    let notifications = &log["runs"][0]["invocations"][0]["toolExecutionNotifications"];
+    let shown: Vec<_> = notifications
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n["message"]["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(shown, messages);
+
+    let found = github(&old, &new, &args);
+    let input: Vec<_> = found
+        .iter()
+        .filter(|a| a.properties["title"] == "Input warning")
+        .map(|a| (a.message.as_str(), a.properties.contains_key("file")))
+        .collect();
+    assert_eq!(
+        input,
+        [
+            (messages[0], false),
+            (messages[1], true),
+            (messages[2], true)
+        ]
+    );
+
+    let suite = junit(&old, &new, &args);
+    for (name, message) in [
+        ("duplicate_graphql_member old Query.user", messages[0]),
+        ("duplicate_graphql_member new Query.I", messages[1]),
+        ("duplicate_graphql_member new Query.I (2)", messages[2]),
+    ] {
+        let skipped = case(&suite, "vimanam.warning", name).child("skipped");
+        assert_eq!(skipped.unwrap().text, format!("Warning: {message}"));
+    }
+
+    // They are not accept problems, so `--strict-accept` still passes, and they
+    // do not fail a gate.
+    let empty = write("empty.toml", "");
+    for format in ["json", "sarif", "github", "junit"] {
+        let args = [
+            "--accept",
+            empty.as_str(),
+            "--strict-accept",
+            "--fail-on-breaking",
+            "--format",
+            format,
+        ];
+        assert_eq!(diff(&old, &old, &args).status.code(), Some(0), "{format}");
+    }
+    assert_eq!(json_doc(GRAPHQL.0, GRAPHQL.1, &[]).get("warnings"), None);
+}
+
+#[test]
 fn a_widely_used_type_stays_one_bounded_result() {
     let dir = TempDir::new().unwrap();
     let spec = |kind: &str| {

@@ -61,8 +61,8 @@ pub struct JsonDiff {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deltas: Option<JsonDeltas>,
     /// Problems with the inputs that the comparison worked around, such as a
-    /// `definitions` entry that is not a valid schema (#188). Omitted when
-    /// there are none.
+    /// `definitions` entry that is not a valid schema (#188) or a duplicate
+    /// GraphQL member. Omitted when there are none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<JsonWarning>,
 }
@@ -93,7 +93,8 @@ pub struct JsonWarning {
 impl JsonWarning {
     /// The stderr line for this warning: the legacy `vimanam: warning: ` prefix
     /// for OpenAPI warnings, and the plain `vimanam: ` prefix for GraphQL
-    /// warnings (whose `message` matches the conversion warning text).
+    /// warnings (whose `message` is the conversion warning text, after `old: `
+    /// or `new: ` in a diff).
     #[cfg(feature = "cli")]
     pub(crate) fn stderr_line(&self) -> String {
         match self.code.as_str() {
