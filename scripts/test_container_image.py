@@ -3,7 +3,10 @@
 import hashlib
 import importlib.util
 import io
+import json
+import os
 import re
+import subprocess
 import tarfile
 import tempfile
 import unittest
@@ -173,11 +176,114 @@ class NotesTests(unittest.TestCase):
                 image.notes(damaged, "2.10.0", DIGEST)
 
 
+class SignatureTests(unittest.TestCase):
+    """signatures.sh with a stand-in cosign and gh that know what is signed."""
+
+    SIGN = "https://sigstore.dev/cosign/sign/v1"
+    PROVENANCE = "https://slsa.dev/provenance/v1"
+    OTHER = "sha256:" + "b" * 64
+
+    def run_script(self, command, *arguments, registry=(), github=False):
+        """`registry` lists the statement types in the registry, `github` says
+        whether GitHub has the provenance."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            # What cosign 3.1.5 prints: one entry for each statement of the
+            # expected identity, whatever its type, and an error for none.
+            verified = [{"critical": {"type": kind}, "optional": {}} for kind in registry]
+            (path / "verified.json").write_text(json.dumps(verified))
+            stubs = {
+                "cosign": f'echo "Verification for" >&2; cat {path}/verified.json; '
+                f"exit {0 if registry else 10}",
+                "gh": f'case " $* " in *" --bundle-from-oci "*) '
+                f"exit {0 if self.PROVENANCE in registry else 1};; "
+                f"*) echo loaded; exit {0 if github else 1};; esac",
+            }
+            for name, body in stubs.items():
+                stub = path / name
+                stub.write_text(f'#!/bin/sh\necho "{name} $*" >> {path}/calls\n{body}\n')
+                stub.chmod(0o755)
+            result = subprocess.run(
+                [ROOT / "scripts/container/signatures.sh", command]
+                + [f"{image.IMAGE}@{DIGEST}", "refs/tags/v2.10.0", *arguments],
+                env=os.environ | {"PATH": f"{path}:{os.environ['PATH']}"},
+                capture_output=True,
+                text=True,
+            )
+            self.calls = (path / "calls").read_text()
+            return result
+
+    def status(self, built=DIGEST, **signed):
+        result = self.run_script("status", built, **signed)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def test_status_names_what_is_missing(self):
+        both = (self.SIGN, self.PROVENANCE)
+        for registry, github, signed, attested in (
+            ((), False, "false", "false"),
+            ((self.SIGN,), False, "true", "false"),
+            # The push to the registry failed after GitHub stored the provenance.
+            ((self.SIGN,), True, "true", "false"),
+            # The provenance replaced the signature: cosign alone reports success.
+            ((self.PROVENANCE,), True, "false", "true"),
+            ((), True, "false", "false"),
+            (both, False, "true", "false"),
+            (both, True, "true", "true"),
+        ):
+            with self.subTest(registry=registry, github=github):
+                self.assertEqual(
+                    self.status(registry=registry, github=github),
+                    f"signed={signed}\nattested={attested}\n",
+                )
+
+    def test_another_builds_image_needs_evidence_before_it_is_signed(self):
+        result = self.run_script("status", self.OTHER)
+        self.assertEqual((result.returncode, result.stdout), (1, ""))
+        self.assertIn("not built by this run", result.stderr)
+        for evidence in (
+            {"registry": (self.SIGN,)},
+            {"registry": (self.PROVENANCE,)},
+            {"github": True},
+        ):
+            with self.subTest(evidence):
+                self.assertIn("=false\n", self.status(self.OTHER, **evidence))
+
+    def test_verify_needs_the_signature_and_both_copies_of_the_provenance(self):
+        both = (self.SIGN, self.PROVENANCE)
+        self.assertEqual(
+            self.run_script("verify", registry=both, github=True).returncode, 0
+        )
+        for registry, github, missing in (
+            ((), True, "cosign signature"),
+            ((self.PROVENANCE,), True, "cosign signature"),
+            (both, False, "provenance on GitHub"),
+            ((self.SIGN,), True, "provenance in the registry"),
+        ):
+            with self.subTest(missing):
+                result = self.run_script("verify", registry=registry, github=github)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"has no valid {missing}", result.stderr)
+
+    def test_checks_name_the_workflow_and_the_release_tag(self):
+        self.status(registry=(self.SIGN, self.PROVENANCE), github=True)
+        cosign, *gh = self.calls.splitlines()
+        self.assertIn(
+            f"--certificate-identity https://github.com/{image.WORKFLOW}@refs/tags/v2.10.0 "
+            "--certificate-oidc-issuer https://token.actions.githubusercontent.com",
+            cosign,
+        )
+        self.assertEqual(len(gh), 2)
+        for call in gh:
+            self.assertIn(
+                f"--signer-workflow {image.WORKFLOW} --source-ref refs/tags/v2.10.0", call
+            )
+
+
 class PinTests(unittest.TestCase):
     def test_the_signing_identity_is_the_same_everywhere(self):
         name = image.WORKFLOW.removeprefix("noemaforge/vimanam/")
         workflow = (ROOT / name).read_text()
-        self.assertIn(f"SIGNER: {image.WORKFLOW}\n", workflow)
         self.assertIn(f"IMAGE: {image.IMAGE}\n", workflow)
         guide = ROOT / "site/src/content/docs/installation.mdx"
         self.assertIn(f"https://github.com/{image.WORKFLOW}@", guide.read_text())

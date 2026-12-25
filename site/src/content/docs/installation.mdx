@@ -74,7 +74,9 @@ cosign verify ghcr.io/noemaforge/vimanam:VERSION \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-The identity names the workflow and the tag it ran for, so a signature made from another repository, workflow or branch fails. Check the provenance with the GitHub CLI:
+The identity names the workflow and the tag it ran for, so a signature made from another repository, workflow or branch fails. cosign accepts anything that this identity signed for the digest, so it also succeeds for an image that has only the provenance below. Either shows that the release workflow published that digest. To require the signature itself, add `| jq -e 'any(.[]; .critical.type == "https://sigstore.dev/cosign/sign/v1")'`.
+
+Check the provenance with the GitHub CLI:
 
 ```bash
 gh attestation verify oci://ghcr.io/noemaforge/vimanam:VERSION \
@@ -93,8 +95,12 @@ docker buildx imagetools inspect ghcr.io/noemaforge/vimanam:VERSION \
 ### Users and mounted repositories
 
 - **User.** The image runs as UID and GID 65532, and works as any other UID, with or without an account in the image. It needs read access to the repository, and write access only where you send output with `--output`. Pass `--user "$(id -u):$(id -g)"` to write to a directory of your own.
-- **Repository ownership.** Git normally refuses a repository that another user owns, which is what a mounted checkout usually is. The image therefore sets `safe.directory = *` in `/etc/gitconfig`. The check protects you from a repository whose own `.git/config` or hooks run commands, so mount only repositories you would run Git in. The container limits what such a command could reach to what you mount and pass in.
+- **Repository ownership.** Git normally refuses a repository that another user owns, which is what a mounted checkout usually is. The image therefore sets `safe.directory = *` in `/etc/gitconfig`. That check protects you from a repository whose own `.git/config` names commands for Git to run, so mount only repositories you trust. The next points cover part of what it did.
 - **Nested repositories.** The image also sets `safe.bareRepository = explicit`, so Git ignores a bare repository that someone committed inside your checkout.
+- **Commands in the repository's config.** `vimanam` turns off `core.fsmonitor` and `log.showSignature` for its own Git calls. Without that, they could run a command that the config names. This does not cover other Git commands that your job runs in the container.
+- **Partial clones.** Git fetches an object that a partial clone lacks when it is read, with the remote, SSH and credential commands in the repository's config. The image turns that off with `GIT_NO_LAZY_FETCH=1`, so a diff that needs a missing object fails with Git's error. Clone without `--filter`, or, for a repository you trust, pass `--env GIT_NO_LAZY_FETCH=0`.
+
+Whatever does run in the container can reach only what you mount and pass in, and the network.
 
 To trust only one directory, reset the list and add it:
 
@@ -135,7 +141,7 @@ cosign verify registry.example.com/tools/vimanam:VERSION \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-The digest does not change, so a pinned digest works in the mirror too.
+The digest does not change, so a pinned digest works in the mirror too. To check the provenance that was copied, instead of GitHub's own record, add `--bundle-from-oci` to `gh attestation verify`.
 
 ## Enable shell completions
 

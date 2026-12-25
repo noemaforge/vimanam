@@ -173,7 +173,6 @@ jobs:
       digest: ${{ steps.push.outputs.digest }}
     env:
       VERSION: ${{ needs.release.outputs.version }}
-      SIGNER: noemaforge/vimanam/.github/workflows/container-image.yml
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -197,29 +196,36 @@ jobs:
         run: |
           skopeo copy --all --preserve-digests --retry-times 3 \
             oci-archive:image.tar "docker://$IMAGE@$DIGEST"
-          # A version tag is only set after signing, and never replaced. If it
-          # exists, an earlier attempt set it: check that image, finish the rest.
+          # A version tag is never replaced. If it exists, an earlier attempt set
+          # it: go on with that image, and only do what is missing.
           if skopeo inspect --raw "docker://$IMAGE:$VERSION" > published.json 2> error.txt; then
-            published=true
             DIGEST=sha256:$(sha256sum published.json | cut -d' ' -f1)
             echo "::notice::$IMAGE:$VERSION is already published as $DIGEST; keeping it"
-          elif grep -qi 'manifest unknown' error.txt; then
-            published=false
-          else
+          elif ! grep -qi 'manifest unknown' error.txt; then
             cat error.txt >&2
             exit 1
           fi
-          echo "published=$published" >> "$GITHUB_OUTPUT"
           echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
 
+      # An earlier attempt can have stopped anywhere, and the signature and the
+      # provenance can be lost: both are listed in one registry object that each
+      # rewrites. On a first attempt this reports, correctly, that neither exists.
+      - name: Find what is already signed
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+          BUILT: ${{ needs.assemble.outputs.digest }}
+        run: scripts/container/signatures.sh status "$IMAGE@$DIGEST" "$GITHUB_REF" "$BUILT" | tee -a "$GITHUB_OUTPUT"
+
       - name: Sign the digest
-        if: steps.push.outputs.published != 'true'
+        if: steps.existing.outputs.signed != 'true'
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
         run: cosign sign --yes "$IMAGE@$DIGEST"
 
       - name: Attest the build provenance
-        if: steps.push.outputs.published != 'true'
+        if: steps.existing.outputs.attested != 'true'
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ env.IMAGE }}
@@ -228,16 +234,11 @@ jobs:
           # Would need another permission, for a record that nothing here reads.
           create-storage-record: false
 
-      - name: Verify the signature and provenance as documented
+      - name: Require the signature and the provenance
         env:
           GH_TOKEN: ${{ github.token }}
           DIGEST: ${{ steps.push.outputs.digest }}
-        run: |
-          cosign verify "$IMAGE@$DIGEST" \
-            --certificate-identity "https://github.com/$SIGNER@$GITHUB_REF" \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com
-          gh attestation verify "oci://$IMAGE@$DIGEST" --repo noemaforge/vimanam \
-            --signer-workflow "$SIGNER" --source-ref "$GITHUB_REF"
+        run: scripts/container/signatures.sh verify "$IMAGE@$DIGEST" "$GITHUB_REF"
 
       - name: Move the tags
         env:

@@ -28,6 +28,16 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
   has an SBOM and SLSA provenance. The docs have GitLab, Jenkins and Buildkite
   examples and explain verification and mirroring. (#206)
 
+### Security
+
+- `diff --from-ref` and `history` no longer run a command that the repository's
+  own `.git/config` names in `core.fsmonitor`, or in `gpg.program` with
+  `log.showSignature`. A clone does not copy such settings, and Git refuses a
+  repository that another user owns, so this matters for one from an unpacked
+  archive, or where that check is off. A partial clone still fetches missing
+  objects as its config says; set `GIT_NO_LAZY_FETCH=1` (Git 2.45 or later) to
+  prevent that. (#206)
+
 ### Fixed
 
 - `vimanam diff --format json` (contract v2) now lists GraphQL duplicate members

@@ -54,7 +54,18 @@ commit "Two operations"
 spec 2 > "$repository/api/openapi.yaml"
 commit "Remove DELETE /pets"
 mkdir -m 0777 "$work/reports"
-sudo chown -R 23456:23456 "$repository"
+git clone --quiet --bare "$repository" "$work/bare.git"
+mv "$work/bare.git" "$repository/bare.git"
+# The same repository as a partial clone that lacks the older spec. Its config
+# names a command for fetching it, which here leaves a file behind.
+partial=$work/partial
+cp -R "$repository" "$partial"
+missing=$(git -C "$partial" rev-parse HEAD~1:api/openapi.yaml)
+rm -f "$partial/.git/objects/${missing:0:2}/${missing:2}"
+git -C "$partial" config remote.origin.promisor true
+git -C "$partial" config remote.origin.url /nowhere
+git -C "$partial" config remote.origin.uploadpack 'touch /reports/fetched;'
+sudo chown -R 23456:23456 "$repository" "$partial"
 
 mounts=(--volume "$repository:/repository:ro" --volume "$work/reports:/reports" --workdir /repository)
 diff=(diff --spec api/openapi.yaml --to-ref HEAD --fail-on-breaking)
@@ -82,5 +93,22 @@ exits 3 "${locked[@]}" "${mounts[@]}" --env GIT_CONFIG_COUNT=2 \
   --env GIT_CONFIG_KEY_1=safe.directory --env GIT_CONFIG_VALUE_1=/repository \
   "$image" "${diff[@]}" --from-ref HEAD~1
 pass "and limited to one directory"
+
+# Each setting that makes up for the missing ownership check, and then the same
+# without it, which proves that the setting is what made the difference.
+bare=("${mounts[@]}" --entrypoint git)
+exits 128 "${locked[@]}" "${bare[@]}" "$image" -C bare.git rev-parse HEAD
+grep -q "safe.bareRepository is 'explicit'" "$work/log" || { cat "$work/log" >&2; fail "another error"; }
+exits 0 "${locked[@]}" "${bare[@]}" --env GIT_CONFIG_COUNT=1 \
+  --env GIT_CONFIG_KEY_0=safe.bareRepository --env GIT_CONFIG_VALUE_0=all \
+  "$image" -C bare.git rev-parse HEAD
+pass "Git ignores a bare repository inside the checkout"
+
+mounts=(--volume "$partial:/repository:ro" --volume "$work/reports:/reports" --workdir /repository)
+exits 1 "${locked[@]}" "${mounts[@]}" "$image" "${diff[@]}" --from-ref HEAD~1
+[ ! -e "$work/reports/fetched" ] || fail "a partial clone's config ran a command"
+exits 1 "${locked[@]}" "${mounts[@]}" --env GIT_NO_LAZY_FETCH=0 "$image" "${diff[@]}" --from-ref HEAD~1
+[ -e "$work/reports/fetched" ] || { cat "$work/log" >&2; fail "the partial clone needs no fetch"; }
+pass "Git does not fetch for a partial clone unless asked to"
 
 echo "All checks passed for $image ($arch)"

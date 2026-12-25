@@ -47,17 +47,21 @@ and publishes `ghcr.io/noemaforge/vimanam`:
    (`container/build.sh`). `container/smoke-test.sh` tests each on its own
    architecture. These jobs cannot write to the registry.
 2. `assemble` combines the two tested archives (`container/image.py merge`).
-3. `publish` pushes the result by digest, signs and attests the digest, verifies
-   both, and only then moves the tags.
+3. `publish` pushes the result by digest, then signs and attests the digest. It
+   requires the cosign signature, and the provenance on GitHub and in the
+   registry (`container/signatures.sh`), and only then moves the tags.
 4. `release-notes` adds the digest and the verification commands to the release
    notes, between two HTML comments, so repeating it replaces them.
 
 A pull request that changes these files runs steps 1 and 2 on the latest release.
 
 If a job fails, the rest of the release is already complete. Use "Re-run failed
-jobs" on the release run. A version tag is set after signing and never replaced,
-so a repeat checks an already published version and finishes what is missing. A
-repeat runs the workflow as it was at the tag; to fix the workflow itself, make
+jobs" on the release run. A version tag is set after signing and never replaced:
+a repeat goes on with the published image and makes only what is missing. To
+restore a signature or provenance that was lost later, re-run the "Publish, sign
+and tag" job of that release, which GitHub allows for 30 days. If a repeat built
+another image, it signs the published one only when a signature or provenance
+from this workflow and tag still exists for it. A repeat runs the workflow as it was at the tag; to fix the workflow itself, make
 a new release.
 
 **Once, after the first image is published:** GitHub creates packages as

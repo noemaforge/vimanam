@@ -17,6 +17,9 @@ FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a63
 # known here, and Git refuses such a repository unless safe.directory lists it.
 # bareRepository=explicit keeps part of what "*" gives up: a bare repository
 # committed inside a checkout is not picked up, with whatever its config runs.
+# In a partial clone, reading a missing object fetches it with the commands the
+# repository's config names for that, so it has to be asked for (Git 2.45+).
+ENV GIT_NO_LAZY_FETCH=1
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends ca-certificates git \
     && rm -rf /var/lib/apt/lists/* /var/cache/apt/* /var/cache/debconf/*-old \
