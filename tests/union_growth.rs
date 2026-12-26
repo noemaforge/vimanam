@@ -35,7 +35,7 @@ fn memory_grows_with_the_files_in_every_format() {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     type Shape = fn(usize) -> (String, String);
-    let shapes: [(&str, Shape); 5] = [
+    let shapes: [(&str, Shape); 7] = [
         ("properties that share an enumeration", |n| {
             let shared = json!({"E": {"enum": (0..2 * n).collect::<Vec<_>>()}});
             let properties: Map<String, Value> =
@@ -98,6 +98,27 @@ fn memory_grows_with_the_files_in_every_format() {
             (
                 document(&schema(&members), shared.clone()),
                 document(&schema(&[]), shared),
+            )
+        }),
+        ("members of allOf that refer to one annotated schema", |n| {
+            let extensions = (0..10 * n).map(|i| (format!("x-{i}"), json!(i)));
+            let shared = json!({"X": extensions.collect::<Map<_, _>>()});
+            let members: Vec<Value> = (0..n)
+                .map(|i| json!({"$ref": "#/components/schemas/X", "title": i.to_string()}))
+                .collect();
+            (
+                document(&json!({"allOf": members}), shared.clone()),
+                document(&json!({"allOf": [{"minLength": 1}]}), shared),
+            )
+        }),
+        ("members that refer to one schema with a long title", |n| {
+            let shared = json!({"X": {"title": "t".repeat(30 * n), "type": "string"}});
+            let members: Vec<Value> = (0..n)
+                .map(|i| json!({"$ref": "#/components/schemas/X", "minLength": i}))
+                .collect();
+            (
+                document(&json!({"oneOf": members}), shared.clone()),
+                document(&json!({"oneOf": [{"type": "integer"}]}), shared),
             )
         }),
     ];
