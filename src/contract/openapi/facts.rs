@@ -23,60 +23,86 @@ use crate::resolve::{PairResolver, RefEdge, schema_contains_ref, schema_json, sc
 use crate::{ApiDocumentation, Endpoint};
 use serde_json::{Value, json};
 use std::borrow::Cow;
+use std::cell::OnceCell;
+use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-/// Whether the document wrote the boolean `written` at `pointer`:
-/// canonicalisation turns a schema-position `true`/`false` into
-/// `{}`/`{"not": {}}` for comparison, but a fact reports the value the document
-/// wrote (#167). `root` has its unions paired ([`diff::align`]), where a pointer can
-/// name a member by its index in either list.
-fn wrote_bool_at(root: &Value, pointer: &str, written: bool) -> bool {
-    let mut reached = vec![root];
-    let mut segments = pointer.split('/').skip(1);
-    while let Some(segment) = segments.next() {
-        let token = crate::utils::decode_json_pointer_token(segment);
-        let mut next = Vec::new();
-        // A schema that was a member of a union is reported at its own pointer.
-        while let Some(value) = reached.pop() {
-            match value {
-                Value::Object(map) => {
-                    next.extend(map.get(&*token));
-                    for (key, list) in map {
-                        let whole = diff::align::members(key, list);
-                        let whole = whole.into_iter().filter(|(member, _)| {
-                            member.is_some_and(|member| member.index().is_none())
-                        });
-                        reached.extend(whole.map(|(_, value)| value));
+/// Where the documents wrote a boolean schema: canonicalisation turns a
+/// schema-position `true`/`false` into `{}`/`{"not": {}}` for comparison, but a fact
+/// reports the value the document wrote (#167). `root` has its unions paired
+/// ([`diff::align`]), where a pointer can name a member by its index in either list.
+///
+/// All of them are found in one pass, when the first is asked for: a change is
+/// looked up, never searched for.
+struct WrittenBools<'v> {
+    root: &'v Value,
+    /// The booleans by the hash of the path to them.
+    found: OnceCell<HashSet<(u64, bool)>>,
+}
+
+impl<'v> WrittenBools<'v> {
+    fn new(root: &'v Value) -> Self {
+        let found = OnceCell::new();
+        WrittenBools { root, found }
+    }
+
+    /// The hash of the path `token` below the one with the hash `parent`.
+    fn below(parent: u64, token: &str) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        (parent, token).hash(&mut hasher);
+        hasher.finish()
+    }
+
+    fn collect(value: &Value, at: u64, found: &mut HashSet<(u64, bool)>) {
+        match value {
+            Value::Bool(written) => {
+                found.insert((at, *written));
+            }
+            Value::Array(items) => {
+                for (index, item) in items.iter().enumerate() {
+                    Self::collect(item, Self::below(at, &index.to_string()), found);
+                }
+            }
+            Value::Object(map) => {
+                for (key, child) in map {
+                    let below = Self::below(at, key);
+                    if diff::align::aligned(key, child).is_none() {
+                        Self::collect(child, below, found);
+                        continue;
+                    }
+                    for (member, child) in diff::align::members(key, child) {
+                        // A schema that was a member of a union is reported at its
+                        // own pointer.
+                        let at = member
+                            .and_then(|member| member.index())
+                            .map_or(at, |index| Self::below(below, &index.to_string()));
+                        Self::collect(child, at, found);
                     }
                 }
-                Value::Array(items) => {
-                    next.extend(token.parse().ok().and_then(|at: usize| items.get(at)));
-                }
-                _ => {}
             }
+            _ => {}
         }
-        if diff::align::is_aligned_keyword(&token)
-            && next
-                .iter()
-                .any(|list| diff::align::aligned(&token, list).is_some())
-        {
-            let index = segments.next().and_then(|index| index.parse().ok());
-            next = next
-                .into_iter()
-                .flat_map(|list| diff::align::members(&token, list))
-                .filter(|(member, _)| member.and_then(|member| member.index()) == index)
-                .map(|(_, value)| value)
-                .collect();
-        }
-        reached = next;
     }
-    reached.contains(&&Value::Bool(written))
+
+    fn contains(&self, pointer: &str, written: bool) -> bool {
+        let found = self.found.get_or_init(|| {
+            let mut found = HashSet::new();
+            Self::collect(self.root, 0, &mut found);
+            found
+        });
+        let tokens = pointer.split('/').skip(1);
+        let at = tokens.fold(0, |at, token| {
+            Self::below(at, &crate::utils::decode_json_pointer_token(token))
+        });
+        found.contains(&(at, written))
+    }
 }
 
 /// Restores the written boolean spelling in a presence envelope when the
 /// canonical comparison value is its assertion-equivalent object form.
-fn restore_written_bool(mut presence: Value, root: &Value, pointer: &str) -> Value {
+fn restore_written_bool(mut presence: Value, root: &WrittenBools, pointer: &str) -> Value {
     if presence["present"] != true {
         return presence;
     }
@@ -90,7 +116,7 @@ fn restore_written_bool(mut presence: Value, root: &Value, pointer: &str) -> Val
         }
         _ => return presence,
     };
-    if wrote_bool_at(root, pointer, written) {
+    if root.contains(pointer, written) {
         presence["value"] = json!(written);
     }
     presence
@@ -530,10 +556,12 @@ pub(super) fn compare_aligned(
                 }
                 map
             });
+            let old_bools = WrittenBools::new(&old_aligned);
+            let new_bools = WrittenBools::new(&new_aligned);
             for value in values {
                 let (before, after) = value_change_presence(&value.kind);
-                let before = restore_written_bool(before, &old_aligned, &value.pointer);
-                let after = restore_written_bool(after, &new_aligned, &value.pointer);
+                let before = restore_written_bool(before, &old_bools, &value.pointer);
+                let after = restore_written_bool(after, &new_bools, &value.pointer);
                 let kind = if value.pointer == "/type" {
                     ChangeKind::TypeKindChanged
                 } else if is_schema_deprecation_pointer(&value.pointer) {
