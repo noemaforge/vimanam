@@ -103,8 +103,15 @@ A changed effective `security` requirement is one fact per operation both sides 
 Details, all hashed:
 
 - `before`, `after`: the requirement as a list of `{scheme: [scopes]}` alternatives. Alternatives, schemes and scopes are sorted, and duplicates and alternatives that ask for more than another one are left out, so the ID does not depend on how the requirement is written. `[]` asks for nothing.
-- `schemes`: every scheme either side uses, by name, with `before` and `after` for the sides that use it. The value has only the compared fields (`$ref` when it cannot be resolved, `type`, `in`, `name`, `scheme`, `openIdConnectUrl`, and per flow its URLs), or is `null` when the document does not declare the scheme. Unchanged schemes are listed too. The verdict depends on nothing else, so an accepted `vc2_` ID cannot stand for a worse change later.
+- `schemes`: every scheme either side uses, by name, with `before` and `after` for the sides that use it. The value has only the compared fields (`$ref` when it cannot be resolved, `type`, `in`, `name`, `scheme`, `openIdConnectUrl`, `bearerFormat`, and per flow its URLs), or is `null` when the document does not declare the scheme. Unchanged schemes are listed too.
+  - `renamed_from`: on a scheme of the new requirement, the name it has in the old one.
+  - `perhaps_renamed: true`: on schemes of both requirements that may be one, because several schemes with this definition were renamed, merged or split at once.
+- `fail_closed: "requirement_limit"`: a side has more than 512 schemes and scopes and was not compared, so the change is breaking.
 - `inherited: true`: only for a webhook, when either requirement is the document's. It caps the verdict at review.
+
+The verdict depends on nothing else, so an accepted `vc2_` ID cannot stand for a worse change later. Whether a scheme was renamed is decided over the whole document, which is why it is written out: the same edit of an operation is breaking where the old scheme still exists.
+
+Details are bounded, because a document-level change repeats them per operation. A name, scope or URL of more than 200 characters is `START… (N characters, sha256 HEX)`, with its first 200 characters. `before`, `after` and `schemes` are each `{"count": N, "sha256": HEX}` when their canonical JSON has more than 2,048 bytes; the hash is of that JSON.
 
 `security_changed` is an addition: no other fact changes its ID, and the surface is unchanged. Operations carry no security attribute there, because that would change the entities of every existing document. v1 JSON has the same record, as it has for media types.
 

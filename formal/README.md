@@ -102,17 +102,17 @@ to pointers through `locate` and `under_not`; nothing uses `native_decide`.
 
 ## What is proved
 
-**349 theorems, and they are not one kind of guarantee.** A reader deciding
+**364 theorems, and they are not one kind of guarantee.** A reader deciding
 whether the model covers their concern needs to know which is which, so the
 count is always split:
 
 | Kind | Count | What it is |
 | --- | --- | --- |
-| Specification theorems | 142 | A property stated from *outside* the code: the direction guarantees over `effect` and `boolSchemaEffect` (requests are contravariant, responses covariant, no narrowing silently accepted), `EnumReport`'s reporting of an `enum` keyword, the protobuf wire and source hazards, the removal overlay, the pointer analogue of `component_matches_inline`, what a security requirement lets in (`Security.lean`), and the inlining limit of the `$ref` model (sound, exact below the limit, bounded). These can be false, and that is the point: they are written from JSON Schema or protobuf semantics, not from the table. |
-| Table pins | 19 | A `decide`-proved restatement of a row of a rule table: `removal_breaking_addition_not`, `parameter_schema_is_request`, `parameter_required_like_schema_required`, `operation_id`, the four media-type rows and their swap, `named_type_issue204`, `doc_rows`, `security_rows`. A pin fails when the row moves, which is worth having, but it cannot disagree with the table, because it *is* the table. |
+| Specification theorems | 145 | A property stated from *outside* the code: the direction guarantees over `effect` and `boolSchemaEffect` (requests are contravariant, responses covariant, no narrowing silently accepted), `EnumReport`'s reporting of an `enum` keyword, the protobuf wire and source hazards, the removal overlay, the pointer analogue of `component_matches_inline`, what a security requirement lets in (`Security.lean`), and the inlining limit of the `$ref` model (sound, exact below the limit, bounded). These can be false, and that is the point: they are written from JSON Schema or protobuf semantics, not from the table. |
+| Table pins | 20 | A `decide`-proved restatement of a row of a rule table: `removal_breaking_addition_not`, `parameter_schema_is_request`, `parameter_required_like_schema_required`, `operation_id`, the four media-type rows and their swap, `named_type_issue204`, `doc_rows`, `security_rows`, `name_rows`. A pin fails when the row moves, which is worth having, but it cannot disagree with the table, because it *is* the table. |
 | Findings | 11 | `History.lean`: statements about a superseded table that the current one violates (#169, #175, #184), and the two in `NullBranch.lean` (#266: `migration_was_breaking`, and `firstRule_unsound`, the rule as first written for that fix). They are the evidence that the guarantees above are not vacuous. |
-| Proof lemmas | 177 | The machinery: membership over the finite tables (`forall_of_check`, `forall_of_check_at`), the pointer-grammar append lemmas, the class-table facts the direction theorems split on, the protobuf fragment's well-formedness, and the induction behind the inlining certificate. |
-| **Total** | **349** | |
+| Proof lemmas | 188 | The machinery: membership over the finite tables (`forall_of_check`, `forall_of_check_at`), the pointer-grammar append lemmas, the class-table facts the direction theorems split on, the protobuf fragment's well-formedness, and the induction behind the inlining certificate. |
+| **Total** | **364** | |
 
 `Direction.lean`, over the table in `Severity.lean` (`diff::severity`, `request_schema_severity`,
 `response_schema_severity`, `locate`, `under_not`, `schema_position`):
@@ -204,11 +204,16 @@ Both models are replayed through the Rust (`EnumConst.report`: 576 pairs;
 
 `Security.lean`, over `src/diff/security.rs` (#280). `Satisfies c r` says that
 the caller `c`, a list of credentials with scopes, meets some alternative of the
-requirement `r`; it does not refer to the comparison.
+requirement `r`; it does not refer to the comparison. A credential is one for a
+scheme, and the name says which: `LetsInOld` and `LetsInNew` read both
+requirements in the names of the old document, where `origin` gives a new name
+the old one of the same scheme.
 
 | Theorem | Rust behaviour |
 | --- | --- |
-| `fare_accepted_iff` | The comparison accepts exactly when every caller that satisfies the old requirement satisfies the new one. |
+| `origin_justified` | `origin` changes a name only for a rename: each document declares its own name and not the other one, the definitions are complete and the same, and no third name fits. |
+| `other_name_refused` | A name that either document declares beside the other one is another scheme, whatever its definition. |
+| `fareSides_accepted_iff`, `fareSides_back_accepted_iff` | The comparison accepts exactly when every caller that satisfies the one requirement satisfies the other. |
 | `path_nonBreaking_sound` | A Non-breaking security change leaves every old caller in. |
 | `path_breaking_witness` | A Breaking one turns some old caller away. |
 | `unreported_iff` | Nothing is reported exactly when both requirements let the same callers in. |
@@ -217,7 +222,8 @@ requirement `r`; it does not refer to the comparison.
 | `fareSides_eq` | Comparing scheme by scheme gives the same answer as comparing with every combination of flows written out, which is what the other theorems are about. |
 | `satisfies_expand` | Writing an OAuth 2.0 scheme out per flow keeps its meaning. |
 
-A Review verdict (another token URL, a scheme one side does not define) makes no
+A Review verdict (another token URL, a scheme one side does not define, several
+schemes renamed at once) makes no
 claim: `Satisfies` does not let such a caller in, and the documents do not say.
 
 ## Findings
@@ -463,7 +469,7 @@ directions, negated and plain (the component root with every change kind,
 then random pairs), and every pair of a small family of `enum` keywords.
 `oracle/Security.json` replays `Security.verdict` the same way, but on whole
 documents: each case is two sides with schemes, a document-level and an
-operation-level `security`, parsed and compared by `diff::diff` as a path
+operation-level `security`, many with one definition under several names, parsed and compared by `diff::diff` as a path
 operation and as a webhook. The `lean` workflow regenerates the vectors and fails when
 the committed ones are stale; commit regenerated vectors with the model
 change that moved them.

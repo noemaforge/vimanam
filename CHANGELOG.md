@@ -62,14 +62,19 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
   authentication and the report said nothing. A caller that no longer gets in is
   Breaking: authentication newly required, an alternative removed, a scheme or
   scope added, an API key that moves from a header to the query. Requiring less
-  is Non-breaking, and a changed token or OpenID URL needs review. Reordering a
-  requirement or renaming a scheme is not a change. **`--fail-on-breaking` can
+  is Non-breaking, and a changed token or OpenID URL needs review. Two schemes with
+  one definition, such as a user's and an administrator's bearer token, are two
+  credentials. Reordering a requirement is not a change, and neither is renaming
+  a scheme when nothing else explains the new name. **`--fail-on-breaking` can
   therefore fail where 2.9.0 passed.** The change is one new `security_changed`
   record per operation in every format, v1 JSON included. No existing ID
   changes, and specs without such a change give the same output. (#280)
 - An OpenAPI 3 document with a `$ref` or an incomplete definition in
   `components.securitySchemes` is read, where it used to be rejected as a whole.
   (#280)
+- A line break written as `\r` in a parameter, header or scheme name no longer
+  splits a row of the Markdown diff, and a backtick in a name no longer ends its
+  code span. (#280)
 
 ## [2.9.0] - 2026-12-22
 

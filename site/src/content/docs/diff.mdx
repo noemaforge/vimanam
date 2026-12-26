@@ -167,32 +167,58 @@ Vimanam compares what each operation requires of its caller: its own `security`,
 | Alternative removed, unless another one asks for no more | `breaking` |
 | Scheme, scope or OpenAPI 3.1 role added to an alternative, unless another one asks for no more | `breaking` |
 | `security` removed or emptied, alternative added, scheme or scope dropped | `non-breaking` |
+| Another scheme in place of one, also when its definition is the same | `breaking` |
+| Scheme [renamed](#renamed-schemes) together with a change of its definition | `breaking` |
+| Several schemes with one definition renamed, merged or split at once | `review` |
 | Scheme with another `type`, API key with another `in` or `name`, HTTP authentication with another `scheme` | `breaking` |
 | OAuth 2.0 flow removed or replaced by another | `breaking` |
 | OAuth 2.0 flow added | `non-breaking` |
 | Authorization, device authorization or token URL changed, refresh URL changed or removed, `openIdConnectUrl` changed | `review` |
 | Refresh URL added | `non-breaking` |
 | Scheme of the same name declared, or fully defined, on one side only | `review` |
+| Any difference [past the limit](#security-limits) | `breaking` |
 
 A change that leaves some caller without an alternative is `breaking`, whatever else it adds. A URL change needs review because the request stays the same, and the spec does not say whether tokens from the old URL are still accepted.
 
 These are not changes:
 
 - Alternatives, schemes or scopes in another order or written twice, and an alternative that asks for more than another one.
-- A scheme with another name and the same definition. Schemes are compared by what a caller has to send.
+- A scheme that was only [renamed](#renamed-schemes).
 - `description`, `bearerFormat` (a hint about the token), `x-*` fields and the list of scopes that a flow offers.
 - An operation that writes out what it inherited, or a scheme that moves behind a `$ref`.
 - Swagger 2 `securityDefinitions` written the OpenAPI 3 way: `type: basic` is `http` with `basic`, and the `application` and `accessCode` flows are `clientCredentials` and `authorizationCode`.
+
+### Renamed schemes
+
+The name of a scheme says which credential it is. Specs often declare one definition under several names for different audiences, such as an `ApiKeyAuth` and an `AdminApiKeyAuth` that are both `http` with `bearer`. A caller with a user key has no administrator key, so replacing one scheme by the other, or requiring both, is `breaking`.
+
+A new name is the same scheme only when nothing else explains it. All of this has to hold over the whole document, whether or not an operation uses the schemes:
+
+- The old spec declares the old name and not the new one, and the new spec the new name and not the old one.
+- The definitions are the same, `bearerFormat` included, and complete: `in` and `name` for an API key, `scheme` for `http`, every required URL for OpenID Connect and each OAuth 2.0 flow.
+- No other scheme that only one of the specs declares has this definition.
+
+| What happened to the schemes with one definition | Operation that used the old name and now uses a new one |
+|---|---|
+| `user` became `client` | no change |
+| `user` became `client`, and its token URL or `bearerFormat` changed too | `breaking` |
+| `user` was removed, and `client` was there before | `breaking` |
+| `user` and `admin` became `client`, or `user` became `client` and `partner` | `review` |
+
+The third row also covers a merge into a scheme that stays: a user's token may not be good for it. For the second row, make the two changes in two releases, or [accept](#accepting-known-breaking-changes) the change. An operation that drops the renamed scheme altogether is rated like any other that drops a scheme. A row that is still reported names the rename: `user` → `client` (`write`); renamed: `client` is `user`.
+
+### How security changes are reported
 
 A changed document-level `security` is reported on every operation that inherits it, and not on one with its own. An added or removed operation has no security row.
 
 **Webhooks** are read the other way round, because the API provider is the caller and the consumer checks what it sends. Dropping authentication or adding an alternative is `breaking`, and sending more is `non-breaking`. When either side of a webhook inherits the document's `security`, a `breaking` row is `review`, because that usually describes callers of the API and not the provider's own calls.
 
-Limits to know about:
+### Security limits
 
 - **The spec can be late.** A row says that the spec changed. If the server always required the key and the spec now says so, no client breaks. [Accept](#accepting-known-breaking-changes) such a change.
 - **Two descriptions of one credential** count as two. An API key in the `Authorization` header that becomes `http` with `bearer`, or `bearer` that becomes `oauth2`, is `breaking`.
-- **Very large requirements** (more than 512 schemes and scopes on one side, with every OAuth 2.0 flow counted) are not compared in detail: any difference is `breaking`.
+- **Very large requirements** are not compared. The limit is 512 schemes and scopes on each side, with an alternative counted once for each combination of OAuth 2.0 flows that satisfies it. Past it any difference is `breaking`, and the row says `fails closed: comparison limit reached` (`fail_closed: "requirement_limit"` in JSON). A side that requires nothing needs no comparison, so dropping such a requirement is still `non-breaking`.
+- **Long values are shortened.** Markdown and CI reports show ten entries of a list, starting with those that the other side does not have, and long texts from where they differ. JSON has everything up to 200 characters per name, scope or URL and 2,048 bytes for each of `before`, `after` and `schemes`, and otherwise [a count and a SHA-256](../json-contracts/#stable-entity-and-change-identities), so different changes keep different IDs.
 
 ## OpenAPI vendor extensions (`x-internal` filtering & metadata)
 
