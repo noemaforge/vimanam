@@ -30,8 +30,8 @@
 
 [[model]]
 lean = "formal/VimanamProofs/Severity.lean"
-read_against = "600d6da097f2"
-read_digest = "v1:sha256:402ead6c4521e2152f67567f2b4c33452c821fcf490be52f88f78ff821ba3aec"
+read_against = "c03cc631db61"
+read_digest = "v1:sha256:016ad564aaa1014090fdce7f80edc15c41fc1f153f2add907d6b9e2f21bec88f"
 rust = [
   "src/cli/removal_policy.rs#CalendarDate",
   "src/cli/removal_policy.rs#Notice",
@@ -314,8 +314,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffUses.lean"
-read_against = "2fb058d18211"
-read_digest = "v1:sha256:aef1c45f5ec855bf74bb77ea822704498a0c11678541174dec512df7f2087a62"
+read_against = "c03cc631db61"
+read_digest = "v1:sha256:7ccb51d94d2c93be40d4da7f1f0a9fbf3f5e511f312ba1785b76cb0f27c38a72"
 rust = [
   "src/diff/operations.rs#diff_parameters",
   "src/diff/operations.rs#find_parameter",
