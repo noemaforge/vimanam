@@ -32,8 +32,8 @@
 
 [[model]]
 lean = "formal/VimanamProofs/Severity.lean"
-read_against = "d8f939bdb908"
-read_digest = "v1:sha256:e5aa0d75d23dd5f0b0fb1bad52d2997bfa284aee97921ba1890da2212bd129d1"
+read_against = "db3734fdd229"
+read_digest = "v1:sha256:4ce1f234d0517e257d2f581b77a75e4c81e71b3a8ecd84feda42c0eb42e1ccde"
 rust = [
   "src/cli/removal_policy.rs#CalendarDate",
   "src/cli/removal_policy.rs#Notice",
@@ -111,8 +111,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/EnumReport.lean"
-read_against = "d8f939bdb908"
-read_digest = "v1:sha256:334afbdcd2704da4a32623c3ee3dcc59516ad8763fd203112803f4dbeaf209bb"
+read_against = "db3734fdd229"
+read_digest = "v1:sha256:443a679bf0897b35dcbfc50ff6aa8aa434d12ccce74986dcc63e939bb941fb85"
 rust = [
   "src/diff/value.rs#diff_values",
   "src/diff/value.rs#diff_nodes",
@@ -130,8 +130,8 @@ rust = [
 # keywords and replayed through `diff_values` by `lake exe oracle`.
 [[model]]
 lean = "formal/VimanamProofs/EnumConst.lean"
-read_against = "d8f939bdb908"
-read_digest = "v1:sha256:78c718f08e3bbb4e5e98b13ae354f78ba1e92e67c7c10c84c5ed5c60de4ff604"
+read_against = "db3734fdd229"
+read_digest = "v1:sha256:699a259071f174ac28c715e80374050dc8b8d84228e2cffdc90e87fba02b53d1"
 rust = [
   "src/diff/value.rs#diff_nodes",
   "src/diff/value.rs#diff_members",
@@ -143,8 +143,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/NullBranch.lean"
-read_against = "d8f939bdb908"
-read_digest = "v1:sha256:58d26e91cfc423b99e01d0fc806e3fe7a4b78a9ec82769be2a1fb36b58a2a626"
+read_against = "db3734fdd229"
+read_digest = "v1:sha256:d91d94f56094ed1c2e6e05595b9b9259512e3ca9ef77617725eb57f5c1f760f1"
 rust = [
   "src/diff/value.rs#diff_nodes",
   "src/diff/value.rs#diff_aligned",
@@ -225,8 +225,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffRefs.lean"
-read_against = "d8f939bdb908"
-read_digest = "v1:sha256:3ec97c2145c3f7ea9b5f2eab1fbb23844290b2d1423bd5c09752e0b4dddcd4b1"
+read_against = "db3734fdd229"
+read_digest = "v1:sha256:9dcc61dd81597e81cd03e34e0b6de97a4d4360b0ff41ce57c0b5799360fe8462"
 rust = [
   "src/resolve/refname.rs#reference_name",
   "src/resolve/refname.rs#reference_name_cow",
@@ -258,8 +258,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffInline.lean"
-read_against = "d8f939bdb908"
-read_digest = "v1:sha256:a3d46af2c239e8ece02d3c506770f3f507187b73034ff2b32c766db26ac656cd"
+read_against = "db3734fdd229"
+read_digest = "v1:sha256:d3f21451da9289213333ad0c767ed25fbf455435d48e2af273bbbddb6357f1ea"
 rust = [
   "src/resolve/certify.rs",
   "src/resolve/inspect.rs#contains_ref",
@@ -286,8 +286,8 @@ rust = [
 # (#281, #283).
 [[model]]
 lean = "formal/VimanamProofs/RefDiffAlign.lean"
-read_against = "d8f939bdb908"
-read_digest = "v1:sha256:1ce03c4b88ea175194368847357ae5ab402356abb014203bc6cdb63a411fd8ca"
+read_against = "db3734fdd229"
+read_digest = "v1:sha256:2961ce42c74d08c79e8d64718e61330300b1fa9eaf7898e614b23da24ea8c975"
 rust = [
   "src/diff/align.rs",
   "src/diff/align/says.rs",
@@ -298,8 +298,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffWalk.lean"
-read_against = "d8f939bdb908"
-read_digest = "v1:sha256:6dc5309687acab6d2e36264fbd1cd340baddd93996b0bf48f5f1712bce144772"
+read_against = "db3734fdd229"
+read_digest = "v1:sha256:7bf831151dfe7448ae5e285926d46b93ee58a08d1a12411ccd2b42f1ca5afa65"
 rust = [
   "src/diff/operations.rs#value_changes",
   "src/diff/render.rs#required_member_pointer",
@@ -382,8 +382,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffViews.lean"
-read_against = "d8f939bdb908"
-read_digest = "v1:sha256:51ddc59dfb1d797348fefc0f7322dc13c3b3f4c26083f39937873aef2358f9bf"
+read_against = "db3734fdd229"
+read_digest = "v1:sha256:3adea092f1582bcd10cf7918df4d65a0fd6872d3e20e0557d1a53fd45481e962"
 rust = [
   "src/diff/json.rs#json_kind_and_details",
   "src/diff/severity.rs#fail_closed",
