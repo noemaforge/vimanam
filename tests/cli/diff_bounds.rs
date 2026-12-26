@@ -352,6 +352,77 @@ fn a_reference_with_bounds_beside_it() {
     );
 }
 
+/// Nobody knows what the target of a foreign reference says, so a bound that refuses
+/// nothing may have replaced one that did.
+#[test]
+fn beside_a_reference_to_another_document() {
+    let foreign = |mut beside: Value| {
+        beside["$ref"] = json!("other.json#/X");
+        beside
+    };
+    rows(&[(
+        foreign(json!({})),
+        foreign(json!({"minLength": 0, "exclusiveMinimum": false})),
+        &["review /exclusiveMinimum added", "review /minLength added"],
+        &["review /exclusiveMinimum added", "review /minLength added"],
+    )]);
+}
+
+/// What a sibling replaces, the component was compared with. `minimum: 1.5` is
+/// `minimum: 2` only for integers, and the limit of `int32` only for `int32`.
+#[test]
+fn a_component_seen_through_another_type() {
+    let old = json!({
+        "Whole": {"type": "integer", "minimum": 2},
+        "Short": {"format": "int32", "type": "integer"},
+        "Text": {"type": "integer"},
+        "Listed": {"enum": ["abc"]},
+    });
+    let new = json!({
+        "Whole": {"type": "integer", "minimum": 1.5},
+        "Short": {"format": "int32", "type": "integer", "maximum": 2147483647},
+        "Text": {"type": "integer", "maxLength": 3},
+        "Listed": {"enum": ["abc"], "maxLength": 3},
+    });
+    for (name, beside, alone, through) in [
+        ("Whole", json!({"type": "number"}), None, "non_breaking"),
+        ("Short", json!({"format": "int64"}), None, "breaking"),
+        (
+            "Text",
+            json!({"type": "string"}),
+            Some("review"),
+            "breaking",
+        ),
+        (
+            "Listed",
+            json!({"enum": ["abcd"]}),
+            Some("review"),
+            "breaking",
+        ),
+        (
+            "Listed",
+            json!({"const": "abcd"}),
+            Some("review"),
+            "breaking",
+        ),
+    ] {
+        let mut overlay = beside.clone();
+        overlay["$ref"] = r(name)["$ref"].clone();
+        for (schema, expected) in [(r(name), alone), (overlay, Some(through))] {
+            let found = changes(
+                &spec(false, &schema, &old),
+                &spec(false, &schema, &new),
+                &[],
+            );
+            let severity = found
+                .iter()
+                .find(|change| change["native_kind"] == "component_schema_changed")
+                .map(|change| change["severity"].as_str().unwrap());
+            assert_eq!(severity, expected, "{schema}");
+        }
+    }
+}
+
 /// A component's own comparison holds for a use whose siblings leave alone what it
 /// reads. The others see its keywords one by one.
 #[test]
