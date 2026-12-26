@@ -14,7 +14,6 @@
 //! `formal/VimanamProofs/RefDiffAlign.lean` is the reference model of this
 //! file; the refdiff harness holds the two together.
 
-#[cfg(any(test, feature = "openapi"))]
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
@@ -25,7 +24,7 @@ use serde_json::{Map, Value};
 
 use super::value::{is_annotation, is_assertion_free, is_never_object, is_null_type};
 use crate::models::{TYPE_UNION_SEPARATOR, Unevaluated};
-use crate::resolve::reference_name;
+use crate::resolve::{is_idle, reference_name};
 
 mod says;
 use says::{Says, Unpaired, bare_reference, denotes_null};
@@ -233,6 +232,12 @@ pub(crate) struct Known {
     says: RefCell<HashMap<(String, u8), Says>>,
     /// Whether one accepts `null`.
     nulls: RefCell<HashMap<(String, u8), Option<bool>>>,
+    /// Whether one is `{"type": "null"}`, and whether it accepts everything. Both
+    /// look at every key of it, and any number of members can refer to one.
+    null_types: RefCell<HashMap<(String, u8), bool>>,
+    free: RefCell<HashMap<(String, u8), bool>>,
+    /// The title of one, by its hash.
+    titles: RefCell<HashMap<String, Option<u64>>>,
 }
 
 /// A document whose references are not known.
@@ -677,6 +682,17 @@ fn isolated(shapes: &[Rc<Shape>]) -> Vec<bool> {
 
 // ── pairing ─────────────────────────────────────────────────────────────────
 
+/// An object without a `nullable: false` that is beside a `$ref` and says nothing
+/// there ([`is_idle`]).
+fn as_read(map: &Map<String, Value>) -> Cow<'_, Map<String, Value>> {
+    if !(map.contains_key("$ref") && is_idle(map, "nullable")) {
+        return Cow::Borrowed(map);
+    }
+    let mut read = map.clone();
+    read.shift_remove("nullable");
+    Cow::Owned(read)
+}
+
 /// `{"allOf": [X]}` with nothing else that asserts is `X`.
 fn unwrapped(schema: &Value) -> &Value {
     let mut schema = schema;
@@ -702,6 +718,7 @@ fn text(schema: &Value, out: &mut String) {
         Value::Object(map) => map,
         _ => return raw_text(schema, out),
     };
+    let map = as_read(map);
     let mut keys: Vec<&String> = map.keys().filter(|key| !is_annotation(key)).collect();
     keys.sort_unstable();
     out.push('{');
@@ -813,9 +830,17 @@ struct Marks {
     reference: Option<String>,
     /// The properties with one value, `""` for the member itself.
     tags: Vec<(Rc<str>, u64)>,
-    title: Option<String>,
+    /// By its hash: many members can refer to one schema with a long title.
+    title: Option<u64>,
     /// `""` for `{"type": "null"}`, itself or through references.
     null: Option<String>,
+}
+
+/// The `title` of a schema, by its hash.
+fn title(schema: &Value) -> Option<u64> {
+    let mut hasher = DefaultHasher::new();
+    schema.get("title")?.as_str()?.hash(&mut hasher);
+    Some(hasher.finish())
 }
 
 impl Marks {
@@ -845,8 +870,16 @@ impl Marks {
             .tags
             .iter()
             .filter_map(|(name, tag)| Some((Rc::clone(name), single(&tag.values)?)));
-        let titled = |schema: &Value| Some(schema.get("title")?.as_str()?.to_owned());
-        let title = titled(schema).or_else(|| titled(&*doc.declared(reference.as_ref()?)?));
+        let of_target = || {
+            let name = reference.as_ref()?;
+            if let Some(known) = doc.known().titles.borrow().get(name) {
+                return *known;
+            }
+            let found = title(&*doc.declared(name)?);
+            doc.known().titles.borrow_mut().insert(name.clone(), found);
+            found
+        };
+        let title = title(schema).or_else(of_target);
         Marks {
             text: key,
             reference,
@@ -932,8 +965,8 @@ fn pairs(old: &[Value], new: &[Value], docs: (&dyn Targets, &dyn Targets)) -> Ve
     let sides = (&*left, &*right);
     let tags = |marks: &Marks| marks.tags.clone();
     by_marks(sides, tags, (&mut found, &mut taken));
-    let title = |marks: &Marks| marks.title.clone().into_iter().collect();
-    by_marks::<String>(sides, title, (&mut found, &mut taken));
+    let title = |marks: &Marks| marks.title.into_iter().collect();
+    by_marks::<u64>(sides, title, (&mut found, &mut taken));
     let mut rest = (0..new.len()).filter(|&index| !taken[index] && right[index].null.is_none());
     for (index, marks) in left.iter().enumerate() {
         if found[index].is_none() && marks.null.is_none() {
@@ -1125,6 +1158,7 @@ pub(crate) fn align_collapsed(
     if !(mentions(old) || mentions(new)) || is_never_object(old) || is_never_object(new) {
         return None;
     }
+    let (old, new) = (&*as_read(old), &*as_read(new));
     let has_union = |map: &Map<String, Value>| UNIONS.iter().any(|key| map.contains_key(*key));
     // Which side is the union, and by which keyword. A union comes before an
     // `allOf` with one member, which it may hold.
@@ -1183,8 +1217,10 @@ fn collapse(
     let chosen = best_member(&whole, members, (plain_doc, union_doc))?;
     // A union that is nullable itself decides that for the member too.
     let nullable_outside = union.get("nullable") == Some(&Value::Bool(true));
-    let nullable_inside =
-        !nullable_outside && unwrapped(&members[chosen]).get("nullable").is_some();
+    let nullable_inside = !nullable_outside
+        && unwrapped(&members[chosen])
+            .as_object()
+            .is_some_and(|member| as_read(member).contains_key("nullable"));
 
     let apart = if key == "oneOf" && members.len() > 1 {
         isolated_members(members, union_doc)

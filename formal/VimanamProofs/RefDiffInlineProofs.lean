@@ -122,7 +122,7 @@ theorem weight_merge (t : J) (sibs : List (String × J)) :
 theorem declRef_obj {s : Side} {j : J} {x : String} {sibs : List (String × J)}
     (h : s.declRef? j = some (x, sibs)) :
     ∃ kvs r k, j = .obj kvs ∧ kvs.lookup "$ref" = some (.str r) ∧ refKey? r = some k ∧
-      s.declares k = true ∧ x = k.text ∧ sibs = kvs.filter (·.1 != "$ref") := by
+      s.declares k = true ∧ x = k.text ∧ sibs = siblings kvs := by
   unfold Side.declRef? at h
   split at h
   · rename_i kvs
@@ -151,7 +151,7 @@ theorem weight_inline (s : Side) (stack : List Opened) (j : J) :
     have ih := weight_inline s ((x, hides (s.rawTarget x) sibs) :: stack) (merge (s.rawTarget x) sibs)
     have hm := weight_merge (s.rawTarget x) sibs
     obtain ⟨kvs, _, _, rfl, _, _, _, _, rfl⟩ := declRef_obj (opens_some h).1
-    have hf := weightFields_filter (·.1 != "$ref") kvs
+    have hf : weightFields (siblings kvs) ≤ weightFields kvs := weightFields_filter _ kvs
     simp only [weight] at *; omega
   · cases j with
     | obj kvs => have := weight_inlineFields s stack kvs; simp only [weight]; omega
@@ -480,14 +480,36 @@ theorem ownUse_eq {m : Bool} {a b : List (String × J)}
     (h : a.lookup "$ref" = b.lookup "$ref") : ownUse m a = ownUse m b := by
   simp [ownUse, h]
 
+theorem lookup_siblings (k : String) (kvs : List (String × J)) :
+    (siblings kvs).lookup k = if isSibling kvs k then kvs.lookup k else none :=
+  lookup_filter (isSibling kvs) k kvs
+
+/-- Two objects with the same `nullable` have the same keys that say something. -/
+theorem isSibling_same {a b : List (String × J)}
+    (h : beqOpt (a.lookup "nullable") (b.lookup "nullable") = true) :
+    isSibling a = isSibling b := by
+  have idle : idleNullable a = idleNullable b := by
+    unfold idleNullable
+    cases ha : a.lookup "nullable" with
+    | none => cases hb : b.lookup "nullable" <;> simp_all [beqOpt]
+    | some v =>
+      cases hb : b.lookup "nullable" with
+      | none => rw [ha, hb] at h; simp [beqOpt] at h
+      | some w =>
+        rw [ha, hb] at h
+        simp only [beqOpt] at h
+        show J.beq v (.bool false) = J.beq w (.bool false)
+        cases v <;> cases w <;> simp_all [J.beq]
+  funext k; simp only [isSibling, idle]
+
 theorem lookup_dropRef (kvs : List (String × J)) :
-    (kvs.filter (·.1 != "$ref")).lookup "$ref" = none := by
-  rw [lookup_filter (· != "$ref")]; simp
+    (siblings kvs).lookup "$ref" = none := by
+  rw [lookup_siblings]; simp [isSibling]
 
 /-- What is merged for a reference uses only what its target and itself do. -/
 theorem covers_merged_data {P : List TargetUse} {tk kvs : List (String × J)}
     (ht : Covers P (dataUses (.obj tk))) (hk : Covers P (dataUses (.obj kvs))) :
-    Covers P (dataUses (.obj (mergedFields tk (kvs.filter (·.1 != "$ref"))))) := by
+    Covers P (dataUses (.obj (mergedFields tk (siblings kvs)))) := by
   simp only [dataUses, covers_append, covers_dataFields] at *
   refine ⟨?_, fun kv h => ?_⟩
   · rw [ownUse_eq (b := tk) (by rw [lookup_merged, lookup_dropRef]; rfl)]; exact ht.1
@@ -497,7 +519,7 @@ theorem covers_merged_data {P : List TargetUse} {tk kvs : List (String × J)}
 
 theorem covers_merged_schema {P : List TargetUse} {tk kvs : List (String × J)}
     (ht : Covers P (schemaUses (.obj tk))) (hk : Covers P (schemaUses (.obj kvs))) :
-    Covers P (schemaUses (.obj (mergedFields tk (kvs.filter (·.1 != "$ref"))))) := by
+    Covers P (schemaUses (.obj (mergedFields tk (siblings kvs)))) := by
   rw [schemaUses] at *
   simp only [covers_append, covers_schemaFields] at *
   refine ⟨?_, fun kv h => ?_⟩
@@ -584,8 +606,8 @@ theorem same_reference {os ns : Side} {P : List TargetUse} {m : Bool} {a b : Lis
     (hr : beqOpt (a.lookup "$ref") (b.lookup "$ref") = true) :
     (os.declRef? (.obj a) = none ∧ ns.declRef? (.obj b) = none) ∨
     ∃ k, TargetUse.target k m ∈ P ∧ os.declares k = true ∧
-      os.declRef? (.obj a) = some (k.text, a.filter (·.1 != "$ref")) ∧
-      ns.declRef? (.obj b) = some (k.text, b.filter (·.1 != "$ref")) := by
+      os.declRef? (.obj a) = some (k.text, siblings a) ∧
+      ns.declRef? (.obj b) = some (k.text, siblings b) := by
   unfold Side.declRef?
   cases ha : a.lookup "$ref" with
   | none =>
@@ -700,10 +722,11 @@ theorem sameKeys_of_beqOpt {a b : List (String × J)}
   have := h k
   cases ha : a.lookup k <;> cases hb : b.lookup k <;> simp_all [beqOpt]
 
-theorem sameKeys_dropRef {a b : List (String × J)} (h : SameKeys a b) :
-    SameKeys (a.filter (·.1 != "$ref")) (b.filter (·.1 != "$ref")) := by
+theorem sameKeys_dropRef {a b : List (String × J)} (h : SameKeys a b)
+    (hs : isSibling a = isSibling b) :
+    SameKeys (siblings a) (siblings b) := by
   intro k hk
-  rw [lookup_filter (· != "$ref"), lookup_filter (· != "$ref")]
+  rw [lookup_siblings, lookup_siblings, hs]
   split
   · exact h k hk
   · rfl
@@ -722,16 +745,16 @@ replaced. -/
 theorem same_opens {os ns : Side} {P : List TargetUse} {m : Bool} {a b : List (String × J)}
     {st st' : List Opened} (h : Stable os ns P = true) (hst : SameStack st st')
     (hu : Covers P (ownUse m a)) (hr : beqOpt (a.lookup "$ref") (b.lookup "$ref") = true)
-    (hk : SameKeys a b) :
+    (hk : SameKeys a b) (hs : isSibling a = isSibling b) :
     (os.opens st (.obj a) = none ∧ ns.opens st' (.obj b) = none) ∨
     ∃ k, TargetUse.target k m ∈ P ∧ os.declares k = true ∧
-      os.opens st (.obj a) = some (k.text, a.filter (·.1 != "$ref")) ∧
-      ns.opens st' (.obj b) = some (k.text, b.filter (·.1 != "$ref")) := by
+      os.opens st (.obj a) = some (k.text, siblings a) ∧
+      ns.opens st' (.obj b) = some (k.text, siblings b) := by
   unfold Side.opens
   rcases same_reference h hu hr with ⟨ho, hn⟩ | ⟨k, hp, hd, ho, hn⟩
   · left; rw [ho, hn]; exact ⟨rfl, rfl⟩
   · rw [ho, hn]
-    simp only [stops_same hst (sameKeys_dropRef hk)]
+    simp only [stops_same hst (sameKeys_dropRef hk hs)]
     split
     · exact .inl ⟨rfl, rfl⟩
     · exact .inr ⟨k, hp, hd, rfl, rfl⟩
@@ -744,8 +767,8 @@ theorem beqOpt_or {a b a' b' : Option J} (h : beqOpt a b = true) (h' : beqOpt a'
 
 theorem beqOpt_filter {a b : List (String × J)} (h : ∀ k, beqOpt (a.lookup k) (b.lookup k) = true)
     (k : String) :
-    beqOpt ((a.filter (·.1 != "$ref")).lookup k) ((b.filter (·.1 != "$ref")).lookup k) = true := by
-  rw [lookup_filter (· != "$ref"), lookup_filter (· != "$ref")]
+    beqOpt ((siblings a).lookup k) ((siblings b).lookup k) = true := by
+  rw [lookup_siblings, lookup_siblings, isSibling_same (h "nullable")]
   split
   · exact h k
   · rfl
@@ -794,8 +817,8 @@ theorem beq_merge {t t' : J} {a b : List (String × J)} (ht : J.beq t t' = true)
 
 theorem covers_merge_data {P : List TargetUse} {t : J} {kvs : List (String × J)}
     (ht : Covers P (dataUses t)) (hk : Covers P (dataUses (.obj kvs))) :
-    Covers P (dataUses (merge t (kvs.filter (·.1 != "$ref")))) := by
-  have over : Covers P (dataUses (.obj (kvs.filter (·.1 != "$ref")))) := by
+    Covers P (dataUses (merge t (siblings kvs))) := by
+  have over : Covers P (dataUses (.obj (siblings kvs))) := by
     have := covers_merged_data (P := P) (tk := []) (kvs := kvs)
       (by simp [dataUses, dataUsesFields, ownUse, Covers]) hk
     unfold mergedFields at this
@@ -828,7 +851,8 @@ theorem certified_data {os ns : Side} {P : List TargetUse} (hP : Stable os ns P 
     have hk := (beq_obj _ _).mp h
     have ha' := ha; have hb' := hb
     simp only [dataUses, covers_append] at ha' hb'
-    rcases same_opens hP hst ha'.1 (hk "$ref") (sameKeys_of_beqOpt hk) with ⟨ho, hn⟩ | ⟨k, hp, hd, ho, hn⟩
+    rcases same_opens hP hst ha'.1 (hk "$ref") (sameKeys_of_beqOpt hk)
+        (isSibling_same (hk "nullable")) with ⟨ho, hn⟩ | ⟨k, hp, hd, ho, hn⟩
     · rw [inline_obj ho, inline_obj hn, beq_obj]
       intro k
       have := hk k
@@ -847,10 +871,10 @@ theorem certified_data {os ns : Side} {P : List TargetUse} (hP : Stable os ns P 
           exact certified_data hP hst v w this
             (fun u hu => ha'.2 u (dataUses_lookup hv u hu))
             (fun u hu => hb'.2 u (dataUses_lookup hw u hu))
-    · have hks := sameKeys_dropRef (sameKeys_of_beqOpt hk)
+    · have hks := sameKeys_dropRef (sameKeys_of_beqOpt hk) (isSibling_same (hk "nullable"))
       rw [inline_ref ho, inline_ref hn]
       have := (opens_some ho).2 (k.text, hides (os.rawTarget k.text)
-        (a.filter (·.1 != "$ref")))
+        (siblings a))
       obtain ⟨he, hu, hv⟩ := stable_data hP hp hd
       exact certified_data hP (sameStack_push hst hks (sameTargets_of_beq he)) _ _
         (beq_merge he (beqOpt_filter hk)) (covers_merge_data hu ha) (covers_merge_data hv hb)
@@ -940,18 +964,32 @@ theorem canonKeyword_ref (v : J) : canonKeyword "$ref" v = v := by
   unfold canonKeyword
   simp [schemaMapKeys, schemaKeys, schemaListKeys]
 
+theorem canonKeyword_nullable (v : J) : canonKeyword "nullable" v = v := by
+  unfold canonKeyword
+  simp [schemaMapKeys, schemaKeys, schemaListKeys]
+
+/-- Objects equal as schemas have the same keys that say something. -/
+theorem isSibling_canon {a b : List (String × J)}
+    (h : J.beq (canon (.obj a)) (canon (.obj b)) = true) : isSibling a = isSibling b := by
+  apply isSibling_same
+  rcases beqOpt_map.mp (beq_canonFields.mp h "nullable" (by decide +kernel))
+    with ⟨h1, h2⟩ | ⟨v, w, h1, h2, he⟩
+  · rw [h1, h2]; rfl
+  · rw [h1, h2]; rwa [canonKeyword_nullable, canonKeyword_nullable] at he
+
 /-- Objects equal as schemas, laid over targets equal as schemas. -/
 theorem beq_canon_merge {tk tk' a b : List (String × J)}
     (ht : J.beq (canon (.obj tk)) (canon (.obj tk')) = true)
     (h : J.beq (canon (.obj a)) (canon (.obj b)) = true) :
-    J.beq (canon (merge (.obj tk) (a.filter (·.1 != "$ref"))))
-      (canon (merge (.obj tk') (b.filter (·.1 != "$ref")))) = true := by
+    J.beq (canon (merge (.obj tk) (siblings a)))
+      (canon (merge (.obj tk') (siblings b))) = true := by
+  have hs := isSibling_canon h
   rw [merge_obj, merge_obj]
   rw [beq_canonFields] at ht h ⊢
   intro k hk
   have h1 := h k hk
   have h2 := ht k hk
-  rw [lookup_merged, lookup_merged, lookup_filter (· != "$ref"), lookup_filter (· != "$ref")]
+  rw [lookup_merged, lookup_merged, lookup_siblings, lookup_siblings, hs]
   split
   · rw [beqOpt_map] at h1
     rcases h1 with ⟨ha, hb⟩ | ⟨v, w, ha, hb, he⟩
@@ -991,7 +1029,8 @@ theorem certified_schema {os ns : Side} {P : List TargetUse} (hP : Stable os ns 
         rcases beqOpt_map.mp this with ⟨h1, h2⟩ | ⟨v, w, h1, h2, he⟩
         · rw [h1, h2]; rfl
         · rw [h1, h2]; rwa [canonKeyword_ref, canonKeyword_ref] at he
-      rcases same_opens hP hst ha'.1 hr (sameKeys_of_canon h) with ⟨ho, hn⟩ | ⟨k, hp, hd, ho, hn⟩
+      rcases same_opens hP hst ha'.1 hr (sameKeys_of_canon h)
+        (isSibling_canon h) with ⟨ho, hn⟩ | ⟨k, hp, hd, ho, hn⟩
       · rw [inline_obj ho, inline_obj hn, beq_canonFields]
         intro k hka
         rw [lookup_inlineFields, lookup_inlineFields]
@@ -1002,10 +1041,10 @@ theorem certified_schema {os ns : Side} {P : List TargetUse} (hP : Stable os ns 
           exact certified_keyword hP hst k v w he
             (fun u hu => ha'.2 u (schemaUses_lookup hka h1 u hu))
             (fun u hu => hb'.2 u (schemaUses_lookup hka h2 u hu))
-      · have hks := sameKeys_dropRef (sameKeys_of_canon h)
+      · have hks := sameKeys_dropRef (sameKeys_of_canon h) (isSibling_canon h)
         rw [inline_ref ho, inline_ref hn]
         have := (opens_some ho).2 (k.text, hides (os.rawTarget k.text)
-          (a.filter (·.1 != "$ref")))
+          (siblings a))
         obtain ⟨tk, tk', e, e', he, hu, hv⟩ := stable_schema hP hp hd
         rw [e] at this
         rw [e, e']

@@ -23,7 +23,7 @@ use super::inspect::{
     collect_refs, collect_schema_refs, contains_ref, schema_json, schema_refs_all_stable,
     schemas_identical, sorted_text, value_refs_all_stable,
 };
-use super::refname::{Role, component_ref, overlay_keys, reference_name};
+use super::refname::{Role, component_ref, is_idle, overlay_keys, reference_name};
 use super::walk::{DiffInlined, Expansion, LocalWalk, RootUnion};
 
 /// The resolvers of an old and a new document, plus which component names may
@@ -948,14 +948,6 @@ impl PairResolver<'_> {
             .collect();
         mask.sort();
         mask.dedup();
-        // `nullable: false` beside a reference forbids nothing: OpenAPI 3.0
-        // ignores it, and 3.1 does not know it. So only `nullable: true` hides
-        // what the target says about `null`.
-        let nullable = |map: &Map<String, Value>| map.get("nullable") == Some(&Value::Bool(true));
-        let mut hides = mask.clone();
-        if !nullable(before) && !nullable(after) {
-            hides.retain(|key| key != "nullable");
-        }
         // Beneath a pair that took a keyword from a target, two
         // overlays can hand each other's targets back for ever.
         // So there a pair counts as an expansion does: met again
@@ -972,7 +964,7 @@ impl PairResolver<'_> {
         walk.edges.push(RefEdge {
             names: (old_name.clone(), new_name.clone()),
             at,
-            mask: if refused { Vec::new() } else { hides },
+            mask: if refused { Vec::new() } else { mask.clone() },
             negated: walk.negated,
             may_overlap: walk.may_overlap,
             root: walk.root,
@@ -987,7 +979,7 @@ impl PairResolver<'_> {
         let mut effective = |map: &Map<String, Value>, doc: &DocResolver, target: &str| {
             let mut out: Map<String, Value> = map
                 .iter()
-                .filter(|(key, _)| *key != "$ref")
+                .filter(|(key, _)| *key != "$ref" && !is_idle(map, key))
                 .map(|(key, value)| (key.clone(), value.clone()))
                 .collect();
             for key in &mask {
@@ -1065,7 +1057,7 @@ impl PairResolver<'_> {
                     };
                     let declared = component_ref(map).is_some_and(|name| doc.declares(&name));
                     map.iter()
-                        .filter(|(key, _)| !declared || *key != "$ref")
+                        .filter(|(key, _)| !declared || *key != "$ref" && !is_idle(map, key))
                         .map(|(key, value)| (key.clone(), value.clone()))
                         .collect()
                 };

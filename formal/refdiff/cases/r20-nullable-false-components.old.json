@@ -1,0 +1,105 @@
+{
+ "openapi": "3.0.3",
+ "info": {
+  "title": "t",
+  "version": "1"
+ },
+ "paths": {
+  "/x": {
+   "post": {
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "a": {
+          "$ref": "#/components/schemas/A"
+         },
+         "b": {
+          "$ref": "#/components/schemas/B",
+          "nullable": false
+         },
+         "l": {
+          "$ref": "#/components/schemas/L"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "a": {
+           "$ref": "#/components/schemas/A"
+          },
+          "b": {
+           "$ref": "#/components/schemas/B",
+           "nullable": false
+          },
+          "l": {
+           "$ref": "#/components/schemas/L"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "X": {
+    "type": "string",
+    "nullable": true
+   },
+   "Int": {
+    "type": "integer",
+    "nullable": true
+   },
+   "Chain": {
+    "$ref": "#/components/schemas/X"
+   },
+   "Falsy": {
+    "$ref": "#/components/schemas/X",
+    "nullable": false
+   },
+   "Both": {
+    "$ref": "#/components/schemas/Falsy",
+    "nullable": false
+   },
+   "All": {
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/X",
+      "nullable": false
+     }
+    ]
+   },
+   "Null": {
+    "type": "null"
+   },
+   "Plain": {
+    "type": "string"
+   },
+   "A": {
+    "type": "string"
+   },
+   "B": {
+    "type": "string"
+   },
+   "L": {
+    "$ref": "#/components/schemas/L",
+    "nullable": false
+   }
+  }
+ }
+}

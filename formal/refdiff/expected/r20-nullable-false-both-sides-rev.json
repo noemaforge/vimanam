@@ -1,0 +1,12 @@
+[
+{"change": {"after": "Falsy", "before": "Chain", "op": "retargeted"}, "dir": "request", "neg": false, "owner": {"new": "Falsy", "old": "Chain"}, "ptr": "", "severity": "review", "use": "POST /x body"},
+{"change": {"after": "Falsy", "before": "Chain", "op": "retargeted"}, "dir": "response", "neg": false, "owner": {"new": "Falsy", "old": "Chain"}, "ptr": "", "severity": "review", "use": "POST /x response:200"},
+{"change": {"after": "Plain", "before": "X", "op": "retargeted"}, "dir": "request", "neg": false, "owner": {"new": "Plain", "old": "X"}, "ptr": "", "severity": "review", "use": "POST /x body"},
+{"change": {"after": "Plain", "before": "X", "op": "retargeted"}, "dir": "response", "neg": false, "owner": {"new": "Plain", "old": "X"}, "ptr": "", "severity": "review", "use": "POST /x response:200"},
+{"change": {"after": false, "op": "added"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/gone-undeclared/nullable", "severity": "non_breaking", "use": "POST /x body"},
+{"change": {"after": false, "op": "added"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/gone-undeclared/nullable", "severity": "non_breaking", "use": "POST /x response:200"},
+{"change": {"before": true, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/on/nullable", "severity": "breaking", "use": "POST /x body"},
+{"change": {"before": true, "op": "removed"}, "dir": "request", "neg": false, "owner": {"new": "Plain", "old": "X"}, "ptr": "/nullable", "severity": "breaking", "use": "POST /x body"},
+{"change": {"before": true, "op": "removed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/on/nullable", "severity": "non_breaking", "use": "POST /x response:200"},
+{"change": {"before": true, "op": "removed"}, "dir": "response", "neg": false, "owner": {"new": "Plain", "old": "X"}, "ptr": "/nullable", "severity": "non_breaking", "use": "POST /x response:200"}
+]

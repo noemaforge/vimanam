@@ -13,11 +13,14 @@ object whose keys say what each member is (`Member.key`), the same key on both
 sides for a pair. The walk (`RefDiffWalk.lean`) reads that.
 
 `RefDiffAlignProofs.lean` proves what is relied on: no member is compared twice,
-equal members always meet, and what the overlap test and the rows of
-`Severity.lean` say about the accepted values.
+equal members always meet, and a member that `isolated` answers yes for shares no
+value with another one, given that the shapes are upper bounds
+(`isolated_apart`). `Alignment.lean` says what follows for the accepted values.
 
 ## Boundary
 
+* That `Side.shape` is an upper bound of what a schema accepts is not proved: it
+  is a `partial def` over schemas, and the models do not define what one accepts.
 * Members are paired by `title` too (`Marks.title`), but the walk compares
   canonicalised schemas, which have none, so no pair is ever found that way when
   the model runs. The Rust pairs before it canonicalises. `src/diff/align.rs`
@@ -171,11 +174,12 @@ def writtenValues (kvs : List (String × J)) (limit : Nat) :
     (types.eraseDups,
       if xs.all (fun x => (scalar? x).isSome) && xs.length ≤ limit then some texts else none)
 
-/-- `align::bare_reference`: the key of a reference with nothing beside it. -/
+/-- `align::bare_reference`: the key of a reference with nothing beside it that
+says something. -/
 def bareReference (kvs : List (String × J)) : Option String :=
   match kvs.lookup "$ref" with
   | some (.str r) =>
-    if kvs.all fun (k, _) => k == "$ref" || isAnnotation k then (refKey? r).map (·.text) else none
+    if kvs.all fun (k, _) => !isSibling kvs k || isAnnotation k then (refKey? r).map (·.text) else none
   | _ => none
 
 /-- What a bare reference stands for, when this side declares it. -/
@@ -402,7 +406,7 @@ through references. -/
 def Side.assertsNothing (s : Side) : Nat → J → Bool
   | hops, j => assertionAny j || match hops, j with
     | hops + 1, .obj kvs =>
-      (kvs.all fun (k, _) => k == "$ref" || isAssertionFree k) &&
+      (kvs.all fun (k, _) => !isSibling kvs k || isAssertionFree k) &&
         (s.refTarget kvs).any (s.assertsNothing hops)
     | _, _ => false
 
@@ -552,7 +556,7 @@ partial def normal : J → J
               | none => v
           else if k == "type" then canonType v else v
       | v => v
-    .obj (((kvs.filter fun (k, _) => !isAnnotation k).map fun (k, v) => (k, entry k v)).mergeSort
+    .obj ((((asRead kvs).filter fun (k, _) => !isAnnotation k).map fun (k, v) => (k, entry k v)).mergeSort
       fun a b => decide (a.1 ≤ b.1))
   | j => j.sortKeys
 
@@ -757,8 +761,9 @@ def collapseBy (os ns : Side) (old new : List (String × J)) (k : String) (union
   let chosen ← bestMember ps us (.obj (inner true)) members
   -- A union that is nullable itself decides that for the member too.
   let nullableOutside := nullable union
-  let nullableInside := !nullableOutside &&
-    ((unwrapped members[chosen]!).field? "nullable").isSome
+  let nullableInside := !nullableOutside && match unwrapped members[chosen]! with
+    | .obj kvs => ((asRead kvs).lookup "nullable").isSome
+    | _ => false
   let apart := if k == "oneOf" && members.length > 1
     then isolated (members.map (us.shape alignHops)) else members.map fun _ => true
   let list := members.zipIdx.map fun (m, i) =>
@@ -782,6 +787,7 @@ def collapseBy (os ns : Side) (old new : List (String × J)) (k : String) (union
 /-- `align::align_collapsed`: a schema that became one member of a union, or was
 one. -/
 def collapse (os ns : Side) (old new : List (String × J)) : Option Sides :=
+  let (old, new) := (asRead old, asRead new)
   let never (kvs : List (String × J)) := assertion (.obj kvs) == .never
   if never old || never new then none else
   let hasUnion (kvs : List (String × J)) := unionKeys.any fun k => (kvs.lookup k).isSome

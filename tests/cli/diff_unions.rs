@@ -2350,3 +2350,229 @@ fn a_change_is_reported_once() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// `schema` without every `nullable: false` that is beside a `$ref`.
+fn without_idle_nullable(schema: &Value) -> Value {
+    match schema {
+        Value::Object(map) => map
+            .iter()
+            .filter(|(key, value)| {
+                !(map.contains_key("$ref") && *key == "nullable" && **value == json!(false))
+            })
+            .map(|(key, value)| (key.clone(), without_idle_nullable(value)))
+            .collect(),
+        Value::Array(items) => items.iter().map(without_idle_nullable).collect(),
+        other => other.clone(),
+    }
+}
+
+/// `nullable: false` beside a reference says nothing, wherever the reference is
+/// and whatever it is compared with: every fact is the one of the same documents
+/// without it (second review of #287). Not in a value like `default`, which is no
+/// schema.
+#[test]
+fn nullable_false_beside_a_reference_is_as_if_not_written() {
+    let f = |name: &str| json!({"$ref": format!("#/components/schemas/{name}"), "nullable": false});
+    let string = json!({"type": "string"});
+    let boolean = json!({"type": "boolean"});
+    let pairs = [
+        ("bare", string.clone(), f("X")),
+        ("two hops", string.clone(), f("Chain")),
+        ("behind an alias", string.clone(), r("Alias")),
+        ("at both hops", string.clone(), f("Alias")),
+        ("in a component", string.clone(), r("All")),
+        ("allOf", string.clone(), json!({"allOf": [f("X")]})),
+        ("anyOf", string.clone(), json!({"anyOf": [f("X")]})),
+        ("oneOf", string.clone(), json!({"oneOf": [f("X")]})),
+        (
+            "nested",
+            string.clone(),
+            json!({"allOf": [{"anyOf": [f("X")]}]}),
+        ),
+        ("another type", json!({"type": "number"}), f("Integer")),
+        ("a type of the target", json!({"type": "boolean"}), f("X")),
+        ("nothing about null", string.clone(), f("Text")),
+        (
+            "nullable there",
+            json!({"type": "string", "nullable": true}),
+            f("X"),
+        ),
+        (
+            "other siblings",
+            string.clone(),
+            json!({"$ref": "#/components/schemas/X", "nullable": false, "minLength": 1}),
+        ),
+        (
+            "one member of several",
+            json!({"anyOf": [string, boolean]}),
+            json!({"anyOf": [boolean, f("X")]}),
+        ),
+        (
+            "a member that came",
+            json!({"oneOf": [string]}),
+            json!({"oneOf": [string, f("Null")]}),
+        ),
+        (
+            "a member of allOf that came",
+            json!({"allOf": [string]}),
+            json!({"allOf": [string, f("Any")]}),
+        ),
+        (
+            "a property",
+            json!({"properties": {"p": string}}),
+            json!({"properties": {"p": f("X")}}),
+        ),
+        (
+            "items",
+            json!({"items": string}),
+            json!({"items": f("Chain")}),
+        ),
+        ("under not", json!({"not": string}), json!({"not": f("X")})),
+        (
+            "outside the grammar",
+            json!({"if": string}),
+            json!({"if": f("X")}),
+        ),
+        ("two references", f("Text"), f("X")),
+        ("written on one side", f("X"), r("X")),
+        (
+            "written where null was allowed",
+            json!({"$ref": "#/components/schemas/Text", "nullable": true}),
+            f("Text"),
+        ),
+        (
+            "written outside the grammar",
+            json!({"if": f("Alias")}),
+            json!({"if": r("X")}),
+        ),
+    ];
+    for (version, x) in [
+        ("3.0.3", json!({"type": "string", "nullable": true})),
+        ("3.1.0", json!({"type": ["string", "null"]})),
+    ] {
+        let mut integer = x.clone();
+        match &mut integer["type"] {
+            Value::Array(types) => types[0] = json!("integer"),
+            of => *of = json!("integer"),
+        }
+        // One side of every pair, in place and as a component, of a request and a
+        // response.
+        let document = |second: bool| {
+            let mut document = spec(
+                false,
+                &json!({}),
+                &json!({
+                    "X": x, "Integer": integer, "Text": string,
+                    "Any": {}, "Null": {"type": "null"},
+                    "Chain": r("X"), "Alias": f("X"), "All": {"allOf": [f("X")]},
+                }),
+            );
+            document["openapi"] = json!(version);
+            for (name, a, b) in &pairs {
+                let name = name.replace(' ', "-");
+                let schema = if second { b } else { a };
+                document["components"]["schemas"][&name] = schema.clone();
+                for response in [false, true] {
+                    for (place, schema) in [("inline", schema), ("component", &r(&name))] {
+                        let side = if response { "response" } else { "request" };
+                        document["paths"][format!("/{name}/{side}/{place}")] =
+                            spec(response, schema, &json!({}))["paths"]["/x"].clone();
+                    }
+                }
+            }
+            document
+        };
+        let sides = [document(false), document(true)];
+        let read = sides.each_ref().map(without_idle_nullable);
+        for (old, new) in [(0, 1), (1, 0)] {
+            let facts = |sides: &[Value; 2]| -> Vec<String> {
+                let changes = changes(&sides[old], &sides[new], &[]);
+                let of = |change: &Value| {
+                    let of = match &change["details"]["structural"] {
+                        Value::Null => fact(change),
+                        what => format!("{} {what}", change["severity"]),
+                    };
+                    format!(
+                        "{} {} {of}",
+                        change["native"]["path"], change["native"]["pointer"]
+                    )
+                };
+                changes.iter().map(of).collect()
+            };
+            let (found, expected) = (facts(&sides), facts(&read));
+            let only = |these: &[String], those: &[String]| -> Vec<String> {
+                let these = these.iter().filter(|fact| !those.contains(fact));
+                these.cloned().collect()
+            };
+            assert!(
+                found == expected && found.len() > pairs.len(),
+                "{version} {old} -> {new}\nonly with it: {:#?}\nonly without it: {:#?}",
+                only(&found, &expected),
+                only(&expected, &found),
+            );
+        }
+    }
+}
+
+/// The pairs that the second review of #287 found to pass the gate.
+#[test]
+fn nullable_false_beside_a_reference_does_not_pass_the_gate() {
+    let x = |of: &str| json!({"X": {"type": of, "nullable": true}});
+    let used = json!({"$ref": "#/components/schemas/X", "nullable": false});
+    let string = json!({"type": "string"});
+    for (response, old, new, components) in [
+        (true, string.clone(), json!({"allOf": [used]}), x("string")),
+        (true, string.clone(), json!({"anyOf": [used]}), x("string")),
+        (false, json!({"allOf": [used]}), string.clone(), x("string")),
+        (true, json!({"type": "number"}), used.clone(), x("integer")),
+        // Nothing else differs.
+        (true, string.clone(), used.clone(), x("string")),
+        (false, used.clone(), string.clone(), x("string")),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let [old, new] = [("old.json", &old), ("new.json", &new)].map(|(name, schema)| {
+            let mut document = spec(response, schema, &components);
+            document["openapi"] = json!("3.0.3");
+            write_spec(&dir, name, &document)
+        });
+        vimanam()
+            .args(["diff", &old, &new, "--fail-on-breaking"])
+            .assert()
+            .code(3);
+    }
+}
+
+/// A name that is no JSON Schema type is one more type, that no other one holds:
+/// `file` in Swagger 2.
+#[test]
+fn an_unknown_type_is_compared_as_one_more() {
+    let operation = |of: Value| {
+        json!({
+            "swagger": "2.0",
+            "info": {"title": "t", "version": "1"},
+            "paths": {"/x": {"post": {
+                "consumes": ["multipart/form-data"],
+                "parameters": [{"name": "f", "in": "formData", "type": of}],
+                "responses": {"200": {"description": "ok", "schema": {"type": of}}},
+            }}},
+        })
+    };
+    let facts = |old: Value, new: Value| -> Vec<String> {
+        let changes = changes(&operation(old), &operation(new), &[]);
+        changes.iter().map(fact).collect()
+    };
+    for (old, new) in [("file", "string"), ("string", "file")] {
+        assert_eq!(
+            facts(json!(old), json!(new)),
+            ["breaking /type changed"; 2],
+            "{old} -> {new}"
+        );
+    }
+    assert_eq!(facts(json!("file"), json!("file")), [""; 0]);
+    // One more for a request, one more that is returned.
+    let both = json!(["string", "file"]);
+    assert_eq!(
+        facts(json!("string"), both.clone()),
+        ["breaking /type changed"; 2]
+    );
+}

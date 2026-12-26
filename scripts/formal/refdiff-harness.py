@@ -440,6 +440,7 @@ class Gen:
             {"unevaluatedProperties": {}}, {"$dynamicRef": "#x"}, {"unknown": 1},
             {"$ref": "#/components/schemas/SText", "nullable": True},
             {"$ref": "#/components/schemas/SNull", "nullable": False},
+            {"$ref": "#/components/schemas/SNullable", "nullable": False},
             {"$ref": "#/components/schemas/SNull", "type": "string"}]))
 
     def says(self, old: dict, new: dict) -> None:

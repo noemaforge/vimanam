@@ -947,7 +947,9 @@ pub(super) fn semantic_attributes(value: &Value) -> Value {
         // cannot be stripped here. Schema-level `examples` is semantic (#167).
         let annotation =
             crate::utils::ANNOTATION_KEYS.contains(&key.as_str()) && key != "deprecated";
-        if annotation || key.starts_with("x-") {
+        // `nullable: false` beside a reference says nothing (`resolve::is_idle`).
+        let idle = map.contains_key("$ref") && crate::resolve::is_idle(map, key);
+        if annotation || key.starts_with("x-") || idle {
             continue;
         }
         let normalized = if key == "required" || key == "enum" {

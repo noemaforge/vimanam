@@ -164,10 +164,23 @@ pub(super) fn component_ref(map: &Map<String, Value>) -> Option<String> {
     }
 }
 
+/// Whether the keyword `key` of the reference object `map` says nothing there:
+/// `nullable: false`. OpenAPI 3.0 ignores what is beside a `$ref`, and 3.1 does
+/// not know the keyword, so it never overrides what the target says about `null`.
+/// Wherever the comparison reads what is beside a reference, it leaves this out
+/// (`siblings` in RefDiffRefs.lean).
+pub(crate) fn is_idle(map: &Map<String, Value>, key: &str) -> bool {
+    key == "nullable" && map.get(key) == Some(&Value::Bool(false))
+}
+
 /// The keys beside `$ref` that change the merged schema (anything but
-/// annotations): [`DocResolver::resolve`] lays them over the target.
+/// annotations and what [`is_idle`]): [`DocResolver::resolve`] lays them over the
+/// target.
 pub(super) fn overlay_keys(map: &Map<String, Value>) -> impl Iterator<Item = &String> {
     map.keys().filter(|key| {
-        *key != "$ref" && !key.starts_with("x-") && !ANNOTATIONS.contains(&key.as_str())
+        *key != "$ref"
+            && !key.starts_with("x-")
+            && !ANNOTATIONS.contains(&key.as_str())
+            && !is_idle(map, key)
     })
 }

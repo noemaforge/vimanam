@@ -44,7 +44,7 @@ pub(crate) use pair::{PairResolver, RefEdge};
 #[cfg(all(test, feature = "openapi"))]
 pub(crate) use refname::schema_key_role;
 #[cfg_attr(not(feature = "openapi"), allow(unused_imports))]
-pub(crate) use refname::{component_name, pointer_segments, pointer_text, reference_name};
+pub(crate) use refname::{component_name, is_idle, pointer_segments, pointer_text, reference_name};
 #[cfg(test)]
 use walk::ONE_BUCKET;
 #[cfg_attr(not(feature = "openapi"), allow(unused_imports))]

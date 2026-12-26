@@ -18,7 +18,7 @@ use crate::utils::{ANNOTATION_KEYS, KeywordForm, canonicalize_schema_value};
 
 use super::doc::DocResolver;
 use super::inspect::contains_ref;
-use super::refname::reference_name;
+use super::refname::{is_idle, reference_name};
 
 /// How a reference's target is read where the reference stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -254,7 +254,8 @@ fn outline(value: &Value, named: bool, refs: bool) -> Value {
                 let beside = map
                     .keys()
                     .filter(|key| !ANNOTATION_KEYS.contains(&key.as_str()))
-                    .filter(|key| *key != "$ref" && !key.starts_with("x-"));
+                    .filter(|key| *key != "$ref" && !key.starts_with("x-"))
+                    .filter(|key| !is_idle(map, key));
                 let mut beside: Vec<Value> = beside.map(|key| key.as_str().into()).collect();
                 beside.sort_by(|a, b| a.as_str().cmp(&b.as_str()));
                 beside.insert(0, reference.as_str().into());

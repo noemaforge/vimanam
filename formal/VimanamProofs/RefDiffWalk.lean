@@ -567,9 +567,7 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
     -- expansion does: met again it repeats and reports nothing more, and once
     -- refused its siblings are compared as written, closed, and hide nothing
     -- of the targets (no mask).
-    -- `nullable: false` beside a reference forbids nothing: OpenAPI 3.0 ignores
-    -- it, and 3.1 does not know it. So it does not hide what the target says.
-    let hides := (sortDedup overlay).filter fun k => k != "nullable" || nullable so || nullable sn
+    let hides := sortDedup overlay
     let nested := (← get).filled && !overlay.isEmpty
     if nested && (chain.any fun (_, a, b) => a == o && b == n) then
       modify fun out => { out with
@@ -634,8 +632,7 @@ partial def expand (os ns : Side) (chain : List (Pointer × J × J)) (node : Nod
   | none => go os ns ((p, o, n) :: chain) node p o n
   | some (q, _, _) =>
     if q == p then
-      plain os ns chain node p (if (os.declRef? o).isSome then dropRef o else o)
-        (if (ns.declRef? n).isSome then dropRef n else n)
+      plain os ns chain node p (os.dropRef o) (ns.dropRef n)
     else modify fun out => { out with cuts := out.cuts.push p }
 
 /-- The keywords of a schema object pair, some of them aligned, in key order. -/

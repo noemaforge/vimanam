@@ -1,0 +1,8 @@
+[
+{"change": {"before": [{"$ref": "#/components/schemas/L", "nullable": false}, {"type": "string"}], "op": "removed"}, "dir": "request", "neg": false, "owner": {"new": "L", "old": "L"}, "ptr": "/allOf", "severity": "review", "use": "POST /x body"},
+{"change": {"before": [{"$ref": "#/components/schemas/L", "nullable": false}, {"type": "string"}], "op": "removed"}, "dir": "response", "neg": false, "owner": {"new": "L", "old": "L"}, "ptr": "/allOf", "severity": "review", "use": "POST /x response:200"},
+{"change": {"before": true, "op": "removed"}, "dir": "request", "neg": false, "owner": {"new": "A", "old": "A"}, "ptr": "/nullable", "severity": "breaking", "use": "POST /x body"},
+{"change": {"before": true, "op": "removed"}, "dir": "request", "neg": false, "owner": {"new": "B", "old": "B"}, "ptr": "/nullable", "severity": "breaking", "use": "POST /x body"},
+{"change": {"before": true, "op": "removed"}, "dir": "response", "neg": false, "owner": {"new": "A", "old": "A"}, "ptr": "/nullable", "severity": "non_breaking", "use": "POST /x response:200"},
+{"change": {"before": true, "op": "removed"}, "dir": "response", "neg": false, "owner": {"new": "B", "old": "B"}, "ptr": "/nullable", "severity": "non_breaking", "use": "POST /x response:200"}
+]

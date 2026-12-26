@@ -345,6 +345,8 @@ import VimanamProofs
 #print axioms Vimanam.RefDiff.covers_schemaFields
 #print axioms Vimanam.RefDiff.mem_merged
 #print axioms Vimanam.RefDiff.ownUse_eq
+#print axioms Vimanam.RefDiff.lookup_siblings
+#print axioms Vimanam.RefDiff.isSibling_same
 #print axioms Vimanam.RefDiff.lookup_dropRef
 #print axioms Vimanam.RefDiff.covers_merged_data
 #print axioms Vimanam.RefDiff.covers_merged_schema
@@ -375,6 +377,8 @@ import VimanamProofs
 #print axioms Vimanam.RefDiff.beqOpt_map
 #print axioms Vimanam.RefDiff.covers_schema_obj
 #print axioms Vimanam.RefDiff.canonKeyword_ref
+#print axioms Vimanam.RefDiff.canonKeyword_nullable
+#print axioms Vimanam.RefDiff.isSibling_canon
 #print axioms Vimanam.RefDiff.beq_canon_merge
 #print axioms Vimanam.RefDiff.certified_schema
 #print axioms Vimanam.RefDiff.certified_keyword

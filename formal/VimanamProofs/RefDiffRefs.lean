@@ -141,8 +141,27 @@ always reports a `$ref` added or removed there, and everything at and beneath
 it fails closed (`closeAt`): a cut never hides a Breaking change. -/
 def expansionBudget : Nat := 4096
 
+/-- Whether `nullable: false` is written (`refname::is_idle`). Beside a `$ref` it
+says nothing: OpenAPI 3.0 ignores what is beside one, and 3.1 does not know the
+keyword. So nowhere does it override what the target says about `null`. -/
+def idleNullable (kvs : List (String × J)) : Bool := kvs.lookup "nullable" == some (.bool false)
+
+/-- Whether the key `k` of a reference object `kvs` says something beside the
+`$ref`. -/
+def isSibling (kvs : List (String × J)) (k : String) : Bool :=
+  k != "$ref" && !(k == "nullable" && idleNullable kvs)
+
+/-- What stands beside the `$ref` of the reference object `kvs`. -/
+def siblings (kvs : List (String × J)) : List (String × J) := kvs.filter (isSibling kvs ·.1)
+
+/-- An object as it is read: a reference object without a `nullable: false`. -/
+def asRead (kvs : List (String × J)) : List (String × J) :=
+  if (kvs.lookup "$ref").isSome then
+    kvs.filter fun (k, _) => !(k == "nullable" && idleNullable kvs)
+  else kvs
+
 /-- `j` as a reference to a component or pointer target this side declares:
-the key and the siblings (every key but `$ref`). An undeclared or external
+the key and the siblings (`siblings`). An undeclared or external
 reference is `none`: it stays a literal object. -/
 def Side.declRef? (s : Side) (j : J) : Option (String × List (String × J)) :=
   match j with
@@ -150,19 +169,22 @@ def Side.declRef? (s : Side) (j : J) : Option (String × List (String × J)) :=
     match kvs.lookup "$ref" with
     | some (.str r) =>
       match refKey? r with
-      | some k => if s.declares k then some (k.text, kvs.filter (·.1 != "$ref")) else none
+      | some k => if s.declares k then some (k.text, siblings kvs) else none
       | none => none
     | _ => none
   | _ => none
 
 /-- The value resolution gives `key` at the top of component `name`
-(`DocResolver::resolved_key`): its own key, else, while the component is a
+(`DocResolver::resolved_key`): its own key (`siblings`, if it is a reference), else, while the component is a
 `$ref` to another declared component or pointer target, that target's, hop by
 hop; `none` at a cycle, an undeclared target or after `maxResolveDepth` hops,
 where resolution leaves the reference literal. -/
 partial def Side.resolvedKey (s : Side) (name key : String) : Option J :=
   let rec loop (seen : List String) (cur : J) : Option J :=
-    match cur.field? key with
+    let own := match s.declRef? cur with
+      | some (_, sibs) => sibs.lookup key
+      | none => cur.field? key
+    match own with
     | some v => some v
     | none =>
       match cur.field? "$ref" with
@@ -177,10 +199,11 @@ partial def Side.resolvedKey (s : Side) (name key : String) : Option J :=
   | some t => loop [name] t
   | none => none
 
-/-- An object without its `$ref` key. -/
-def dropRef : J → J
-  | .obj kvs => .obj (kvs.filter (·.1 != "$ref"))
-  | j => j
+/-- What a declared reference that leads back to itself says: its siblings. -/
+def Side.dropRef (s : Side) (j : J) : J :=
+  match s.declRef? j with
+  | some (_, sibs) => .obj sibs
+  | none => j
 
 /-- A target with siblings laid over it (siblings win, `DocResolver::merge_target`
 and `resolve_schema_reference_merged`, #167 B-4). A bare reference is its

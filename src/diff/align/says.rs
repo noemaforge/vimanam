@@ -8,7 +8,8 @@
 //! change is hidden. `formal/VimanamProofs/RefDiffAlign.lean` is the reference
 //! model.
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
+use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
@@ -17,21 +18,44 @@ use crate::diff::value::{
     Assertion, assertion, holds_ref, is_annotation, is_assertion_free, is_null_type, writes_null,
 };
 use crate::models::Unevaluated;
-use crate::resolve::reference_name;
+use crate::resolve::{is_idle, reference_name};
 
 /// The component `map` refers to, whatever is beside the reference.
 fn target_name(map: &Map<String, Value>) -> Option<String> {
     reference_name(map.get("$ref")?.as_str()?)
 }
 
-/// The component `schema` refers to, when nothing but annotations is beside the
-/// reference.
+/// The component `schema` refers to, when nothing that says anything is beside the
+/// reference: annotations, and `nullable: false`.
 pub(super) fn bare_reference(schema: &Map<String, Value>) -> Option<String> {
     schema
         .keys()
-        .all(|key| key == "$ref" || is_annotation(key))
+        .all(|key| key == "$ref" || is_annotation(key) || is_idle(schema, key))
         .then(|| target_name(schema))
         .flatten()
+}
+
+/// `ask` of the component `name`, with one hop less than `hops`. The answer is kept
+/// in `known`. `false` where that is not declared or too far.
+fn of_target(
+    known: &RefCell<HashMap<(String, u8), bool>>,
+    ask: fn(&Value, &dyn Targets, u8) -> bool,
+    name: String,
+    doc: &dyn Targets,
+    hops: u8,
+) -> bool {
+    let Some(left) = hops.checked_sub(1) else {
+        return false;
+    };
+    let key = (name, left);
+    if let Some(known) = known.borrow().get(&key) {
+        return *known;
+    }
+    let found = doc
+        .declared(&key.0)
+        .is_some_and(|target| ask(&target, doc, left));
+    known.borrow_mut().insert(key, found);
+    found
 }
 
 /// Whether `schema` is `{"type": "null"}`, itself or through references.
@@ -40,9 +64,7 @@ pub(super) fn denotes_null(schema: &Value, doc: &dyn Targets, hops: u8) -> bool 
         || schema
             .as_object()
             .and_then(bare_reference)
-            .zip(hops.checked_sub(1))
-            .and_then(|(name, left)| Some((doc.declared(&name)?, left)))
-            .is_some_and(|(target, left)| denotes_null(&target, doc, left))
+            .is_some_and(|name| of_target(&doc.known().null_types, denotes_null, name, doc, hops))
 }
 
 /// Whether `schema` accepts everything, itself or through references.
@@ -53,12 +75,11 @@ pub(super) fn asserts_nothing(schema: &Value, doc: &dyn Targets, hops: u8) -> bo
     let target = || {
         let map = schema.as_object()?;
         let mut beside = map.keys().filter(|key| *key != "$ref");
-        let left = hops.checked_sub(1)?;
         beside
-            .all(|key| is_assertion_free(key))
-            .then_some((doc.declared(&target_name(map)?)?, left))
+            .all(|key| is_assertion_free(key) || is_idle(map, key))
+            .then(|| target_name(map))?
     };
-    target().is_some_and(|(target, left)| asserts_nothing(&target, doc, left))
+    target().is_some_and(|name| of_target(&doc.known().free, asserts_nothing, name, doc, hops))
 }
 
 // ── null ────────────────────────────────────────────────────────────────────
@@ -405,9 +426,12 @@ impl<'v> Unpaired<'v> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::Known;
     use super::super::tests::{Doc, r};
     use super::*;
     use serde_json::json;
+    use std::cell::Cell;
+    use std::rc::Rc;
 
     /// Keywords, references, values and compositions, and what is not known.
     #[test]
@@ -523,12 +547,71 @@ mod tests {
                 json!({"$ref": "#/components/schemas/Any", "minLength": 1}),
                 false,
             ),
+            (
+                json!({"$ref": "#/components/schemas/Any", "nullable": false}),
+                true,
+            ),
+            (
+                json!({"$ref": "#/components/schemas/Any", "nullable": true}),
+                false,
+            ),
             (r("Text"), false),
             (r("Loop"), false),
             (r("Gone"), false),
             (json!(false), false),
         ] {
             assert_eq!(asserts_nothing(&schema, &doc, HOPS), expected, "{schema}");
+            // The answers are kept, and stay the same.
+            assert_eq!(asserts_nothing(&schema, &doc, HOPS), expected, "{schema}");
+        }
+    }
+
+    /// Counts how often a component is read.
+    struct Counted(Doc, Cell<usize>);
+
+    impl Targets for Counted {
+        fn declared(&self, name: &str) -> Option<Rc<Value>> {
+            self.1.set(self.1.get() + 1);
+            self.0.declared(name)
+        }
+        fn known(&self) -> &Known {
+            self.0.known()
+        }
+        fn unevaluated(&self) -> Unevaluated {
+            self.0.unevaluated()
+        }
+    }
+
+    /// Any number of members can refer to one component, which can be large.
+    #[test]
+    fn a_component_is_read_once_for_all_that_refer_to_it() {
+        let doc = Doc::new(json!({"Chain": r("End"), "End": {"x-0": 0, "x-1": 1}}));
+        let doc = Counted(doc, Cell::new(0));
+        for (what, ask) in [
+            (
+                "asserts_nothing",
+                (|schema, doc| {
+                    asserts_nothing(schema, doc, HOPS);
+                }) as fn(&Value, &dyn Targets),
+            ),
+            ("denotes_null", |schema, doc| {
+                denotes_null(schema, doc, HOPS);
+            }),
+            ("accepts_null", |schema, doc| {
+                accepts_null(schema, doc, HOPS);
+            }),
+            ("says", |schema, doc| {
+                says(schema, doc, HOPS);
+            }),
+        ] {
+            doc.1.set(0);
+            for i in 0..100 {
+                ask(
+                    &json!({"$ref": "#/components/schemas/Chain", "title": i}),
+                    &doc,
+                );
+            }
+            assert_eq!(doc.1.get(), 2, "{what}");
         }
     }
 

@@ -1,0 +1,291 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "t",
+  "version": "1"
+ },
+ "paths": {
+  "/x": {
+   "post": {
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "bare": {
+          "type": "string"
+         },
+         "chain": {
+          "type": "string"
+         },
+         "falsy": {
+          "type": "string"
+         },
+         "both": {
+          "type": "string"
+         },
+         "all": {
+          "type": "string"
+         },
+         "type": {
+          "type": "number"
+         },
+         "plain": {
+          "type": "string"
+         },
+         "beside": {
+          "type": "string"
+         },
+         "nullable": {
+          "type": "string",
+          "nullable": true
+         },
+         "items": {
+          "items": {
+           "type": "string"
+          }
+         },
+         "not": {
+          "not": {
+           "type": "string"
+          }
+         },
+         "if": {
+          "if": {
+           "type": "string"
+          }
+         },
+         "deprecated": {
+          "type": "string"
+         },
+         "allOf": {
+          "type": "string"
+         },
+         "allOfTwo": {
+          "allOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "boolean"
+           }
+          ]
+         },
+         "allOfAdded": {
+          "allOf": [
+           {
+            "type": "string"
+           }
+          ]
+         },
+         "anyOf": {
+          "type": "string"
+         },
+         "anyOfTwo": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "boolean"
+           }
+          ]
+         },
+         "anyOfAdded": {
+          "anyOf": [
+           {
+            "type": "string"
+           }
+          ]
+         },
+         "oneOf": {
+          "type": "string"
+         },
+         "oneOfTwo": {
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "boolean"
+           }
+          ]
+         },
+         "oneOfAdded": {
+          "oneOf": [
+           {
+            "type": "string"
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "bare": {
+           "type": "string"
+          },
+          "chain": {
+           "type": "string"
+          },
+          "falsy": {
+           "type": "string"
+          },
+          "both": {
+           "type": "string"
+          },
+          "all": {
+           "type": "string"
+          },
+          "type": {
+           "type": "number"
+          },
+          "plain": {
+           "type": "string"
+          },
+          "beside": {
+           "type": "string"
+          },
+          "nullable": {
+           "type": "string",
+           "nullable": true
+          },
+          "items": {
+           "items": {
+            "type": "string"
+           }
+          },
+          "not": {
+           "not": {
+            "type": "string"
+           }
+          },
+          "if": {
+           "if": {
+            "type": "string"
+           }
+          },
+          "deprecated": {
+           "type": "string"
+          },
+          "allOf": {
+           "type": "string"
+          },
+          "allOfTwo": {
+           "allOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "boolean"
+            }
+           ]
+          },
+          "allOfAdded": {
+           "allOf": [
+            {
+             "type": "string"
+            }
+           ]
+          },
+          "anyOf": {
+           "type": "string"
+          },
+          "anyOfTwo": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "boolean"
+            }
+           ]
+          },
+          "anyOfAdded": {
+           "anyOf": [
+            {
+             "type": "string"
+            }
+           ]
+          },
+          "oneOf": {
+           "type": "string"
+          },
+          "oneOfTwo": {
+           "oneOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "boolean"
+            }
+           ]
+          },
+          "oneOfAdded": {
+           "oneOf": [
+            {
+             "type": "string"
+            }
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "X": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "Int": {
+    "type": [
+     "integer",
+     "null"
+    ]
+   },
+   "Chain": {
+    "$ref": "#/components/schemas/X"
+   },
+   "Falsy": {
+    "$ref": "#/components/schemas/X",
+    "nullable": false
+   },
+   "Both": {
+    "$ref": "#/components/schemas/Falsy",
+    "nullable": false
+   },
+   "All": {
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/X",
+      "nullable": false
+     }
+    ]
+   },
+   "Null": {
+    "type": "null"
+   },
+   "Plain": {
+    "type": "string"
+   }
+  }
+ }
+}

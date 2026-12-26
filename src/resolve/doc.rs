@@ -14,7 +14,7 @@ use crate::models::{ApiDocumentation, Schema, Unevaluated, UnparsedSchema};
 #[cfg(test)]
 use super::inspect::schema_json;
 use super::inspect::weight;
-use super::refname::{component_ref, overlay_keys, reference_name};
+use super::refname::{component_ref, is_idle, overlay_keys, reference_name};
 #[cfg(test)]
 use super::walk::Walk;
 use super::{INLINE_LIMIT, MAX_RESOLVE_DEPTH};
@@ -260,7 +260,7 @@ impl<'a> DocResolver<'a> {
             // JSON type (a boolean target included).
             target if map.len() == 1 => self.expand(target, depth + 1, level, walk),
             target => {
-                let merged = merge_sibling_keys(target, map.clone());
+                let merged = merge_owned(target, map.clone());
                 self.expand(&merged, depth + 1, level, walk)
             }
         };
@@ -287,11 +287,15 @@ impl DocResolver<'_> {
         let mut seen = vec![name.to_string()];
         let mut current = self.component_rc(name)?;
         loop {
-            if let Some(value) = current.get(key) {
+            let map = current.as_object()?;
+            let next = component_ref(map).filter(|next| self.declares(next));
+            if let Some(value) = map.get(key)
+                && !(next.is_some() && is_idle(map, key))
+            {
                 return Some(value.clone());
             }
-            let next = component_ref(current.as_object()?)?;
-            if !self.declares(&next) || seen.contains(&next) || seen.len() > MAX_RESOLVE_DEPTH {
+            let next = next?;
+            if seen.contains(&next) || seen.len() > MAX_RESOLVE_DEPTH {
                 return None;
             }
             seen.push(next.clone());
@@ -378,7 +382,7 @@ impl Added {
     /// keywords, so that only those have to be looked at.
     fn without(&self, map: &Map<String, Value>) -> u128 {
         map.keys()
-            .filter(|key| self.keys.contains(*key))
+            .filter(|key| self.keys.contains(*key) && !is_idle(map, key))
             .fold(self.fingerprint, |sum, key| {
                 sum.wrapping_sub(Self::hash(key))
             })
@@ -409,7 +413,8 @@ impl Inlining {
     /// Whether the reference `map` to `name`, met while `open` is expanded, is
     /// left in place for it: everything overridden there is overridden here too.
     fn covers(open: &Opened, name: &str, map: &Map<String, Value>) -> bool {
-        open.name == name && open.hidden.iter().all(|key| map.contains_key(key))
+        let says = |key: &String| map.contains_key(key) && !is_idle(map, key);
+        open.name == name && open.hidden.iter().all(says)
     }
 
     /// Says in a reference to `name` that is left in place what it stands for:
@@ -649,10 +654,14 @@ fn merge_sibling_keys(target: &Value, mut map: Map<String, Value>) -> Value {
     Value::Object(merged)
 }
 
-/// A reference object replaced by its target, one hop. A bare reference is its
+/// A reference object replaced by its target, one hop. What says nothing beside
+/// the reference ([`is_idle`]) goes. A bare reference is its
 /// target, whatever its JSON type (a `definitions` entry kept as written can be
 /// `5`, #188), as RefDiff.lean's `merge t []` is.
-fn merge_owned(target: &Value, map: Map<String, Value>) -> Value {
+fn merge_owned(target: &Value, mut map: Map<String, Value>) -> Value {
+    if is_idle(&map, "nullable") {
+        map.shift_remove("nullable");
+    }
     if map.len() == 1 {
         return target.clone();
     }
