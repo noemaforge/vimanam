@@ -1,8 +1,11 @@
 //! The spec-version-agnostic intermediate representation the generator reads.
 
 use std::collections::BTreeMap;
+use std::ops::Deref;
+use std::sync::Arc;
 
 use indexmap::{IndexMap, IndexSet};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::schema::Schema;
 use super::spec::{Example, License, Parameter, Response};
@@ -32,7 +35,46 @@ pub enum OperationSurface {
 /// A Security Requirement Object: the names of the security schemes a caller
 /// has to satisfy together, each with the scopes (or, since OpenAPI 3.1, the
 /// roles) it needs. Empty when the caller may send nothing.
-pub type SecurityRequirement = BTreeMap<String, Vec<String>>;
+///
+/// Sorted by name, one entry each. Specs repeat these small lists on every
+/// operation, and a map would take ten times the memory.
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SecurityRequirement(Vec<(String, Vec<String>)>);
+
+impl Deref for SecurityRequirement {
+    type Target = [(String, Vec<String>)];
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+/// Of entries with one name, the last one counts, as in a JSON object.
+impl FromIterator<(String, Vec<String>)> for SecurityRequirement {
+    fn from_iter<I: IntoIterator<Item = (String, Vec<String>)>>(entries: I) -> Self {
+        SecurityRequirement(
+            BTreeMap::from_iter(entries)
+                .into_iter()
+                .map(|(name, mut scopes)| {
+                    scopes.shrink_to_fit();
+                    (name, scopes)
+                })
+                .collect(),
+        )
+    }
+}
+
+impl Serialize for SecurityRequirement {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_map(self.iter().map(|(name, scopes)| (name, scopes)))
+    }
+}
+
+impl<'de> Deserialize<'de> for SecurityRequirement {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        BTreeMap::deserialize(deserializer).map(Self::from_iter)
+    }
+}
 
 /// An operation normalized across OpenAPI versions.
 #[derive(Debug, Clone)]
@@ -474,9 +516,9 @@ pub struct ApiDocumentation {
     /// Authentication scheme descriptions keyed by name.
     pub security_schemes: IndexMap<String, String>,
     /// The same schemes as the source defines them (`securitySchemes` or
-    /// `securityDefinitions` entries), with local `$ref`s resolved. `diff`
-    /// compares them.
-    pub security_definitions: IndexMap<String, serde_json::Value>,
+    /// `securityDefinitions` entries). A local `$ref` to another scheme shares
+    /// that scheme's definition. `diff` compares them.
+    pub security_definitions: IndexMap<String, Arc<serde_json::Value>>,
     /// The document's own `security`: the alternatives an operation without
     /// [`Endpoint::security`] accepts.
     pub security: Option<Vec<SecurityRequirement>>,

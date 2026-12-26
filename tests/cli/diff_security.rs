@@ -90,8 +90,7 @@ fn markdown_names_the_requirement_and_what_changed_in_a_scheme() {
         "| Security requirement changed | `GET /orders` | none → `api_key` |",
         "| Security requirement changed | `GET /items` | `api_key` → `api_key` or `oauth` (`read`) |",
         "| Security requirement changed | `GET /users` | scheme `oauth`: \
-         `{\"type\":\"oauth2\",\"flows\":{\"clientCredentials\":{\"tokenUrl\":\"https://a.example/token\"}}}` → \
-         `{\"type\":\"oauth2\",\"flows\":{\"clientCredentials\":{\"tokenUrl\":\"https://b.example/token\"}}}` |",
+         `flows.clientCredentials.tokenUrl` `https://a.example/token` → `https://b.example/token` |",
     ] {
         assert!(report.contains(row), "{row}\n{report}");
     }
@@ -150,6 +149,11 @@ fn both_json_contracts_report_the_change() {
     assert!(ids(&v1)[0].as_str().unwrap().starts_with("vc1_"));
 }
 
+/// A CI report without the escaping of its format.
+fn readable(report: &str) -> String {
+    report.replace("\\\"", "\"").replace("&quot;", "\"")
+}
+
 #[test]
 fn ci_formats_report_the_change() {
     let dir = tempfile::tempdir().unwrap();
@@ -159,7 +163,24 @@ fn ci_formats_report_the_change() {
     for format in ["sarif", "github", "junit"] {
         let report = stdout(&[&old, &new, "--format", format]);
         assert!(
-            report.contains("Breaking: security changed at GET /orders. Before: []; after: "),
+            readable(&report).contains(
+                "Breaking: security changed at GET /orders. none → \"api_key\". Native kind: "
+            ),
+            "{format}\n{report}"
+        );
+        // GitHub gets no annotation for a Non-breaking change.
+        if format != "github" {
+            assert!(
+                readable(&report)
+                    .contains("\"api_key\" → \"api_key\" or \"oauth\" (\"read\"). Native kind: "),
+                "{format}\n{report}"
+            );
+        }
+        assert!(
+            readable(&report).contains(
+                "scheme \"oauth\": \"flows.clientCredentials.tokenUrl\" \
+                 \"https://a.example/token\" → \"https://b.example/token\". Native kind: "
+            ),
             "{format}\n{report}"
         );
         assert!(report.contains(id), "{format}\n{report}");
@@ -315,4 +336,367 @@ fn a_scheme_may_be_a_reference() {
         text.contains("alias") && !text.contains("unknown"),
         "{text}"
     );
+}
+
+/// The operation `GET /x` with these schemes and its own requirement.
+fn one_operation(schemes: Value, security: Value) -> Value {
+    json!({
+        "openapi": "3.1.0",
+        "info": {"title": "T", "version": "1"},
+        "components": {"securitySchemes": schemes},
+        "paths": {"/x": {"get": {"security": security, "responses": {"200": {"description": "ok"}}}}}
+    })
+}
+
+const READABLE: [&str; 4] = ["markdown", "github", "junit", "sarif"];
+
+/// The report of the two specs in every format that people read, with all text
+/// from the spec in double quotes.
+fn reports(old: &Value, new: &Value) -> Vec<(&'static str, String)> {
+    let dir = tempfile::tempdir().unwrap();
+    let old = write_spec(&dir, "old.json", old);
+    let new = write_spec(&dir, "new.json", new);
+    READABLE
+        .iter()
+        .map(|format| {
+            let report = readable(&stdout(&[&old, &new, "--format", format]));
+            (*format, report.replace('`', "\""))
+        })
+        .collect()
+}
+
+/// A rename is no change by itself. Beside another change it says why the two
+/// names are not two schemes.
+#[test]
+fn renames_are_named() {
+    let bearer = json!({"type": "http", "scheme": "bearer"});
+    let old = one_operation(
+        json!({"user": bearer, "a": {"type": "mutualTLS"}, "b": {"type": "mutualTLS"}}),
+        json!([{"user": []}, {"a": []}]),
+    );
+    let renamed = one_operation(
+        json!({"client": bearer, "a": {"type": "mutualTLS"}, "b": {"type": "mutualTLS"}}),
+        json!([{"client": ["admin"]}, {"a": []}]),
+    );
+    for (format, report) in reports(&old, &renamed) {
+        assert!(
+            report.contains(
+                "\"a\" or \"user\" → \"a\" or \"client\" (\"admin\"); renamed: \"client\" is \"user\""
+            ),
+            "{format}\n{report}"
+        );
+    }
+    let merged = one_operation(
+        json!({"user": bearer, "c": {"type": "mutualTLS"}}),
+        json!([{"user": []}, {"c": []}]),
+    );
+    for (format, report) in reports(&old, &merged) {
+        assert!(
+            report
+                .contains("\"a\" or \"user\" → \"c\" or \"user\"; perhaps renamed: \"a\" → \"c\""),
+            "{format}\n{report}"
+        );
+    }
+    // `a` is still used, though nothing declares it.
+    let undeclared = one_operation(
+        json!({"user": bearer, "c": {"type": "mutualTLS"}}),
+        json!([{"a": [], "c": []}, {"user": []}]),
+    );
+    for (format, report) in reports(&old, &undeclared) {
+        assert!(
+            report.contains("perhaps renamed: \"a\" → \"c\"; scheme \"a\": \"type\" \"mutualTLS\" → not declared"),
+            "{format}\n{report}"
+        );
+    }
+    // OpenAI: another audience, and no word of a rename.
+    let audience = |name: &str| {
+        one_operation(
+            json!({"ApiKeyAuth": bearer, "AdminApiKeyAuth": bearer}),
+            json!([{name: []}]),
+        )
+    };
+    for (format, report) in reports(&audience("ApiKeyAuth"), &audience("AdminApiKeyAuth")) {
+        assert!(
+            report.contains("\"ApiKeyAuth\" → \"AdminApiKeyAuth\"") && !report.contains("renamed"),
+            "{format}\n{report}"
+        );
+    }
+}
+
+/// Cutting a long value or list never hides what is different.
+#[test]
+fn what_changed_is_shown_however_long_the_rest_is() {
+    let long = "p".repeat(150);
+    let side = |refresh: &str, scope: &str| {
+        let flow = json!({
+            "authorizationUrl": format!("https://a.example/{long}"),
+            "tokenUrl": format!("https://a.example/{long}/token"),
+            "refreshUrl": refresh,
+            "scopes": {}
+        });
+        let mut scopes: Vec<String> = (10..40).map(|i| format!("s{i}")).collect();
+        scopes.push(scope.into());
+        one_operation(
+            json!({"oauth": {"type": "oauth2", "flows": {"authorizationCode": flow}}}),
+            json!([{"oauth": scopes}]),
+        )
+    };
+    let shown = |old: &Value, new: &Value, expected: &str| {
+        for (format, report) in reports(old, new) {
+            assert!(report.contains(expected), "{format}\n{report}");
+            assert!(!report.contains("tokenUrl"), "{format}\n{report}");
+        }
+    };
+    shown(
+        &side("a", "z"),
+        &side("b", "z"),
+        "scheme \"oauth\": \"flows.authorizationCode.refreshUrl\" \"a\" → \"b\"",
+    );
+    shown(
+        &side(&format!("https://a.example/{long}?v=1"), "z"),
+        &side(&format!("https://a.example/{long}?v=2"), "z"),
+        &format!("refreshUrl\" \"…{0}?v=1\" → \"…{0}?v=2\"", "p".repeat(17)),
+    );
+    // Too long for a record too: the length and the hash tell the two apart.
+    let longer = "p".repeat(400);
+    for (format, report) in reports(&side(&format!("{longer}1"), "z"), &side(&longer, "z")) {
+        assert!(
+            report.contains("… (401 characters, sha256 ")
+                && report.contains("… (400 characters, sha256 "),
+            "{format}\n{report}"
+        );
+    }
+    shown(
+        &side("a", "y"),
+        &side("a", "z"),
+        "\"oauth\" (\"y\", \"s10\", \"s11\", \"s12\", \"s13\", \"s14\", \"s15\", \"s16\", \"s17\", \"s18\", \
+         21 more) → \"oauth\" (\"z\", \"s10\"",
+    );
+    let keys = |last: &str| {
+        let names: Vec<String> = (10..40).map(|i| format!("k{i}")).collect();
+        let security: Vec<Value> = names
+            .iter()
+            .map(String::as_str)
+            .chain([last])
+            .map(|name| json!({name: []}))
+            .collect();
+        one_operation(json!({}), security.into())
+    };
+    shown(&keys("y"), &keys("z"), "\"y\" or \"k10\" or \"k11\"");
+    shown(
+        &keys("y"),
+        &keys("z"),
+        "21 more → \"z\" or \"k10\" or \"k11\"",
+    );
+}
+
+#[test]
+fn a_definition_on_one_side_only_is_described() {
+    let used = || json!([{"s": []}]);
+    let key = one_operation(
+        json!({"s": {"type": "apiKey", "in": "header", "name": "K"}}),
+        used(),
+    );
+    for (other, expected) in [
+        (json!({}), "scheme \"s\": not declared → "),
+        (json!({"s": {}}), "scheme \"s\": no definition → "),
+    ] {
+        for (format, report) in reports(&one_operation(other, used()), &key) {
+            let expected =
+                format!("{expected}\"type\" \"apiKey\", \"in\" \"header\", \"name\" \"K\"");
+            assert!(report.contains(&expected), "{format}\n{report}");
+        }
+    }
+}
+
+#[test]
+fn every_format_says_that_the_limit_was_reached() {
+    let side = |scopes: usize| {
+        let scopes: Vec<String> = (0..scopes).map(|i| format!("s{i}")).collect();
+        one_operation(json!({}), json!([{"key": scopes}]))
+    };
+    let expected = "; fails closed: comparison limit reached (512 schemes and scopes on each side)";
+    for (format, report) in reports(&side(600), &side(599)) {
+        assert!(
+            report.contains(expected) && report.to_lowercase().contains("breaking"),
+            "{format}\n{report}"
+        );
+    }
+    for (format, report) in reports(&side(500), &side(499)) {
+        assert!(!report.contains("limit"), "{format}\n{report}");
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let old = write_spec(&dir, "old.json", &side(600));
+    let new = write_spec(&dir, "new.json", &side(599));
+    for contract in ["1", "2"] {
+        let change = &changes(&[&old, &new, "--contract", contract])[0];
+        assert_eq!(change["details"]["fail_closed"], "requirement_limit");
+        assert_eq!(change["kind"], "security_changed");
+    }
+}
+
+/// An ID accepted for a webhook that inherits the document's requirement, or
+/// for a renamed scheme, does not cover the same edit where it is Breaking.
+#[test]
+fn an_accepted_id_does_not_cover_a_worse_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let bearer = json!({"type": "http", "scheme": "bearer"});
+    let mtls = json!({"type": "mutualTLS"});
+    let webhook = |inherits: bool, security: Value| {
+        let mut operation = json!({"responses": {"200": {"description": "ok"}}});
+        let mut spec = json!({
+            "openapi": "3.1.0",
+            "info": {"title": "T", "version": "1"},
+            "components": {"securitySchemes": {"user": bearer, "mtls": mtls}}
+        });
+        if inherits {
+            spec["security"] = security;
+        } else {
+            operation["security"] = security;
+        }
+        spec["webhooks"] = json!({"x": {"post": operation}});
+        spec
+    };
+    let renamed = |names: &[&str], security: Value| {
+        let schemes: serde_json::Map<String, Value> = names
+            .iter()
+            .map(|name| (name.to_string(), bearer.clone()))
+            .collect();
+        one_operation(schemes.into(), security)
+    };
+    let (one, two) = (json!([{"user": []}]), json!([{"user": []}, {"mtls": []}]));
+    let before = json!([{"a": ["r", "w"]}]);
+    let after = json!([{"b": ["r"]}]);
+    for (row, mild, worse) in [
+        (
+            "inherited",
+            [webhook(true, one.clone()), webhook(true, two.clone())],
+            [webhook(false, one), webhook(false, two)],
+        ),
+        (
+            "renamed",
+            [
+                renamed(&["a"], before.clone()),
+                renamed(&["b"], after.clone()),
+            ],
+            [renamed(&["a"], before), renamed(&["a", "b"], after)],
+        ),
+    ] {
+        let write = |name: &str, spec: &Value| write_spec(&dir, name, spec);
+        let (old, new) = (write("old.json", &mild[0]), write("new.json", &mild[1]));
+        let accepted = changes(&[&old, &new]);
+        assert_ne!(accepted[0]["severity"], "breaking", "{row}");
+        let accept = dir.path().join("accept.toml");
+        fs::write(
+            &accept,
+            format!(
+                "[[accept]]\nid = {}\nreason = \"known\"\n",
+                accepted[0]["id"]
+            ),
+        )
+        .unwrap();
+        let (old, new) = (write("old.json", &worse[0]), write("new.json", &worse[1]));
+        let args = [&old, &new, "--fail-on-breaking", "--accept"].map(|arg| arg as &str);
+        let args = [&args[..], &[accept.to_str().unwrap()]].concat();
+        assert_eq!(run(&args).status.code(), Some(3), "{row}");
+        assert_eq!(changes(&[&old, &new])[0]["severity"], "breaking", "{row}");
+    }
+}
+
+#[test]
+fn markdown_keeps_names_in_their_cell() {
+    let dir = tempfile::tempdir().unwrap();
+    let name = "a`b``c|d\re\r\nf";
+    let mut new = one_operation(json!({}), json!([{name: ["`s`"]}]));
+    new["paths"]["/x"]["get"]["parameters"] =
+        json!([{"name": "p`q\rr", "in": "query", "schema": {"type": "string"}}]);
+    let old = write_spec(&dir, "old.json", &one_operation(json!({}), json!([])));
+    let new = write_spec(&dir, "new.json", &new);
+    let report = stdout(&[&old, &new]);
+    assert!(!report.contains('\r'), "{report:?}");
+    for cell in [
+        "| none → ``` a`b``c\\|d<br/>e<br/>f ``` (`` `s` ``) |",
+        "| `` p`q<br/>r `` (query), optional |",
+    ] {
+        assert!(report.contains(cell), "{cell}\n{report}");
+    }
+}
+
+/// `--include-auth` shows a scheme as it always did, and a reference to one
+/// with the nearest description.
+#[test]
+fn authentication_lines_of_references_and_scalars() {
+    let dir = tempfile::tempdir().unwrap();
+    let long = "d".repeat(300);
+    let path = dir.path().join("spec.yaml");
+    fs::write(
+        &path,
+        format!(
+            "openapi: 3.1.0
+info: {{title: T, version: '1'}}
+components:
+  securitySchemes:
+    number: {{type: apiKey, in: header, name: 1, description: 5}}
+    target: {{type: http, scheme: bearer, description: theirs}}
+    plain: {{$ref: '#/components/securitySchemes/target'}}
+    own: {{$ref: '#/components/securitySchemes/target', description: mine}}
+    through: {{$ref: '#/components/securitySchemes/own'}}
+    long: {{type: mutualTLS, description: {long}}}
+    short: {{$ref: '#/components/securitySchemes/long'}}
+    nowhere: {{$ref: '#/components/securitySchemes/gone', description: lost}}
+    round: {{$ref: '#/components/securitySchemes/round'}}
+paths:
+  /x: {{get: {{responses: {{'200': {{description: ok}}}}}}}}
+"
+        ),
+    )
+    .unwrap();
+    let output = vimanam()
+        .args([path.to_str().unwrap(), "--include-auth", "--no-report"])
+        .output()
+        .unwrap();
+    let text = String::from_utf8(output.stdout).unwrap();
+    for line in [
+        "* **number**: 5 (apiKey)\n",
+        "* **target**: theirs (http)\n",
+        "* **plain**: theirs (http)\n",
+        "* **own**: mine (http)\n",
+        "* **through**: mine (http)\n",
+        &format!("* **long**: {long} (mutualTLS)\n"),
+        &format!("* **short**: {}… (mutualTLS)\n", "d".repeat(200)),
+        "* **nowhere**: lost (unknown)\n",
+        "* **round**:  (unknown)\n",
+    ] {
+        assert!(text.contains(line), "{line}\n{text}");
+    }
+}
+
+/// Each reference is followed once. Followed one by one, chains and circles of
+/// this length take minutes.
+#[test]
+fn long_reference_chains_are_followed_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let count = 30_000;
+    let side = |last: Value, place: &str| {
+        let mut schemes: serde_json::Map<String, Value> = (0..count)
+            .map(|i| {
+                let next = format!("#/components/securitySchemes/s{}", i + 1);
+                (format!("s{i}"), json!({"$ref": next}))
+            })
+            .collect();
+        schemes.insert(format!("s{count}"), last);
+        schemes.insert(
+            "key".into(),
+            json!({"type": "apiKey", "in": place, "name": "K"}),
+        );
+        one_operation(schemes.into(), json!([{"s0": [], "key": []}]))
+    };
+    let key = |place: &str| json!({"type": "apiKey", "in": place, "name": "K"});
+    let old = write_spec(&dir, "old.json", &side(key("header"), "header"));
+    let new = write_spec(&dir, "new.json", &side(key("query"), "header"));
+    assert_eq!(verdicts(&changes(&[&old, &new])), [("/x", "breaking")]);
+    let circle = json!({"$ref": "#/components/securitySchemes/s0"});
+    let old = write_spec(&dir, "old.json", &side(circle.clone(), "header"));
+    let new = write_spec(&dir, "new.json", &side(circle, "query"));
+    assert_eq!(verdicts(&changes(&[&old, &new])), [("/x", "breaking")]);
 }

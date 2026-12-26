@@ -34,12 +34,14 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+use std::borrow::Cow;
 use std::fmt::Write as _;
 
 use crate::diff::{
-    Change, ChangeKind, ComponentRef, Deltas, FailClosed, Location, Severity, SpecDiff,
-    UseLocation, ValueChange, ValueChangeKind, locate, severity,
+    Change, ChangeKind, ComponentRef, Deltas, FailClosed, Location, SecuritySchemeUse, Severity,
+    SpecDiff, UseLocation, ValueChange, ValueChangeKind, locate, severity,
 };
+use crate::models::SecurityRequirement;
 use crate::report::EndpointRef;
 use crate::utils::decode_json_pointer_token;
 
@@ -613,6 +615,87 @@ fn with_fail_closed(
     entries
 }
 
+/// Longest text of a security requirement or definition that a record repeats
+/// in full, in characters.
+const MAX_SECURITY_TEXT: usize = 200;
+
+/// Most bytes of JSON that a record repeats of either requirement, or of
+/// the schemes. A document-level change has one record per operation.
+const MAX_SECURITY_JSON: usize = 2_048;
+
+/// `text`, or its start, length and SHA-256 when it is long. No two texts share
+/// a form: a shortened one is longer than any text that is kept.
+pub(super) fn bounded(text: &str) -> Cow<'_, str> {
+    match text.char_indices().nth(MAX_SECURITY_TEXT) {
+        None => Cow::Borrowed(text),
+        Some((end, _)) => Cow::Owned(format!(
+            "{}… ({} characters, sha256 {})",
+            &text[..end],
+            text.chars().count(),
+            sha256_hex(text.as_bytes())
+        )),
+    }
+}
+
+/// The details of a [`super::SecurityChange`]. Everything its verdict depends
+/// on is here, so one ID never stands for two verdicts: `schemes` lists the
+/// unchanged ones too, and what the whole document says about a rename.
+/// `before`, `after` and `schemes` are each a list, or its length and SHA-256
+/// when it is long.
+pub(super) fn security_details(
+    old: &[SecurityRequirement],
+    new: &[SecurityRequirement],
+    schemes: &[SecuritySchemeUse],
+) -> serde_json::Map<String, Value> {
+    use serde_json::json;
+
+    let requirement = |alternatives: &[SecurityRequirement]| {
+        alternatives
+            .iter()
+            .map(|alternative| {
+                alternative
+                    .iter()
+                    .map(|(name, scopes)| {
+                        let scopes: Vec<_> = scopes.iter().map(|scope| bounded(scope)).collect();
+                        (bounded(name).into_owned(), json!(scopes))
+                    })
+                    .collect()
+            })
+            .collect()
+    };
+    let schemes = schemes
+        .iter()
+        .map(|scheme| {
+            let mut entries = vec![("name", json!(bounded(&scheme.name)))];
+            entries.extend(scheme.old.iter().map(|old| ("before", (**old).clone())));
+            entries.extend(scheme.new.iter().map(|new| ("after", (**new).clone())));
+            if let Some(from) = &scheme.renamed_from {
+                entries.push(("renamed_from", json!(bounded(from))));
+            }
+            if scheme.perhaps_renamed {
+                entries.push(("perhaps_renamed", json!(true)));
+            }
+            json!(details(entries))
+        })
+        .collect();
+    let limited = |items: Vec<Value>| {
+        let count = items.len();
+        let items = Value::Array(items);
+        let text = canonical_json(&items);
+        if text.len() <= MAX_SECURITY_JSON {
+            items
+        } else {
+            json!({"count": count, "sha256": sha256_hex(text.as_bytes())})
+        }
+    };
+    details(vec![
+        ("before", limited(requirement(old))),
+        ("after", limited(requirement(new))),
+        ("schemes", limited(schemes)),
+    ])
+    .0
+}
+
 /// Maps a [`ChangeKind`] to its contract `(kind, details)` pair. One arm per
 /// variant, so adding a variant fails to compile here instead of silently
 /// missing from the JSON contract. A shared-component change maps to the
@@ -717,34 +800,17 @@ pub(crate) fn json_kind_and_details(kind: &ChangeKind) -> (JsonChangeKind, JsonD
             JsonChangeKind::DeprecatedChanged,
             details(vec![("now", json!(now))]),
         ),
-        // Everything the verdict depends on is here, so one ID never stands
-        // for two verdicts: `schemes` lists the unchanged ones too.
-        ChangeKind::SecurityChanged {
-            old,
-            new,
-            schemes,
-            inherited,
-            old_callers: _,
-            new_callers: _,
-        } => {
-            let schemes: Vec<Value> = schemes
-                .iter()
-                .map(|scheme| {
-                    let mut entries = vec![("name", json!(scheme.name))];
-                    entries.extend(scheme.old.iter().map(|old| ("before", old.clone())));
-                    entries.extend(scheme.new.iter().map(|new| ("after", new.clone())));
-                    json!(details(entries))
-                })
-                .collect();
-            let mut entries = vec![
-                ("before", json!(old)),
-                ("after", json!(new)),
-                ("schemes", schemes.into()),
-            ];
+        ChangeKind::SecurityChanged { change, inherited } => {
+            let mut details = JsonDetails(change.details.clone());
             if *inherited {
-                entries.push(("inherited", json!(true)));
+                details.0.insert("inherited".into(), json!(true));
             }
-            (JsonChangeKind::SecurityChanged, details(entries))
+            if let Some(reason) = super::fail_closed_of(kind) {
+                details
+                    .0
+                    .insert("fail_closed".into(), json!(reason.as_str()));
+            }
+            (JsonChangeKind::SecurityChanged, details)
         }
         ChangeKind::RequestSchemaChanged {
             media_type,

@@ -235,11 +235,7 @@ fn structural(input: &Value) -> ChangeKind {
                 other => panic!("unknown acceptance {other}"),
             };
             ChangeKind::SecurityChanged {
-                old: Vec::new(),
-                new: Vec::new(),
-                schemes: Vec::new(),
-                old_callers: acceptance(1),
-                new_callers: acceptance(2),
+                change: super::security::SecurityChange::rated(acceptance(1), acceptance(2)),
                 inherited: flag(3),
             }
         }
@@ -250,7 +246,10 @@ fn structural(input: &Value) -> ChangeKind {
 /// The document one side of a `Security.json` case stands for: an operation
 /// without anything but its `security`.
 #[cfg(feature = "openapi")]
-fn security_document(surface: OperationSurface, side: &Value) -> crate::ApiDocumentation {
+pub(super) fn security_document(
+    surface: OperationSurface,
+    side: &Value,
+) -> crate::ApiDocumentation {
     let mut operation = json!({"responses": {}});
     let mut spec = json!({
         "openapi": "3.1.0",
@@ -270,7 +269,7 @@ fn security_document(surface: OperationSurface, side: &Value) -> crate::ApiDocum
     crate::parse_openapi_bytes(&serde_json::to_vec(&spec).unwrap(), "json", None).unwrap()
 }
 
-fn surface(name: &Value) -> OperationSurface {
+pub(super) fn surface(name: &Value) -> OperationSurface {
     match name.as_str().expect("surface") {
         "path" => OperationSurface::Path,
         "webhook" => OperationSurface::Webhook,

@@ -43,13 +43,21 @@ use crate::models::OperationSurface;
 /// | scheme, scope or 3.1 role added to an alternative, unless another one asks for no more | Breaking |
 /// | `security` removed or emptied, alternative added, scheme or scope dropped | Non-breaking |
 /// | alternatives, schemes or scopes reordered or repeated; alternative that asks for more than another one | not reported |
+/// | another scheme in place of one, though its definition is the same | Breaking |
+/// | scheme renamed with another definition (URL, `bearerFormat`, ...), or with one that is not complete | Breaking |
+/// | several schemes with one definition renamed, merged or split at once | Review |
 /// | scheme with another `type`; API key with another `in` or `name`; HTTP authentication with another `scheme` | Breaking |
 /// | OAuth 2.0 flow removed or replaced by another | Breaking |
 /// | OAuth 2.0 flow added | Non-breaking |
 /// | authorization, device authorization or token URL of a flow changed; refresh URL changed or removed; `openIdConnectUrl` changed | Review |
 /// | refresh URL added | Non-breaking |
 /// | scheme of the same name declared or fully defined on one side only | Review |
-/// | scheme renamed with the same definition; `description`, `bearerFormat`, `x-*` or a flow's list of scopes changed; Swagger 2 `basic` and flow names written the OpenAPI 3 way | not reported |
+/// | scheme renamed; `description`, `bearerFormat`, `x-*` or a flow's list of scopes changed; Swagger 2 `basic` and flow names written the OpenAPI 3 way | not reported |
+/// | any difference where a side has more than 512 schemes and scopes, unless the other one asks for nothing | Breaking (fails closed) |
+///
+/// A scheme is known by its name. It was renamed when the old name is declared
+/// in the old document only and the new one in the new document only, both
+/// with the same complete definition, and no other name on either side fits.
 ///
 /// These rows apply per alternative and compose: a change that leaves some
 /// caller without an alternative is Breaking whatever else it adds. A URL
@@ -228,14 +236,9 @@ pub(crate) fn severity_on(surface: OperationSurface, change: &Change) -> Severit
         } => Severity::NonBreaking,
         ChangeKind::OperationIdChanged { .. } => Severity::Breaking,
         ChangeKind::DeprecatedChanged { .. } => Severity::NonBreaking,
-        ChangeKind::SecurityChanged {
-            old_callers,
-            new_callers,
-            inherited,
-            ..
-        } => match surface {
-            OperationSurface::Path => security_severity(*old_callers),
-            OperationSurface::Webhook => match security_severity(*new_callers) {
+        ChangeKind::SecurityChanged { change, inherited } => match surface {
+            OperationSurface::Path => security_severity(change.old_callers),
+            OperationSurface::Webhook => match security_severity(change.new_callers) {
                 Severity::Breaking if *inherited => Severity::Review,
                 severity => severity,
             },

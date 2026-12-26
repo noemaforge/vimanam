@@ -566,7 +566,8 @@ verdicts stand. `closed` is set (`diff::FailClosed`) for a change
   expansion budget or the chain cap (#187): compared as written, its
   `$ref` added or removed is never a silent pass.
 The retarget record of a pair is never inside either and is not passed
-through this. -/
+through this. A security requirement past the comparison limit fails closed
+another way: it is `refused` in both directions (`securitySeverity`). -/
 def failClosed (closed : Bool) (s : Severity) : Severity :=
   if closed && s == .review then .breaking else s
 

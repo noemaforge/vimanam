@@ -320,26 +320,399 @@ fn scheme_rows() {
     }
 }
 
+fn bearer() -> Value {
+    json!({"type": "http", "scheme": "bearer"})
+}
+
+/// A document that declares `names`, each with `definition`.
+fn named(names: &[&str], definition: &Value, security: Value) -> Value {
+    let schemes: serde_json::Map<String, Value> = names
+        .iter()
+        .map(|name| (name.to_string(), definition.clone()))
+        .collect();
+    document(schemes.into(), json!(null), security)
+}
+
+/// OpenAI's `ApiKeyAuth` and `AdminApiKeyAuth` are both bearer tokens, for two
+/// audiences. While both are declared, they are two schemes.
 #[test]
-fn schemes_are_compared_by_definition_not_by_name() {
-    let key = json!({"type": "apiKey", "in": "header", "name": "K"});
-    let oauth = |url: &str| json!({"type": "oauth2", "flows": {"password": {"tokenUrl": url, "scopes": {}}}});
-    let side = |name: &str, definition: &Value| {
-        document(json!({name: definition}), json!(null), json!([{name: []}]))
-    };
-    assert_eq!(verdict(&side("a", &key), &side("b", &key)), None);
-    // Two names with two providers are two providers.
-    assert_eq!(
-        verdict(&side("a", &oauth("t")), &side("b", &oauth("u"))),
-        BREAKING
-    );
+fn two_names_with_one_definition_are_two_schemes() {
+    let names = ["ApiKeyAuth", "AdminApiKeyAuth"];
+    for (row, old, new, forward, back) in [
+        (
+            "another audience",
+            json!([{"ApiKeyAuth": []}]),
+            json!([{"AdminApiKeyAuth": []}]),
+            BREAKING,
+            BREAKING,
+        ),
+        (
+            "both needed",
+            json!([{"ApiKeyAuth": []}]),
+            json!([{"ApiKeyAuth": [], "AdminApiKeyAuth": []}]),
+            BREAKING,
+            NON_BREAKING,
+        ),
+        (
+            "one audience shut out",
+            json!([{"ApiKeyAuth": []}, {"AdminApiKeyAuth": []}]),
+            json!([{"AdminApiKeyAuth": []}]),
+            BREAKING,
+            NON_BREAKING,
+        ),
+        (
+            "order",
+            json!([{"ApiKeyAuth": []}, {"AdminApiKeyAuth": []}]),
+            json!([{"AdminApiKeyAuth": []}, {"ApiKeyAuth": []}]),
+            None,
+            None,
+        ),
+    ] {
+        let side = |security: &Value| named(&names, &bearer(), security.clone());
+        assert_eq!(verdict(&side(&old), &side(&new)), forward, "{row}");
+        assert_eq!(verdict(&side(&new), &side(&old)), back, "{row}, back");
+    }
+    // The scheme that is no longer accepted is not declared any more either.
+    // The other one was there before, so it is not its new name.
+    let old = named(&names, &bearer(), json!([{"ApiKeyAuth": []}]));
+    let new = named(&names[1..], &bearer(), json!([{"AdminApiKeyAuth": []}]));
+    assert_eq!(verdict(&old, &new), BREAKING);
+    assert_eq!(verdict(&new, &old), BREAKING);
+}
+
+/// (row, old names and requirement, new names and requirement, verdict, verdict
+/// the other way), all names with one definition.
+#[test]
+fn rename_rows() {
+    // authentik declares three bearer schemes.
+    let three = ["authentik", "authentik_basic", "authentik_ro"];
+    for (row, (old_names, old), (new_names, new), forward, back) in [
+        (
+            "renamed, beside others that stay",
+            (&three[..], json!([{"authentik": []}])),
+            (
+                &["token", "authentik_basic", "authentik_ro"][..],
+                json!([{"token": []}]),
+            ),
+            None,
+            None,
+        ),
+        (
+            "renamed, in an alternative with another scheme of the definition",
+            (
+                &three[..2],
+                json!([{"authentik": [], "authentik_basic": []}]),
+            ),
+            (
+                &["token", "authentik_basic"][..],
+                json!([{"token": [], "authentik_basic": []}]),
+            ),
+            None,
+            None,
+        ),
+        (
+            "renamed, with a role added",
+            (&["a"][..], json!([{"a": []}])),
+            (&["b"][..], json!([{"b": ["admin"]}])),
+            BREAKING,
+            NON_BREAKING,
+        ),
+        (
+            "renamed elsewhere, dropped here",
+            (&["a", "k"][..], json!([{"a": []}, {"k": []}])),
+            (&["b", "k"][..], json!([{"k": []}])),
+            BREAKING,
+            NON_BREAKING,
+        ),
+        (
+            "renamed elsewhere, security removed here",
+            (&["a"][..], json!([{"a": []}])),
+            (&["b"][..], json!([])),
+            NON_BREAKING,
+            BREAKING,
+        ),
+        (
+            "two renamed at once",
+            (&["a", "b"][..], json!([{"a": []}])),
+            (&["c", "d"][..], json!([{"c": []}])),
+            REVIEW,
+            REVIEW,
+        ),
+        (
+            "merged",
+            (&["a", "b"][..], json!([{"a": []}])),
+            (&["c"][..], json!([{"c": []}])),
+            REVIEW,
+            REVIEW,
+        ),
+        (
+            "merged where both were accepted",
+            (&["a", "b"][..], json!([{"a": []}, {"b": []}])),
+            (&["c"][..], json!([{"c": []}])),
+            REVIEW,
+            REVIEW,
+        ),
+        (
+            "merged where both were needed",
+            (&["a", "b"][..], json!([{"a": [], "b": []}])),
+            (&["c"][..], json!([{"c": []}])),
+            REVIEW,
+            REVIEW,
+        ),
+        (
+            "merged, with a role added",
+            (&["a", "b"][..], json!([{"a": []}])),
+            (&["c"][..], json!([{"c": ["admin"]}])),
+            BREAKING,
+            REVIEW,
+        ),
+        (
+            "one stays and one goes: the one that stays is not its new name",
+            (&["a", "b"][..], json!([{"a": []}])),
+            (&["b", "c", "d"][..], json!([{"b": []}])),
+            BREAKING,
+            BREAKING,
+        ),
+        (
+            "nothing renamed is used here",
+            (&["a", "b", "k"][..], json!([{"k": []}])),
+            (&["c", "k"][..], json!([{"k": []}])),
+            None,
+            None,
+        ),
+    ] {
+        for definition in [
+            bearer(),
+            json!({"type": "apiKey", "in": "header", "name": "K"}),
+            json!({"type": "mutualTLS"}),
+            json!({"type": "openIdConnect", "openIdConnectUrl": "u"}),
+            json!({"type": "oauth2", "flows": {"password": {"tokenUrl": "t", "scopes": {}}}}),
+            json!({"type": "oauth2", "flows": {
+                "password": {"tokenUrl": "t", "scopes": {}},
+                "clientCredentials": {"tokenUrl": "t", "scopes": {}}
+            }}),
+        ] {
+            let old = named(old_names, &definition, old.clone());
+            let new = named(new_names, &definition, new.clone());
+            assert_eq!(verdict(&old, &new), forward, "{row}: {definition}");
+            assert_eq!(verdict(&new, &old), back, "{row}, back: {definition}");
+        }
+    }
+}
+
+/// A new name with anything else that is new, or with a definition that leaves
+/// something open, is another scheme.
+#[test]
+fn a_rename_needs_two_equal_and_complete_definitions() {
+    let flow = |flow: &str, urls: Value| json!({"type": "oauth2", "flows": {flow: urls}});
+    let format = |format: &str| json!({"type": "http", "scheme": "bearer", "bearerFormat": format});
+    let side = |name: &str, definition: &Value| named(&[name], definition, json!([{name: []}]));
+    for (row, old, new, expected) in [
+        ("same", bearer(), bearer(), None),
+        (
+            "written another way",
+            json!({"type": "http", "scheme": "Bearer", "description": "a", "x-a": 1}),
+            bearer(),
+            None,
+        ),
+        (
+            "with another URL",
+            flow("password", json!({"tokenUrl": "a"})),
+            flow("password", json!({"tokenUrl": "b"})),
+            BREAKING,
+        ),
+        (
+            "with a refresh URL",
+            flow("password", json!({"tokenUrl": "a"})),
+            flow("password", json!({"tokenUrl": "a", "refreshUrl": "r"})),
+            BREAKING,
+        ),
+        (
+            "with another bearerFormat",
+            format("JWT"),
+            format("opaque"),
+            BREAKING,
+        ),
+        (
+            "with a bearerFormat on one side",
+            format("JWT"),
+            bearer(),
+            BREAKING,
+        ),
+        (
+            "with the same bearerFormat",
+            format("JWT"),
+            format("JWT"),
+            None,
+        ),
+        (
+            "not understood",
+            json!({"type": "custom"}),
+            json!({"type": "custom"}),
+            BREAKING,
+        ),
+        ("no definition", json!({}), json!({}), BREAKING),
+        (
+            "incomplete API key",
+            json!({"type": "apiKey", "in": "header"}),
+            json!({"type": "apiKey", "in": "header"}),
+            BREAKING,
+        ),
+        (
+            "flow without its URL",
+            flow("clientCredentials", json!({"scopes": {}})),
+            flow("clientCredentials", json!({"scopes": {}})),
+            BREAKING,
+        ),
+        (
+            "flow without one of its URLs",
+            flow("authorizationCode", json!({"tokenUrl": "t"})),
+            flow("authorizationCode", json!({"tokenUrl": "t"})),
+            BREAKING,
+        ),
+        (
+            "flow with both",
+            flow(
+                "authorizationCode",
+                json!({"tokenUrl": "t", "authorizationUrl": "a"}),
+            ),
+            flow(
+                "authorizationCode",
+                json!({"tokenUrl": "t", "authorizationUrl": "a"}),
+            ),
+            None,
+        ),
+    ] {
+        assert_eq!(
+            verdict(&side("a", &old), &side("b", &new)),
+            expected,
+            "{row}"
+        );
+    }
 
     // Undeclared: the name is all there is.
     let undeclared = |name: &str| document(json!({}), json!(null), json!([{name: []}]));
+    let key = json!({"type": "apiKey", "in": "header", "name": "K"});
     assert_eq!(verdict(&undeclared("a"), &undeclared("a")), None);
+    // An empty definition says no more than none.
+    assert_eq!(verdict(&undeclared("a"), &side("a", &json!({}))), None);
     assert_eq!(verdict(&undeclared("a"), &undeclared("b")), BREAKING);
     assert_eq!(verdict(&undeclared("a"), &side("a", &key)), REVIEW);
     assert_eq!(verdict(&side("a", &key), &undeclared("a")), REVIEW);
+    assert_eq!(verdict(&side("a", &key), &undeclared("b")), BREAKING);
+
+    // `b` is the new name of `a`, and also a name that the old document used
+    // without declaring it.
+    let old = named(&["a"], &key, json!([{"b": []}]));
+    let new = named(&["b"], &key, json!([{"b": []}]));
+    assert_eq!(verdict(&old, &new), REVIEW);
+}
+
+fn details(old: &Value, new: &Value) -> Value {
+    let changes = changes(old, new);
+    assert_eq!(changes.len(), 1, "{changes:?}");
+    json!(super::json::json_kind_and_details(&changes[0].kind).1)
+}
+
+/// The same edit of an operation is worse in one document than in another one:
+/// the details, and with them the ID, have to say so.
+#[test]
+fn details_tell_apart_what_the_rest_of_the_document_decides() {
+    let old = named(&["a"], &bearer(), json!([{"a": ["r", "w"]}]));
+    let security = json!([{"b": ["r"]}]);
+    let renamed = named(&["b"], &bearer(), security.clone());
+    let kept = named(&["a", "b"], &bearer(), security.clone());
+    let split = named(&["b", "c"], &bearer(), security);
+    assert_eq!(verdict(&old, &renamed), NON_BREAKING);
+    assert_eq!(verdict(&old, &kept), BREAKING);
+    assert_eq!(verdict(&old, &split), REVIEW);
+    let schemes = |new: &Value| details(&old, new)["schemes"].clone();
+    let definition = bearer();
+    assert_eq!(
+        schemes(&renamed),
+        json!([
+            {"name": "a", "before": definition},
+            {"name": "b", "after": definition, "renamed_from": "a"}
+        ])
+    );
+    assert_eq!(
+        schemes(&kept),
+        json!([
+            {"name": "a", "before": definition},
+            {"name": "b", "after": definition}
+        ])
+    );
+    assert_eq!(
+        schemes(&split),
+        json!([
+            {"name": "a", "before": definition, "perhaps_renamed": true},
+            {"name": "b", "after": definition, "perhaps_renamed": true}
+        ])
+    );
+
+    // A rename that has no part in the change is not in its details.
+    let dropped = named(&["b"], &bearer(), json!([]));
+    assert_eq!(
+        details(&old, &dropped)["schemes"],
+        json!([{"name": "a", "before": definition}])
+    );
+
+    // Nor is one of a scheme that the old requirement does not use.
+    let other = json!({"type": "mutualTLS"});
+    let side = |name: &str, security: Value| {
+        document(json!({name: bearer(), "k": other}), json!(null), security)
+    };
+    assert_eq!(
+        details(
+            &side("a", json!([{"k": []}])),
+            &side("b", json!([{"b": []}]))
+        )["schemes"],
+        json!([{"name": "b", "after": definition}, {"name": "k", "before": other}])
+    );
+
+    // Two groups were renamed. Which one a scheme belongs to is in its
+    // definition.
+    let formats = |names: [&str; 4], security: Value| {
+        let format =
+            |format: &str| json!({"type": "http", "scheme": "bearer", "bearerFormat": format});
+        let schemes = json!({
+            names[0]: format("1"), names[1]: format("1"),
+            names[2]: format("2"), names[3]: format("2")
+        });
+        document(schemes, json!(null), security)
+    };
+    let old = formats(["a", "b", "c", "d"], json!([{"a": ["x"]}, {"c": ["y"]}]));
+    let security = json!([{"e": ["x"]}, {"g": ["y"]}]);
+    let straight = formats(["e", "f", "g", "h"], security.clone());
+    let crossed = formats(["g", "h", "e", "f"], security);
+    assert_eq!(verdict(&old, &straight), REVIEW);
+    assert_eq!(verdict(&old, &crossed), BREAKING);
+    assert_ne!(details(&old, &straight), details(&old, &crossed));
+}
+
+/// Over all the documents of the oracle: one set of details has one verdict, so
+/// that an accepted ID never stands for a worse change.
+#[test]
+fn details_decide_the_verdict() {
+    let vectors: Value =
+        serde_json::from_str(include_str!("../../formal/oracle/Security.json")).unwrap();
+    let mut verdicts = std::collections::HashMap::new();
+    let mut seen = 0;
+    for case in vectors["functions"][0]["cases"].as_array().unwrap() {
+        let input = &case["input"];
+        let surface = super::formal_oracle::surface(&input[0]);
+        let [old, new] =
+            [1, 2].map(|side| super::formal_oracle::security_document(surface, &input[side]));
+        for change in diff(&old, &new).changes {
+            let details = super::json::json_kind_and_details(&change.kind).1;
+            let key = (surface, super::json::canonical_json(&json!(details)));
+            let level = severity(&change);
+            seen += 1;
+            let first = verdicts.entry(key).or_insert(level);
+            assert_eq!(*first, level, "{input}");
+        }
+    }
+    assert!(seen > 1_500 && verdicts.len() < seen, "{seen}");
 }
 
 #[test]
@@ -448,6 +821,15 @@ fn webhook_rows() {
     ] {
         assert_eq!(verdict(&old, &new), expected, "{row}");
     }
+
+    // The same two requirements, inherited (Review) and its own (Breaking).
+    let more = json!([{"key": []}, {"user": []}]);
+    let inherited = details(&inherits(key.clone()), &inherits(more.clone()));
+    let mut its_own = details(&own(key), &own(more));
+    assert_eq!(inherited["inherited"], true);
+    assert_ne!(inherited, its_own);
+    its_own["inherited"] = json!(true);
+    assert_eq!(inherited, its_own);
 }
 
 #[test]
@@ -491,41 +873,222 @@ fn swagger_2_definitions_read_like_openapi_3() {
     assert_eq!(verdict(&key("header"), &key("query")), BREAKING);
 }
 
-/// Past the limit nothing is compared, and a difference is refused both ways.
-#[test]
-fn requirements_past_the_limit_fail_closed() {
-    // Ten schemes of three flows each: 59,049 combinations.
+/// Ten schemes of three flows each: 59,049 combinations.
+fn many_flows() -> (Value, Value) {
     let flow = json!({"tokenUrl": "t", "scopes": {}});
+    let flows = json!({"password": flow, "clientCredentials": flow, "implicit": flow});
     let names: Vec<String> = (0..10).map(|i| format!("s{i}")).collect();
     let schemes: serde_json::Map<String, Value> = names
         .iter()
-        .map(|name| {
-            let flows =
-                json!({"password": flow, "clientCredentials": flow, "deviceAuthorization": flow});
-            (name.clone(), json!({"type": "oauth2", "flows": flows}))
-        })
+        .map(|name| (name.clone(), json!({"type": "oauth2", "flows": flows})))
         .collect();
     let all: serde_json::Map<String, Value> =
         names.iter().map(|name| (name.clone(), json!([]))).collect();
-    let old = document(
-        json!(schemes),
-        json!(null),
-        json!([all.clone(), {"s0": ["r"]}]),
-    );
-    let new = document(json!(schemes), json!(null), json!([all]));
+    (schemes.into(), all.into())
+}
+
+/// Past the limit nothing is compared, and a difference is refused both ways.
+#[test]
+fn requirements_past_the_limit_fail_closed() {
+    let (schemes, all) = many_flows();
+    let side = |security: Value| document(schemes.clone(), json!(null), security);
+    let old = side(json!([all, {"s0": ["r"]}]));
+    let new = side(json!([all]));
     assert_eq!(verdict(&old, &old), None);
     let found = changes(&new, &old);
-    let ChangeKind::SecurityChanged {
-        old_callers,
-        new_callers,
-        ..
-    } = &found[0].kind
-    else {
+    let ChangeKind::SecurityChanged { change, .. } = &found[0].kind else {
         panic!("{found:?}");
     };
+    assert!(change.limited);
     assert_eq!(
-        (*old_callers, *new_callers),
+        (change.old_callers, change.new_callers),
         (Acceptance::Refused, Acceptance::Refused)
     );
     assert_eq!(severity(&found[0]), Severity::Breaking);
+    assert_eq!(details(&new, &old)["fail_closed"], "requirement_limit");
+
+    // The worst verdict of a webhook that inherits the requirement.
+    let inherits = |security: Value| webhook(document(schemes.clone(), security, json!(null)));
+    let (many, more) = (json!([all]), json!([all, {"s0": ["r"]}]));
+    let (many, more) = (inherits(many), inherits(more));
+    assert_eq!(verdict(&many, &more), REVIEW);
+    assert_eq!(details(&many, &more)["fail_closed"], "requirement_limit");
+
+    // Nothing has to be compared when one side asks for nothing.
+    let none = side(json!([]));
+    assert_eq!(verdict(&old, &none), NON_BREAKING);
+    assert_eq!(verdict(&none, &old), BREAKING);
+    assert_eq!(details(&old, &none).get("fail_closed"), None);
+    assert_eq!(details(&none, &old).get("fail_closed"), None);
+    assert_eq!(
+        verdict(&webhook(old.clone()), &webhook(none.clone())),
+        BREAKING
+    );
+    assert_eq!(verdict(&webhook(none), &webhook(old)), NON_BREAKING);
+}
+
+#[test]
+fn the_limit_is_512_schemes_and_scopes() {
+    // One scheme and one scope each, and one more scheme.
+    let side = |alternatives: usize, more: bool| {
+        let mut security: Vec<Value> = (0..alternatives)
+            .map(|i| json!({"oauth": [format!("s{i}")]}))
+            .collect();
+        security.extend(more.then(|| json!({"key": []})));
+        document(schemes(), json!(null), security.into())
+    };
+    let limited = |old: &Value, new: &Value| details(old, new).get("fail_closed").is_some();
+    let (below, at, past) = (side(255, false), side(256, false), side(256, true));
+    assert_eq!(verdict(&below, &at), NON_BREAKING);
+    assert!(!limited(&below, &at) && !limited(&at, &below));
+    assert_eq!(verdict(&at, &past), BREAKING);
+    assert!(limited(&at, &past) && limited(&past, &at));
+}
+
+/// What a document repeats is kept once, however many operations inherit it and
+/// however many references name it.
+#[test]
+fn shared_requirements_and_definitions_are_kept_once() {
+    let side = |url: &str| {
+        let mut schemes = serde_json::Map::new();
+        schemes.insert(
+            "big".into(),
+            json!({"type": "openIdConnect", "openIdConnectUrl": format!("{}{url}", "u".repeat(40_000))}),
+        );
+        let names: Vec<String> = (0..200).map(|i| format!("s{i}")).collect();
+        for name in &names {
+            schemes.insert(
+                name.clone(),
+                json!({"$ref": "#/components/securitySchemes/big"}),
+            );
+        }
+        let security: Vec<Value> = names.iter().map(|name| json!({name: []})).collect();
+        let mut spec = document(schemes.into(), security.into(), json!(null));
+        spec["paths"]["/y"] = spec["paths"]["/x"].clone();
+        let own = json!([{"s1": []}, {"s2": []}]);
+        spec["paths"]["/z"] = json!({"get": {"security": own, "responses": {}}});
+        spec["paths"]["/zz"] = spec["paths"]["/z"].clone();
+        spec
+    };
+    let (old, new) = (side("a"), side("b"));
+    let parsed = crate::parse_openapi_bytes(&serde_json::to_vec(&old).unwrap(), "json", None);
+    let definitions = parsed.unwrap().security_definitions;
+    assert!(
+        definitions
+            .values()
+            .all(|definition| std::sync::Arc::ptr_eq(definition, &definitions["big"]))
+    );
+
+    let found = changes(&old, &new);
+    let shared: Vec<_> = found
+        .iter()
+        .map(|change| match &change.kind {
+            ChangeKind::SecurityChanged { change, .. } => change,
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(shared.len(), 4);
+    assert!(std::sync::Arc::ptr_eq(shared[0], shared[1]));
+    assert!(std::sync::Arc::ptr_eq(shared[2], shared[3]));
+    let definition = |scheme: usize| shared[0].schemes[scheme].old.as_ref().unwrap();
+    assert!(std::sync::Arc::ptr_eq(definition(0), definition(199)));
+
+    let text = |change: &super::Change| {
+        json!(super::json::json_kind_and_details(&change.kind).1).to_string()
+    };
+    assert!(text(&found[0]).len() < 7_000, "{}", text(&found[0]).len());
+    assert!(text(&found[0]).contains(r#""schemes":{"count":200,"sha256":""#));
+    let own = text(&found[2]);
+    assert!(own.len() < 3_000, "{}", own.len());
+    assert!(own.contains("uuu… (40001 characters, sha256 "), "{own}");
+}
+
+/// However a requirement is written, a change of it has the same details.
+#[test]
+fn details_hold_the_normalized_requirement() {
+    let side = |security: Value| document(schemes(), json!(null), security);
+    let new = side(json!([]));
+    let short = details(&side(json!([{"key": []}, {"oauth": ["r", "w"]}])), &new);
+    let long = json!([
+        {"oauth": ["w", "r", "w"]}, {"oauth": ["r", "w", "x"]}, {"key": []},
+        {"key": ["r"]}, {"key": [], "basic": []}, {"key": []}
+    ]);
+    assert_eq!(details(&side(long), &new), short);
+    assert_eq!(short["before"], json!([{"key": []}, {"oauth": ["r", "w"]}]));
+}
+
+/// A shortened text or list still tells two values apart.
+#[test]
+fn long_details_are_shortened_without_collisions() {
+    let long = "s".repeat(5_000);
+    let side = |scopes: Vec<String>| document(schemes(), json!(null), json!([{"oauth": scopes}]));
+    let open = document(schemes(), json!(null), json!([]));
+    let one = details(&open, &side(vec![format!("{long}a")]));
+    let other = details(&open, &side(vec![format!("{long}b")]));
+    assert_ne!(one, other);
+    let scope = one["after"][0]["oauth"][0].as_str().unwrap().to_string();
+    assert!(scope.starts_with("sss") && scope.contains("… (5001 characters, sha256 "));
+    let whole = "ä".repeat(200);
+    let kept = details(&open, &side(vec![whole.clone()]));
+    assert_eq!(kept["after"][0]["oauth"][0], whole);
+    let cut = details(&open, &side(vec![format!("{whole}b")]));
+    let cut = cut["after"][0]["oauth"][0].as_str().unwrap().to_string();
+    assert!(
+        cut.starts_with(&format!("{whole}… (201 characters, sha256 ")),
+        "{cut}"
+    );
+    // A scope that is written like a shortened one is not that one.
+    assert_ne!(one, details(&open, &side(vec![scope])));
+
+    let many = |last: &str| {
+        let mut scopes: Vec<String> = (0..400).map(|i| format!("scope{i}")).collect();
+        scopes.push(last.into());
+        details(&open, &side(scopes))
+    };
+    assert_ne!(many("x")["after"], many("y")["after"]);
+    assert_eq!(many("x")["after"]["count"], 1);
+    assert_eq!(many("x")["before"], json!([]));
+}
+
+/// YAML reads an unquoted value as a number or a boolean.
+#[test]
+fn scalars_count_as_their_text() {
+    let key = |name: Value| {
+        let schemes = json!({"s": {"type": "apiKey", "in": "header", "name": name}});
+        document(schemes, json!(null), json!([{"s": []}]))
+    };
+    assert_eq!(verdict(&key(json!(1)), &key(json!(2))), BREAKING);
+    assert_eq!(verdict(&key(json!(true)), &key(json!(false))), BREAKING);
+    assert_eq!(verdict(&key(json!(1)), &key(json!("1"))), None);
+    let token = |url: Value| {
+        let flows = json!({"password": {"tokenUrl": url, "scopes": {}}});
+        let schemes = json!({"s": {"type": "oauth2", "flows": flows}});
+        document(schemes, json!(null), json!([{"s": []}]))
+    };
+    assert_eq!(verdict(&token(json!(1)), &token(json!(2))), REVIEW);
+}
+
+/// A flow that is no object leaves the scheme open, and `x-` fields beside the
+/// flows are no flows.
+#[test]
+fn malformed_flows_and_extensions() {
+    let side = |flows: Value| {
+        let schemes = json!({"s": {"type": "oauth2", "flows": flows}});
+        document(schemes, json!(null), json!([{"s": []}]))
+    };
+    let flow = json!({"tokenUrl": "t", "scopes": {}});
+    let good = side(json!({"password": flow}));
+    for bad in [json!("t"), json!(null), json!(5), json!([])] {
+        let bad = side(json!({"password": flow, "implicit": bad}));
+        assert_eq!(verdict(&good, &bad), REVIEW);
+        assert_eq!(verdict(&bad, &good), REVIEW);
+        assert_eq!(verdict(&bad, &bad), None);
+    }
+    let text = |text: &str| side(json!({"password": text}));
+    assert_eq!(verdict(&text("a"), &text("b")), REVIEW);
+    assert_eq!(verdict(&side(json!("a")), &side(json!("b"))), REVIEW);
+
+    let extended = side(json!({"password": flow, "x-flow": flow, "x-note": "n"}));
+    assert_eq!(verdict(&good, &extended), None);
+    assert_eq!(verdict(&extended, &good), None);
 }

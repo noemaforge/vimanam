@@ -1,6 +1,9 @@
 // ── rendering ───────────────────────────────────────────────────────────────
 
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::Write;
+use std::sync::Arc;
 
 use anyhow::Result;
 use serde_json::Value;
@@ -8,10 +11,12 @@ use serde_json::Value;
 use indexmap::{IndexMap, IndexSet};
 
 use crate::models::SecurityRequirement;
+use crate::utils::cut;
 
 use super::{
-    Change, ChangeKind, ComponentRef, Deltas, Location, MoveRule, SchemaUse, SecuritySchemeUse,
-    Severity, SpecDiff, UseLocation, ValueChange, ValueChangeKind, locate, severity,
+    Change, ChangeKind, ComponentRef, Deltas, Location, MoveRule, SchemaUse, SecurityChange,
+    SecuritySchemeUse, Severity, SpecDiff, UseLocation, ValueChange, ValueChangeKind, locate,
+    severity,
 };
 
 /// Writes the diff as Markdown: a title, a one-line summary, one table per
@@ -101,6 +106,9 @@ fn write_diff_inner<W: Write>(
             (Severity::NonBreaking, "Non-breaking changes"),
             (Severity::Review, "Needs review"),
         ];
+        // Operations that inherit one requirement share its change, and
+        // describing a long one takes a while.
+        let mut security: HashMap<*const SecurityChange, String> = HashMap::new();
         for (level, heading) in sections {
             let rows: Vec<(usize, &Change)> = diff
                 .changes
@@ -124,7 +132,7 @@ fn write_diff_inner<W: Write>(
                     ChangeKind::ComponentSchemaChanged { component, .. } => {
                         format!("component {}", component_name(component))
                     }
-                    _ => format!("`{}`", change.endpoint),
+                    _ => code(&change.endpoint.to_string()),
                 };
                 let label = change_label(&change.kind);
                 let label = if legacy_accepted
@@ -136,13 +144,14 @@ fn write_diff_inner<W: Write>(
                 } else {
                     label.to_string()
                 };
-                writeln!(
-                    writer,
-                    "| {} | {} | {} |",
-                    label,
-                    escape_cell(&subject),
-                    escape_cell(&change_detail(&change.kind)),
-                )?;
+                let detail = || escape_cell(&change_detail(&change.kind));
+                let detail = match &change.kind {
+                    ChangeKind::SecurityChanged { change, .. } => {
+                        Cow::Borrowed(security.entry(Arc::as_ptr(change)).or_insert_with(detail))
+                    }
+                    _ => Cow::Owned(detail()),
+                };
+                writeln!(writer, "| {label} | {} | {detail} |", escape_cell(&subject))?;
             }
         }
         write_affected_operations(writer, diff)?;
@@ -575,14 +584,16 @@ fn write_affected_operations<W: Write>(writer: &mut W, diff: &SpecDiff) -> Resul
 /// `response 200`, `request body`, `parameter `limit` (query)`.
 pub(crate) fn use_label(location: &UseLocation) -> String {
     match location {
-        UseLocation::Parameter { name, location } => format!("parameter `{name}` ({location})"),
+        UseLocation::Parameter { name, location } => {
+            format!("parameter {} ({location})", code(name))
+        }
         UseLocation::RequestBody {
             media_type: None, ..
         } => "request body".to_string(),
         UseLocation::RequestBody {
             media_type: Some(media_type),
             ..
-        } => format!("request body `{media_type}`"),
+        } => format!("request body {}", code(media_type)),
         UseLocation::Response {
             status,
             media_type: None,
@@ -590,7 +601,7 @@ pub(crate) fn use_label(location: &UseLocation) -> String {
         UseLocation::Response {
             status,
             media_type: Some(media_type),
-        } => format!("response {status} `{media_type}`"),
+        } => format!("response {status} {}", code(media_type)),
     }
 }
 
@@ -615,7 +626,9 @@ fn pluralize(count: usize, noun: &str) -> String {
 
 /// Escapes the characters that would break a Markdown table cell.
 fn escape_cell(text: &str) -> String {
-    text.replace('|', "\\|").replace('\n', "<br/>")
+    text.replace('|', "\\|")
+        .replace("\r\n", "<br/>")
+        .replace(['\n', '\r'], "<br/>")
 }
 
 /// The `Change` column.
@@ -662,9 +675,14 @@ fn change_detail(kind: &ChangeKind) -> String {
         Some(super::FailClosed::ExpansionCut) => {
             format!("{detail}; fails closed: `$ref` expansion limit reached")
         }
+        Some(super::FailClosed::RequirementLimit) => format!("{detail}; {SECURITY_LIMIT}"),
         None => detail,
     }
 }
+
+/// Why a security change past the limit counts as it does.
+pub(crate) const SECURITY_LIMIT: &str =
+    "fails closed: comparison limit reached (512 schemes and scopes on each side)";
 
 fn plain_detail(kind: &ChangeKind) -> String {
     match kind {
@@ -678,7 +696,8 @@ fn plain_detail(kind: &ChangeKind) -> String {
         ChangeKind::EndpointMoved {
             from, matched_by, ..
         } => format!(
-            "from `{from}` (matched by {})",
+            "from {} (matched by {})",
+            code(&from.to_string()),
             match matched_by {
                 MoveRule::OperationId => "operationId",
                 MoveRule::VersionSegment => "version segment",
@@ -689,24 +708,29 @@ fn plain_detail(kind: &ChangeKind) -> String {
             location,
             required,
         } => format!(
-            "`{name}` ({location}), {}",
+            "{} ({location}), {}",
+            code(name),
             if *required { "required" } else { "optional" }
         ),
         ChangeKind::ParameterRemoved { name, location }
         | ChangeKind::ParameterRequiredChanged { name, location, .. } => {
-            format!("`{name}` ({location})")
+            format!("{} ({location})", code(name))
         }
         ChangeKind::ParameterLocationChanged {
             name,
             old_location,
             new_location,
-        } => format!("`{name}` {old_location} → {new_location}"),
+        } => format!("{} {old_location} → {new_location}", code(name)),
         ChangeKind::ParameterSchemaChanged {
             name,
             location,
             change,
             ..
-        } => format!("`{name}` ({location}) {}", describe_value_change(change)),
+        } => format!(
+            "{} ({location}) {}",
+            code(name),
+            describe_value_change(change)
+        ),
         ChangeKind::ResponseAdded { status } | ChangeKind::ResponseRemoved { status } => {
             status.clone()
         }
@@ -714,9 +738,7 @@ fn plain_detail(kind: &ChangeKind) -> String {
             format!("{} → {}", operation_id(old), operation_id(new))
         }
         ChangeKind::DeprecatedChanged { .. } => "-".to_string(),
-        ChangeKind::SecurityChanged {
-            old, new, schemes, ..
-        } => describe_security_change(old, new, schemes),
+        ChangeKind::SecurityChanged { change, .. } => describe_security_change(change, &code),
         ChangeKind::RequestSchemaChanged {
             media_type: None,
             change,
@@ -726,7 +748,7 @@ fn plain_detail(kind: &ChangeKind) -> String {
             media_type: Some(media_type),
             change,
             ..
-        } => format!("`{media_type}` {}", describe_value_change(change)),
+        } => format!("{} {}", code(media_type), describe_value_change(change)),
         ChangeKind::ResponseSchemaChanged {
             status,
             media_type: None,
@@ -738,12 +760,16 @@ fn plain_detail(kind: &ChangeKind) -> String {
             media_type: Some(media_type),
             change,
             ..
-        } => format!("{status} `{media_type}` {}", describe_value_change(change)),
+        } => format!(
+            "{status} {} {}",
+            code(media_type),
+            describe_value_change(change)
+        ),
         ChangeKind::RequestMediaTypeAdded { media_type }
-        | ChangeKind::RequestMediaTypeRemoved { media_type } => format!("`{media_type}`"),
+        | ChangeKind::RequestMediaTypeRemoved { media_type } => code(media_type),
         ChangeKind::ResponseMediaTypeAdded { status, media_type }
         | ChangeKind::ResponseMediaTypeRemoved { status, media_type } => {
-            format!("{status} `{media_type}`")
+            format!("{status} {}", code(media_type))
         }
         ChangeKind::ComponentSchemaChanged {
             direction,
@@ -770,70 +796,130 @@ fn plain_detail(kind: &ChangeKind) -> String {
 
 fn operation_id(id: &Option<String>) -> String {
     match id {
-        Some(id) => format!("`{id}`"),
+        Some(id) => code(id),
         None => "(none)".to_string(),
     }
 }
 
-/// `` none → `api_key` or `oauth` (`read`, `write`) ``, then what changed in the
-/// definition of each scheme both sides use.
-fn describe_security_change(
-    old: &[SecurityRequirement],
-    new: &[SecurityRequirement],
-    schemes: &[SecuritySchemeUse],
+/// Most alternatives, schemes, scopes or fields shown in one list.
+const MAX_SECURITY_ITEMS: usize = 10;
+
+/// Longest name, scope or value shown, in characters.
+const MAX_SECURITY_CHARS: usize = 100;
+
+/// `` none → `api_key` or `oauth` (`read`, `write`) ``, then renames, then what
+/// changed in the definition of each scheme both sides use. `code` marks a
+/// piece of the spec's text. A long list starts with what the other side lacks.
+pub(crate) fn describe_security_change(
+    change: &SecurityChange,
+    code: &dyn Fn(&str) -> String,
 ) -> String {
     let mut parts = Vec::new();
-    if old != new {
-        parts.push(format!("{} → {}", requirement(old), requirement(new)));
+    if change.old != change.new {
+        parts.push(format!(
+            "{} → {}",
+            requirement(&change.old, &change.new, code),
+            requirement(&change.new, &change.old, code)
+        ));
     }
-    let shown = |definition: &Option<Value>| match definition {
-        Some(Value::Object(fields)) if fields.is_empty() => "no definition".to_string(),
-        Some(Value::Null) | None => "not declared".to_string(),
-        Some(definition) => format!("`{}`", cut(&definition.to_string(), MAX_SECURITY_CHARS)),
+    let short = |text: &str| code(&cut(text, MAX_SECURITY_CHARS));
+    let renamed = change.schemes.iter().filter_map(|scheme| {
+        let from = scheme.renamed_from.as_ref()?;
+        Some(format!("{} is {}", short(&scheme.name), short(from)))
+    });
+    let renamed: Vec<String> = renamed.collect();
+    if !renamed.is_empty() {
+        parts.push(format!("renamed: {}", listed(&renamed, ", ")));
+    }
+    // Each document declares only its own names, but may use the other ones.
+    let perhaps = |side: fn(&SecuritySchemeUse) -> &Option<Arc<Value>>| {
+        let names: Vec<String> = change
+            .schemes
+            .iter()
+            .filter(|scheme| scheme.perhaps_renamed)
+            .filter(|scheme| side(scheme).as_ref().is_some_and(|it| !it.is_null()))
+            .map(|scheme| short(&scheme.name))
+            .collect();
+        listed(&names, ", ")
     };
-    let changed: Vec<String> = schemes
+    if change.schemes.iter().any(|scheme| scheme.perhaps_renamed) {
+        parts.push(format!(
+            "perhaps renamed: {} → {}",
+            perhaps(|scheme| &scheme.old),
+            perhaps(|scheme| &scheme.new)
+        ));
+    }
+    let changed: Vec<String> = change
+        .schemes
         .iter()
         .filter(|scheme| scheme.changed)
         .map(|scheme| {
             format!(
-                "scheme `{}`: {} → {}",
-                scheme.name,
-                shown(&scheme.old),
-                shown(&scheme.new)
+                "scheme {}: {}",
+                short(&scheme.name),
+                definition_change(scheme, code)
             )
         })
         .collect();
     if !changed.is_empty() {
         parts.push(listed(&changed, "; "));
     }
-    // Callers of two requirements written alike can only differ by a scheme.
     parts.join("; ")
 }
 
-/// Longest scheme definition in the detail column, in characters.
-const MAX_SECURITY_CHARS: usize = 200;
-
-/// Most alternatives, schemes, scopes or definitions shown in one list.
-const MAX_SECURITY_ITEMS: usize = 10;
-
 /// `` `api_key` and `user` or `oauth` (`read`) ``; `none` for a requirement
 /// that asks for nothing.
-fn requirement(alternatives: &[SecurityRequirement]) -> String {
+fn requirement(
+    alternatives: &[SecurityRequirement],
+    other: &[SecurityRequirement],
+    code: &dyn Fn(&str) -> String,
+) -> String {
     if alternatives.is_empty() {
         return "none".to_string();
     }
-    let scheme = |(name, scopes): (&String, &Vec<String>)| {
+    let short = |text: &str| code(&cut(text, MAX_SECURITY_CHARS));
+    let kept: BTreeSet<&SecurityRequirement> = other.iter().collect();
+    let mut kept_scopes: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for (name, scopes) in other.iter().flat_map(|alternative| alternative.iter()) {
+        let scopes = scopes.iter().map(String::as_str);
+        kept_scopes.entry(name).or_default().extend(scopes);
+    }
+    let scheme = |(name, scopes): &&(String, Vec<String>)| {
         if scopes.is_empty() {
-            return format!("`{name}`");
+            return short(name);
         }
-        let scopes: Vec<String> = scopes.iter().map(|scope| format!("`{scope}`")).collect();
-        format!("`{name}` ({})", listed(&scopes, ", "))
+        let kept = kept_scopes.get(name.as_str());
+        let scopes = novel_first(scopes, |scope| {
+            kept.is_some_and(|kept| kept.contains(scope.as_str()))
+        });
+        let scopes: Vec<String> = scopes.iter().map(|scope| short(scope)).collect();
+        format!("{} ({})", short(name), listed(&scopes, ", "))
     };
-    let alternatives: Vec<String> = alternatives
+    let alternatives: Vec<String> = novel_first(alternatives, |each| kept.contains(each))
         .iter()
-        .map(|alternative| listed(&alternative.iter().map(scheme).collect::<Vec<_>>(), " and "))
+        .take(MAX_SECURITY_ITEMS)
+        .map(|alternative| {
+            let schemes = novel_first(alternative, |(name, _)| {
+                kept_scopes.contains_key(name.as_str())
+            });
+            listed(&schemes.iter().map(scheme).collect::<Vec<_>>(), " and ")
+        })
+        .chain(std::iter::repeat_n(
+            String::new(),
+            alternatives.len().saturating_sub(MAX_SECURITY_ITEMS),
+        ))
         .collect();
     listed(&alternatives, " or ")
+}
+
+/// `items`, those that `kept` says the other side has too last when not all of
+/// them will be shown.
+fn novel_first<T>(items: &[T], kept: impl Fn(&T) -> bool) -> Vec<&T> {
+    let mut items: Vec<&T> = items.iter().collect();
+    if items.len() > MAX_SECURITY_ITEMS {
+        items.sort_by_cached_key(|item| kept(item));
+    }
+    items
 }
 
 /// The first [`MAX_SECURITY_ITEMS`] of `items`, and how many more there are.
@@ -846,11 +932,110 @@ fn listed(items: &[String], separator: &str) -> String {
     out
 }
 
-fn cut(text: &str, max_chars: usize) -> String {
-    match text.char_indices().nth(max_chars) {
-        Some((end, _)) => format!("{}…", &text[..end]),
-        None => text.to_string(),
+/// `` `flows.password.tokenUrl` `a` → `b` `` for every field that differs.
+fn definition_change(scheme: &SecuritySchemeUse, code: &dyn Fn(&str) -> String) -> String {
+    /// The fields of a definition by their path, in order.
+    fn fields<'a>(value: &'a Value, path: String, found: &mut IndexMap<String, Cow<'a, str>>) {
+        match value {
+            Value::Object(map) if path.is_empty() || !map.is_empty() => {
+                for (key, value) in map {
+                    let path = match path.as_str() {
+                        "" => key.clone(),
+                        path => format!("{path}.{key}"),
+                    };
+                    fields(value, path, found);
+                }
+            }
+            Value::String(text) => {
+                found.insert(path, Cow::Borrowed(text));
+            }
+            other => {
+                found.insert(path, Cow::Owned(other.to_string()));
+            }
+        }
     }
+    let definitions =
+        [&scheme.old, &scheme.new].map(|side| side.as_deref().unwrap_or(&Value::Null));
+    let [old, new] = definitions.map(|definition| {
+        let mut found = IndexMap::new();
+        if definition.is_object() {
+            fields(definition, String::new(), &mut found);
+        }
+        found
+    });
+    if old.is_empty() || new.is_empty() {
+        let shown = |definition: &Value, found: &IndexMap<String, Cow<'_, str>>| {
+            let fields: Vec<String> = found
+                .iter()
+                .map(|(path, text)| {
+                    let text = cut(text, MAX_SECURITY_CHARS);
+                    format!("{} {}", code(path), code(&text))
+                })
+                .collect();
+            match definition {
+                Value::Null => "not declared".to_string(),
+                _ if found.is_empty() => "no definition".to_string(),
+                _ => listed(&fields, ", "),
+            }
+        };
+        let [before, after] = definitions;
+        return format!("{} → {}", shown(before, &old), shown(after, &new));
+    }
+    let paths: IndexSet<&String> = old.keys().chain(new.keys()).collect();
+    let changed: Vec<String> = paths
+        .into_iter()
+        .filter(|path| old.get(*path) != new.get(*path))
+        .map(|path| {
+            let (old, new) = match (old.get(path), new.get(path)) {
+                (Some(old), Some(new)) => {
+                    let (old, new) = differing(old, new);
+                    (code(&old), code(&new))
+                }
+                (old, new) => {
+                    let shown = |text: Option<&Cow<'_, str>>| {
+                        text.map_or_else(
+                            || "none".to_string(),
+                            |text| code(&cut(text, MAX_SECURITY_CHARS)),
+                        )
+                    };
+                    (shown(old), shown(new))
+                }
+            };
+            format!("{} {old} → {new}", code(path))
+        })
+        .collect();
+    listed(&changed, ", ")
+}
+
+/// Two different texts, each from shortly before the first difference when one
+/// of them is too long to show.
+fn differing(old: &str, new: &str) -> (String, String) {
+    /// Characters kept before the difference.
+    const CONTEXT: usize = 20;
+    let long = |text: &str| text.chars().nth(MAX_SECURITY_CHARS).is_some();
+    let common = old.chars().zip(new.chars()).take_while(|(a, b)| a == b);
+    let skipped = if long(old) || long(new) {
+        common.count().saturating_sub(CONTEXT)
+    } else {
+        0
+    };
+    let shown = |text: &str| {
+        let rest: String = text.chars().skip(skipped).collect();
+        let start = if skipped > 0 { "…" } else { "" };
+        format!("{start}{}", cut(&rest, MAX_SECURITY_CHARS))
+    };
+    (shown(old), shown(new))
+}
+
+/// `text` as Markdown code, whose fence is longer than any run of backticks in
+/// it (CommonMark §6.1).
+fn code(text: &str) -> String {
+    if !text.contains('`') {
+        return format!("`{text}`");
+    }
+    let longest = text.split(|c| c != '`').map(str::len).max().unwrap_or(0);
+    let fence = "`".repeat(longest + 1);
+    format!("{fence} {text} {fence}")
 }
 
 /// A short rendering of a JSON value for the detail column: bare strings,
@@ -861,7 +1046,7 @@ fn brief(value: &Value) -> String {
         Value::String(text) => text.clone(),
         other => other.to_string(),
     };
-    cut(&text, MAX_CHARS)
+    cut(&text, MAX_CHARS).into_owned()
 }
 
 fn display_pointer(pointer: &str) -> &str {

@@ -15,6 +15,7 @@ mod sarif;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io::{BufWriter, Write};
+use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use indexmap::IndexMap;
@@ -27,12 +28,14 @@ use super::config::{CiFormat, DiffArgs};
 use crate::ApiDocumentation;
 use crate::contract::json::JsonWarning;
 use crate::contract::{Change, Contract, Entity, EntityKind, NativeLocation, Severity, openapi};
-use crate::diff::{self, ChangeKind, SpecDiff};
+use crate::diff::{self, ChangeKind, SecurityChange, SpecDiff};
 
 /// Longest coordinate, value or reason quoted in a message, in characters.
 const MAX_QUOTE: usize = 200;
 /// Longest list of remaining details in a message, in characters.
 const MAX_DETAILS: usize = 600;
+/// Longest description of a security change, in characters.
+const MAX_SECURITY: usize = 2_000;
 /// Named uses kept per change (`properties.usedBy` in SARIF).
 const MAX_USES: usize = 20;
 /// Named uses in a message.
@@ -50,6 +53,9 @@ pub(super) struct Report<'a> {
     /// Names of the operation schemas a shared-type change reaches, by index
     /// in `changes` ([`openapi_uses`]).
     pub uses: HashMap<usize, Vec<String>>,
+    /// What security changes are, by index in `changes`
+    /// ([`openapi_security`]).
+    pub security: HashMap<usize, String>,
     /// Names behind the hashed entity IDs that `structural` details list.
     pub names: HashMap<String, String>,
     pub old_sha: &'a str,
@@ -127,7 +133,8 @@ fn findings<'a>(report: &'a Report<'_>) -> Vec<Finding<'a>> {
         .into_values()
         .map(|index| {
             let uses = report.uses.get(&index).map_or(&[][..], Vec::as_slice);
-            finding(&report.changes[index], uses, &report.names)
+            let security = report.security.get(&index);
+            finding(&report.changes[index], uses, security, &report.names)
         })
         .collect()
 }
@@ -135,6 +142,7 @@ fn findings<'a>(report: &'a Report<'_>) -> Vec<Finding<'a>> {
 fn finding<'a>(
     change: &'a Change,
     uses: &'a [String],
+    security: Option<&String>,
     names: &HashMap<String, String>,
 ) -> Finding<'a> {
     let level = match change.severity {
@@ -152,7 +160,11 @@ fn finding<'a>(
     };
     let coordinate = coordinate(change);
     let mut text = format!("{title} at {coordinate}.");
-    for sentence in details(change, names) {
+    let sentences = match security {
+        Some(security) => vec![format!("{security}.")],
+        None => details(change, names),
+    };
+    for sentence in sentences {
         text.push(' ');
         text.push_str(&sentence);
     }
@@ -554,6 +566,39 @@ pub(super) fn openapi_uses(
     named
 }
 
+/// Describes the security changes, from the OpenAPI diff rows: their facts can
+/// have only a hash of a long requirement.
+pub(super) fn openapi_security(
+    spec_diff: &SpecDiff,
+    legacy_map: &[Vec<usize>],
+) -> HashMap<usize, String> {
+    let mut described = HashMap::new();
+    // Once per change, which operations share.
+    let mut texts: HashMap<*const SecurityChange, String> = HashMap::new();
+    for (row, facts) in spec_diff.changes.iter().zip(legacy_map) {
+        let ChangeKind::SecurityChanged { change, inherited } = &row.kind else {
+            continue;
+        };
+        let mut text = texts
+            .entry(Arc::as_ptr(change))
+            .or_insert_with(|| {
+                let quoted = |text: &str| json_text(&text.into());
+                let text = diff::describe_security_change(change, &quoted);
+                cut(text.into(), MAX_SECURITY)
+            })
+            .clone();
+        if *inherited {
+            text.push_str("; a webhook that inherits the document's requirement");
+        }
+        if change.limited {
+            text.push_str("; ");
+            text.push_str(diff::SECURITY_LIMIT);
+        }
+        described.extend(facts.iter().map(|&index| (index, text.clone())));
+    }
+    described
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -594,6 +639,7 @@ mod tests {
             warnings: &[],
             surfaces: None,
             uses: HashMap::new(),
+            security: HashMap::new(),
             names: HashMap::new(),
             old_sha: "",
             new_sha: "",

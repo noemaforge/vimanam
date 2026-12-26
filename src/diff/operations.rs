@@ -140,10 +140,10 @@ pub(crate) fn version_normalized_path(path: &str) -> Option<String> {
     found.then(|| normalized.join("/"))
 }
 
-pub(super) fn diff_endpoint(
-    old_endpoint: &Endpoint,
-    new_endpoint: &Endpoint,
-    security: &Security<'_>,
+pub(super) fn diff_endpoint<'a>(
+    old_endpoint: &'a Endpoint,
+    new_endpoint: &'a Endpoint,
+    security: &Security<'a>,
     components: &mut Components,
     changes: &mut Vec<Change>,
 ) {

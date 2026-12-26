@@ -1718,11 +1718,7 @@ fn severity_on_path_is_severity_for_every_kind() {
         },
         ChangeKind::DeprecatedChanged { now: true },
         ChangeKind::SecurityChanged {
-            old: Vec::new(),
-            new: Vec::new(),
-            schemes: Vec::new(),
-            old_callers: Acceptance::Refused,
-            new_callers: Acceptance::Accepted,
+            change: SecurityChange::rated(Acceptance::Refused, Acceptance::Accepted),
             inherited: false,
         },
         ChangeKind::ComponentSchemaChanged {

@@ -7,9 +7,10 @@ OpenAPI document with one operation from each side, compares the two with
 none (`null`). Reading the schemes, writing flows out, normalising and rating
 are all replayed.
 
-The inputs are the cases `Security.security_rows` proves, then random sides.
-Most random pairs are a side and a small edit of it, because two unrelated
-sides are nearly always Breaking.
+The inputs are the cases `Security.security_rows` and `Security.name_rows`
+prove, then random sides. Most random pairs are a side and a small edit of it,
+because two unrelated sides are nearly always Breaking. A second family renames,
+splits and merges schemes with one definition.
 -/
 import VimanamProofs.Security
 import OracleExport.Severity
@@ -26,8 +27,9 @@ def strings (kind : String) (n : Nat) : Json := toJson s!"{kind}{n}"
 def schemeJson : List Cred → Option Json
   | [.apiKey l n] => some (Json.mkObj [("type", "apiKey"),
       ("in", toJson (["header", "query", "cookie"].getD l "header")), ("name", strings "key" n)])
-  | [.http s] => some (Json.mkObj [("type", "http"),
-      ("scheme", toJson (["basic", "bearer"].getD s "digest"))])
+  | [.http s f] => some (Json.mkObj ([("type", ("http" : Json)),
+      ("scheme", toJson (["basic", "bearer"].getD s "digest"))] ++
+        (if f = 0 then [] else [("bearerFormat", strings "format" f)])))
   | [.mutualTls] => some (Json.mkObj [("type", "mutualTLS")])
   | [.openId u] => some (Json.mkObj [("type", "openIdConnect"),
       ("openIdConnectUrl", strings "https://example.com/oidc" u)])
@@ -37,8 +39,8 @@ def schemeJson : List Cred → Option Json
       match c with
       | .oauth2 f u r =>
         (["clientCredentials", "password"].getD f "implicit",
-          Json.mkObj ([("tokenUrl", strings "https://example.com/token" u),
-              ("scopes", Json.mkObj [])] ++
+          Json.mkObj ([("scopes", Json.mkObj [])] ++
+            (u.map fun u => ("tokenUrl", strings "https://example.com/token" u)).toList ++
             (r.map fun r => ("refreshUrl", strings "https://example.com/refresh" r)).toList))
       | _ => ("x-unused", Json.null)))])
 
@@ -61,11 +63,11 @@ def sideJson (s : Side) : Json :=
 /-! ## Random sides -/
 
 def genScheme : Gen (List Cred) := do
-  pick [[], [.apiKey 0 0], [.apiKey 0 0], [.apiKey 1 0], [.apiKey 0 1], [.http 0], [.http 1],
-    [.mutualTls], [.openId 0], [.openId 1], [.unknown (some 0)], [.unknown (some 1)],
-    [.oauth2 0 0 none], [.oauth2 0 0 none], [.oauth2 0 1 none], [.oauth2 1 0 none],
-    [.oauth2 0 0 (some 0)], [.oauth2 0 0 (some 1)],
-    [.oauth2 0 0 none, .oauth2 1 0 none], [.oauth2 0 0 (some 0), .oauth2 1 1 none]]
+  pick [[], [.apiKey 0 0], [.apiKey 0 0], [.apiKey 1 0], [.apiKey 0 1], [.http 0 0], [.http 1 0],
+    [.http 1 1], [.mutualTls], [.openId 0], [.openId 1], [.unknown (some 0)], [.unknown (some 1)],
+    [.oauth2 0 (some 0) none], [.oauth2 0 (some 0) none], [.oauth2 0 (some 1) none], [.oauth2 0 none none], [.oauth2 1 (some 0) none],
+    [.oauth2 0 (some 0) (some 0)], [.oauth2 0 (some 0) (some 1)],
+    [.oauth2 0 (some 0) none, .oauth2 1 (some 0) none], [.oauth2 0 (some 0) (some 0), .oauth2 1 (some 1) none]]
 
 /-- Distinct names in ascending order: an alternative is a JSON object. -/
 def genAlt : Gen (List (Nat × List Nat)) := do
@@ -108,40 +110,79 @@ def genPair : Gen (Side × Side) := do
   | 1 => return (old, ← edit (← edit old))
   | _ => return (old, ← edit old)
 
+/-- Four names, of which each document declares some, all but a few with one
+definition, and small requirements: renames, splits and merges. -/
+def genNamed : Gen (Side × Side) := do
+  let usual ← pick [[.http 1 0], [.apiKey 0 0], [.oauth2 0 (some 0) none],
+    [.oauth2 0 (some 0) none, .oauth2 1 (some 0) none], [.oauth2 0 none none], [.unknown (some 0)]]
+  let side : Gen Side := do
+    let schemes ← many 4 do
+      match ← below 7 with
+      | 0 | 1 | 2 => return []
+      | 3 => genScheme
+      | _ => return usual
+    let names := (List.range 4).filter fun n => declared schemes n
+    let alt : Gen (List (Nat × List Nat)) := do
+      let first ← pick (if names.isEmpty then [0] else names)
+      let second ← pick (if names.isEmpty then [1] else names)
+      let both := (← below 4) = 0
+      return ((List.range 4).filter fun n => n = first || (both && n = second)).map (·, [])
+    return ⟨schemes, none, some (← many (← pick [1, 1, 2]) alt)⟩
+  return (← side, ← side)
+
 /-! ## The file -/
 
 def rows : List (Side × Side) :=
   let on (cs : List Cred) (r : Option Req) : Side := ⟨[cs], none, r⟩
   let key := on [.apiKey 0 0] (some [[(0, [])]])
   let open' := on [.apiKey 0 0] none
-  let token (scopes : List Nat) := on [.oauth2 0 0 none] (some [[(0, scopes)]])
+  let token (scopes : List Nat) := on [.oauth2 0 (some 0) none] (some [[(0, scopes)]])
   let flows (cs : List Cred) := on cs (some [[(0, [])]])
   [(open', key), (key, open'), (key, on [.apiKey 0 0] (some [])),
    (key, on [.apiKey 0 0] (some [[(0, [])], []])), (on [.apiKey 0 0] (some [[(0, [])], []]), key),
    (token [0], token [0, 1]), (token [0, 1], token [0]), (token [0, 1], token [1, 0, 1]),
    (key, flows [.apiKey 1 0]), (key, ⟨[[], [.apiKey 0 0]], none, some [[(1, [])]]⟩),
    (key, flows []), (flows [], key), (flows [], ⟨[[], []], none, some [[(1, [])]]⟩),
-   (flows [.oauth2 0 0 none], flows [.oauth2 0 1 none]),
-   (flows [.oauth2 0 0 none], flows [.oauth2 0 0 (some 0)]),
-   (flows [.oauth2 0 0 (some 0)], flows [.oauth2 0 0 none]),
-   (flows [.oauth2 0 0 none, .oauth2 1 0 none], flows [.oauth2 0 0 none]),
-   (flows [.oauth2 0 0 none], flows [.oauth2 0 0 none, .oauth2 1 0 none]),
+   (flows [.oauth2 0 (some 0) none], flows [.oauth2 0 (some 1) none]),
+   (flows [.oauth2 0 (some 0) none], flows [.oauth2 0 (some 0) (some 0)]),
+   (flows [.oauth2 0 (some 0) (some 0)], flows [.oauth2 0 (some 0) none]),
+   (flows [.oauth2 0 (some 0) none, .oauth2 1 (some 0) none], flows [.oauth2 0 (some 0) none]),
+   (flows [.oauth2 0 (some 0) none], flows [.oauth2 0 (some 0) none, .oauth2 1 (some 0) none]),
    (flows [.openId 0], flows [.openId 1]),
    (⟨[[.apiKey 0 0]], none, none⟩, ⟨[[.apiKey 0 0]], some [[(0, [])]], none⟩),
    (⟨[[.apiKey 0 0]], some [[(0, [])]], none⟩, ⟨[[.apiKey 0 0]], none, some [[(0, [])]]⟩)]
+
+/-- The rows of `Security.name_rows`. -/
+def nameRows : List (Side × Side) :=
+  let bearer : List Cred := [.http 1 0]
+  let only (names : List Nat) (r : Req) : Side :=
+    ⟨(List.range 4).map fun n => if n ∈ names then bearer else [], none, some r⟩
+  let one (n : Nat) (cs : List Cred) : Side :=
+    ⟨(List.range 2).map fun m => if m = n then cs else [], none, some [[(n, [])]]⟩
+  let user : List (Nat × List Nat) := [(0, [])]
+  let admin : List (Nat × List Nat) := [(1, [])]
+  let third : List (Nat × List Nat) := [(2, [])]
+  [(only [0, 1] [user], only [0, 1] [admin]),
+   (only [0, 1] [user], only [0, 1] [user ++ admin]),
+   (only [0, 1] [user, admin], only [0, 1] [admin]),
+   (only [0, 1] [user], only [1] [admin]), (only [0] [user], only [1] [admin]),
+   (only [0, 1] [user], only [2] [third]), (only [0] [user], only [1, 2] [admin]),
+   (only [0] [user], only [1, 2] []), (only [0, 1] [user ++ admin], only [2] [third]),
+   (one 0 [.http 1 0], one 1 [.http 1 1]), (one 0 [.openId 0], one 1 [.openId 1]),
+   (one 0 [.oauth2 0 none none], one 1 [.oauth2 0 none none])]
 
 def seed : UInt64 := 0x5EC0280
 
 def vectors : Vectors :=
   run seed do
-    let pairs := rows ++ (← many 800 genPair)
+    let pairs := rows ++ nameRows ++ (← many 800 genPair) ++ (← many 600 genNamed)
     return {
       model := "Security"
       seed := seed
       notes := [
         "[surface, old, new]: the operation's surface and the two sides. schemes is the document's securitySchemes, document its security and operation the operation's own; null where it is not written.",
         "The output is the severity of the one security change, or null when none is reported.",
-        "The rows of Security.security_rows and their neighbours, then 800 random pairs, most of them a side and one or two edits of it; each on both surfaces."
+        "The rows of Security.security_rows and Security.name_rows and their neighbours, then 800 random pairs, most of them a side and one or two edits of it, then 600 pairs of sides whose schemes mostly share one definition; each on both surfaces."
       ]
       fns := [
         { lean := "Security.verdict", rust := "diff::diff on an operation's security",

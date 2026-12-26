@@ -75,8 +75,9 @@
 //! document's) is compared as alternatives of schemes with scopes, by what a
 //! caller has to send for them, so one [`ChangeKind::SecurityChanged`] covers
 //! a changed requirement and a changed definition of a scheme it uses, and a
-//! reordered requirement or a renamed scheme is no change (#280, the
-//! `security` module). A document-level change is reported on the operations
+//! reordered requirement is no change. A scheme's name is its identity, and
+//! only an unambiguous rename in the whole document is no change either (#280,
+//! the `security` module). A document-level change is reported on the operations
 //! that inherit it. An added or removed operation has no security change.
 //!
 //! # Moved operations
@@ -156,9 +157,10 @@ pub(crate) use render::write_accepted_changes;
 pub use render::write_diff;
 #[cfg(feature = "cli")]
 pub(crate) use render::{
-    accepted_severity_label, use_label, write_diff_v2, write_removal_policy_diff,
+    SECURITY_LIMIT, accepted_severity_label, describe_security_change, use_label, write_diff_v2,
+    write_removal_policy_diff,
 };
-pub use security::{Acceptance, SecuritySchemeUse};
+pub use security::{Acceptance, SecurityChange, SecuritySchemeUse};
 pub use severity::severity;
 pub use unparsed::UnparsedDefinition;
 #[cfg_attr(not(feature = "cli"), allow(unused_imports))]
@@ -174,10 +176,11 @@ pub use value::{ValueChange, ValueChangeKind};
 pub(crate) use value::{diff_opaque_values, is_schema_position};
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use indexmap::IndexSet;
 
-use crate::models::{ApiDocumentation, Endpoint, OperationSurface, SecurityRequirement};
+use crate::models::{ApiDocumentation, Endpoint, OperationSurface};
 pub use crate::report::EndpointRef;
 use crate::resolve::PairResolver;
 use components::Components;
@@ -307,19 +310,8 @@ pub enum ChangeKind {
     /// effective `security` of the operation, or the definition of a scheme
     /// it uses (see the module docs, "Security requirements").
     SecurityChanged {
-        /// The old effective requirement, normalized: alternatives, schemes
-        /// and scopes sorted, without duplicates or alternatives that ask for
-        /// more than another one. Empty when a caller may send nothing.
-        old: Vec<SecurityRequirement>,
-        /// The new effective requirement, normalized likewise.
-        new: Vec<SecurityRequirement>,
-        /// The schemes either requirement uses, by name.
-        schemes: Vec<SecuritySchemeUse>,
-        /// How callers of the old requirement fare with the new one.
-        old_callers: Acceptance,
-        /// How callers of the new requirement fare with the old one, which is
-        /// what counts for a webhook: there the API provider is the caller.
-        new_callers: Acceptance,
+        /// The change, shared by the operations with the same two requirements.
+        change: Arc<SecurityChange>,
         /// Whether this is a webhook and either requirement is the document's,
         /// not the operation's own.
         inherited: bool,
@@ -401,8 +393,8 @@ pub enum ChangeKind {
     },
 }
 
-/// Why a schema change fails closed: the comparison could not see that part
-/// of the schema properly, so a change the rule table leaves to review is
+/// Why a change fails closed: the comparison could not see that part of the
+/// contract properly. A schema change the rule table leaves to review is
 /// Breaking instead and `--fail-on-breaking` trips (Severity.lean's
 /// `failClosed`). Breaking and Non-breaking verdicts stand.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -418,6 +410,9 @@ pub enum FailClosed {
     /// expand. That value is reported as one change without being compared, so
     /// its two sides can be written the same.
     ExpansionCut,
+    /// A security requirement with too many schemes and scopes to compare. It
+    /// counts as one that no caller of the other side meets.
+    RequirementLimit,
 }
 
 impl FailClosed {
@@ -427,6 +422,7 @@ impl FailClosed {
         match self {
             FailClosed::UnparsedDefinition => "unparsed_definition",
             FailClosed::ExpansionCut => "expansion_cut",
+            FailClosed::RequirementLimit => "requirement_limit",
         }
     }
 
@@ -435,17 +431,22 @@ impl FailClosed {
         match self {
             FailClosed::UnparsedDefinition => "unparsed_definition_changed",
             FailClosed::ExpansionCut => "expansion_cut",
+            FailClosed::RequirementLimit => "security_changed",
         }
     }
 }
 
-/// Why a schema change fails closed, if it does; `None` for other kinds.
+/// Why a schema or security change fails closed, if it does; `None` for other
+/// kinds.
 pub fn fail_closed_of(kind: &ChangeKind) -> Option<FailClosed> {
     match kind {
         ChangeKind::ParameterSchemaChanged { fail_closed, .. }
         | ChangeKind::RequestSchemaChanged { fail_closed, .. }
         | ChangeKind::ResponseSchemaChanged { fail_closed, .. }
         | ChangeKind::ComponentSchemaChanged { fail_closed, .. } => *fail_closed,
+        ChangeKind::SecurityChanged { change, .. } => {
+            change.limited.then_some(FailClosed::RequirementLimit)
+        }
         _ => None,
     }
 }
