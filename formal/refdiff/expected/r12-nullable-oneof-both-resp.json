@@ -1,3 +1,2 @@
 [
-{"change": {"before": true, "op": "removed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/p/nullable", "severity": "non_breaking", "use": "POST /x response:200"}
 ]

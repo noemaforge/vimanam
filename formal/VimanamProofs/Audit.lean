@@ -203,7 +203,7 @@ import VimanamProofs
 
 #print axioms Vimanam.NullBranch.positive_admits
 #print axioms Vimanam.NullBranch.skip_sound
-#print axioms Vimanam.NullBranch.weak_skip_is_review
+#print axioms Vimanam.NullBranch.weak_skip_is_reported
 #print axioms Vimanam.NullBranch.null_change_reported
 #print axioms Vimanam.NullBranch.report_unskipped
 #print axioms Vimanam.NullBranch.migration_silent
@@ -408,3 +408,54 @@ import VimanamProofs
 #print axioms Vimanam.RefDiff.rawFields_silent
 #print axioms Vimanam.RefDiff.rawItems_silent
 #print axioms Vimanam.RefDiff.sizeOf_lookup
+
+#print axioms Vimanam.Severity.mem_allInstances
+#print axioms Vimanam.Severity.retype_lossless
+#print axioms Vimanam.Severity.retype_gainless
+#print axioms Vimanam.Severity.retype_swap
+#print axioms Vimanam.Severity.request_retype
+#print axioms Vimanam.Severity.response_retype
+#print axioms Vimanam.Severity.integer_to_number
+#print axioms Vimanam.Severity.number_absorbs_integer
+#print axioms Vimanam.Severity.string_to_integer
+#print axioms Vimanam.Severity.members_reordered
+#print axioms Vimanam.Severity.single_member
+#print axioms Vimanam.Severity.anyOf_add_widens
+#print axioms Vimanam.Severity.anyOf_add_only_member
+#print axioms Vimanam.Severity.allOf_add_narrows
+#print axioms Vimanam.Severity.allOf_add_any
+#print axioms Vimanam.Severity.repeated_member
+#print axioms Vimanam.Severity.oneOf_add_widens
+#print axioms Vimanam.Severity.oneOf_add_may_narrow
+#print axioms Vimanam.Severity.oneOf_repeated_refuses
+#print axioms Vimanam.Severity.oneOf_member_widens
+#print axioms Vimanam.Severity.oneOf_member_may_narrow
+#print axioms Vimanam.Severity.mem_allEvidence
+#print axioms Vimanam.Severity.forall_of_check_evidence
+#print axioms Vimanam.Severity.requestRule_narrows_evidence
+#print axioms Vimanam.Severity.responseRule_widens_evidence
+#print axioms Vimanam.Severity.null_member_added
+#print axioms Vimanam.Severity.null_member_removed
+#print axioms Vimanam.Severity.member_removed
+#print axioms Vimanam.Severity.overlap_not_nonBreaking
+#print axioms Vimanam.Severity.overlap_never_milder
+#print axioms Vimanam.Severity.overlap_recorded_when_it_matters
+
+#print axioms Vimanam.Severity.real_child
+#print axioms Vimanam.Severity.requestRow_append_schema
+#print axioms Vimanam.Severity.responseRow_append_schema
+
+#print axioms Vimanam.NullBranch.alone_is_positive
+
+#print axioms Vimanam.RefDiff.link_matching
+#print axioms Vimanam.RefDiff.links_matching
+#print axioms Vimanam.RefDiff.pairs_matching
+#print axioms Vimanam.RefDiff.link_keeps
+#print axioms Vimanam.RefDiff.links_keep
+#print axioms Vimanam.RefDiff.links_meet
+#print axioms Vimanam.RefDiff.mem_candidates
+#print axioms Vimanam.RefDiff.left_over
+#print axioms Vimanam.RefDiff.equal_first
+
+#print axioms Vimanam.Severity.requestSeverity_plain
+#print axioms Vimanam.Severity.responseSeverity_plain

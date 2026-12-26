@@ -716,12 +716,23 @@ pub fn compare(
         if let Some(&position) = new_index.get(&entity.id) {
             let next = &new.entities[position];
             let mut values = Vec::new();
-            crate::diff::diff_values(
-                &adapter.normalize_attributes(entity),
-                &adapter.normalize_attributes(next),
-                &mut String::new(),
-                &mut values,
+            let (before, after) = (
+                adapter.normalize_attributes(entity),
+                adapter.normalize_attributes(next),
             );
+            // The members of a union have no order. Nothing here says what a
+            // reference stands for.
+            #[cfg(feature = "openapi")]
+            let (before, after) =
+                if entity.kind == EntityKind::Type && old.format == Format::Openapi {
+                    let docs = crate::diff::align::NoTargets::default();
+                    let (before, after) =
+                        crate::diff::align::align_schemas(&before, &after, (&docs, &docs));
+                    (before.into_owned(), after.into_owned())
+                } else {
+                    (before, after)
+                };
+            crate::diff::diff_values(&before, &after, &mut String::new(), &mut values);
             for value in values {
                 use crate::diff::ValueChangeKind as V;
                 let (before, after) = match &value.kind {
@@ -966,10 +977,21 @@ pub(super) fn semantic_attributes(value: &Value) -> Value {
         } else if SCHEMA_CHILDREN.contains(&key.as_str()) {
             semantic_attributes(child)
         } else if SCHEMA_ARRAYS.contains(&key.as_str()) {
-            child
-                .as_array()
-                .map(|items| Value::Array(items.iter().map(semantic_attributes).collect()))
-                .unwrap_or_else(|| child.clone())
+            match child {
+                Value::Array(items) => {
+                    Value::Array(items.iter().map(semantic_attributes).collect())
+                }
+                // A pairing of the members (`diff::align`).
+                Value::Object(members) if crate::diff::align::aligned(key, child).is_some() => {
+                    let members = members.iter();
+                    Value::Object(
+                        members
+                            .map(|(name, schema)| (name.clone(), semantic_attributes(schema)))
+                            .collect(),
+                    )
+                }
+                _ => child.clone(),
+            }
         } else {
             child.clone()
         };

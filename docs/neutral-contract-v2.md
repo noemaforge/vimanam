@@ -96,6 +96,17 @@ A request body or response with several media types is compared media type by me
 
 When each side has exactly one media type and it is the same key, a side has none, or a side names none (Swagger 2), nothing changes: no `media_type` appears, so every ID of a single-media-type spec is the same as before #154. A body or response that goes from one media type to two is compared per media type from then on, so its schema facts gain `media_type` and new IDs. Pagination inference still reads each 2xx response's first schema. Swagger 2 `consumes`/`produces` are not compared.
 
+### OpenAPI compositions
+
+The members of `allOf`, `anyOf` and `oneOf` are paired before they are compared, and a schema that became one member of a union, or was one, is compared with that member (#281, #283; see [Unions and other compositions](openapi-31.md#unions-and-other-compositions)). For facts and their IDs:
+
+- `pointer` names a member by its index in the new list. A member that only the old side has is named by its index in the old list. When a union was reduced to one of its members, changes inside that member are at the pointer of the schema itself. So a removed and an added member can have the same pointer, and `operation` tells them apart.
+- A member without a partner is one fact, with the whole member as `before` or `after`.
+- What a verdict depends on beside the pointer and the values is in the hashed details, each only when `true`, so one ID has one verdict for one use. `may_overlap`: the change is in, or is, a member of a `oneOf` that a value may match together with another member, and its verdict depends on that. `null_on_both_sides`: a member that accepts `null` came or went, and the other side may accept `null` as well. `declares_properties`: the `allOf` member that came or went declares properties. They stand in `schema_change` or, for a fact without one, directly in the details.
+- A change in a component that some uses reach through a `oneOf` member that may overlap another one, and some do not, is two facts when the verdict depends on it.
+
+An independent type fact has no direction and takes its verdict from the uses, so its ID can have another verdict in another pair of documents. That is not new.
+
 ### OpenAPI security requirements
 
 A changed effective `security` requirement is one fact per operation both sides have, moved operations included (#280): kind and native kind `security_changed`, subject the operation, empty native pointer. The effective requirement is the operation's own `security`, else the document's. A changed document-level requirement is therefore a fact on each operation that inherits it, and a changed scheme definition one on each operation that uses it. The rules are in the `severity` rule table and the `diff` module docs.

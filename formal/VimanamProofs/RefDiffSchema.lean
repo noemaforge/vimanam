@@ -300,8 +300,22 @@ def assertion : J → Assertion
       | _ => .constraint
   | _ => .constraint
 
+/-- `value::is_null_type`: a schema that is exactly `{"type": "null"}`, but for
+annotations. -/
+def isNullType : J → Bool
+  | .obj kvs => kvs.lookup "type" == some (.str "null") &&
+      kvs.all fun (k, _) => k == "type" || isAnnotation k
+  | _ => false
+
+/-- `value::writes_null`: whether a schema says itself that it accepts `null`. -/
+def writesNull (j : J) : Bool :=
+  isNullType j || match j with
+    | .obj kvs => kvs.lookup "nullable" == some (.bool true)
+    | _ => false
+
 /-- What the severity table observes of a value at a pointer: its assertion
-class at a schema position, the value itself at a data position. So `true`,
+class at a schema position, and for a constraint what it says of `null`; the
+value itself at a data position. So `true`,
 `{}` and `{"default": 5}` are one value where a schema is compared, and a
 boolean at `/default`, `/const` or an `enum` member is data. `null` stays
 `null` everywhere: it is an absent schema (a media type without one), which the
@@ -309,7 +323,12 @@ response table's root rule reads. -/
 def J.valAt (p : Pointer) (j : J) : Val :=
   match j with
   | .null => .null
-  | _ => if schemaPosition p then Val.ofAssertion (assertion j) else j.val
+  | _ =>
+    if schemaPosition p then
+      match assertion j with
+      | .constraint => if isNullType j then .nullOnly else if writesNull j then .nullToo else .other
+      | a => Val.ofAssertion a
+    else j.val
 
 /-! ## The canonical comparison form (#167) -/
 
@@ -326,7 +345,7 @@ partial def canonAt : Node → J → J
   | .schema, .bool false => .obj [("not", .obj [])]
   | .schema, .obj kvs => .obj (kvs.map fun (k, v) => (k, canonAt (Node.child .schema k) v))
   | .propertyMap, .obj kvs => .obj (kvs.map fun (k, v) => (k, canonAt .schema v))
-  | .schemaList, .arr vs => .arr (vs.map (canonAt .schema))
+  | .schemaList _, .arr vs => .arr (vs.map (canonAt .schema))
   | _, v => v
 
 /-- The canonical form of a schema-position value. -/

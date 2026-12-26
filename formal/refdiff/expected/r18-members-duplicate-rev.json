@@ -1,0 +1,4 @@
+[
+{"change": {"before": {"type": "string"}, "may_overlap": true, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a/oneOf/1", "severity": "breaking", "use": "POST /x body"},
+{"change": {"before": {"type": "string"}, "may_overlap": true, "op": "removed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/a/oneOf/1", "severity": "review", "use": "POST /x response:200"}
+]

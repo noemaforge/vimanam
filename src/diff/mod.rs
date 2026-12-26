@@ -30,7 +30,15 @@
 //! change under one is not listed for that use. A reference retargeted to a
 //! differently named component is always a Review `/$ref` change.
 //!
-//! `allOf`/`oneOf`/`anyOf` lists are compared index-wise. With [`diff`]
+//! The members of `allOf`, `anyOf` and `oneOf` have no order, so they are paired
+//! before they are compared (#283, the `align` module): the same schema, then a
+//! reference to the same component, then the same discriminating value or title,
+//! then by position among what is left. A pair is reported at the member's index
+//! in the new list, and a member without a partner is one change, at its index on
+//! the side that has it. A schema that became one member of a union is compared
+//! with that member, at the member's pointer, and the other members were added; one
+//! that was a member of a union is compared at its own pointer, and the other
+//! members were removed (#281). With [`diff`]
 //! a path-template rename (`/pets/{id}` → `/pets/{petId}`) appears as a
 //! removal plus an addition; [`diff_with`] and [`EndpointMatching::Moves`]
 //! pair it when the operationId is unique across both specs.
@@ -101,6 +109,7 @@
 //! values have sorted keys, so the same pair of specs always produces
 //! byte-identical output.
 
+pub(crate) mod align;
 mod body;
 mod components;
 pub(crate) use components::ComponentReach;
@@ -161,17 +170,18 @@ pub(crate) use render::{
 };
 pub(crate) use security::describe_security_change;
 pub use security::{Acceptance, EffectiveRequirement, SecurityChange, UnresolvedSecurityScheme};
+pub(crate) use severity::overlap_matters;
 pub use severity::severity;
 pub use unparsed::UnparsedDefinition;
 #[cfg_attr(not(feature = "cli"), allow(unused_imports))]
 pub(crate) use unparsed::input_warning_message;
 #[cfg(test)]
 pub(crate) use value::under_not;
+pub use value::{Evidence, ValueChange, ValueChangeKind};
 pub(crate) use value::{
     Location, RespelledRule, diff_set_member, diff_values, is_never_object, locate,
     plain_root_keywords, pointer_of, schema_position, set_member_rewritten, values_equal,
 };
-pub use value::{ValueChange, ValueChangeKind};
 #[cfg(feature = "openapi")]
 pub(crate) use value::{diff_opaque_values, encode_json_pointer_token, is_schema_position};
 

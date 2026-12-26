@@ -8,6 +8,7 @@ use indexmap::IndexMap;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
+use crate::diff::align::{Known, Targets};
 use crate::models::{ApiDocumentation, Schema, UnparsedSchema};
 
 #[cfg(test)]
@@ -34,6 +35,18 @@ pub(crate) struct DocResolver<'a> {
     pub(super) components: RefCell<HashMap<String, Option<Rc<Value>>>>,
     /// Component name -> its [`weight`].
     weights: RefCell<HashMap<String, usize>>,
+    /// What the components accept, as far as pairing union members asks.
+    known: Known,
+}
+
+impl Targets for DocResolver<'_> {
+    fn declared(&self, name: &str) -> Option<Rc<Value>> {
+        self.component_rc(name)
+    }
+
+    fn known(&self) -> &Known {
+        &self.known
+    }
 }
 
 impl<'a> DocResolver<'a> {
@@ -44,6 +57,7 @@ impl<'a> DocResolver<'a> {
             pointer_targets: None,
             components: RefCell::new(HashMap::new()),
             weights: RefCell::new(HashMap::new()),
+            known: Known::default(),
         }
     }
 

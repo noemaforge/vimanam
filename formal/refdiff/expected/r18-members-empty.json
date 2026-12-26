@@ -1,0 +1,8 @@
+[
+{"change": {"after": [], "before": [{"type": "string"}], "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/b/oneOf", "severity": "review", "use": "POST /x body"},
+{"change": {"after": [], "before": [{"type": "string"}], "op": "changed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/b/oneOf", "severity": "review", "use": "POST /x response:200"},
+{"change": {"after": [{"type": "string"}], "before": [], "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a/anyOf", "severity": "review", "use": "POST /x body"},
+{"change": {"after": [{"type": "string"}], "before": [], "op": "changed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/a/anyOf", "severity": "review", "use": "POST /x response:200"},
+{"change": {"after": {"type": "string"}, "op": "added"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/c/allOf/0", "severity": "breaking", "use": "POST /x body"},
+{"change": {"after": {"type": "string"}, "op": "added"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/c/allOf/0", "severity": "non_breaking", "use": "POST /x response:200"}
+]

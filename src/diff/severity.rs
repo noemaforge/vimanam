@@ -2,7 +2,10 @@
 
 use serde_json::Value;
 
-use crate::diff::value::{Location, class_verdicts, locate, under_not};
+use crate::diff::align::types_of_keyword;
+use crate::diff::value::{
+    Assertion, Location, assertion, class_verdicts, is_null_type, locate, under_not, writes_null,
+};
 use crate::diff::{
     Acceptance, Change, ChangeKind, Direction, Severity, ValueChange, ValueChangeKind,
 };
@@ -81,9 +84,17 @@ use crate::models::OperationSurface;
 /// |---|---|
 /// | member added to `required` | Breaking |
 /// | member removed from `required` | Non-breaking |
-/// | `type` changed at any pointer | Breaking |
+/// | `type` changed at any pointer: accepts more types | Non-breaking |
+/// | `type` changed at any pointer: accepts fewer types, or others | Breaking |
+/// | `type` keyword added or removed | Breaking |
 /// | property removed | Breaking |
 /// | property added | Non-breaking |
+/// | `anyOf`/`oneOf` member added | Non-breaking |
+/// | `anyOf`/`oneOf` member removed | Breaking |
+/// | `allOf` member added | Breaking |
+/// | `allOf` member added that only declares optional properties | Review |
+/// | `allOf` member removed | Non-breaking |
+/// | `allOf` member removed that declares properties | Review |
 /// | `enum` member removed | Breaking |
 /// | `enum` member added | Non-breaking |
 /// | `enum` keyword added where none existed (narrows accepted values) | Breaking |
@@ -92,7 +103,7 @@ use crate::models::OperationSurface;
 /// | `nullable` became `true` | Non-breaking |
 /// | `nullable` became `false` (clients sending `null` now fail) | Breaking |
 /// | `nullable: false` or `additionalProperties: true` added or removed (the default either way) | Non-breaking |
-/// | anything else (`format`, bounds, `pattern`, `items` shape, `allOf`/`oneOf`/`anyOf` variants, other `additionalProperties`) | Review |
+/// | anything else (`format`, bounds, `pattern`, `items` shape, a whole `allOf`/`oneOf`/`anyOf`, other `additionalProperties`) | Review |
 ///
 /// Response schemas (what the client receives):
 ///
@@ -101,7 +112,14 @@ use crate::models::OperationSurface;
 /// | schema removed entirely (root became absent) | Breaking |
 /// | property removed | Breaking |
 /// | property added | Non-breaking |
-/// | `type` changed at any pointer | Breaking |
+/// | `type` changed at any pointer: fewer types | Non-breaking |
+/// | `type` changed at any pointer: more types, or others | Breaking |
+/// | `type` keyword added or removed | Breaking |
+/// | `anyOf`/`oneOf` member removed | Non-breaking |
+/// | `anyOf`/`oneOf` member added | Review |
+/// | `anyOf`/`oneOf` member added that accepts `null`, which was not accepted before | Breaking |
+/// | `allOf` member added | Non-breaking |
+/// | `allOf` member removed | Breaking |
 /// | `enum` member removed (the server returns a subset of what clients already handle) | Non-breaking |
 /// | `enum` member added (strictly typed clients reject unknown values) | Review |
 /// | `enum` keyword added where none existed (narrows what the server returns) | Non-breaking |
@@ -117,6 +135,24 @@ use crate::models::OperationSurface;
 /// (OpenAPI 3.0) and an absent `additionalProperties` is `true` (JSON
 /// Schema), so writing or dropping either at that default changes nothing
 /// (#184).
+///
+/// Types are compared as sets (#282): `integer` is part of `number`, and a name
+/// that is not a JSON Schema type is Breaking either way. `format` keeps its own
+/// row. Members of `allOf`, `anyOf` and `oneOf` are first paired with each other
+/// ([`super::align`], #283), so these rows are about members that no member of the
+/// other side matches. A schema that became one member of a union, or was one,
+/// is compared with that member, and the other members were added or removed
+/// (#281). An `allOf` member that constrains nothing is Non-breaking either way.
+///
+/// `oneOf` refuses a value that matches two of its members. Where a member may
+/// overlap another one ([`super::Evidence::may_overlap`]), what widens it can refuse
+/// values and what narrows it can let new ones through, so in either table a row
+/// that is Non-breaking there and not in the other one is Review: `type`, members
+/// of a composition, `enum`, `const`, `required`, `nullable` and a schema that
+/// accepts nothing. A `null` member that came or
+/// went while the other side accepts `null` too, though a `oneOf` leaves open
+/// whether it really does ([`super::Evidence::null_on_both_sides`]), is Review instead
+/// of Breaking.
 ///
 /// Any change at or beneath a `not` keyword (in either table) is Review: `not`
 /// reverses every direction above, so narrowing the excluded schema widens
@@ -320,7 +356,92 @@ fn at_default(kind: &ValueChangeKind, default: bool) -> bool {
     )
 }
 
+/// The `(request, response)` rows of the changes that move a set of accepted
+/// values as a whole: a changed `type` (#282), and a member of a composition
+/// that has no partner (#283). `None` for any other change.
+fn set_rows(change: &ValueChange) -> Option<(Severity, Severity)> {
+    use Severity::{Breaking, NonBreaking, Review};
+    use ValueChangeKind::{Added, Changed, Removed};
+
+    let evidence = &change.evidence;
+    let (request, response) = match (locate(&change.pointer), &change.kind) {
+        (Location::Type, Changed { old, new }) => {
+            let (Some(old), Some(new)) = (types_of_keyword(old), types_of_keyword(new)) else {
+                return Some((Breaking, Breaking));
+            };
+            let fits = |fits: bool| if fits { NonBreaking } else { Breaking };
+            (fits(old & !new == 0), fits(new & !old == 0))
+        }
+        // The whole keyword: an absent `type` accepts anything, but what took
+        // its place, or the client's reading of it, cannot be told from here.
+        (Location::Type, _) => (Breaking, Breaking),
+        (Location::Alternative, Added(member)) => (
+            NonBreaking,
+            if writes_null(member) && !evidence.null_on_both_sides {
+                Breaking
+            } else {
+                Review
+            },
+        ),
+        (Location::Alternative, Removed(member)) => (
+            if is_null_type(member) && evidence.null_on_both_sides {
+                Review
+            } else {
+                Breaking
+            },
+            NonBreaking,
+        ),
+        (Location::Conjunct, Added(member) | Removed(member))
+            if assertion(member) == Assertion::Any =>
+        {
+            return Some((NonBreaking, NonBreaking));
+        }
+        (Location::Conjunct, Added(_)) if evidence.declares_properties => (Review, NonBreaking),
+        (Location::Conjunct, Added(_)) => (Breaking, NonBreaking),
+        (Location::Conjunct, Removed(_)) if evidence.declares_properties => (Review, Breaking),
+        (Location::Conjunct, Removed(_)) => (NonBreaking, Breaking),
+        _ => return None,
+    };
+    Some((request, response))
+}
+
+/// The `(request, response)` rows of a change to a schema.
+///
+/// A row that is Non-breaking in one direction only says that a set of accepted
+/// values grew (requests) or shrank (responses). In a member of a `oneOf` that
+/// may overlap another one that is not so for the `oneOf`, which refuses a value
+/// that two members match, so the row is Review there. A row that is
+/// Non-breaking in both directions does not rest on a set of values.
+fn schema_severities(change: &ValueChange) -> (Severity, Severity) {
+    let rows = (request_row(change), response_row(change));
+    match rows {
+        (Severity::NonBreaking, Severity::NonBreaking) => rows,
+        (Severity::NonBreaking, response) if change.evidence.may_overlap => {
+            (Severity::Review, response)
+        }
+        (request, Severity::NonBreaking) if change.evidence.may_overlap => {
+            (request, Severity::Review)
+        }
+        _ => rows,
+    }
+}
+
+/// Whether the severity of `change` depends on whether it is in a member of a
+/// `oneOf` that may overlap another ([`super::Evidence::may_overlap`]).
+pub(crate) fn overlap_matters(change: &ValueChange) -> bool {
+    let safe = |severity| severity == Severity::NonBreaking;
+    safe(request_row(change)) != safe(response_row(change))
+}
+
 fn request_schema_severity(change: &ValueChange) -> Severity {
+    schema_severities(change).0
+}
+
+fn response_schema_severity(change: &ValueChange) -> Severity {
+    schema_severities(change).1
+}
+
+fn request_row(change: &ValueChange) -> Severity {
     use ValueChangeKind::{Added, Removed};
 
     if under_not(&change.pointer) {
@@ -334,10 +455,13 @@ fn request_schema_severity(change: &ValueChange) -> Severity {
         return request;
     }
 
+    if let Some((request, _)) = set_rows(change) {
+        return request;
+    }
+
     match (locate(&change.pointer), &change.kind) {
         (Location::RequiredElement, Added(_)) => Severity::Breaking,
         (Location::RequiredElement, Removed(_)) => Severity::NonBreaking,
-        (Location::Type, _) => Severity::Breaking,
         // `const` added narrows (the schema now admits one value); removed
         // widens; changed is a removal plus an addition, so neither pure
         // direction, and an old client sending the old value now fails.
@@ -366,7 +490,7 @@ fn request_schema_severity(change: &ValueChange) -> Severity {
     }
 }
 
-fn response_schema_severity(change: &ValueChange) -> Severity {
+fn response_row(change: &ValueChange) -> Severity {
     use ValueChangeKind::{Added, Changed, Removed};
 
     if change.pointer.is_empty()
@@ -386,10 +510,13 @@ fn response_schema_severity(change: &ValueChange) -> Severity {
         return response;
     }
 
+    if let Some((_, response)) = set_rows(change) {
+        return response;
+    }
+
     match (locate(&change.pointer), &change.kind) {
         (Location::Property, Removed(_)) => Severity::Breaking,
         (Location::Property, Added(_)) => Severity::NonBreaking,
-        (Location::Type, _) => Severity::Breaking,
         // `const` removed or changed is Review: a client that matched the old
         // value no longer sees it, and the new value may be unknown to it.
         (Location::Const, Added(_)) => Severity::NonBreaking,

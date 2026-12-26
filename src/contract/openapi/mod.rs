@@ -108,10 +108,7 @@ impl Adapter for OpenApiAdapter {
             ChangeKind::DeprecatedChanged
         } else {
             schema_kind(
-                &ValueChange {
-                    pointer: pointer.into(),
-                    kind: kind.clone(),
-                },
+                &ValueChange::new(pointer, kind.clone()),
                 subject.kind == EntityKind::Argument,
             )
         }
@@ -318,6 +315,7 @@ pub(crate) fn diff_from_without_surfaces_with_extensions_with_legacy_map(
             new,
             reach,
             &mut use_ops,
+            resolver,
         ));
     }
     if !include_extensions.is_empty() {

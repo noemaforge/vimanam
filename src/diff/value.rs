@@ -1,10 +1,12 @@
 // ── generic value differ ────────────────────────────────────────────────────
 
 use std::borrow::Cow;
+use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
-use crate::diff::Severity;
+use super::align::{Member, Place, UNIONS, aligned_members, members};
+use crate::diff::{Severity, overlap_matters};
 use crate::utils::decode_json_pointer_token;
 
 /// One difference between two canonical JSON values.
@@ -17,6 +19,62 @@ pub struct ValueChange {
     pub pointer: String,
     /// The concrete difference or operation applied at this location.
     pub kind: ValueChangeKind,
+    /// What the severity rules need to know that neither the pointer nor the
+    /// values say (#281).
+    pub evidence: Evidence,
+}
+
+/// What the comparison found out about a change beside the values it carries.
+/// The severity of a change is a function of its pointer, its values and this,
+/// so everything here is part of the change's record and of its ID.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct Evidence {
+    /// The change is in, or is, a member of a `oneOf` that may match a value
+    /// another member matches too. `oneOf` refuses such a value, so what widens
+    /// the member can narrow the schema and the reverse. Set only where that
+    /// decides the severity.
+    pub may_overlap: bool,
+    /// A member that accepts `null` came or went on one side, and the other side
+    /// accepts `null` as well.
+    pub null_on_both_sides: bool,
+    /// The member of an `allOf` that came or went declares properties, for which
+    /// the property rows and the set of accepted values disagree: one that was
+    /// removed declared some, one that was added declares only optional ones.
+    pub declares_properties: bool,
+}
+
+impl Evidence {
+    /// Each finding under its name in JSON output, with what it tells a reader.
+    pub(crate) fn findings(self) -> [(&'static str, &'static str, bool); 3] {
+        [
+            (
+                "may_overlap",
+                "a value may match more than one member of the `oneOf`",
+                self.may_overlap,
+            ),
+            (
+                "null_on_both_sides",
+                "both versions accept `null` somewhere in this schema",
+                self.null_on_both_sides,
+            ),
+            (
+                "declares_properties",
+                "the member declares properties",
+                self.declares_properties,
+            ),
+        ]
+    }
+}
+
+impl ValueChange {
+    /// A change that its pointer and values describe in full.
+    pub fn new(pointer: impl Into<String>, kind: ValueChangeKind) -> Self {
+        ValueChange {
+            pointer: pointer.into(),
+            kind,
+            evidence: Evidence::default(),
+        }
+    }
 }
 
 /// An addition, removal, or replacement of a canonical JSON value.
@@ -58,7 +116,12 @@ pub(crate) enum Location {
     Nullable,
     /// A `const` keyword (#167): the one instance value the schema admits.
     Const,
-    /// Anything else (`format`, `minimum`, an `allOf` variant, ...).
+    /// A member of an `anyOf` or `oneOf` (#283): one of the schemas a value may
+    /// match.
+    Alternative,
+    /// A member of an `allOf` (#283): one of the schemas a value has to match.
+    Conjunct,
+    /// Anything else (`format`, `minimum`, a `prefixItems` element, ...).
     Other,
 }
 
@@ -75,8 +138,9 @@ enum Node {
     /// A `properties`/`patternProperties` map: its keys are field names, its
     /// values schemas.
     PropertyMap,
-    /// An `allOf`/`oneOf`/`anyOf` list: its elements are schemas.
-    SchemaList,
+    /// An `allOf`/`oneOf`/`anyOf`/`prefixItems` list: its elements are schemas,
+    /// and each one is a [`Location`] of this kind.
+    SchemaList(Location),
     /// A `required`/`enum` array: compared as a set of opaque members.
     Set(Location),
     /// Anything else (`default`, `example`, a set member, an unknown keyword's
@@ -95,13 +159,15 @@ impl Node {
                 // keywords (#167): its element positions are schema positions,
                 // so a change inside one takes the keyword rows, exactly as
                 // inside `items`.
-                "allOf" | "oneOf" | "anyOf" | "prefixItems" => Node::SchemaList,
+                "allOf" => Node::SchemaList(Location::Conjunct),
+                "oneOf" | "anyOf" => Node::SchemaList(Location::Alternative),
+                "prefixItems" => Node::SchemaList(Location::Other),
                 "items" | "additionalProperties" | "not" => Node::Schema,
                 "required" => Node::Set(Location::RequiredElement),
                 "enum" => Node::Set(Location::EnumElement),
                 _ => Node::Opaque,
             },
-            Node::PropertyMap | Node::SchemaList => Node::Schema,
+            Node::PropertyMap | Node::SchemaList(_) => Node::Schema,
             Node::Set(_) | Node::Opaque => Node::Opaque,
         }
     }
@@ -120,7 +186,9 @@ impl Node {
             },
             Node::PropertyMap => Location::Property,
             Node::Set(element) => element,
-            Node::SchemaList | Node::Opaque => Location::Other,
+            // Only an index names a member.
+            Node::SchemaList(member) if is_index(segment) => member,
+            Node::SchemaList(_) | Node::Opaque => Location::Other,
         }
     }
 }
@@ -177,7 +245,7 @@ pub(crate) fn schema_position(pointer: &str) -> bool {
     let mut node = Node::Schema;
     for segment in pointer.split('/').skip(1) {
         let segment = decode_json_pointer_token(segment);
-        if node == Node::SchemaList && !is_index(&segment) {
+        if matches!(node, Node::SchemaList(_)) && !is_index(&segment) {
             return false;
         }
         node = node.child(&segment);
@@ -325,7 +393,7 @@ fn canonical_assertion(node: Node, value: &Value) -> Cow<'_, Value> {
             canonical_object(value, map, |key| Node::Schema.child(key))
         }
         (Node::PropertyMap, Value::Object(map)) => canonical_object(value, map, |_| Node::Schema),
-        (Node::SchemaList, Value::Array(items)) => canonical_array(value, items),
+        (Node::SchemaList(_), Value::Array(items)) => canonical_array(value, items),
         _ => Cow::Borrowed(value),
     }
 }
@@ -586,13 +654,13 @@ pub(crate) fn diff_set_member(
 pub(crate) fn set_member_rewritten(set_pointer: &str, old: &Value, new: &Value) -> ValueChange {
     let mut path = set_pointer.to_string();
     push_segment(&mut path, &set_element_segment(old));
-    ValueChange {
-        pointer: path,
-        kind: ValueChangeKind::Changed {
+    ValueChange::new(
+        path,
+        ValueChangeKind::Changed {
             old: old.clone(),
             new: new.clone(),
         },
-    }
+    )
 }
 
 /// The pointer segment used for a member of a `required`/`enum` set: the bare
@@ -635,11 +703,19 @@ fn push_segment(path: &mut String, segment: &str) -> usize {
 /// likewise a `properties` map present on one side only reports each property
 /// (`/properties/<name>`) rather than the map as a whole. A *property* named
 /// `required` or `properties` gets none of that treatment (see [`Node`]).
-/// Every other array is compared index-wise, so a longer list reports `Added`
-/// at the extra indices (`/allOf/2`) and a shorter one `Removed`. Scalars that
-/// differ are `Changed`.
+/// An `allOf`/`anyOf`/`oneOf` list whose members were paired
+/// ([`super::align`]) is compared pair by pair, and a member without a partner
+/// is `Added` or `Removed`. Every other array is compared index-wise, so a longer
+/// list reports `Added` at the extra indices (`/prefixItems/2`) and a shorter one
+/// `Removed`. Scalars that differ are `Changed`.
 pub(crate) fn diff_values(old: &Value, new: &Value, path: &mut String, out: &mut Vec<ValueChange>) {
     diff_nodes(old, new, Node::Schema, false, path, out);
+}
+
+/// [`diff_values`] as a use sees the root of a component through an overlay
+/// that voids the [`Respelled`] rules there, all of them.
+fn diff_values_plain(old: &Value, new: &Value, out: &mut Vec<ValueChange>) {
+    diff_nodes(old, new, Node::Schema, true, &mut String::new(), out);
 }
 
 /// One of the two [`Respelled`] rules, as a component's root is seen by its
@@ -648,16 +724,21 @@ pub(crate) fn diff_values(old: &Value, new: &Value, path: &mut String, out: &mut
 pub(crate) enum RespelledRule {
     /// `enum`/`const` read as one value set.
     ValueSets,
-    /// `nullable` skipped when both sides admit `null`.
+    /// `nullable`, and a `{"type": "null"}` member of a union, skipped when
+    /// both sides admit `null`.
     Nullability,
+    /// A schema compared with the member of a union it became or was
+    /// ([`super::align::align_collapsed`]).
+    Collapsed,
 }
 
 impl RespelledRule {
-    /// The rule that decides how the root keyword `key` is reported.
+    /// The rule that decides how the root keyword `key` is reported. For a
+    /// union that is about members that write `null` alone.
     pub(crate) fn of_keyword(key: &str) -> Option<Self> {
         match key {
             "enum" | "const" => Some(Self::ValueSets),
-            "nullable" => Some(Self::Nullability),
+            "nullable" | "anyOf" | "oneOf" => Some(Self::Nullability),
             _ => None,
         }
     }
@@ -669,7 +750,10 @@ impl RespelledRule {
     /// the component's own was read with, so it voids the value-set rule (any
     /// other sibling is in force on both sides alike and leaves equal sets
     /// equal). A sibling that can reject `null`, or that decides it
-    /// (`nullable`, `anyOf`), voids the nullability rule.
+    /// (`nullable`, `anyOf`), voids the nullability rule. Any sibling that
+    /// constrains anything voids the third: the schema in force is then the
+    /// union *and* the sibling on one side, and the plain schema with one of
+    /// its keywords replaced on the other.
     pub(crate) fn voided_by(self, mask: &[String]) -> bool {
         mask.iter().any(|key| match self {
             Self::ValueSets => matches!(key.as_str(), "enum" | "const"),
@@ -677,44 +761,59 @@ impl RespelledRule {
                 matches!(key.as_str(), "nullable" | "anyOf")
                     || NULL_REJECTING.contains(&key.as_str())
             }
+            Self::Collapsed => !is_assertion_free(key),
         })
     }
 }
 
 /// When [`diff_values`] applies a [`Respelled`] rule at the root of this pair:
 /// what it reports there with both rules off, the keywords the rules read
-/// (`enum`, `const`, `nullable`) compared one by one. Every other record is
-/// the same either way. For the root of a shared component as a use sees it
-/// through an overlay ([`RespelledRule::voided_by`]).
+/// (`enum`, `const`, `nullable`) compared one by one, and the members of its
+/// unions that came or went and write `null`. Every other record is the same either
+/// way. For the root of a shared component as a use sees it through an overlay
+/// ([`RespelledRule::voided_by`]). Not for a pair [`RespelledRule::Collapsed`]
+/// applied to, of which every record can differ.
 pub(crate) fn plain_root_keywords(old: &Value, new: &Value) -> Option<Vec<ValueChange>> {
     let (old, new) = (object_form(old), object_form(new));
     let (Value::Object(old), Value::Object(new)) = (old.as_ref(), new.as_ref()) else {
         return None;
     };
     let respelled = Respelled::of(old, new);
+    // A union keeps only what the rule decides something about: a member of one
+    // side that writes `null`.
+    let nulls = |schema: &Map<String, Value>, other: &Map<String, Value>, key: &str| {
+        let list = schema.get(key)?;
+        let one_sided = |name: &str| other.get(key)?.get(name).is_none().then_some(());
+        let kept: Map<String, Value> = super::align::aligned(key, list)?
+            .iter()
+            .filter(|(name, member)| one_sided(name).is_some() && writes_null(member))
+            .map(|(name, member)| (name.clone(), member.clone()))
+            .collect();
+        Some(Value::Object(kept))
+    };
+    let mut any_null = false;
+    let mut keywords = |schema: &Map<String, Value>, other: &Map<String, Value>| {
+        let mut kept = Map::new();
+        for (key, value) in schema {
+            if UNIONS.contains(&key.as_str()) {
+                if let Some(nulls) = nulls(schema, other, key) {
+                    any_null |= nulls.as_object().is_some_and(|map| !map.is_empty());
+                    kept.insert(key.clone(), nulls);
+                }
+            } else if RespelledRule::of_keyword(key).is_some() {
+                kept.insert(key.clone(), value.clone());
+            }
+        }
+        Value::Object(kept)
+    };
+    let (left, right) = (keywords(old, new), keywords(new, old));
     if respelled.value_sets.is_none()
-        && !(respelled.nullability && old.get("nullable") != new.get("nullable"))
+        && !(respelled.nullability && (any_null || old.get("nullable") != new.get("nullable")))
     {
         return None;
     }
-    let keywords = |schema: &Map<String, Value>| {
-        Value::Object(
-            schema
-                .iter()
-                .filter(|(key, _)| RespelledRule::of_keyword(key).is_some())
-                .map(|(key, value)| (key.clone(), value.clone()))
-                .collect(),
-        )
-    };
     let mut out = Vec::new();
-    diff_nodes(
-        &keywords(old),
-        &keywords(new),
-        Node::Schema,
-        true,
-        &mut String::new(),
-        &mut out,
-    );
+    diff_values_plain(&left, &right, &mut out);
     Some(out)
 }
 
@@ -771,13 +870,13 @@ fn diff_nodes(
         // tables read. Exactly one side `never` always has a class verdict at a
         // schema position; only build the payload clone when it applies.
         if (old_never || new_never) && schema_position(path) {
-            out.push(ValueChange {
-                pointer: path.clone(),
-                kind: ValueChangeKind::Changed {
+            out.push(ValueChange::new(
+                path.as_str(),
+                ValueChangeKind::Changed {
                     old: old.clone(),
                     new: new.clone(),
                 },
-            });
+            ));
             return;
         }
         // Otherwise a boolean side has to reach the key walk (`true` →
@@ -803,21 +902,30 @@ fn diff_nodes(
                 diff_members(old_values, new_values, path, out);
                 path.truncate(mark);
             }
+            let before = out.len();
+            let mut whole = false;
             for (key, old_child) in old_map {
                 if respelled.skips(key) {
                     continue;
                 }
                 let child = node.child(key);
+                if let Some(new_child) = new_map.get(key)
+                    && let Some(members) = aligned_members(key, old_child, new_child)
+                {
+                    whole |= members.iter().any(|(member, ..)| member.index().is_none());
+                    diff_aligned(key, &members, node, &respelled, path, out);
+                    continue;
+                }
                 let mark = push_segment(path, key);
                 match (new_map.get(key), empty_counterpart(child, old_child)) {
                     (Some(new_child), _) => {
                         diff_nodes(old_child, new_child, child, false, path, out)
                     }
                     (None, Some(empty)) => diff_nodes(old_child, &empty, child, false, path, out),
-                    (None, None) => out.push(ValueChange {
-                        pointer: path.clone(),
-                        kind: ValueChangeKind::Removed(old_child.clone()),
-                    }),
+                    (None, None) => out.push(ValueChange::new(
+                        path.as_str(),
+                        ValueChangeKind::Removed(old_child.clone()),
+                    )),
                 }
                 path.truncate(mark);
             }
@@ -829,16 +937,32 @@ fn diff_nodes(
                 let mark = push_segment(path, key);
                 match empty_counterpart(child, new_child) {
                     Some(empty) => diff_nodes(&empty, new_child, child, false, path, out),
-                    None => out.push(ValueChange {
-                        pointer: path.clone(),
-                        kind: ValueChangeKind::Added(new_child.clone()),
-                    }),
+                    None => out.push(ValueChange::new(
+                        path.as_str(),
+                        ValueChangeKind::Added(new_child.clone()),
+                    )),
                 }
                 path.truncate(mark);
+            }
+            if whole {
+                drop_repeats(out, before);
             }
         }
         (Value::Array(_), Value::Array(_)) if matches!(node, Node::Set(_)) => {
             diff_sets(old, new, path, out)
+        }
+        // `anyOf: []`, which is no valid schema (`super::align`).
+        (Value::Array(old_items), Value::Array(new_items))
+            if node == Node::SchemaList(Location::Alternative)
+                && old_items.is_empty() != new_items.is_empty() =>
+        {
+            out.push(ValueChange::new(
+                path.as_str(),
+                ValueChangeKind::Changed {
+                    old: old.clone(),
+                    new: new.clone(),
+                },
+            ));
         }
         (Value::Array(old_items), Value::Array(new_items)) => {
             let common = old_items.len().min(new_items.len());
@@ -858,30 +982,101 @@ fn diff_nodes(
             }
             for (index, item) in old_items.iter().enumerate().skip(common) {
                 let mark = push_segment(path, &index.to_string());
-                out.push(ValueChange {
-                    pointer: path.clone(),
-                    kind: ValueChangeKind::Removed(item.clone()),
-                });
+                out.push(ValueChange::new(
+                    path.as_str(),
+                    ValueChangeKind::Removed(item.clone()),
+                ));
                 path.truncate(mark);
             }
             for (index, item) in new_items.iter().enumerate().skip(common) {
                 let mark = push_segment(path, &index.to_string());
-                out.push(ValueChange {
-                    pointer: path.clone(),
-                    kind: ValueChangeKind::Added(item.clone()),
-                });
+                out.push(ValueChange::new(
+                    path.as_str(),
+                    ValueChangeKind::Added(item.clone()),
+                ));
                 path.truncate(mark);
             }
         }
         _ if values_equal(old, new) => {}
-        _ => out.push(ValueChange {
-            pointer: path.clone(),
-            kind: ValueChangeKind::Changed {
+        _ => out.push(ValueChange::new(
+            path.as_str(),
+            ValueChangeKind::Changed {
                 old: old.clone(),
                 new: new.clone(),
             },
-        }),
+        )),
     }
+}
+
+/// Keeps one of each change from `start` on. The union a schema is reduced to one
+/// member of and that member are both reported at the schema's own pointer, so
+/// what both of them wrote, such as `nullable: true`, is removed twice there.
+fn drop_repeats(out: &mut Vec<ValueChange>, start: usize) {
+    let mut seen: HashMap<String, Vec<usize>> = HashMap::new();
+    let found = out.split_off(start);
+    for change in found {
+        let same = seen.entry(change.pointer.clone()).or_default();
+        if !same.iter().any(|&index| out[index] == change) {
+            same.push(out.len());
+            out.push(change);
+        }
+    }
+}
+
+/// The aligned list `key` of the schema at `path`: each pair is compared, at the
+/// index the member has in the new list or, for a schema that is all that is
+/// left of a union, at `path` itself; a member of one side is one change.
+fn diff_aligned(
+    key: &str,
+    members: &[(Member, Option<&Value>, Option<&Value>)],
+    node: Node,
+    respelled: &Respelled,
+    path: &mut String,
+    out: &mut Vec<ValueChange>,
+) {
+    for &(member, old, new) in members {
+        let mark = path.len();
+        if let Some(index) = member.index() {
+            push_segment(path, key);
+            push_segment(path, &index.to_string());
+        }
+        let before = out.len();
+        let kind = match (old, new) {
+            (Some(old), Some(new)) => {
+                let child = node.child(key).child("0");
+                diff_nodes(old, new, child, false, path, out);
+                None
+            }
+            (Some(old), None) => Some(ValueChangeKind::Removed(old.clone())),
+            (None, Some(new)) => Some(ValueChangeKind::Added(new.clone())),
+            (None, None) => None,
+        };
+        // Both sides accept `null` whatever becomes of this member.
+        let null = old.or(new).is_some_and(is_null_type) && UNIONS.contains(&key);
+        if let Some(kind) = kind
+            && !(null && respelled.null_is_settled())
+        {
+            let mut change = ValueChange::new(path.as_str(), kind);
+            change.evidence.declares_properties = member.declares_properties;
+            change.evidence.null_on_both_sides = UNIONS.contains(&key)
+                && match member.place {
+                    Place::Old(_) => null && respelled.nullability,
+                    _ => respelled.old_admits_null && new.is_some_and(writes_null),
+                };
+            out.push(change);
+        }
+        if member.may_overlap {
+            for change in &mut out[before..] {
+                change.evidence.may_overlap = overlap_matters(change);
+            }
+        }
+        path.truncate(mark);
+    }
+}
+
+/// Whether a schema says itself that it accepts `null`.
+pub(crate) fn writes_null(schema: &Value) -> bool {
+    is_null_type(schema) || schema.get("nullable") == Some(&Value::Bool(true))
 }
 
 /// Keywords of one schema object pair that are spelled differently but admit
@@ -905,6 +1100,10 @@ struct Respelled<'a> {
     /// `null` is admitted cannot be told, and the `/oneOf` record that is
     /// always reported then is the Review verdict for it.
     nullability: bool,
+    /// Both sides admit `null` for certain, not merely as far as can be told.
+    null_certain: bool,
+    /// The old side admits `null`, as far as can be told.
+    old_admits_null: bool,
 }
 
 impl<'a> Respelled<'a> {
@@ -919,11 +1118,20 @@ impl<'a> Respelled<'a> {
         } else {
             admitted_values(old).zip(admitted_values(new))
         };
+        let (old_certain, new_certain) = (admits_null(old), admits_null(new));
+        let old_admits_null = old_certain || may_admit_null(old, new);
         Respelled {
             value_sets,
-            nullability: (admits_null(old) || may_admit_null(old, new))
-                && (admits_null(new) || may_admit_null(new, old)),
+            nullability: old_admits_null && (new_certain || may_admit_null(new, old)),
+            null_certain: old_certain && new_certain,
+            old_admits_null,
         }
+    }
+
+    /// Whether a `{"type": "null"}` member of a union on one side changes
+    /// nothing.
+    fn null_is_settled(&self) -> bool {
+        self.null_certain
     }
 
     fn skips(&self, key: &str) -> bool {
@@ -989,41 +1197,58 @@ const NULL_REJECTING: [&str; 10] = [
 
 /// Whether one schema object positively admits `null`
 /// (`NullBranch.lean`'s `positive`): it writes `nullable: true`, or it writes
-/// an `anyOf` with a branch that is exactly `{"type": "null"}` and no keyword
-/// that could still reject `null`.
+/// an `anyOf` with a branch that is exactly `{"type": "null"}`, or a `oneOf`
+/// with one that no other branch overlaps, and no keyword that could still
+/// reject `null`. The overlap of a `oneOf` is known only if its members were
+/// paired.
 fn admits_null(schema: &Map<String, Value>) -> bool {
     if schema.get("nullable") == Some(&Value::Bool(true)) {
         return true;
     }
-    has_null_branch(schema, "anyOf") && !NULL_REJECTING.iter().any(|key| schema.contains_key(*key))
+    let rejects = |but: &str| {
+        NULL_REJECTING
+            .iter()
+            .any(|key| *key != but && schema.contains_key(*key))
+    };
+    let alone = |member: &Option<Member>| member.is_some_and(|member| !member.may_overlap);
+    has_null_branch(schema, "anyOf", |_| true) && !rejects("")
+        || has_null_branch(schema, "oneOf", alone)
+            && (!schema.contains_key("anyOf") || has_null_branch(schema, "anyOf", |_| true))
+            && !rejects("oneOf")
 }
 
 /// Whether `schema` may admit `null` through a `oneOf` branch that only it
 /// writes (`NullBranch.lean`'s `weak`). `oneOf: [X, {"type": "null"}]` admits
-/// `null` unless `X` does too, which cannot be told here (`X` is usually a
-/// reference). So the `nullable` keyword cannot be rated either way, and it
-/// need not be: `other` has no `oneOf`, so the walk reports this one whole at
-/// `/oneOf`, which is Review in both directions
-/// (`NullBranch.weak_skip_is_review`). Nothing else in `schema` may reject
-/// `null`.
+/// `null` unless `X` does too, which could not be ruled out. So the `nullable`
+/// keyword cannot be rated either way, and it need not be: the walk reports
+/// that branch, or the whole `oneOf` when `other` has none, which is never
+/// Non-breaking (`NullBranch.weak_skip_is_reported`). Nothing else in `schema`
+/// may reject `null`.
 fn may_admit_null(schema: &Map<String, Value>, other: &Map<String, Value>) -> bool {
-    !other.contains_key("oneOf")
-        && has_null_branch(schema, "oneOf")
-        && (!schema.contains_key("anyOf") || has_null_branch(schema, "anyOf"))
+    let one_sided = |member: &Option<Member>| {
+        member.is_some_and(|member| matches!(member.place, Place::Old(_) | Place::New(_)))
+    };
+    (!other.contains_key("oneOf") && has_null_branch(schema, "oneOf", |_| true)
+        || has_null_branch(schema, "oneOf", one_sided))
+        && (!schema.contains_key("anyOf") || has_null_branch(schema, "anyOf", |_| true))
         && !NULL_REJECTING
             .iter()
             .any(|key| *key != "oneOf" && schema.contains_key(*key))
 }
 
-/// Whether `key` (`anyOf`/`oneOf`) has a branch that is `{"type": "null"}`.
-fn has_null_branch(schema: &Map<String, Value>, key: &str) -> bool {
-    schema
-        .get(key)
-        .and_then(Value::as_array)
-        .is_some_and(|branches| branches.iter().any(is_null_type))
+/// Whether `key` (`anyOf`/`oneOf`) has a branch that is `{"type": "null"}`, and
+/// whose place in an aligned list `fits`.
+fn has_null_branch(
+    schema: &Map<String, Value>,
+    key: &str,
+    fits: impl Fn(&Option<Member>) -> bool,
+) -> bool {
+    let branches = schema.get(key).map(|list| members(key, list));
+    let mut branches = branches.into_iter().flatten();
+    branches.any(|(member, branch)| fits(&member) && is_null_type(branch))
 }
 
-fn is_null_type(branch: &Value) -> bool {
+pub(crate) fn is_null_type(branch: &Value) -> bool {
     // Annotations beside `type` assert nothing. The legacy path strips them
     // before the walk (`canonicalize_schema_value`); the v2 type facts keep
     // `deprecated`, and must read the branch the same way.
@@ -1032,7 +1257,7 @@ fn is_null_type(branch: &Value) -> bool {
             && map.keys().all(|key| key == "type" || is_annotation(key)))
 }
 
-fn is_annotation(key: &str) -> bool {
+pub(crate) fn is_annotation(key: &str) -> bool {
     key.starts_with("x-") || crate::utils::ANNOTATION_KEYS.contains(&key)
 }
 
@@ -1056,10 +1281,10 @@ fn diff_members(
         .filter(|item| !new_items.iter().any(|other| values_equal(item, other)))
     {
         let mark = push_segment(path, &set_element_segment(item));
-        out.push(ValueChange {
-            pointer: path.clone(),
-            kind: ValueChangeKind::Removed((*item).clone()),
-        });
+        out.push(ValueChange::new(
+            path.as_str(),
+            ValueChangeKind::Removed((*item).clone()),
+        ));
         path.truncate(mark);
     }
     for item in new_items
@@ -1067,10 +1292,10 @@ fn diff_members(
         .filter(|item| !old_items.iter().any(|other| values_equal(item, other)))
     {
         let mark = push_segment(path, &set_element_segment(item));
-        out.push(ValueChange {
-            pointer: path.clone(),
-            kind: ValueChangeKind::Added((*item).clone()),
-        });
+        out.push(ValueChange::new(
+            path.as_str(),
+            ValueChangeKind::Added((*item).clone()),
+        ));
         path.truncate(mark);
     }
 }
@@ -1461,7 +1686,13 @@ mod tests {
         assert_eq!(locate("/properties/type/type"), Location::Type);
         assert_eq!(locate("/items/type"), Location::Type);
         assert_eq!(locate("/allOf/0/type"), Location::Type);
-        assert_eq!(locate("/allOf/0"), Location::Other);
+        assert_eq!(locate("/allOf/0"), Location::Conjunct);
+        assert_eq!(locate("/anyOf/0"), Location::Alternative);
+        assert_eq!(locate("/properties/a/oneOf/12"), Location::Alternative);
+        assert_eq!(locate("/properties/anyOf"), Location::Property);
+        for whole in ["/allOf", "/anyOf", "/oneOf", "/anyOf/x", "/default/anyOf/0"] {
+            assert_eq!(locate(whole), Location::Other, "{whole}");
+        }
         assert_eq!(locate("/required/x"), Location::RequiredElement);
         assert_eq!(locate("/properties/required"), Location::Property);
         assert_eq!(locate("/properties/s/enum/a"), Location::EnumElement);
@@ -1886,7 +2117,7 @@ mod tests {
         ];
         let node_role = |key: &str| match Node::Schema.child(key) {
             Node::PropertyMap => "map",
-            Node::SchemaList => "list",
+            Node::SchemaList(_) => "list",
             Node::Schema => "schema",
             Node::Set(_) => "set",
             Node::Opaque => "opaque",

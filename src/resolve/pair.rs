@@ -10,6 +10,7 @@ use indexmap::IndexMap;
 
 use serde_json::{Map, Value};
 
+use crate::diff::align::{Members, Place, align_collapsed, aligned_members, paired_lists};
 use crate::diff::{
     FailClosed, ValueChange, ValueChangeKind, diff_set_member, pointer_of, set_member_rewritten,
 };
@@ -23,7 +24,7 @@ use super::inspect::{
     schemas_identical, sorted_text, value_refs_all_stable,
 };
 use super::refname::{Role, component_ref, overlay_keys, reference_name};
-use super::walk::{DiffInlined, Expansion, LocalWalk};
+use super::walk::{DiffInlined, Expansion, LocalWalk, RootUnion};
 
 /// The resolvers of an old and a new document, plus which component names may
 /// resolve differently between them.
@@ -239,6 +240,16 @@ pub(crate) struct RefEdge {
     /// walked schema. `not` reverses every compatibility direction, so a
     /// change reached through it is Review, as one written under it is.
     pub(crate) negated: bool,
+    /// Whether the reference is in a member of a `oneOf` that may match a value
+    /// another member matches too, on either side. `oneOf` refuses such a value,
+    /// so a change that only widens or narrows the target may do the opposite to
+    /// the schema that holds the `oneOf` (`Evidence::may_overlap`).
+    pub(crate) may_overlap: bool,
+    /// What the walk did with the walked schema itself: if it was compared as one
+    /// member of a union, a mask that constrains anything on the way into it
+    /// hides this reference (`RespelledRule::Collapsed`), and where that was
+    /// refused, only such a mask shows it.
+    pub(crate) root: RootUnion,
 }
 
 impl PairResolver<'_> {
@@ -347,7 +358,8 @@ impl PairResolver<'_> {
         members: &mut Vec<ValueChange>,
         closed: &mut Vec<(String, FailClosed)>,
     ) -> (Value, Value) {
-        self.localize_with(old, new, edges, members, closed, None, None)
+        let mut root = RootUnion::default();
+        self.localize_with(old, new, edges, members, closed, None, None, &mut root)
     }
 
     /// [`Self::localize_with_members`] for the diff comparison: each
@@ -355,7 +367,10 @@ impl PairResolver<'_> {
     /// class of the schema position that holds it sees a constraint, as the
     /// reference model's walker does (#167). The marker is identical on both
     /// sides, so it never reports a change. `inlined` counts what all the walks
-    /// of one diff inline ([`super::DIFF_INLINE_LIMIT`]).
+    /// of one diff inline ([`super::DIFF_INLINE_LIMIT`]). `root` says whether the
+    /// walked schema may be compared with one member of a union, and whether it
+    /// was.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn localize_for_diff(
         &self,
         old: &Value,
@@ -364,8 +379,9 @@ impl PairResolver<'_> {
         members: &mut Vec<ValueChange>,
         closed: &mut Vec<(String, FailClosed)>,
         inlined: &DiffInlined,
+        root: &mut RootUnion,
     ) -> (Value, Value) {
-        self.localize_with(old, new, edges, members, closed, Some(inlined), None)
+        self.localize_with(old, new, edges, members, closed, Some(inlined), None, root)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -378,6 +394,7 @@ impl PairResolver<'_> {
         closed: &mut Vec<(String, FailClosed)>,
         diff_inlined: Option<&DiffInlined>,
         deprecations: Option<fn(&str) -> bool>,
+        root: &mut RootUnion,
     ) -> (Value, Value) {
         #[cfg(test)]
         self.walks.set(self.walks.get() + 1);
@@ -398,9 +415,13 @@ impl PairResolver<'_> {
             unread: false,
             shown_expanding: 0,
             as_written: false,
+            may_overlap: false,
+            root: *root,
             filled: false,
         };
-        self.local(old, new, Role::Schema, &mut walk)
+        let pair = self.local(old, new, Role::Schema, &mut walk);
+        *root = walk.root;
+        pair
     }
 
     /// [`Self::localize_with_members`], for tests that only need the localized
@@ -437,6 +458,7 @@ impl PairResolver<'_> {
             &mut closed,
             Some(&self.cuts_inlined),
             Some(holds_schemas),
+            &mut RootUnion::default(),
         );
         (old, new, members)
     }
@@ -465,10 +487,10 @@ impl PairResolver<'_> {
         }
         let (old, new) = (Value::Object(old.clone()), Value::Object(new.clone()));
         if !self.same_deprecations("", &old, &new) {
-            walk.members.push(ValueChange {
-                pointer: pointer_of(&walk.path),
-                kind: ValueChangeKind::Changed { old, new },
-            });
+            walk.members.push(ValueChange::new(
+                pointer_of(&walk.path),
+                ValueChangeKind::Changed { old, new },
+            ));
         }
     }
 
@@ -652,13 +674,13 @@ impl PairResolver<'_> {
         if let Some(pair) = self.inline_pair(key, &before, &after, walk) {
             return pair;
         }
-        walk.cut(ValueChange {
-            pointer: pointer_of(&walk.path),
-            kind: ValueChangeKind::Changed {
+        walk.cut(ValueChange::new(
+            pointer_of(&walk.path),
+            ValueChangeKind::Changed {
                 old: before.clone(),
                 new: after,
             },
-        });
+        ));
         (before.clone(), before)
     }
 
@@ -758,6 +780,9 @@ impl PairResolver<'_> {
                 self.local_maps(before, after, role, walk)
             }
             (Value::Object(before), Value::Object(after)) => {
+                if let Some(pair) = self.local_collapsed(before, after, walk) {
+                    return pair;
+                }
                 // Only a reference whose own document declares its target is
                 // a component reference; an undeclared one stays as written,
                 // exactly as resolution leaves it.
@@ -811,6 +836,63 @@ impl PairResolver<'_> {
             }
             _ => (old.clone(), new.clone()),
         }
+    }
+
+    /// A schema and a union it became one member of, or was one member of,
+    /// compared as that member (#281). `None` when the two are not such a pair, or
+    /// are not compared at all.
+    #[inline(never)]
+    fn local_collapsed(
+        &self,
+        before: &Map<String, Value>,
+        after: &Map<String, Value>,
+        walk: &mut LocalWalk,
+    ) -> Option<(Value, Value)> {
+        let at_root = walk.path.is_empty();
+        if walk.unread || (at_root && walk.root == RootUnion::Refused) {
+            return None;
+        }
+        let (before, after) = align_collapsed(before, after, (&self.old, &self.new))?;
+        if at_root {
+            walk.root = RootUnion::Collapsed;
+        }
+        Some(self.local_maps(&before, &after, Role::Schema, walk))
+    }
+
+    /// The members of a list that were paired, each pair compared as one schema.
+    /// A member of one side is kept as written.
+    #[inline(never)]
+    fn local_aligned(&self, members: &Members, walk: &mut LocalWalk) -> (Value, Value) {
+        let (mut left, mut right) = (Map::new(), Map::new());
+        for (member, before, after) in members {
+            let key = member.key();
+            let (Some(before), Some(after)) = (before, after) else {
+                for (side, value) in [(&mut left, before), (&mut right, after)] {
+                    if let Some(value) = value {
+                        side.insert(key.clone(), Value::clone(value));
+                    }
+                }
+                continue;
+            };
+            // Changes are at the member, or at the schema itself.
+            let whole = member.place == Place::Whole;
+            let keyword = if whole { walk.path.pop() } else { None };
+            walk.path
+                .extend(member.index().map(|index| index.to_string()));
+            let outer = walk.may_overlap;
+            walk.may_overlap |= member.may_overlap;
+            walk.depth += 1;
+            let pair = self.local(before, after, Role::Schema, walk);
+            walk.depth -= 1;
+            walk.may_overlap = outer;
+            if !whole {
+                walk.path.pop();
+            }
+            walk.path.extend(keyword);
+            left.insert(key.clone(), pair.0);
+            right.insert(key, pair.1);
+        }
+        (Value::Object(left), Value::Object(right))
     }
 
     /// A reference that meets an inline object, replaced by its target
@@ -884,6 +966,8 @@ impl PairResolver<'_> {
             at,
             mask: if refused { Vec::new() } else { mask.clone() },
             negated: walk.negated,
+            may_overlap: walk.may_overlap,
+            root: walk.root,
         });
         if repeats {
             return (Value::Null, Value::Null);
@@ -992,6 +1076,11 @@ impl PairResolver<'_> {
         role: Role,
         walk: &mut LocalWalk,
     ) -> (Value, Value) {
+        let lists = if role == Role::Schema && !walk.unread {
+            paired_lists(before, after, (&self.old, &self.new))
+        } else {
+            Vec::new()
+        };
         // Shared keys are walked in key order, whatever order either side
         // writes them in: the expansion budget is spent in walk order, and
         // the reference model walks the same way. A `const` comes first: the
@@ -1015,7 +1104,15 @@ impl PairResolver<'_> {
             walk.negated |= role == Role::Schema && key == "not";
             walk.depth += 1;
             walk.path.push(key.clone());
-            let pair = self.local(old_child, new_child, role.child(key), walk);
+            let pair = if let Some((_, members)) = lists.iter().find(|(list, _)| list == key) {
+                self.local_aligned(members, walk)
+            } else if role == Role::Schema
+                && let Some(members) = aligned_members(key, old_child, new_child)
+            {
+                self.local_aligned(&members, walk)
+            } else {
+                self.local(old_child, new_child, role.child(key), walk)
+            };
             walk.path.pop();
             walk.depth -= 1;
             walk.negated = outer_negated;

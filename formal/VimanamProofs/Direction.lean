@@ -14,14 +14,18 @@ Only these, so every direction theorem below is about these changes alone:
 a `required` member added or removed, an `enum` member added or removed, a
 whole `enum` keyword added or removed, a whole `const` keyword added or removed,
 a boolean `nullable` or `additionalProperties` whose effective value changes
-(absent means `false` and `true` respectively), and — through
-`boolSchemaEffect` — an assertion class that becomes or leaves `never` (#167).
+(absent means `false` and `true` respectively), a `type` whose set of types grew
+or shrank (#282), a member of `anyOf`/`oneOf`/`allOf` added or removed (#283),
+and — through `boolSchemaEffect` — an assertion class that becomes or leaves
+`never` (#167). A member's direction is that of the composition it is in; for a
+`oneOf` it is only right when no other member overlaps it, and `Alignment.lean`
+covers the rest.
 `const` **changed** has no direction: it is a removal plus an addition, so the
 request table's Breaking verdict there is a convention the theorems leave
 alone.
 
-Every other change has no direction here. The tables rate `type` changes
-and property additions/removals by convention (a `patternProperties` entry
+Every other change has no direction here. The tables rate a `type` keyword
+written or dropped and property additions/removals by convention (a `patternProperties` entry
 counts as a property), and everything else falls through to Review
 (`Location::Other`, the tables' `_ => Review`), even where JSON Schema would
 call it a narrowing or a widening. For example: `maxLength`, `minLength`,
@@ -30,8 +34,8 @@ call it a narrowing or a widening. For example: `maxLength`, `minLength`,
 `minProperties`, `maxProperties`, `readOnly`, `writeOnly`, `prefixItems`,
 `contains`, `propertyNames`, `dependentRequired`, `if`/`then`/`else`,
 `unevaluatedProperties`/`unevaluatedItems`, `additionalProperties` between a
-boolean and a schema, `items` shape, `allOf`/`oneOf`/`anyOf` variants,
-`const`, `default`, and `type`. The parser normalises a 3.1 `type` array
+boolean and a schema, `items` shape, a whole `allOf`/`oneOf`/`anyOf` keyword,
+`const` changed, and `default`. The parser normalises a 3.1 `type` array
 before the table sees it: `type: ["string"]` folds to `"string"` and produces
 no fact, while adding `"null"` folds to `nullable: true`, which the `nullable`
 rows (and `effect`) rate Non-breaking for a request and Breaking for a
@@ -60,12 +64,14 @@ def flagBefore (dflt : Bool) : Kind → Option Bool
   | .added _ => some dflt
   | .removed v => v.bool?
   | .changed v _ => v.bool?
+  | .retyped _ _ => none
 
 /-- A boolean keyword's value after the change (see `flagBefore`). -/
 def flagAfter (dflt : Bool) : Kind → Option Bool
   | .added v => v.bool?
   | .removed _ => some dflt
   | .changed _ v => v.bool?
+  | .retyped _ _ => none
 
 /-- The direction of a change to a boolean keyword whose `true` admits more
 (`nullable`, `additionalProperties`): `none` when either side is not a
@@ -86,7 +92,10 @@ table. `required` members restrict, `enum` members allow values, a whole `enum`
 keyword restricts (an absent `enum` admits every value), a whole `const`
 keyword restricts (an absent `const` admits every value), `nullable` defaults
 to `false` (OpenAPI 3.0) and `additionalProperties` to `true` (JSON Schema).
-`type`, properties and every other location have no direction here. -/
+A `type` that names more types admits more, one that names other types neither.
+One more member of a union admits more; one more member of an `allOf` admits
+less, unless it accepts everything. A `type` keyword written or dropped,
+properties and every other location have no direction here. -/
 def effect : Loc → Kind → Option Dir
   | .requiredElement, .added _ => some .narrows
   | .requiredElement, .removed _ => some .widens
@@ -96,6 +105,12 @@ def effect : Loc → Kind → Option Dir
   | .enum, .removed _ => some .widens
   | .constValue, .added _ => some .narrows
   | .constValue, .removed _ => some .widens
+  | .type, .retyped true false => some .widens
+  | .type, .retyped false true => some .narrows
+  | .alternative, .added _ => some .widens
+  | .alternative, .removed _ => some .narrows
+  | .conjunct, .added v => if v.assertion = .any then none else some .narrows
+  | .conjunct, .removed v => if v.assertion = .any then none else some .widens
   | .nullable, k => flagDir false k
   | .additionalProperties, k => flagDir true k
   | _, _ => none
@@ -112,29 +127,34 @@ def boolSchemaEffect (p : Pointer) (was now : Assertion) : Option Dir :=
   else none
 
 /-- A change the JSON Schema semantics say does nothing: a boolean keyword
-written or dropped at the value it already had by default. -/
+written or dropped at the value it already had by default, a `type` that spells
+one set of types another way, or an `allOf` member that accepts everything. -/
 def noop : Loc → Kind → Bool
+  | .type, .retyped false false => true
+  | .conjunct, .added v | .conjunct, .removed v => v.assertion == .any
   | .nullable, k => flagNoop false k
   | .additionalProperties, k => flagNoop true k
   | _, _ => false
 
 /-! ## Finite enumerations for the proofs -/
 
-def allVals : List Val := [.tru, .fls, .null, .anySchema, .neverSchema, .other]
+def allVals : List Val := [.tru, .fls, .null, .anySchema, .neverSchema, .nullOnly, .nullToo, .other]
 
 def allKinds : List Kind :=
   allVals.map .added ++ allVals.map .removed ++
-    allVals.flatMap fun a => allVals.map (.changed a)
+    (allVals.flatMap fun a => allVals.map (.changed a)) ++
+    [.retyped true true, .retyped true false, .retyped false true, .retyped false false]
 
 def allLocs : List Loc :=
   [.type, .requiredElement, .enumElement, .enum, .property,
-   .additionalProperties, .nullable, .constValue, .other]
+   .additionalProperties, .nullable, .constValue, .alternative, .conjunct, .other]
 
 theorem mem_allKinds (k : Kind) : k ∈ allKinds := by
   cases k with
   | added v => cases v <;> decide
   | removed v => cases v <;> decide
   | changed a b => cases a <;> cases b <;> decide
+  | retyped a b => cases a <;> cases b <;> decide
 
 theorem mem_allLocs (l : Loc) : l ∈ allLocs := by
   cases l <;> decide
@@ -216,14 +236,16 @@ theorem classRequest_review :
 
 /-- A response class Review is a change with no direction, a widening, or the
 `additionalProperties` carve-out. `l` is a schema position's location, so it is
-one of the three a schema keyword can have (`locate_of_schemaPosition`). -/
+one of the five a schema can have (`locate_of_schemaPosition`). -/
 theorem classResponse_review :
     ∀ pos ap l k, ap = decide (l = Loc.additionalProperties) →
-      (l = .other ∨ l = .property ∨ l = Loc.additionalProperties) →
+      (l = .other ∨ l = .property ∨ l = Loc.additionalProperties ∨
+        l = .alternative ∨ l = .conjunct) →
       classResponse pos ap k = some .review →
       effect l k = none ∨ effect l k = some .widens ∨ ap = true :=
   forall_of_check_at (P := fun pos ap l k => ap = decide (l = Loc.additionalProperties) →
-    (l = .other ∨ l = .property ∨ l = Loc.additionalProperties) →
+    (l = .other ∨ l = .property ∨ l = Loc.additionalProperties ∨
+        l = .alternative ∨ l = .conjunct) →
     classResponse pos ap k = some .review →
       effect l k = none ∨ effect l k = some .widens ∨ ap = true) (by decide)
 
@@ -337,7 +359,7 @@ theorem walk_of_schemaPosGo (n : Node) (p : Pointer) (h : schemaPosGo n p = true
     simp [walk, hn]
   | cons s ss ih =>
     cases n with
-    | schemaList =>
+    | schemaList e =>
       have h1 : (isIndex s && schemaPosGo .schema ss) = true := h
       simp only [Bool.and_eq_true] at h1
       exact ih .schema h1.2
@@ -346,18 +368,33 @@ theorem walk_of_schemaPosGo (n : Node) (p : Pointer) (h : schemaPosGo n p = true
     | set e => exact ih (Node.child (.set e) s) h
     | opaq => exact ih (Node.child .opaq s) h
 
+/-- The nodes the grammar reaches from a schema: a list of schemas is one of the
+three `Node.child` makes. -/
+def Node.Real : Node → Prop
+  | .schemaList e => e = .other ∨ e = .alternative ∨ e = .conjunct
+  | _ => True
+
+theorem real_child (n : Node) (s : String) : (n.child s).Real := by
+  cases n with
+  | schema =>
+    simp only [Node.child]
+    split <;> simp [Node.Real]
+  | propertyMap | schemaList _ | set _ | opaq => simp [Node.child, Node.Real]
+
 /-- One step: a keyword whose value the walk treats as a schema is located as
-`other`, `property` or `additionalProperties` — never as a keyword location
-such as `nullable`, which holds a value. -/
-theorem locate_of_child_schema (n : Node) (s : String) (h : n.child s = .schema) :
-    n.locate s = .other ∨ n.locate s = .property ∨
-      n.locate s = .additionalProperties := by
+`other`, `property`, `additionalProperties`, `alternative` or `conjunct` —
+never as a keyword location such as `nullable`, which holds a value. -/
+theorem locate_of_child_schema (n : Node) (s : String) (hr : n.Real)
+    (h : n.child s = .schema) :
+    n.locate s = .other ∨ n.locate s = .property ∨ n.locate s = .additionalProperties ∨
+      n.locate s = .alternative ∨ n.locate s = .conjunct := by
   cases n with
   | schema =>
     simp only [Node.child, Node.locate] at h ⊢
     split at h <;> simp_all
   | propertyMap => simp [Node.locate]
-  | schemaList => simp [Node.locate]
+  | schemaList e =>
+    rcases hr with h | h | h <;> simp only [Node.locate, h] <;> split <;> simp
   | set e => simp [Node.child] at h
   | opaq => simp [Node.child] at h
 
@@ -368,7 +405,7 @@ theorem child_of_schemaPosGo_singleton (n : Node) (s : String)
     have h1 : (Node.child .schema s == .schema) = true := h
     simpa using h1
   | propertyMap => rfl
-  | schemaList => rfl
+  | schemaList e => rfl
   | set e =>
     have h1 : (Node.child (.set e) s == .schema) = true := h
     rw [show Node.child (.set e) s = (Node.opaq : Node) from rfl] at h1
@@ -379,20 +416,21 @@ theorem child_of_schemaPosGo_singleton (n : Node) (s : String)
     exact absurd h1 (by simp)
 
 theorem locateGo_of_schemaPosGo (n : Node) (loc : Loc) (p : Pointer) (hp : p ≠ [])
-    (h : schemaPosGo n p = true) :
+    (hr : n.Real) (h : schemaPosGo n p = true) :
     locateGo n loc p = .other ∨ locateGo n loc p = .property ∨
-      locateGo n loc p = .additionalProperties := by
+      locateGo n loc p = .additionalProperties ∨ locateGo n loc p = .alternative ∨
+      locateGo n loc p = .conjunct := by
   induction p generalizing n loc with
   | nil => exact absurd rfl hp
   | cons s ss ih =>
     cases ss with
     | nil =>
       have hc : n.child s = .schema := child_of_schemaPosGo_singleton n s h
-      simpa [locateGo] using locate_of_child_schema n s hc
+      simpa [locateGo] using locate_of_child_schema n s hr hc
     | cons t ts =>
       have h' : schemaPosGo (n.child s) (t :: ts) = true := by
         cases n with
-        | schemaList =>
+        | schemaList e =>
           have h1 : (isIndex s && schemaPosGo .schema (t :: ts)) = true := h
           simp only [Bool.and_eq_true] at h1
           exact h1.2
@@ -400,17 +438,18 @@ theorem locateGo_of_schemaPosGo (n : Node) (loc : Loc) (p : Pointer) (hp : p ≠
         | propertyMap => exact h
         | set e => exact h
         | opaq => exact h
-      exact ih (n.child s) (n.locate s) (by simp) h'
+      exact ih (n.child s) (n.locate s) (by simp) (real_child n s) h'
 
-/-- The location of a schema position is `other`, `property` or
-`additionalProperties`: the class rows only need to tell `additionalProperties`
-from the rest, and no schema position can be a value position such as
-`nullable`. -/
+/-- The location of a schema position is `other`, `property`,
+`additionalProperties`, or a member of a composition: the class rows only need
+to tell `additionalProperties` from the rest, and no schema position can be a
+value position such as `nullable`. -/
 theorem locate_of_schemaPosition (p : Pointer) (h : schemaPosition p = true) :
-    locate p = .other ∨ locate p = .property ∨ locate p = .additionalProperties := by
+    locate p = .other ∨ locate p = .property ∨ locate p = .additionalProperties ∨
+      locate p = .alternative ∨ locate p = .conjunct := by
   cases p with
   | nil => exact Or.inl rfl
-  | cons s ss => exact locateGo_of_schemaPosGo .schema .other (s :: ss) (by simp) h
+  | cons s ss => exact locateGo_of_schemaPosGo .schema .other (s :: ss) (by simp) trivial h
 
 theorem schemaPosGo_append (n : Node) (pre p : Pointer) (h : schemaPosGo n pre = true) :
     schemaPosGo n (pre ++ p) = schemaPosGo (walk n pre) p := by
@@ -422,13 +461,13 @@ theorem schemaPosGo_append (n : Node) (pre p : Pointer) (h : schemaPosGo n pre =
     rfl
   | cons s ss ih =>
     cases n with
-    | schemaList =>
+    | schemaList e =>
       have h1 : (isIndex s && schemaPosGo .schema ss) = true := h
       simp only [Bool.and_eq_true] at h1
       obtain ⟨hi, hs⟩ := h1
-      have hL : schemaPosGo .schemaList (s :: (ss ++ p)) =
+      have hL : schemaPosGo (.schemaList e) (s :: (ss ++ p)) =
           (isIndex s && schemaPosGo .schema (ss ++ p)) := rfl
-      have hR : walk .schemaList (s :: ss) = walk .schema ss := rfl
+      have hR : walk (.schemaList e) (s :: ss) = walk .schema ss := rfl
       rw [List.cons_append, hL, hR, hi, Bool.true_and]
       exact ih .schema hs
     | schema => exact ih (Node.child .schema s) h
@@ -481,10 +520,10 @@ theorem not_is_review (pre rest : Pointer) (k : Kind) (h : walk .schema pre = .s
     responseSeverity (pre ++ "not" :: rest) k = .review := by
   have hn := underNot_of_not pre rest h
   have hne : pre ++ "not" :: rest ≠ [] := by simp
-  refine ⟨by simp [requestSeverity, hn], ?_⟩
+  refine ⟨by simp [requestSeverity_plain, requestRow, hn], ?_⟩
   have hb : bodyDropped (pre ++ "not" :: rest) k = false := by
     unfold bodyDropped; split <;> simp_all
-  simp [responseSeverity, hn, hb]
+  simp [responseSeverity_plain, responseRow, hn, hb]
 
 /-! ## Direction: requests are contravariant, responses covariant -/
 
@@ -529,7 +568,7 @@ theorem request_narrowing_breaking (p : Pointer) (k : Kind) (hk : k.Wf)
     requestSeverity p k = .breaking := by
   have hc := classRequest_narrows (schemaPosition p)
     (decide (locate p = .additionalProperties)) (locate p) k rfl hk he
-  simp only [requestSeverity, hn]
+  simp only [requestSeverity_plain, requestRow, hn]
   cases hcl : classRequest (schemaPosition p) (decide (locate p = .additionalProperties)) k with
   | none => simp [requestRule_narrows _ _ hk he]
   | some s =>
@@ -544,7 +583,7 @@ theorem request_widening_not_breaking (p : Pointer) (k : Kind) (hk : k.Wf)
     requestSeverity p k ≠ .breaking := by
   have hc := classRequest_widens (schemaPosition p)
     (decide (locate p = .additionalProperties)) (locate p) k rfl he
-  unfold requestSeverity
+  simp only [requestSeverity_plain, requestRow]
   split
   · simp
   · cases hcl : classRequest (schemaPosition p)
@@ -560,7 +599,7 @@ theorem response_widening_not_nonBreaking (p : Pointer) (k : Kind) (hk : k.Wf)
     responseSeverity p k ≠ .nonBreaking := by
   have hc := classResponse_widens (schemaPosition p)
     (decide (locate p = .additionalProperties)) (locate p) k rfl he
-  unfold responseSeverity
+  simp only [responseSeverity_plain, responseRow]
   split
   · simp
   · split
@@ -577,7 +616,7 @@ theorem response_narrowing_not_breaking (p : Pointer) (k : Kind) (hk : k.Wf)
     responseSeverity p k ≠ .breaking := by
   have hc := classResponse_narrows (schemaPosition p)
     (decide (locate p = .additionalProperties)) (locate p) k rfl he
-  unfold responseSeverity
+  simp only [responseSeverity_plain, responseRow]
   split
   · next hb => rw [effect_of_bodyDropped p k hb] at he; cases he
   · split
@@ -612,14 +651,15 @@ theorem responseRule_swap :
 
 /-- `request_schema_severity`: a Breaking request change with a direction (or
 a property added or removed) becomes Non-breaking when old and new are
-swapped. `type` changes (Breaking both ways) and `additionalProperties`
-(relaxing it is Review, not Non-breaking) are the exceptions. -/
+swapped. A `type` that names other types (Breaking both ways) has no direction,
+and `additionalProperties` (relaxing it is Review, not Non-breaking) is the
+exception. -/
 theorem request_swap (p : Pointer) (k : Kind) (hk : k.Wf)
     (hd : effect (locate p) k ≠ none ∨ locate p = .property)
     (ha : locate p ≠ .additionalProperties)
     (hb : requestSeverity p k = .breaking) : requestSeverity p k.swap = .nonBreaking := by
   have hap : decide (locate p = Loc.additionalProperties) = false := by simp [ha]
-  unfold requestSeverity at *
+  simp only [requestSeverity_plain, requestRow] at *
   split at hb
   · cases hb
   · next hn =>
@@ -650,7 +690,7 @@ theorem response_swap (p : Pointer) (k : Kind) (hk : k.Wf)
     responseSeverity p k.swap = .nonBreaking := by
   have hd0 : ∀ k', bodyDropped p k' = false := by
     intro k'; unfold bodyDropped; split <;> simp_all
-  unfold responseSeverity at *
+  simp only [responseSeverity_plain, responseRow] at *
   simp only [hd0, Bool.false_eq_true, ↓reduceIte] at *
   split at hb
   · cases hb
@@ -681,8 +721,10 @@ theorem enum_keyword_added (p : Pointer) (v : Val) (hl : locate p = .enum)
     (hn : underNot p = false) :
     requestSeverity p (.added v) = .breaking ∧ responseSeverity p (.added v) = .nonBreaking := by
   have hr : bodyDropped p (.added v) = false := by unfold bodyDropped; split <;> simp_all
-  simp [requestSeverity, responseSeverity, hn, hl, hr, requestRule, responseRule,
-    classRequest, classResponse, classAt, classPair, Option.getD]
+  simp [requestSeverity_plain, requestRow, responseSeverity_plain, responseRow, hn, hl, hr,
+    requestRule, responseRule,
+    setRows, requestKeyword, responseKeyword, classRequest, classResponse, classAt, classPair,
+    Option.getD]
 
 /-- The whole `enum` keyword disappearing (#175 review): the schema admits any
 value. Non-breaking for what a client sends; Review, never Non-breaking, for
@@ -691,8 +733,10 @@ theorem enum_keyword_removed (p : Pointer) (v : Val) (hl : locate p = .enum)
     (hn : underNot p = false) :
     requestSeverity p (.removed v) = .nonBreaking ∧ responseSeverity p (.removed v) = .review := by
   have hr : bodyDropped p (.removed v) = false := by unfold bodyDropped; split <;> simp_all
-  simp [requestSeverity, responseSeverity, hn, hl, hr, requestRule, responseRule,
-    classRequest, classResponse, classAt, classPair, Option.getD]
+  simp [requestSeverity_plain, requestRow, responseSeverity_plain, responseRow, hn, hl, hr,
+    requestRule, responseRule,
+    setRows, requestKeyword, responseKeyword, classRequest, classResponse, classAt, classPair,
+    Option.getD]
 
 /-! ## Every directed change gets a decisive verdict -/
 
@@ -720,7 +764,7 @@ theorem request_review_only_when_undirected (p : Pointer) (k : Kind)
     (h : requestSeverity p k = .review) :
     underNot p = true ∨ effect (locate p) k = none ∨
       (locate p = .additionalProperties ∧ effect (locate p) k = some .widens) := by
-  unfold requestSeverity at h
+  simp only [requestSeverity_plain, requestRow] at h
   split at h
   · next hn => exact Or.inl hn
   · next _ =>
@@ -745,7 +789,7 @@ theorem response_review_only_when_undirected (p : Pointer) (k : Kind)
     (h : responseSeverity p k = .review) :
     underNot p = true ∨ effect (locate p) k = none ∨ effect (locate p) k = some .widens ∨
       locate p = .additionalProperties := by
-  unfold responseSeverity at h
+  simp only [responseSeverity_plain, responseRow] at h
   split at h
   · cases h
   · split at h
@@ -794,7 +838,8 @@ theorem request_boolSchema_narrowing_breaking (p : Pointer) (a b : Val)
     requestSeverity p (.changed a b) = .breaking := by
   cases a <;> cases b <;>
     by_cases hn : underNot p <;> by_cases hap : locate p = Loc.additionalProperties <;>
-      simp_all [requestSeverity, classRequest, classAt, classPair, boolClass, Val.assertion]
+      simp_all [requestSeverity_plain, requestRow, classRequest, classAt, classPair, boolClass,
+        Val.assertion]
 
 /-- No schema position that stops accepting nothing is Breaking for a request,
 whatever it becomes. -/
@@ -805,7 +850,8 @@ theorem request_boolSchema_widening_not_breaking (p : Pointer) (a b : Val)
     requestSeverity p (.changed a b) ≠ .breaking := by
   cases a <;> cases b <;>
     by_cases hn : underNot p <;> by_cases hap : locate p = Loc.additionalProperties <;>
-      simp_all [requestSeverity, classRequest, classAt, classPair, boolClass, Val.assertion]
+      simp_all [requestSeverity_plain, requestRow, classRequest, classAt, classPair, boolClass,
+        Val.assertion]
 
 /-- A response schema position that starts accepting nothing is Review, never
 Breaking: no narrowing is Breaking in the response column (#169). -/
@@ -816,7 +862,8 @@ theorem response_boolSchema_narrowing_not_breaking (p : Pointer) (a b : Val)
     responseSeverity p (.changed a b) ≠ .breaking := by
   cases a <;> cases b <;> by_cases hp0 : p = [] <;>
     by_cases hn : underNot p <;> by_cases hap : locate p = Loc.additionalProperties <;>
-      simp_all [responseSeverity, classResponse, classAt, classPair, boolClass, Val.assertion,
+      simp_all [responseSeverity_plain, responseRow, classResponse, classAt, classPair,
+        boolClass, Val.assertion,
         bodyDropped]
 
 /-- A response schema position that stops accepting nothing is Review, never
@@ -828,7 +875,8 @@ theorem response_boolSchema_widening_not_nonBreaking (p : Pointer) (a b : Val)
     responseSeverity p (.changed a b) ≠ .nonBreaking := by
   cases a <;> cases b <;> by_cases hp0 : p = [] <;>
     by_cases hn : underNot p <;> by_cases hap : locate p = Loc.additionalProperties <;>
-      simp_all [responseSeverity, classResponse, classAt, classPair, boolClass, Val.assertion,
+      simp_all [responseSeverity_plain, responseRow, classResponse, classAt, classPair,
+        boolClass, Val.assertion,
         bodyDropped]
 
 /-- The record-shape rule, stated: a `changed` record with both sides present
@@ -869,7 +917,8 @@ theorem additionalProperties_class_rows (p : Pointer) (v : Val)
     responseSeverity p (.added .other) = .review ∧
     classVerdicts p (.changed .other .other) = none := by
   cases v <;> by_cases hp0 : p = [] <;>
-    simp_all [requestSeverity, responseSeverity, classRequest, classResponse, classAt, classPair,
+    simp_all [requestSeverity_plain, requestRow, responseSeverity_plain, responseRow,
+      classRequest, classResponse, classAt, classPair,
       boolClass, classVerdicts, Val.assertion, bodyDropped, locate, locateGo]
 
 /-! ## Webhooks (#167)
@@ -904,7 +953,7 @@ theorem webhook_parameter_requiredness (now : Bool) (v : Val) :
     severityOn .webhook (.parameterRequiredChanged false) = .breaking ∧
     severityOn .webhook .parameterRemoved = .breaking ∧
     severityOn .webhook .parameterLocationChanged = .breaking := by
-  cases now <;> simp [severityOn, responseRule]
+  cases now <;> simp [severityOn, responseRule, setRows, responseKeyword]
 
 /-- Every structural row that is not one of the two requiredness rows is the
 same on both surfaces: removing a webhook is Breaking and adding one is
@@ -940,7 +989,7 @@ theorem parameter_required_like_schema_required (now : Bool) (v : Val) :
     severity (.parameterRequiredChanged now) =
       requestRule .requiredElement (if now then .added v else .removed v) ∧
     severity (.parameterAdded true) = requestRule .requiredElement (.added v) := by
-  cases now <;> simp [severity, severityOn, requestRule]
+  cases now <;> simp [severity, severityOn, requestRule, setRows, requestKeyword]
 
 /-- Table pin, not a variance result: `severity` rates removing anything a
 client calls, sends or handles (an endpoint, a parameter, a response code) or
@@ -993,21 +1042,21 @@ server accepts a set, and narrowing it is Breaking. -/
 theorem request_media_type_like_enum_member (v : Val) :
     severity .requestMediaTypeRemoved = requestRule .enumElement (.removed v) ∧
     severity .requestMediaTypeAdded = requestRule .enumElement (.added v) := by
-  simp [severity, severityOn, requestRule]
+  simp [severity, severityOn, requestRule, setRows, requestKeyword]
 
 /-- A response media type is rated like a response property: the client
 chooses it and relies on it being there, so removing it is Breaking. -/
 theorem response_media_type_like_property (v : Val) :
     severity .responseMediaTypeRemoved = responseRule .property (.removed v) ∧
     severity .responseMediaTypeAdded = responseRule .property (.added v) := by
-  simp [severity, severityOn, responseRule]
+  simp [severity, severityOn, responseRule, setRows, responseKeyword]
 
 /-- The deliberate asymmetry: a response media type is not a response `enum`
 member, whose removal narrows what the server returns and is Non-breaking
 (#169). -/
 theorem response_media_type_not_like_enum_member (v : Val) :
     severity .responseMediaTypeRemoved ≠ responseRule .enumElement (.removed v) := by
-  simp [severity, severityOn, responseRule]
+  simp [severity, severityOn, responseRule, setRows, responseKeyword]
 
 /-- Swapping the two specs turns each media-type verdict into its opposite
 (Breaking ↔ Non-breaking), in both directions. -/
@@ -1025,9 +1074,10 @@ is Review like any change under `not`. -/
 
 /-- The inlined form of a component change: a request or response schema
 change at the occurrence's pointer. -/
-def inline : Direction → Pointer → Kind → Change
-  | .request, p, k => .requestSchemaChanged p k
-  | .response, p, k => .responseSchemaChanged p k
+def inline (d : Direction) (p : Pointer) (k : Kind) (e : Evidence := {}) : Change :=
+  match d with
+  | .request => .requestSchemaChanged p k e
+  | .response => .responseSchemaChanged p k e
 
 theorem underNot_append_schema (pre p : Pointer) (h : walk .schema pre = .schema) :
     underNot (pre ++ p) = (underNot pre || underNot p) := by
@@ -1036,48 +1086,61 @@ theorem underNot_append_schema (pre p : Pointer) (h : walk .schema pre = .schema
 theorem bodyDropped_of_ne (p : Pointer) (k : Kind) (hp : p ≠ []) : bodyDropped p k = false := by
   unfold bodyDropped; split <;> simp_all
 
-/-- A schema position under a schema position: the request table agrees, so a
-change reported at a pointer target's `p` is rated as the same change inlined at
-`pre ++ p`. -/
-theorem requestSeverity_append_schema (pre p : Pointer) (k : Kind)
+/-- A schema position under a schema position: the request table agrees. -/
+theorem requestRow_append_schema (pre p : Pointer) (k : Kind) (e : Evidence)
     (hs : schemaPosition pre = true) (h : walk .schema pre = .schema)
     (hn : underNot pre = false) (hp : p ≠ []) :
-    requestSeverity p k = requestSeverity (pre ++ p) k := by
-  have hpp : pre ++ p ≠ [] := by simp [hp]
+    requestRow (pre ++ p) k e = requestRow p k e := by
   have hclass := classRequest_append pre p k hs h hp
   have hloc := locate_append_schema pre p h hp
   have hnot := underNot_append_schema pre p h
-  cases hnp : underNot p <;>
-    simp [requestSeverity, hn, hnot, hnp, hclass, hloc]
+  cases hnp : underNot p <;> simp [requestRow, hn, hnot, hnp, hclass, hloc]
 
 /-- The same for the response table: the root rule only fires at the root, and
 `p ≠ []` is not one. -/
-theorem responseSeverity_append_schema (pre p : Pointer) (k : Kind)
+theorem responseRow_append_schema (pre p : Pointer) (k : Kind) (e : Evidence)
     (hs : schemaPosition pre = true) (h : walk .schema pre = .schema)
     (hn : underNot pre = false) (hp : p ≠ []) :
-    responseSeverity p k = responseSeverity (pre ++ p) k := by
+    responseRow (pre ++ p) k e = responseRow p k e := by
   have hpp : pre ++ p ≠ [] := by simp [hp]
   have hclass := classResponse_append pre p k hs h hp
   have hloc := locate_append_schema pre p h hp
   have hnot := underNot_append_schema pre p h
   have hd : bodyDropped p k = false := bodyDropped_of_ne p k hp
   have hd2 : bodyDropped (pre ++ p) k = false := bodyDropped_of_ne _ k hpp
-  cases hnp : underNot p <;>
-    simp [responseSeverity, hn, hnot, hnp, hclass, hloc, hd, hd2]
+  cases hnp : underNot p <;> simp [responseRow, hn, hnot, hnp, hclass, hloc, hd, hd2]
 
+/-- So a change reported at a pointer target's `p` is rated as the same change
+inlined at `pre ++ p`, whatever the evidence beside it. -/
+theorem requestSeverity_append_schema (pre p : Pointer) (k : Kind)
+    (hs : schemaPosition pre = true) (h : walk .schema pre = .schema)
+    (hn : underNot pre = false) (hp : p ≠ []) (e : Evidence := {}) :
+    requestSeverity p k e = requestSeverity (pre ++ p) k e := by
+  simp [requestSeverity, requestRow_append_schema pre p k e hs h hn hp,
+    responseRow_append_schema pre p k e hs h hn hp]
+
+/-- The response side of the same. -/
+theorem responseSeverity_append_schema (pre p : Pointer) (k : Kind)
+    (hs : schemaPosition pre = true) (h : walk .schema pre = .schema)
+    (hn : underNot pre = false) (hp : p ≠ []) (e : Evidence := {}) :
+    responseSeverity p k e = responseSeverity (pre ++ p) k e := by
+  simp [responseSeverity, requestRow_append_schema pre p k e hs h hn hp,
+    responseRow_append_schema pre p k e hs h hn hp]
 
 /-- `severity` on `ComponentSchemaChanged` with a plain reach uses the table
 of its direction: the request table for parameters and request bodies, the
 response table for responses. So every direction theorem above holds for
 component changes too. -/
-theorem component_follows_direction (d : Direction) (p : Pointer) (k : Kind) :
-    severity (.componentSchemaChanged d false p k) = severity (inline d p k) := by
+theorem component_follows_direction (d : Direction) (p : Pointer) (k : Kind)
+    (e : Evidence := {}) :
+    severity (.componentSchemaChanged d false p k e) = severity (inline d p k e) := by
   cases d <;> rfl
 
 /-- `severity` on `ComponentSchemaChanged` reached through `not` is Review,
 whatever the change. -/
-theorem component_negated_review (d : Direction) (p : Pointer) (k : Kind) :
-    severity (.componentSchemaChanged d true p k) = .review := by
+theorem component_negated_review (d : Direction) (p : Pointer) (k : Kind)
+    (e : Evidence := {}) :
+    severity (.componentSchemaChanged d true p k e) = .review := by
   cases d <;> rfl
 
 /-- Reporting a component change once gives each occurrence's verdict: for a
@@ -1112,30 +1175,29 @@ keyword rows at every position, which is what the record-shape rule says and
 what `boolSchema_class_pair_is_the_only_rated_one` proves. -/
 theorem component_matches_inline (d : Direction) (pre p : Pointer) (k : Kind)
     (hs : schemaPosition pre = true) (h : walk .schema pre = .schema)
-    (hn : underNot pre = false) (hp : p ≠ []) :
-    severity (.componentSchemaChanged d false p k) = severity (inline d (pre ++ p) k) := by
-  have hpp : pre ++ p ≠ [] := by simp [hp]
-  rw [component_follows_direction]
-  cases d <;>
-    simp [inline, severity, severityOn, requestSeverity, responseSeverity,
-      classRequest_append pre p k hs h hp, classResponse_append pre p k hs h hp,
-      locate_append_schema pre p h hp, underNot_append_schema pre p h, hn,
-      bodyDropped_of_ne _ _ hp, bodyDropped_of_ne _ _ hpp]
+    (hn : underNot pre = false) (hp : p ≠ []) (e : Evidence := {}) :
+    severity (.componentSchemaChanged d false p k e) =
+      severity (inline d (pre ++ p) k e) := by
+  rw [component_follows_direction d p k e]
+  cases d
+  · exact requestSeverity_append_schema pre p k hs h hn hp e
+  · exact responseSeverity_append_schema pre p k hs h hn hp e
 
 /-- A reach through `not` agrees with inlining too: when the `$ref` sits under
 a `not` keyword in the operation's schema, the inlined change is Review, as
 the `negated` component change is. -/
 theorem component_negated_matches_inline (d : Direction) (pre p : Pointer) (k : Kind)
-    (hn : underNot pre = true) :
-    severity (.componentSchemaChanged d true p k) = severity (inline d (pre ++ p) k) := by
+    (hn : underNot pre = true) (e : Evidence := {}) :
+    severity (.componentSchemaChanged d true p k e) =
+      severity (inline d (pre ++ p) k e) := by
   have hpre : pre ≠ [] := by intro h; subst h; simp [underNot, underNotGo] at hn
   have hpp : pre ++ p ≠ [] := by simp [hpre]
   have hu : underNot (pre ++ p) = true := by
     rw [underNot, underNotGo_append, ← underNot, hn]; rfl
-  rw [component_negated_review]
+  rw [component_negated_review d p k e]
   cases d <;>
-    simp [inline, severity, severityOn, requestSeverity, responseSeverity, hu,
-      bodyDropped_of_ne _ _ hpp]
+    simp [inline, severity, severityOn, requestSeverity, unlessOverlap, requestRow,
+      responseSeverity, responseRow, hu, bodyDropped_of_ne _ _ hpp]
 
 /-! ## No-ops (#184)
 
@@ -1169,7 +1231,7 @@ theorem request_noop_nonBreaking (p : Pointer) (k : Kind) (hk : k.Wf)
   have hc := classAt_noop (schemaPosition p) (decide (locate p = Loc.additionalProperties))
     (locate p) k rfl hnoop
   obtain ⟨h1, h2, _, _⟩ := hc
-  simp only [requestSeverity, hn]
+  simp only [requestSeverity_plain, requestRow, hn]
   cases hcl : classRequest (schemaPosition p) (decide (locate p = Loc.additionalProperties)) k with
   | none => simp [requestRule_noop _ _ hk hnoop]
   | some s => rw [hcl] at h1 h2; cases s <;> simp_all
@@ -1183,7 +1245,7 @@ theorem response_noop_nonBreaking (p : Pointer) (k : Kind) (hk : k.Wf) (hr : p �
     (locate p) k rfl hnoop
   obtain ⟨_, _, h3, h4⟩ := hc
   have hd : bodyDropped p k = false := by unfold bodyDropped; split <;> simp_all
-  simp only [responseSeverity, hd, Bool.false_eq_true, ↓reduceIte, hn]
+  simp only [responseSeverity_plain, responseRow, hd, Bool.false_eq_true, ↓reduceIte, hn]
   cases hcl : classResponse (schemaPosition p) (decide (locate p = Loc.additionalProperties)) k with
   | none => simp [responseRule_noop _ _ hk hnoop]
   | some s => rw [hcl] at h3 h4; cases s <;> simp_all
@@ -1196,7 +1258,7 @@ theorem noop_never_breaking (p : Pointer) (k : Kind) (hk : k.Wf) (hr : p ≠ [])
   · rw [request_noop_nonBreaking p k hk hn hnoop, response_noop_nonBreaking p k hk hr hn hnoop]
     simp
   · have hd : bodyDropped p k = false := by unfold bodyDropped; split <;> simp_all
-    simp [requestSeverity, responseSeverity, hn, hd]
+    simp [requestSeverity_plain, requestRow, responseSeverity_plain, responseRow, hn, hd]
 
 /-- The three no-ops of #184, as the issue reports them: request
 `nullable: false` added, request `additionalProperties: true` removed, and

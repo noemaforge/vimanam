@@ -6,7 +6,9 @@
 #
 # One [[model]] per .lean file under formal/VimanamProofs/ (recursively: a
 # model in a subdirectory needs an entry too) other than Audit.lean,
-# Direction.lean (the theorems over Severity.lean), ProtobufCompat.lean (the
+# Direction.lean and Alignment.lean (the theorems over Severity.lean),
+# RefDiffAlignProofs.lean (the theorems over RefDiffAlign.lean),
+# ProtobufCompat.lean (the
 # theorems over Protobuf.lean), RefDiffInlineProofs.lean and
 # RefDiffInlineWalk.lean (the theorems over RefDiffInline.lean and
 # RefDiffWalk.lean) and History.lean, which read no Rust of their own. A part that only imports the others (`RefDiff.lean`) or only holds
@@ -58,7 +60,7 @@ rust = [
   "src/diff/value.rs#class_verdicts",
   "src/diff/value.rs#class_verdicts_for_pair",
   "src/contract/openapi/facts.rs#compare_aligned",
-  "src/contract/openapi/facts.rs#written_bool_at",
+  "src/contract/openapi/facts.rs#wrote_bool_at",
   "src/contract/openapi/facts.rs#restore_written_bool",
   "src/contract/openapi/pointers.rs#is_schema_keyword_pointer",
   "src/contract/openapi/pointers.rs#advance_node",
@@ -69,6 +71,16 @@ rust = [
   "src/models/ir.rs#OperationSurface",
   "src/diff/severity.rs#severity",
   "src/diff/severity.rs#severity_on",
+  "src/diff/severity.rs#schema_severities",
+  "src/diff/severity.rs#request_row",
+  "src/diff/severity.rs#response_row",
+  "src/diff/severity.rs#set_rows",
+  "src/diff/severity.rs#overlap_matters",
+  "src/diff/align.rs#type_named",
+  "src/diff/align.rs#types_of_keyword",
+  "src/diff/value.rs#Evidence",
+  "src/diff/value.rs#writes_null",
+  "src/diff/value.rs#is_null_type",
   "src/diff/severity.rs#security_severity",
   "src/diff/security.rs#Acceptance",
   "src/diff/severity.rs#became",
@@ -134,7 +146,10 @@ read_against = "4b98e83d21fd"
 read_digest = "v1:sha256:7c5af46c35d0a5e801c1f9bca2bab610a45d7d75d7506ad0b8c0849ee6180444"
 rust = [
   "src/diff/value.rs#diff_nodes",
+  "src/diff/value.rs#diff_aligned",
   "src/diff/value.rs#Respelled",
+  "src/diff/value.rs#Evidence",
+  "src/diff/value.rs#writes_null",
   "src/diff/value.rs#admits_null",
   "src/diff/value.rs#may_admit_null",
   "src/diff/value.rs#has_null_branch",
@@ -264,6 +279,17 @@ rust = [
   "src/utils.rs#KeywordForm",
 ]
 
+# How the members of `anyOf`, `oneOf` and `allOf` are paired, when a schema is
+# compared with one member of a union, and which members overlap nothing
+# (#281, #283).
+[[model]]
+lean = "formal/VimanamProofs/RefDiffAlign.lean"
+read_digest = "v1:sha256:0000000000000000000000000000000000000000000000000000000000000000"
+rust = [
+  "src/diff/align.rs",
+  "src/diff/severity.rs#set_rows",
+]
+
 [[model]]
 lean = "formal/VimanamProofs/RefDiffWalk.lean"
 read_against = "aa5fa99786fe"
@@ -273,6 +299,10 @@ rust = [
   "src/diff/render.rs#required_member_pointer",
   "src/diff/value.rs#diff_values",
   "src/diff/value.rs#diff_nodes",
+  "src/diff/value.rs#diff_aligned",
+  "src/diff/value.rs#drop_repeats",
+  "src/diff/value.rs#Evidence",
+  "src/diff/value.rs#writes_null",
   "src/diff/value.rs#diff_sets",
   "src/diff/value.rs#diff_members",
   "src/diff/value.rs#Respelled",
@@ -309,6 +339,8 @@ rust = [
   "src/resolve/inspect.rs#sorted_text",
   "src/resolve/walk.rs#LocalWalk",
   "src/resolve/walk.rs#Expansion",
+  "src/resolve/walk.rs#RootUnion",
+  "src/resolve/pair.rs#PairResolver",
   "src/resolve/walk.rs#ClosedRegions",
 ]
 

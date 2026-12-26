@@ -1,0 +1,6 @@
+[
+{"change": {"before": {"$ref": "#/components/schemas/C"}, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/oneOf/1", "severity": "breaking", "use": "POST /x body"},
+{"change": {"before": {"$ref": "#/components/schemas/C"}, "op": "removed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/oneOf/1", "severity": "non_breaking", "use": "POST /x response:200"},
+{"change": {"before": {"propertyName": "kind"}, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/discriminator", "severity": "review", "use": "POST /x body"},
+{"change": {"before": {"propertyName": "kind"}, "op": "removed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/discriminator", "severity": "review", "use": "POST /x response:200"}
+]

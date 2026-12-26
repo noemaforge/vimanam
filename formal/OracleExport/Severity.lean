@@ -18,6 +18,12 @@
 * `severity` on `ComponentSchemaChanged`, both directions, negated and plain:
   the retarget record (`/$ref`, `changed other other`), the root pointer with
   every change kind, then the first 100 random (pointer, kind) pairs.
+* `requestSeverity`, `responseSeverity` and `overlapMatters` with every
+  `Evidence`, on pointers that name a member of a composition, are inside one, or
+  have nothing to do with one (#281, #283), against `diff::severity` on the schema
+  variants (a component's included) and `diff::overlap_matters`.
+* `retype` against `diff::severity` on a `type` keyword: every pair of sets of at
+  most two types, spelled as the parser writes them, and a name that is no type.
 * `EnumReport.report` against `diff_values` on `{"enum": old}` vs
   `{"enum": new}` (an absent side is `{}`): the pointers and kinds in order,
   and each change's request and response verdict.
@@ -38,6 +44,7 @@ Pointer tokens never contain `~` or `/`, so a pointer is
 import VimanamProofs.EnumReport
 import VimanamProofs.EnumConst
 import VimanamProofs.NullBranch
+import VimanamProofs.RefDiffAlign
 import OracleExport.Gen
 
 namespace Vimanam.Oracle.Severity
@@ -58,6 +65,8 @@ def locName : Loc → String
   | .additionalProperties => "additional_properties"
   | .nullable => "nullable"
   | .constValue => "const"
+  | .alternative => "alternative"
+  | .conjunct => "conjunct"
   | .other => "other"
 
 def surfaceName : Surface → String
@@ -77,13 +86,17 @@ def valNames (p : Pointer) (v : Val) : List String :=
     if schemaPosition p then ["true", "empty_object", "annotation_only_object"] else ["true"]
   | .neverSchema =>
     if schemaPosition p then ["false", "not_empty", "not_true"] else ["false"]
+  | .nullOnly => ["null_only"]
+  | .nullToo => ["null_too"]
 
 /-- The values a pointer can hold: the assertion classes at a schema position,
+with what a constraint says of `null` where it is a member of a union, and
 the value itself at a data position (#167). `allVals` stays the full domain
 because the theorems quantify over every `Val`; a vector must not pair a value
 with a position it cannot occur at. -/
 def domain (p : Pointer) : List Val :=
-  if schemaPosition p then [.anySchema, .neverSchema, .other]
+  if locate p = .alternative then [.anySchema, .neverSchema, .nullOnly, .nullToo, .other]
+  else if schemaPosition p then [.anySchema, .neverSchema, .other]
   else [.tru, .fls, .null, .other]
 
 /-- Every change kind a pointer can hold: one value from its domain in each
@@ -98,6 +111,18 @@ def kindsAt (p : Pointer) : List Kind :=
     (domain p).flatMap fun a =>
       (domain p).filterMap fun b => if a = b then none else some (.changed a b)
 
+/-- A pair of `type` keywords for each `Kind.retyped`. -/
+def retypedNames (came went : Bool) : String × String :=
+  match came, went with
+  | false, false => ("integer | number", "number")
+  | true, false => ("integer", "number")
+  | false, true => ("integer | string", "string")
+  | true, true => ("string", "integer")
+
+def retypedJson (came went : Bool) : Json :=
+  let (o, n) := retypedNames came went
+  toJson #["retyped", o, n]
+
 /-- One spelling of a kind at `p`, for the vectors whose point is the surface
 and not the spelling: the first spelling of each value. -/
 def kindJsonOne (p : Pointer) (k : Kind) : Json :=
@@ -106,6 +131,7 @@ def kindJsonOne (p : Pointer) (k : Kind) : Json :=
   | .removed v => toJson #["removed", (valNames p v).headD "other"]
   | .changed a b =>
     toJson #["changed", (valNames p a).headD "other", (valNames p b).headD "other"]
+  | .retyped came went => retypedJson came went
 
 /-- Every spelling of a kind at `p`: the spelling gate. -/
 def kindJson (p : Pointer) (k : Kind) : List Json :=
@@ -115,6 +141,7 @@ def kindJson (p : Pointer) (k : Kind) : List Json :=
   | .changed a b =>
     (valNames p a).flatMap fun sa => (valNames p b).map fun sb =>
       toJson #["changed", sa, sb]
+  | .retyped came went => [retypedJson came went]
 
 instance : Inhabited Val := ⟨.other⟩
 instance : Inhabited Kind := ⟨.added .other⟩
@@ -153,6 +180,43 @@ def genKind (p : Pointer) : Gen Kind := do
   pick [.added v, .removed v, .changed v w]
 
 def ptrJson (p : Pointer) : Json := toJson p.toArray
+
+/-- Pointers for the evidence vectors: a member, inside one, and neither. -/
+def memberPointers : List Pointer := [
+  ["anyOf", "0"], ["oneOf", "1"], ["allOf", "0"], ["items", "oneOf", "0"],
+  ["oneOf", "0", "type"], ["oneOf", "0", "properties", "a"], ["oneOf", "0", "required", "a"],
+  ["anyOf", "0", "enum", "x"], ["oneOf", "0", "nullable"],
+  ["oneOf", "0", "additionalProperties"], ["oneOf"], ["prefixItems", "0"],
+  ["not", "oneOf", "0"], ["properties", "a", "allOf", "1"], []
+]
+
+def allRetyped : List Kind :=
+  [false, true].flatMap fun came => [false, true].map fun went => .retyped came went
+
+def evidenceCases : List Json :=
+  memberPointers.flatMap fun p =>
+    (kindsAt p ++ (if locate p = .type then allRetyped else [])).flatMap fun k =>
+      [false, true].flatMap fun o => [false, true].flatMap fun n => [false, true].map fun d =>
+        let e : Evidence := ⟨o, n, d⟩
+        case (toJson #[ptrJson p, kindJsonOne p k, toJson #[o, n, d]])
+          (toJson #[toJson (sevName (requestSeverity p k e)),
+            toJson (sevName (responseSeverity p k e)), toJson (overlapMatters p k e)])
+
+/-- Sets of at most two types as the parser writes a `type` keyword, and a name
+that is no type (Swagger 2.0's `file`). -/
+def typeKeywords : List String :=
+  let names := ["array", "boolean", "integer", "null", "number", "object", "string"]
+  names ++ ["file", "file | string"] ++
+    names.zipIdx.flatMap fun (a, i) => (names.drop (i + 1)).map fun b => a ++ " | " ++ b
+
+def typeCases : List Json :=
+  typeKeywords.flatMap fun o => typeKeywords.filterMap fun n =>
+    if o == n then none else
+    let k : Kind := match RefDiff.typeNames? (.str o), RefDiff.typeNames? (.str n) with
+      | some a, some b => retype a b
+      | _, _ => .changed .other .other
+    some (case (toJson #[o, n]) (toJson #[sevName (requestSeverity ["type"] k),
+      sevName (responseSeverity ["type"] k)]))
 
 def locateCases (ps : List Pointer) : List Json :=
   ps.map fun p => case (ptrJson p)
@@ -206,11 +270,11 @@ def changeJson : Change → Json
 
 /-- A change's JSON, with a schema change carrying its pointer and kind. -/
 def changeJsonAt : Change → Json
-  | .parameterSchemaChanged p k =>
+  | .parameterSchemaChanged p k _ =>
     toJson #[toJson "parameter_schema_changed", ptrJson p, kindJsonOne p k]
-  | .requestSchemaChanged p k =>
+  | .requestSchemaChanged p k _ =>
     toJson #[toJson "request_schema_changed", ptrJson p, kindJsonOne p k]
-  | .responseSchemaChanged p k =>
+  | .responseSchemaChanged p k _ =>
     toJson #[toJson "response_schema_changed", ptrJson p, kindJsonOne p k]
   | c => changeJson c
 
@@ -258,14 +322,18 @@ def enumCases : List Json :=
     case (toJson #[enumJson o, enumJson n]) (toJson out.toArray)
 
 /-- A reported change as `[pointer, tag, request verdict, response verdict]`. -/
-def ratedJson (out : List (Pointer × Kind)) : Json :=
-  toJson (out.map fun (p, k) =>
+def ratedJson (out : List (Pointer × Kind × Evidence)) : Json :=
+  toJson (out.map fun (p, k, e) =>
     let tag := match k with
       | .added _ => "added"
       | .removed _ => "removed"
-      | .changed _ _ => "changed"
+      | .changed _ _ | .retyped _ _ => "changed"
     toJson #[toJson ("/" ++ "/".intercalate p), toJson tag,
-      toJson (sevName (requestSeverity p k)), toJson (sevName (responseSeverity p k))]).toArray
+      toJson (sevName (requestSeverity p k e)),
+      toJson (sevName (responseSeverity p k e))]).toArray
+
+def noEvidence (out : List (Pointer × Kind)) : List (Pointer × Kind × Evidence) :=
+  out.map fun (p, k) => (p, k, {})
 
 /-- The schema object an `EnumConst.Spec` stands for. -/
 def enumConstJson (s : EnumConst.Spec) : Json :=
@@ -282,12 +350,42 @@ def enumConstSpecs : List EnumConst.Spec :=
 
 def enumConstCases : List Json :=
   enumConstSpecs.flatMap fun o => enumConstSpecs.map fun n =>
-    case (toJson #[enumConstJson o, enumConstJson n]) (ratedJson (EnumConst.report o n))
+    case (toJson #[enumConstJson o, enumConstJson n]) (ratedJson (noEvidence (EnumConst.report o n)))
 
-/-- The schema object a `NullBranch.Spec` stands for: `type: "string"` for
+/-- The `oneOf` lists of the vectors. -/
+inductive OneOf where
+  /-- `[{"minLength": 1}]`, and with `null`, which its first member may admit too. -/
+  | open | openNull
+  /-- `[{"type": "string"}]`, and with `null`, which no other member admits. -/
+  | alone | aloneNull
+  deriving DecidableEq
+
+def OneOf.hasNull : OneOf → Bool
+  | .openNull | .aloneNull => true
+  | _ => false
+
+/-- What the model knows of the `null` member of one side's list, given the other
+side's: a list that only one side writes is not aligned, and a member that both
+write overlaps nothing only when that holds on both. -/
+def branchOf (own : Option OneOf) (other : Option OneOf) : Option NullBranch.Branch :=
+  own.map fun l =>
+    if !l.hasNull then .missing
+    else match other with
+      | none => .open false
+      | some r =>
+        if r.hasNull then (if l == .aloneNull && r == .aloneNull then .alone else .open true)
+        else if l == .aloneNull then .alone else .open false
+
+/-- A schema object of the null-branch vectors: `oneOf` is filled in from the pair. -/
+structure NullSpec where
+  spec : NullBranch.Spec
+  oneOf : Option OneOf
+
+/-- The schema object a `NullSpec` stands for: `type: "string"` for
 `hasType`, `allOf: [{}]` for `otherRejecting`, and an `anyOf` whose first
-branch constrains strings only. -/
-def nullBranchJson (s : NullBranch.Spec) : Json :=
+branch constrains strings only. The `null` member of a `oneOf` comes first. -/
+def nullBranchJson (ns : NullSpec) : Json :=
+  let s := ns.spec
   Json.mkObj ((match s.nullable with
       | some b => [("nullable", toJson b)]
       | none => []) ++
@@ -296,40 +394,49 @@ def nullBranchJson (s : NullBranch.Spec) : Json :=
           Json.mkObj [("type", toJson "null")]])]
       | some false => [("anyOf", toJson #[Json.mkObj [("minLength", toJson (1 : Nat))]])]
       | none => []) ++
-    (match s.oneOf with
-      | some true => [("oneOf", toJson #[Json.mkObj [("minLength", toJson (1 : Nat))],
-          Json.mkObj [("type", toJson "null")]])]
-      | some false => [("oneOf", toJson #[Json.mkObj [("minLength", toJson (1 : Nat))]])]
+    (match ns.oneOf with
+      | some l =>
+        let member := match l with
+          | .open | .openNull => Json.mkObj [("minLength", toJson (1 : Nat))]
+          | .alone | .aloneNull => Json.mkObj [("type", toJson "string")]
+        let null := if l.hasNull then #[Json.mkObj [("type", toJson "null")]] else #[]
+        [("oneOf", toJson (null.push member))]
       | none => []) ++
     (if s.hasType then [("type", toJson "string")] else []) ++
     (if s.otherRejecting then [("allOf", toJson #[Json.mkObj []])] else []))
 
-def nullBranchSpecs (oneOfs : List (Option Bool)) : List NullBranch.Spec :=
+def nullBranchSpecs (oneOfs : List (Option OneOf)) : List NullSpec :=
   ([none, some true, some false] : List (Option Bool)).flatMap fun nu =>
     ([none, some true, some false] : List (Option Bool)).flatMap fun ao =>
       oneOfs.flatMap fun oo =>
-        [false, true].flatMap fun ht => [false, true].map fun rj => ⟨nu, ao, oo, ht, rj⟩
+        [false, true].flatMap fun ht => [false, true].map fun rj => ⟨⟨nu, ao, none, ht, rj⟩, oo⟩
 
 /-- Every pair without a `oneOf`, then a third of the pairs in which exactly
-one side writes one (the weak witness), in both directions. -/
-def nullBranchPairs : List (NullBranch.Spec × NullBranch.Spec) :=
+one side writes one (the weak witness), in both directions, then a seventh of
+those in which both do (their members are paired). -/
+def nullBranchPairs : List (NullSpec × NullSpec) :=
   let plain := nullBranchSpecs [none]
-  let withOneOf := nullBranchSpecs [some true, some false]
+  let withOneOf := nullBranchSpecs [some .openNull, some .open]
+  let anyOneOf := nullBranchSpecs [some .openNull, some .open, some .aloneNull, some .alone]
   -- Every third one-sided pair, by position: enough to pair each spec with
   -- a dozen partners without tripling the vector file.
-  let third (ps : List (NullBranch.Spec × NullBranch.Spec)) :=
-    (ps.zipIdx.filter fun (_, i) => i % 3 == 0).map (·.1)
+  let every (k : Nat) (ps : List (NullSpec × NullSpec)) :=
+    (ps.zipIdx.filter fun (_, i) => i % k == 0).map (·.1)
+  let third := every 3
   plain.flatMap (fun o => plain.map fun n => (o, n)) ++
   third (plain.flatMap fun o => withOneOf.map fun n => (o, n)) ++
   third (withOneOf.flatMap fun o => plain.map fun n => (o, n)) ++
   -- The same `oneOf` on both sides: no record stands for the keyword.
-  withOneOf.map (fun o => (o, { o with nullable := none })) ++
-  withOneOf.map (fun o => ({ o with nullable := none }, o))
+  anyOneOf.map (fun o => (o, { o with spec := { o.spec with nullable := none } })) ++
+  anyOneOf.map (fun o => ({ o with spec := { o.spec with nullable := none } }, o)) ++
+  every 7 (anyOneOf.flatMap fun o => anyOneOf.map fun n => (o, n))
 
 def nullBranchCases : List Json :=
-  nullBranchPairs.map fun (o, n) =>
-    case (toJson #[nullBranchJson o, nullBranchJson n])
-      (ratedJson (NullBranch.report o n ++ NullBranch.oneOfReport o.oneOf n.oneOf))
+  nullBranchPairs.map fun (l, r) =>
+    let o := { l.spec with oneOf := branchOf l.oneOf r.oneOf }
+    let n := { r.spec with oneOf := branchOf r.oneOf l.oneOf }
+    case (toJson #[nullBranchJson l, nullBranchJson r])
+      (ratedJson (noEvidence (NullBranch.report o n) ++ NullBranch.oneOfReport o n))
 
 def seed : UInt64 := 0x5EEDD1FF
 
@@ -343,15 +450,17 @@ def vectors : Vectors :=
       model := "Severity"
       seed := seed
       notes := [
-        "Values are spelled the way the pointer's position writes them: at a schema position any_schema is \"true\", \"empty_object\" or \"annotation_only_object\" and never_schema is \"false\", \"not_empty\" or \"not_true\"; at a data position a value is \"true\", \"false\", \"null\" or \"other\" (the string \"x\"). A kind is emitted once per spelling of each value it carries.",
+        "Values are spelled the way the pointer's position writes them: at a schema position any_schema is \"true\", \"empty_object\" or \"annotation_only_object\" and never_schema is \"false\", \"not_empty\" or \"not_true\"; a member of a union is also \"null_only\" ({\"type\": \"null\"}) or \"null_too\" (a type with nullable: true); at a data position a value is \"true\", \"false\", \"null\" or \"other\" (the string \"x\"). A kind is emitted once per spelling of each value it carries.",
         "A pointer is its tokens; none contains '~' or '/', so the Rust pointer is \"/\" + tokens joined by \"/\" (\"\" for []).",
         "request/response: every fixed pointer with every kind its position can hold, then 300 random (pointer, kind) pairs; parameter: the random pairs only (same Rust table as request).",
         "component: [direction, negated, pointer, kind, unparsed]; the pointer is relative to the component; unparsed (#188) applies failClosed; the retarget record ([\"$ref\"], changed other other), the root with every kind, then the first 100 random pairs, for each direction and negated flag.",
         "severity_on: [surface, change], where a schema change is [tag, pointer, kind]; both surfaces for the three schema variants over every fixed pointer and for every structural change, so the surface delegation and the rows that do not move are both pinned.",
         "Changed with equal values is not emitted: diff_values never produces one, and a schema-position Val is the assertion class, so the boolean-ness a keyword row would read from it is not representable. The retarget record (changed other other) is emitted explicitly.",
+        "evidence: [pointer, kind, [may_overlap, null_on_both_sides, declares_properties]]; output is [request verdict, response verdict, whether may_overlap decides one of them]. A kind [retyped, old, new] is a changed type keyword.",
+        "retype: [old, new] type keywords as the parser writes them (names joined by \" | \"); output is [request verdict, response verdict].",
         "enum_report: the enum keyword of a root schema, old and new each absent (null) or a list of distinct integers; output is [pointer, kind, request verdict, response verdict] per reported change, in order.",
         "enum_const: [old, new] schema objects holding only enum and const (EnumConst.Spec); output is [pointer, tag, request verdict, response verdict] per reported change, in order.",
-        "null_branch: [old, new] schema objects built from NullBranch.Spec (type: \"string\" for hasType, allOf: [{}] for otherRejecting); oneOf with or without the null branch); output is the records at /nullable, then the record at /oneOf itself, as [pointer, tag, request verdict, response verdict]."
+        "null_branch: [old, new] schema objects built from NullBranch.Spec (type: \"string\" for hasType, allOf: [{}] for otherRejecting); oneOf with or without a null branch, beside one that may admit null too or one that cannot; output is the records at /nullable, then the record at /oneOf itself or at its null branch, as [pointer, tag, request verdict, response verdict]."
       ]
       fns := [
         { lean := "Severity.namedTypeSeverity", rust := "contract::named_type_severity",
@@ -374,6 +483,11 @@ def vectors : Vectors :=
           cases := (structural ++ securityChanges).map fun c => case (changeJson c) (toJson (sevName (severity c))) },
         { lean := "Severity.severity", rust := "diff::severity(ComponentSchemaChanged)",
           cases := componentCases (randomPairs.take 100) },
+        { lean := "Severity.requestSeverity, Severity.responseSeverity, Severity.overlapMatters",
+          rust := "diff::severity and diff::overlap_matters with evidence",
+          cases := evidenceCases },
+        { lean := "Severity.retype", rust := "diff::severity on a type keyword",
+          cases := typeCases },
         { lean := "EnumReport.report", rust := "diff::value::diff_values on an enum keyword",
           cases := enumCases },
         { lean := "EnumConst.report", rust := "diff::value::diff_values on enum and const",

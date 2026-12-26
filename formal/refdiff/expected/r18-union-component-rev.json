@@ -1,0 +1,4 @@
+[
+{"change": {"before": {"type": "null"}, "op": "removed"}, "dir": "request", "neg": false, "owner": {"new": "X", "old": "X"}, "ptr": "/anyOf/1", "severity": "breaking", "use": "POST /x body"},
+{"change": {"before": {"type": "null"}, "op": "removed"}, "dir": "response", "neg": false, "owner": {"new": "X", "old": "X"}, "ptr": "/anyOf/1", "severity": "non_breaking", "use": "POST /x response:200"}
+]

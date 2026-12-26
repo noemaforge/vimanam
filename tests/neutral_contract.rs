@@ -3381,3 +3381,25 @@ fn same_edit_as_links_each_of_many_distinct_edits_one_to_one() {
     assert!(json_diff.has_breaking());
     assert_same_edit_as_invariant(&json_diff.changes);
 }
+
+/// The generic comparison pairs the members of a union as `openapi::diff` does.
+#[test]
+fn openapi_union_members_are_paired_in_the_generic_comparison() {
+    let surface = |schema: Value| {
+        let spec = json!({
+            "openapi": "3.1.0",
+            "info": {"title": "t", "version": "1"},
+            "paths": {},
+            "components": {"schemas": {"A": schema}},
+        });
+        contract::openapi::adapt(&parse(&spec))
+    };
+    let old = surface(json!({"anyOf": [{"type": "string"}, {"type": "integer"}]}));
+    let new = surface(json!({"anyOf": [
+        {"type": "integer", "description": "a number"},
+        {"type": "string", "maxLength": 3},
+    ]}));
+    let changes = contract::compare(&old, &new, &contract::openapi::OpenApiAdapter).unwrap();
+    let pointers: Vec<&Value> = changes.iter().map(|c| &c.details["pointer"]).collect();
+    assert_eq!(pointers, ["/anyOf/1/maxLength"]);
+}

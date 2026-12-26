@@ -1,0 +1,12 @@
+[
+{"change": {"after": [{"properties": {"a": {"type": "string"}}, "required": ["a"], "type": "object"}, {"type": "null"}], "op": "added"}, "dir": "request", "neg": false, "owner": {"new": "X", "old": "X"}, "ptr": "/anyOf", "severity": "review", "use": "POST /x body"},
+{"change": {"after": [{"properties": {"a": {"type": "string"}}, "required": ["a"], "type": "object"}, {"type": "null"}], "op": "added"}, "dir": "response", "neg": false, "owner": {"new": "X", "old": "X"}, "ptr": "/anyOf", "severity": "review", "use": "POST /x response:200"},
+{"change": {"after": {"type": "null"}, "op": "added"}, "dir": "request", "neg": false, "owner": {"new": "X", "old": "X"}, "ptr": "/anyOf/1", "severity": "non_breaking", "use": "POST /x body"},
+{"change": {"after": {"type": "null"}, "op": "added"}, "dir": "request", "neg": true, "owner": {"new": "X", "old": "X"}, "ptr": "/anyOf/1", "severity": "review", "use": "POST /x body"},
+{"change": {"after": {"type": "null"}, "op": "added"}, "dir": "response", "neg": false, "owner": {"new": "X", "old": "X"}, "ptr": "/anyOf/1", "severity": "breaking", "use": "POST /x response:200"},
+{"change": {"after": {"type": "null"}, "op": "added"}, "dir": "response", "neg": true, "owner": {"new": "X", "old": "X"}, "ptr": "/anyOf/1", "severity": "review", "use": "POST /x response:200"},
+{"change": {"before": "object", "op": "removed"}, "dir": "request", "neg": false, "owner": {"new": "X", "old": "X"}, "ptr": "/type", "severity": "breaking", "use": "POST /x body"},
+{"change": {"before": "object", "op": "removed"}, "dir": "response", "neg": false, "owner": {"new": "X", "old": "X"}, "ptr": "/type", "severity": "breaking", "use": "POST /x response:200"},
+{"change": {"before": {"type": "string"}, "op": "removed"}, "dir": "request", "neg": false, "owner": {"new": "X", "old": "X"}, "ptr": "/properties/a", "severity": "breaking", "use": "POST /x body"},
+{"change": {"before": {"type": "string"}, "op": "removed"}, "dir": "response", "neg": false, "owner": {"new": "X", "old": "X"}, "ptr": "/properties/a", "severity": "breaking", "use": "POST /x response:200"}
+]

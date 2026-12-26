@@ -48,7 +48,7 @@ pub(crate) use refname::{component_name, pointer_segments, pointer_text, referen
 #[cfg(test)]
 use walk::ONE_BUCKET;
 #[cfg_attr(not(feature = "openapi"), allow(unused_imports))]
-pub(crate) use walk::{ClosedRegions, DiffInlined};
+pub(crate) use walk::{ClosedRegions, DiffInlined, RootUnion};
 
 /// Maximum number of `$ref` expansions on one chain in
 /// [`DocResolver::resolve`]. Termination is already guaranteed by the cycle
@@ -429,6 +429,8 @@ mod tests {
                 at: None,
                 mask: vec!["type".into()],
                 negated: false,
+                may_overlap: false,
+                root: super::RootUnion::Allowed,
             }]
         );
         // A sibling on one side only compares against the other side's

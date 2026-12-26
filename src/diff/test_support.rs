@@ -18,24 +18,15 @@ pub(crate) fn change(kind: ChangeKind) -> Change {
 }
 
 pub(crate) fn added(pointer: &str, value: Value) -> ValueChange {
-    ValueChange {
-        pointer: pointer.into(),
-        kind: ValueChangeKind::Added(value),
-    }
+    ValueChange::new(pointer, ValueChangeKind::Added(value))
 }
 
 pub(crate) fn removed(pointer: &str, value: Value) -> ValueChange {
-    ValueChange {
-        pointer: pointer.into(),
-        kind: ValueChangeKind::Removed(value),
-    }
+    ValueChange::new(pointer, ValueChangeKind::Removed(value))
 }
 
 pub(crate) fn changed(pointer: &str, old: Value, new: Value) -> ValueChange {
-    ValueChange {
-        pointer: pointer.into(),
-        kind: ValueChangeKind::Changed { old, new },
-    }
+    ValueChange::new(pointer, ValueChangeKind::Changed { old, new })
 }
 
 pub(crate) fn request(change: ValueChange) -> Severity {

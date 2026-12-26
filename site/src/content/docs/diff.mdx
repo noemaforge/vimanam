@@ -115,15 +115,52 @@ A schema that moves between a `$ref` and an inline copy is compared field by fie
 
 A `definitions` entry that is not a valid schema (for example `"required": "id"` instead of `["id"]`) is still compared, as written, so a change inside it is reported. It fails closed: a change there that the rule tables would leave to review is breaking (also where the entry is expanded against an inline schema), so `--fail-on-breaking` trips on any change inside an invalid entry. The report starts with a `> **Warning:**` line naming the entry, the same warning goes to stderr, and `--format json` lists it under `warnings`. Markdown rendering leaves such an entry out, as before.
 
+## Types and unions
+
+A changed `type` is compared as a set of types. `integer` counts as part of `number`:
+
+| `type` changed to | In a request | In a response |
+|---|---|---|
+| more types (`integer` → `number`) | `non-breaking` | `breaking` |
+| fewer types (`number` → `integer`) | `breaking` | `non-breaking` |
+| others (`string` → `integer`) | `breaking` | `breaking` |
+
+A `type` keyword that is added or removed altogether is `breaking` in both. `format` is compared on its own, so `integer`/`int64` to `number`/`float` also has a `review` row for the format.
+
+The members of `anyOf`, `oneOf` and `allOf` have no order. `diff` first pairs them: members that are the same, then those with the same `$ref`, then those that give the same property the same single value (`const`, or an `enum` with one value) or have the same `title`, then by position what is left. Two members that are paired are compared with each other. A member without a partner is one row:
+
+| Change | In a request | In a response |
+|---|---|---|
+| `anyOf` or `oneOf` member added | `non-breaking` | `review` |
+| The same, and it accepts `null`, which was not accepted before | `non-breaking` | `breaking` |
+| `anyOf` or `oneOf` member removed | `breaking` | `non-breaking` |
+| `allOf` member added | `breaking` | `non-breaking` |
+| `allOf` member added that only declares optional properties | `review` | `non-breaking` |
+| `allOf` member removed | `non-breaking` | `breaking` |
+| `allOf` member removed that declares properties | `review` | `breaking` |
+| Members in another order | no change | no change |
+
+A schema that becomes one member of a union is compared with that member, and the other members were added. When a union is reduced to one member, the others were removed. So a request property that goes from `{"type": "boolean"}` to `{"anyOf": [{"type": "boolean"}, {"type": "null"}]}`, which FastAPI writes for an optional field, is one `non-breaking` row, and the same edit in a response is `breaking`. A union with one member is the same as that member.
+
+A row names a member by its position in the new spec, counted from 0. A removed member is named by its position in the old spec, so `/anyOf/1` removed and `/anyOf/1` added can be next to each other.
+
+Some cases stay with you:
+
+- **`oneOf` with members that overlap.** A value that matches two members is refused, so a new member can break requests that were valid. A `non-breaking` verdict that rests on more or fewer values being accepted is `review` when the member may overlap another one, and the row says `a value may match more than one member of the oneOf`. Members do not overlap when they have different types, are different constants or `enum` values, or are objects that all require one property and give it different values.
+- **Keywords beside a union.** When something else than `nullable` or `discriminator` constrains the schema beside the union, a schema and a union are compared keyword by keyword: the `type` that went is `breaking` and the union that appeared is `review`. So are `anyOf` that became `oneOf`, and a component used with constraints beside its `$ref`.
+- **Members paired by position.** One member removed and another one added look like one member that changed. That can be `breaking` where the two edits would not be.
+
 ## Equivalent spellings are not changes
 
 Some edits change how a schema is written without changing what it accepts. `diff` reports nothing for these:
 
 - `enum: ["sip"]` rewritten as `const: "sip"`, the reverse, or a `const` added beside an `enum` that already allows only that value. When the two sides use different keywords and the allowed values do differ, the change is reported per value at `/enum/<value>`.
-- `nullable: true` moved into a `{"type": "null"}` branch of `anyOf`, the usual OpenAPI 3.0 to 3.1 rewrite of a nullable `allOf` wrapper. The `allOf` to `anyOf` rewrite itself still appears as a `review` change. This applies only when nothing beside the `anyOf` could still reject `null` (a sibling `type`, `enum`, `const`, `allOf`, `oneOf`, `not`, `if` or `$ref`); otherwise the `nullable` change is reported as before.
+- `nullable: true` moved into a `{"type": "null"}` branch of `anyOf`, the usual OpenAPI 3.0 to 3.1 rewrite of a nullable `allOf` wrapper. This applies only when nothing beside the `anyOf` could still reject `null` (a sibling `type`, `enum`, `const`, `allOf`, `oneOf`, `not`, `if` or `$ref`); otherwise the `nullable` change is reported as before.
+- `nullable: true` moved into a `{"type": "null"}` member of `oneOf`, on the same conditions, when no other member can accept `null`.
+- A schema written as the only member of an `anyOf`, `oneOf` or `allOf`, the reverse, and members of these in another order.
 - `nullable: true` written as a `type` array with `"null"`, a one-member `type` array, reordered `enum` or `required` lists, and `true`/`{}` or `false`/`{"not": {}}` boolean schemas.
 
-One rewrite is left for you to judge. `nullable: true` moved into a `{"type": "null"}` branch of `oneOf` is not rated as a nullability change, but it is not treated as equivalent either: `oneOf` rejects `null` when another branch also accepts it, and `diff` does not evaluate the other branches. The added or removed `oneOf` appears as a `review` change.
+One rewrite is left for you to judge. When another member of the `oneOf` may accept `null` too, for example one without a `type`, `oneOf` rejects `null`. The `null` member that came or went is then a `review` row that says `both versions accept null somewhere in this schema`.
 
 These rules read the schema as it applies. Where a `$ref` has sibling keywords, the schema in force is the two merged, so a sibling can void a rule for that use: a sibling `enum` or `const` voids the first, and a sibling that decides or can reject `null` (`nullable`, `anyOf`, or one of the keywords listed above) voids the second. The referenced schema's own `enum`, `const` or `nullable` is then compared keyword by keyword for that use, as in 2.7.
 

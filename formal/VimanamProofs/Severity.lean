@@ -31,9 +31,17 @@ file only.
   `Val.tru`/`Val.fls` keep their class too (`Val.assertion`), because a
   boolean's class does not depend on how it is spelled. The table never looks
   deeper than that.
+* A member of `anyOf`/`oneOf` that came or went is also told apart by what it
+  writes about `null` (`Val.nullOnly`, `Val.nullToo`), which #281's rows read.
 * A change kind is `Added v`, `Removed v` or `Changed old new`. The differ
   (`diff_values`) never reports `Changed a a`; theorems that need this take
-  `Kind.Wf`.
+  `Kind.Wf`. A `type` that changed from one known set of types to another is
+  `Kind.retyped`, which keeps the two things its row reads: whether a type came
+  and whether one went (#282, `retype`).
+* What the comparison found out beside the pointer and the values
+  (`diff::Evidence`, #281) is `Evidence`, an argument that defaults to nothing
+  found out: a statement about `requestSeverity p k` is about a change that its
+  pointer and values describe in full. `Alignment.lean` states the rest.
 * A `ComponentSchemaChanged` (#181) keeps its direction, `negated` flag and
   change; which component and which uses it reports are dropped. Its
   `unparsed` flag (#188) is `failClosed` applied to that verdict.
@@ -49,12 +57,12 @@ and canonicalisation, the suppression of the companion `required` removal in
 `value_changes`, how `diff::components` finds shared components, their uses,
 directions and `negated` reaches (`resolve::PairResolver::localize`),
 endpoint matching and moves, the protobuf and GraphQL rule
-tables (`src/contract/`), and the v2 JSON verdicts. `type` changes are taken
-as having no known direction (the table rates them Breaking on both sides).
-The parser normalises a 3.1 `type` array before comparison: `type: ["string"]`
-folds to `"string"` and reports nothing, and adding `"null"` folds to
-`nullable: true`, which the nullable rows rate Non-breaking for a request and
-Breaking for a response.
+tables (`src/contract/`), and the v2 JSON verdicts. How the members of a
+composition are paired, and when a member may overlap another, is
+`RefDiffAlign.lean`. The parser normalises a 3.1 `type` array before comparison:
+`type: ["string"]` folds to `"string"` and reports nothing, and adding `"null"`
+folds to `nullable: true`, which the nullable rows rate Non-breaking for a
+request and Breaking for a response.
 
 The legacy-row → v2-fact index map returned by `compare_aligned` and the CLI
 accept-file overlay (`--accept`, `--strict-accept`) are outside this model.
@@ -104,6 +112,12 @@ inductive Val
   | null
   | anySchema
   | neverSchema
+  /-- A schema that accepts `null` and nothing else: `{"type": "null"}`
+  (`value::is_null_type`). -/
+  | nullOnly
+  /-- A schema that writes `nullable: true` (`value::writes_null`), and neither
+  accepts everything nor nothing. -/
+  | nullToo
   | other
   deriving DecidableEq, Repr
 
@@ -116,7 +130,12 @@ from one is left to the keyword rows. -/
 def Val.assertion : Val → Assertion
   | .tru | .anySchema => .any
   | .fls | .neverSchema => .never
-  | .null | .other => .constraint
+  | .null | .nullOnly | .nullToo | .other => .constraint
+
+/-- `value::writes_null`: whether a member says itself that it accepts `null`. -/
+def Val.writesNull : Val → Bool
+  | .nullOnly | .nullToo => true
+  | _ => false
 
 /-- The table's view of an assertion class (#167). -/
 def Val.ofAssertion : Assertion → Val
@@ -135,12 +154,77 @@ inductive Kind
   | added (v : Val)
   | removed (v : Val)
   | changed (old new : Val)
+  /-- A `type` keyword changed from one known set of types to another (#282):
+  whether the new one has a type the old one had not, and the reverse. Both
+  false is another spelling of one set (`number` and `integer | number`). -/
+  | retyped (came went : Bool)
   deriving DecidableEq, Repr
+
+/-! ## Sets of types (#282) -/
+
+/-- The seven names a `type` keyword knows (JSON Schema 2020-12 §6.1.1). -/
+inductive TypeName
+  | integer
+  | number
+  | string
+  | boolean
+  | object
+  | array
+  | null
+  deriving DecidableEq, Repr
+
+/-- The kinds of instance they tell apart. A number is one of two: every
+integer is a number. -/
+inductive Instance
+  | integer
+  | fraction
+  | string
+  | boolean
+  | object
+  | array
+  | null
+  deriving DecidableEq, Repr
+
+def allInstances : List Instance :=
+  [.integer, .fraction, .string, .boolean, .object, .array, .null]
+
+/-- Whether a type accepts an instance (`align::type_named`). -/
+def TypeName.accepts : TypeName → Instance → Bool
+  | .integer, .integer => true
+  | .number, .integer | .number, .fraction => true
+  | .string, .string => true
+  | .boolean, .boolean => true
+  | .object, .object => true
+  | .array, .array => true
+  | .null, .null => true
+  | _, _ => false
+
+/-- Whether a `type` keyword that names `ts` accepts an instance. -/
+def accepts (ts : List TypeName) (i : Instance) : Bool := ts.any (·.accepts i)
+
+/-- A `type` keyword that named `old` and names `new`. -/
+def retype (old new : List TypeName) : Kind :=
+  .retyped (allInstances.any fun i => accepts new i && !accepts old i)
+    (allInstances.any fun i => accepts old i && !accepts new i)
 
 /-- The kinds `diff_values` can emit: it skips equal values. -/
 def Kind.Wf : Kind → Prop
   | .changed a b => a ≠ b
   | _ => True
+
+/-- `diff::Evidence` (#281): what the comparison found out about a change beside
+its pointer and its values. Everything here is in the change's record, and so
+in its ID. -/
+structure Evidence where
+  /-- In or at a member of a `oneOf` that may match a value another member
+  matches. -/
+  mayOverlap : Bool := false
+  /-- A member that accepts `null` came or went, and the other side accepts
+  `null` as well. -/
+  nullOnBothSides : Bool := false
+  /-- The member of an `allOf` that came or went declares properties. -/
+  declaresProperties : Bool := false
+  deriving DecidableEq, Repr
 
 instance (k : Kind) : Decidable k.Wf := by
   cases k <;> unfold Kind.Wf <;> infer_instance
@@ -150,6 +234,7 @@ def Kind.swap : Kind → Kind
   | .added v => .removed v
   | .removed v => .added v
   | .changed a b => .changed b a
+  | .retyped came went => .retyped went came
 
 /-- `diff::value::Location`. -/
 inductive Loc
@@ -161,6 +246,10 @@ inductive Loc
   | additionalProperties
   | nullable
   | constValue
+  /-- A member of `anyOf` or `oneOf`: one more of what is accepted (#283). -/
+  | alternative
+  /-- A member of `allOf`: one more thing that must hold (#283). -/
+  | conjunct
   | other
   deriving DecidableEq, Repr
 
@@ -168,7 +257,7 @@ inductive Loc
 inductive Node
   | schema
   | propertyMap
-  | schemaList
+  | schemaList (element : Loc)
   | set (element : Loc)
   | opaq
   deriving DecidableEq, Repr
@@ -183,17 +272,26 @@ def Node.child : Node → String → Node
   | .schema, s =>
     match s with
     | "properties" | "patternProperties" => .propertyMap
-    | "allOf" | "oneOf" | "anyOf" | "prefixItems" => .schemaList
+    | "allOf" => .schemaList .conjunct
+    | "oneOf" | "anyOf" => .schemaList .alternative
+    | "prefixItems" => .schemaList .other
     | "items" | "additionalProperties" | "not" => .schema
     | "required" => .set .requiredElement
     | "enum" => .set .enumElement
     | _ => .opaq
   | .propertyMap, _ => .schema
-  | .schemaList, _ => .schema
+  | .schemaList _, _ => .schema
   | .set _, _ => .opaq
   | .opaq, _ => .opaq
 
-/-- `Node::locate`. -/
+/-- A JSON Pointer array index: a non-empty run of decimal digits. This is the
+only token that names an element of a composition list (`allOf`/`oneOf`/
+`anyOf`/`prefixItems`), so `allOf/0` is an element and `allOf/not` is not. The
+test is ASCII digits, as `serde_json` writes array indices. -/
+def isIndex (s : String) : Bool :=
+  !s.isEmpty && s.toList.all (fun c => c.isDigit)
+
+/-- `Node::locate`. Only an index names a member of a composition. -/
 def Node.locate : Node → String → Loc
   | .schema, s =>
     match s with
@@ -205,7 +303,7 @@ def Node.locate : Node → String → Loc
     | _ => .other
   | .propertyMap, _ => .property
   | .set element, _ => element
-  | .schemaList, _ => .other
+  | .schemaList element, s => if isIndex s then element else .other
   | .opaq, _ => .other
 
 /-- The node a pointer reaches from `n`. -/
@@ -237,18 +335,11 @@ in the Rust, `schemaPosition` here. A pointer is a schema position when the node
 it reaches through `Node.child` is a schema **and** every segment under a
 composition list is an array index. -/
 
-/-- A JSON Pointer array index: a non-empty run of decimal digits. This is the
-only token that names an element of a composition list (`allOf`/`oneOf`/
-`anyOf`/`prefixItems`), so `allOf/0` is an element and `allOf/not` is not. The
-test is ASCII digits, as `serde_json` writes array indices. -/
-def isIndex (s : String) : Bool :=
-  !s.isEmpty && s.toList.all (fun c => c.isDigit)
-
 /-- The loop of `schemaPosition`: `true` while every segment under a
 `schemaList` is an array index, then whether the node reached is a schema. -/
 def schemaPosGo : Node → Pointer → Bool
   | n, [] => n == .schema
-  | .schemaList, s :: ss => isIndex s && schemaPosGo .schema ss
+  | .schemaList _, s :: ss => isIndex s && schemaPosGo .schema ss
   | n, s :: ss => schemaPosGo (n.child s) ss
 
 /-- `diff::value::is_schema_position`. A pointer is a schema position when the
@@ -267,7 +358,7 @@ to this predicate (`docs/openapi-31.md`, "Which pointers are schema
 positions"). -/
 def schemaPosition (p : Pointer) : Bool := schemaPosGo .schema p
 
-/-! ## The tables (`src/diff/mod.rs`) -/
+/-! ## The tables (`src/diff/severity.rs`) -/
 
 /-- `became`: the change moves a boolean keyword whose absent value is `dflt`
 to `flag` (#184). Added counts only when `flag` is not the default (writing
@@ -282,13 +373,14 @@ def became (k : Kind) (flag dflt : Bool) : Bool :=
     match v.bool? with
     | some was => was != flag && dflt == flag
     | none => false
+  | .retyped _ _ => false
 
 /-- `at_default`: a boolean keyword written or dropped at its default value
 `dflt`, which changes nothing (#184). -/
 def atDefault (k : Kind) (dflt : Bool) : Bool :=
   match k with
   | .added v | .removed v => v.bool? == some dflt
-  | .changed _ _ => false
+  | .changed _ _ | .retyped _ _ => false
 
 /-! ## The assertion-class rows (#167)
 
@@ -318,6 +410,7 @@ def classPair (ap : Bool) : Kind → Option (Assertion × Assertion)
     else none
   | .added v => if ap then some (.any, v.assertion) else none
   | .removed v => if ap then some (v.assertion, .any) else none
+  | .retyped _ _ => none
 
 /-- The class rows, as `(request, response)`: one function for both columns, so
 a record cannot be a class pair to one table and a keyword to the other.
@@ -367,11 +460,41 @@ def classResponse (pos ap : Bool) (k : Kind) : Option Severity := (classAt pos a
 def classVerdicts (p : Pointer) (k : Kind) : Option (Severity × Severity) :=
   classAt (schemaPosition p) (decide (locate p = .additionalProperties)) k
 
-/-- The match of `request_schema_severity`, after its `under_not` check. -/
-def requestRule : Loc → Kind → Severity
+/-! ## Sets of accepted values (#281, #282, #283) -/
+
+/-- `set_rows`: the `(request, response)` rows of the changes that move a set of
+accepted values as a whole, `none` for any other change.
+
+* A changed `type`: Non-breaking in the direction in which nothing was lost
+  (requests) or nothing came (responses), Breaking in the other. Names the table
+  does not know, and the keyword written or dropped, are Breaking in both.
+* A member of a union that has no partner is rated like an `enum` member, but for
+  `null`: a response that starts to return it breaks its readers. Where the other
+  side accepts `null` as well, that is left to a human.
+* A member of an `allOf` that has no partner is a constraint that came or went,
+  and none at all when it accepts everything. One that declares properties is also
+  a property that came or went, whose rows say the opposite, so the direction the
+  constraint alone would not call Breaking is Review. -/
+def setRows (e : Evidence) : Loc → Kind → Option (Severity × Severity)
+  | .type, .retyped came went =>
+    some (if went then .breaking else .nonBreaking, if came then .breaking else .nonBreaking)
+  | .type, _ => some (.breaking, .breaking)
+  | .alternative, .added v =>
+    some (.nonBreaking, if v.writesNull && !e.nullOnBothSides then .breaking else .review)
+  | .alternative, .removed v =>
+    some (if v == .nullOnly && e.nullOnBothSides then .review else .breaking, .nonBreaking)
+  | .conjunct, .added v =>
+    if v.assertion = .any then some (.nonBreaking, .nonBreaking)
+    else some (if e.declaresProperties then .review else .breaking, .nonBreaking)
+  | .conjunct, .removed v =>
+    if v.assertion = .any then some (.nonBreaking, .nonBreaking)
+    else some (if e.declaresProperties then .review else .nonBreaking, .breaking)
+  | _, _ => none
+
+/-- The match of `request_row`, after the class rows and the set rows. -/
+def requestKeyword : Loc → Kind → Severity
   | .requiredElement, .added _ => .breaking
   | .requiredElement, .removed _ => .nonBreaking
-  | .type, _ => .breaking
   | .constValue, .added _ => .breaking
   | .constValue, .removed _ => .nonBreaking
   | .constValue, .changed _ _ => .breaking
@@ -392,19 +515,21 @@ def requestRule : Loc → Kind → Severity
     else .review
   | _, _ => .review
 
-/-- `request_schema_severity`. `under_not` comes first (a class change beneath
-a `not` is Review too), then the class rows, then the keyword rows. -/
-def requestSeverity (p : Pointer) (k : Kind) : Severity :=
+/-- The set rows, then the keyword rows, of a request. -/
+def requestRule (l : Loc) (k : Kind) (e : Evidence := {}) : Severity :=
+  ((setRows e l k).map (·.1)).getD (requestKeyword l k)
+
+/-- `request_row`. `under_not` comes first (a class change beneath a `not` is
+Review too), then the class rows, then the set rows, then the keyword rows. -/
+def requestRow (p : Pointer) (k : Kind) (e : Evidence := {}) : Severity :=
   if underNot p then .review
   else (classRequest (schemaPosition p) (decide (locate p = .additionalProperties)) k).getD
-    (requestRule (locate p) k)
+    (requestRule (locate p) k e)
 
-/-- The match of `response_schema_severity`, after its root and `under_not`
-checks. -/
-def responseRule : Loc → Kind → Severity
+/-- The match of `response_row`, after the class rows and the set rows. -/
+def responseKeyword : Loc → Kind → Severity
   | .property, .removed _ => .breaking
   | .property, .added _ => .nonBreaking
-  | .type, _ => .breaking
   | .constValue, .added _ => .nonBreaking
   | .constValue, .removed _ => .review
   | .constValue, .changed _ _ => .review
@@ -429,13 +554,45 @@ def bodyDropped (p : Pointer) (k : Kind) : Bool :=
   | [], .changed _ .null => true
   | _, _ => false
 
-/-- `response_schema_severity`. The root rule, `under_not`, then the class rows,
-then the keyword rows. -/
-def responseSeverity (p : Pointer) (k : Kind) : Severity :=
+/-- The set rows, then the keyword rows, of a response. -/
+def responseRule (l : Loc) (k : Kind) (e : Evidence := {}) : Severity :=
+  ((setRows e l k).map (·.2)).getD (responseKeyword l k)
+
+/-- `response_row`. The root rule, `under_not`, then the class rows, then the set
+rows, then the keyword rows. -/
+def responseRow (p : Pointer) (k : Kind) (e : Evidence := {}) : Severity :=
   if bodyDropped p k then .breaking
   else if underNot p then .review
   else (classResponse (schemaPosition p) (decide (locate p = .additionalProperties)) k).getD
-    (responseRule (locate p) k)
+    (responseRule (locate p) k e)
+
+/-- `schema_severities`, for the row of one column beside the row of the other. A
+row that is Non-breaking in one direction only says that a set of accepted
+values grew or shrank. In a member of a `oneOf` that may overlap another member
+that says nothing of the `oneOf`, which refuses a value two members match, so the
+row is Review there. -/
+def unlessOverlap (e : Evidence) (row other : Severity) : Severity :=
+  if e.mayOverlap && row == .nonBreaking && other != .nonBreaking then .review else row
+
+/-- `request_schema_severity`. -/
+def requestSeverity (p : Pointer) (k : Kind) (e : Evidence := {}) : Severity :=
+  unlessOverlap e (requestRow p k e) (responseRow p k e)
+
+/-- `response_schema_severity`. -/
+def responseSeverity (p : Pointer) (k : Kind) (e : Evidence := {}) : Severity :=
+  unlessOverlap e (responseRow p k e) (requestRow p k e)
+
+/-- Without an overlap the row is the severity. -/
+theorem requestSeverity_plain (p : Pointer) (k : Kind) :
+    requestSeverity p k = requestRow p k := by simp [requestSeverity, unlessOverlap]
+
+theorem responseSeverity_plain (p : Pointer) (k : Kind) :
+    responseSeverity p k = responseRow p k := by simp [responseSeverity, unlessOverlap]
+
+/-- `overlap_matters`: whether a severity of the change depends on
+`mayOverlap`. The comparison records that only then. -/
+def overlapMatters (p : Pointer) (k : Kind) (e : Evidence := {}) : Bool :=
+  (requestRow p k e == .nonBreaking) != (responseRow p k e == .nonBreaking)
 
 /-- `diff::Direction`: whether a shared component's uses send it (request)
 or receive it (response). -/
@@ -465,14 +622,15 @@ inductive Change
   | parameterRemoved
   | parameterRequiredChanged (nowRequired : Bool)
   | parameterLocationChanged
-  | parameterSchemaChanged (p : Pointer) (k : Kind)
+  | parameterSchemaChanged (p : Pointer) (k : Kind) (e : Evidence := {})
   | responseAdded
   | responseRemoved
   | operationIdChanged (oldPresent newPresent : Bool)
   | deprecatedChanged (now : Bool)
-  | requestSchemaChanged (p : Pointer) (k : Kind)
-  | responseSchemaChanged (p : Pointer) (k : Kind)
+  | requestSchemaChanged (p : Pointer) (k : Kind) (e : Evidence := {})
+  | responseSchemaChanged (p : Pointer) (k : Kind) (e : Evidence := {})
   | componentSchemaChanged (direction : Direction) (negated : Bool) (p : Pointer) (k : Kind)
+      (e : Evidence := {})
   | requestMediaTypeAdded
   | requestMediaTypeRemoved
   | responseMediaTypeAdded
@@ -510,18 +668,18 @@ The security rows (#280) read the callers of the other side for a webhook,
 whose caller is the provider, and are capped at Review where a webhook inherits
 the document's requirement (`inherited`). -/
 def severityOn (s : Surface) : Change → Severity
-  | .parameterSchemaChanged p k =>
+  | .parameterSchemaChanged p k e =>
     match s with
-    | .path => requestSeverity p k
-    | .webhook => responseSeverity p k
-  | .requestSchemaChanged p k =>
+    | .path => requestSeverity p k e
+    | .webhook => responseSeverity p k e
+  | .requestSchemaChanged p k e =>
     match s with
-    | .path => requestSeverity p k
-    | .webhook => responseSeverity p k
-  | .responseSchemaChanged p k =>
+    | .path => requestSeverity p k e
+    | .webhook => responseSeverity p k e
+  | .responseSchemaChanged p k e =>
     match s with
-    | .path => responseSeverity p k
-    | .webhook => requestSeverity p k
+    | .path => responseSeverity p k e
+    | .webhook => requestSeverity p k e
   | .parameterAdded required =>
     match s with
     | .path => if required then .breaking else .nonBreaking
@@ -539,9 +697,9 @@ def severityOn (s : Surface) : Change → Severity
   | .operationIdChanged false true => .nonBreaking
   | .operationIdChanged _ _ => .breaking
   | .deprecatedChanged _ => .nonBreaking
-  | .componentSchemaChanged _ true _ _ => .review
-  | .componentSchemaChanged .request false p k => requestSeverity p k
-  | .componentSchemaChanged .response false p k => responseSeverity p k
+  | .componentSchemaChanged _ true _ _ _ => .review
+  | .componentSchemaChanged .request false p k e => requestSeverity p k e
+  | .componentSchemaChanged .response false p k e => responseSeverity p k e
   | .requestMediaTypeAdded => .nonBreaking
   | .requestMediaTypeRemoved => .breaking
   | .responseMediaTypeAdded => .nonBreaking

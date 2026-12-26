@@ -109,10 +109,16 @@ def sevName : Severity → String
 
 def ptrText (p : Pointer) : String := String.join (p.map fun t => "/" ++ encodeToken t)
 
+/-- The evidence beside a change, only what holds, as the Rust writes it. -/
+def evidenceJson (e : Vimanam.Severity.Evidence) : List (String × J) :=
+  [("may_overlap", e.mayOverlap), ("null_on_both_sides", e.nullOnBothSides),
+    ("declares_properties", e.declaresProperties)].filterMap fun (k, holds) =>
+      if holds then some (k, .bool true) else none
+
 def chJson : Ch → J
-  | .added v => .obj [("op", .str "added"), ("after", v)]
-  | .removed v => .obj [("op", .str "removed"), ("before", v)]
-  | .changed a b => .obj [("op", .str "changed"), ("before", a), ("after", b)]
+  | .added v e => .obj ([("op", .str "added"), ("after", v)] ++ evidenceJson e)
+  | .removed v e => .obj ([("op", .str "removed"), ("before", v)] ++ evidenceJson e)
+  | .changed a b e => .obj ([("op", .str "changed"), ("before", a), ("after", b)] ++ evidenceJson e)
   | .retargeted o n => .obj [("op", .str "retargeted"), ("before", .str o), ("after", .str n)]
 
 def ownerJson : Owner → J

@@ -1,0 +1,1832 @@
+//! Sets of types, and the members of `allOf`, `anyOf` and `oneOf`: which are
+//! compared with each other, where a change is reported and how it is rated
+//! (#281, #282, #283). Each case is run with the schema in a request body and in
+//! a response, and lists every fact of the v2 JSON.
+use crate::common::{vimanam, write_spec};
+use serde_json::{Value, json};
+
+struct Case<'a> {
+    name: &'a str,
+    old: Value,
+    new: Value,
+    /// `components.schemas` of the two documents.
+    components: (Value, Value),
+    request: &'a [&'a str],
+    response: &'a [&'a str],
+}
+
+fn spec(response: bool, schema: &Value, components: &Value) -> Value {
+    let content = json!({"application/json": {"schema": schema}});
+    let operation = if response {
+        json!({"responses": {"200": {"description": "ok", "content": content}}})
+    } else {
+        json!({
+            "requestBody": {"required": true, "content": content},
+            "responses": {"200": {"description": "ok"}},
+        })
+    };
+    json!({
+        "openapi": "3.1.0",
+        "info": {"title": "t", "version": "1"},
+        "paths": {"/x": {"post": operation}},
+        "components": {"schemas": components},
+    })
+}
+
+/// `vimanam diff` as v2 JSON.
+fn changes(old: &Value, new: &Value, args: &[&str]) -> Vec<Value> {
+    let dir = tempfile::tempdir().unwrap();
+    let old = write_spec(&dir, "old.json", old);
+    let new = write_spec(&dir, "new.json", new);
+    let output = vimanam()
+        .timeout(std::time::Duration::from_secs(60))
+        .args(["diff", &old, &new, "--format", "json"])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let document: Value = serde_json::from_slice(&output.stdout).unwrap();
+    document["changes"].as_array().unwrap().clone()
+}
+
+/// A change as `severity [component|type NAME] pointer operation [evidence]`.
+fn fact(change: &Value) -> String {
+    let text = |value: &Value| value.as_str().unwrap().to_owned();
+    let details = &change["details"];
+    let schema = details.get("schema_change").unwrap_or(details);
+    let mut words = vec![text(&change["severity"])];
+    match change["native_kind"].as_str().unwrap() {
+        "component_schema_changed" => {
+            words.extend(["component".to_owned(), text(&details["component"])]);
+        }
+        "surface_changed" => {
+            let pointer = text(&change["native"]["pointer"]);
+            words.extend([
+                "type".to_owned(),
+                pointer.split('/').nth(2).unwrap().to_owned(),
+            ]);
+        }
+        _ => {}
+    }
+    words.push(text(&schema["pointer"]));
+    let present = |side: &str| schema[side]["present"] == json!(true);
+    words.push(
+        match (present("before"), present("after")) {
+            (true, true) => "changed",
+            (true, false) => "removed",
+            (false, true) => "added",
+            (false, false) => panic!("{change}"),
+        }
+        .to_owned(),
+    );
+    for evidence in ["may_overlap", "null_on_both_sides", "declares_properties"] {
+        // Written only when it holds.
+        if let Some(value) = schema.get(evidence) {
+            assert_eq!(value, &json!(true), "{change}");
+            words.push(evidence.to_owned());
+        }
+    }
+    words.join(" ")
+}
+
+fn check(cases: &[Case]) {
+    let mut wrong = Vec::new();
+    for case in cases {
+        for (response, expected) in [(false, case.request), (true, case.response)] {
+            let old = spec(response, &case.old, &case.components.0);
+            let new = spec(response, &case.new, &case.components.1);
+            let facts: Vec<String> = changes(&old, &new, &[]).iter().map(fact).collect();
+            if facts != expected {
+                let side = if response { "response" } else { "request" };
+                wrong.push(format!("{} ({side}): {facts:#?}", case.name));
+            }
+            // The same document says nothing, whatever it holds.
+            assert_eq!(
+                changes(&new, &new, &[]),
+                Vec::<Value>::new(),
+                "{}",
+                case.name
+            );
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn the_examples_of_281() {
+    check(&[
+        Case {
+            name: "p becomes optional",
+            old: json!({"type": "object", "properties": {"p": {"type": "boolean"}}}),
+            new: json!({"type": "object", "properties": {"p": {"anyOf": [{"type": "boolean"}, {"type": "null"}]}}}),
+            components: (json!({}), json!({})),
+            request: &["non_breaking /properties/p/anyOf/1 added"],
+            response: &["breaking /properties/p/anyOf/1 added"],
+        },
+        Case {
+            name: "p is no longer optional",
+            old: json!({"type": "object", "properties": {"p": {"anyOf": [{"type": "boolean"}, {"type": "null"}]}}}),
+            new: json!({"type": "object", "properties": {"p": {"type": "boolean"}}}),
+            components: (json!({}), json!({})),
+            request: &["breaking /properties/p/anyOf/1 removed"],
+            response: &["non_breaking /properties/p/anyOf/1 removed"],
+        },
+        Case {
+            name: "a union of one",
+            old: json!({"type": "object", "properties": {"p": {"oneOf": [{"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}]}}}),
+            new: json!({"type": "object", "properties": {"p": {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}}}),
+            components: (json!({}), json!({})),
+            request: &[],
+            response: &[],
+        },
+        Case {
+            name: "a schema wrapped in a union of one",
+            old: json!({"type": "object", "properties": {"p": {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}}}),
+            new: json!({"type": "object", "properties": {"p": {"oneOf": [{"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}]}}}),
+            components: (json!({}), json!({})),
+            request: &[],
+            response: &[],
+        },
+        Case {
+            name: "an object becomes one of two that may overlap",
+            old: json!({"type": "object", "properties": {"p": {"type": "object"}}}),
+            new: json!({"type": "object", "properties": {"p": {"oneOf": [{"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}, {"type": "object", "properties": {"b": {"type": "string"}}, "required": ["b"]}]}}}),
+            components: (json!({}), json!({})),
+            request: &[
+                "non_breaking /properties/p/oneOf/0/properties/a added",
+                "breaking /properties/p/oneOf/0/required/a added may_overlap",
+                "review /properties/p/oneOf/1 added may_overlap",
+            ],
+            response: &[
+                "non_breaking /properties/p/oneOf/0/properties/a added",
+                "review /properties/p/oneOf/0/required/a added may_overlap",
+                "review /properties/p/oneOf/1 added may_overlap",
+            ],
+        },
+        Case {
+            name: "and back",
+            old: json!({"type": "object", "properties": {"p": {"oneOf": [{"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}, {"type": "object", "properties": {"b": {"type": "string"}}, "required": ["b"]}]}}}),
+            new: json!({"type": "object", "properties": {"p": {"type": "object"}}}),
+            components: (json!({}), json!({})),
+            request: &[
+                "breaking /properties/p/properties/a removed",
+                "breaking /properties/p/oneOf/1 removed may_overlap",
+            ],
+            response: &[
+                "breaking /properties/p/properties/a removed",
+                "review /properties/p/oneOf/1 removed may_overlap",
+            ],
+        },
+    ]);
+}
+
+#[test]
+fn the_examples_of_282() {
+    check(&[
+        Case {
+            name: "wider",
+            old: json!({"type": "object", "properties": {"p": {"type": "integer"}}}),
+            new: json!({"type": "object", "properties": {"p": {"type": "number"}}}),
+            components: (json!({}), json!({})),
+            request: &["non_breaking /properties/p/type changed"],
+            response: &["breaking /properties/p/type changed"],
+        },
+        Case {
+            name: "narrower",
+            old: json!({"type": "object", "properties": {"p": {"type": "number"}}}),
+            new: json!({"type": "object", "properties": {"p": {"type": "integer"}}}),
+            components: (json!({}), json!({})),
+            request: &["breaking /properties/p/type changed"],
+            response: &["non_breaking /properties/p/type changed"],
+        },
+        Case {
+            name: "neither",
+            old: json!({"type": "object", "properties": {"p": {"type": "string"}}}),
+            new: json!({"type": "object", "properties": {"p": {"type": "integer"}}}),
+            components: (json!({}), json!({})),
+            request: &["breaking /properties/p/type changed"],
+            response: &["breaking /properties/p/type changed"],
+        },
+        Case {
+            name: "the format has its own rule",
+            old: json!({"type": "object", "properties": {"p": {"type": "integer", "format": "int64"}}}),
+            new: json!({"type": "object", "properties": {"p": {"type": "number", "format": "float"}}}),
+            components: (json!({}), json!({})),
+            request: &[
+                "review /properties/p/format changed",
+                "non_breaking /properties/p/type changed",
+            ],
+            response: &[
+                "review /properties/p/format changed",
+                "breaking /properties/p/type changed",
+            ],
+        },
+        Case {
+            name: "null is a type",
+            old: json!({"type": "object", "properties": {"p": {"type": "integer"}}}),
+            new: json!({"type": "object", "properties": {"p": {"type": ["integer", "null"]}}}),
+            components: (json!({}), json!({})),
+            request: &["non_breaking /properties/p/nullable added"],
+            response: &["breaking /properties/p/nullable added"],
+        },
+        Case {
+            name: "same set",
+            old: json!({"type": "object", "properties": {"p": {"type": ["integer", "number"]}}}),
+            new: json!({"type": "object", "properties": {"p": {"type": "number"}}}),
+            components: (json!({}), json!({})),
+            request: &["non_breaking /properties/p/type changed"],
+            response: &["non_breaking /properties/p/type changed"],
+        },
+        Case {
+            name: "the whole keyword",
+            old: json!({"type": "object", "properties": {"p": {"minimum": 1}}}),
+            new: json!({"type": "object", "properties": {"p": {"minimum": 1, "type": "integer"}}}),
+            components: (json!({}), json!({})),
+            request: &["breaking /properties/p/type added"],
+            response: &["breaking /properties/p/type added"],
+        },
+        Case {
+            name: "in a parameter-like list",
+            old: json!({"type": "object", "properties": {"p": {"type": "array", "items": {"type": "integer"}}}}),
+            new: json!({"type": "object", "properties": {"p": {"type": "array", "items": {"type": "number"}}}}),
+            components: (json!({}), json!({})),
+            request: &["non_breaking /properties/p/items/type changed"],
+            response: &["breaking /properties/p/items/type changed"],
+        },
+    ]);
+}
+
+#[test]
+fn the_examples_of_283() {
+    check(&[
+        Case {
+            name: "inserted in the middle",
+            old: json!({"type": "object", "properties": {"p": {"anyOf": [{"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}, {"type": "object", "properties": {"c": {"type": "string"}}, "required": ["c"]}]}}}),
+            new: json!({"type": "object", "properties": {"p": {"anyOf": [{"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}, {"type": "object", "properties": {"b": {"type": "string"}}, "required": ["b"]}, {"type": "object", "properties": {"c": {"type": "string"}}, "required": ["c"]}]}}}),
+            components: (json!({}), json!({})),
+            request: &["non_breaking /properties/p/anyOf/1 added"],
+            response: &["review /properties/p/anyOf/1 added"],
+        },
+        Case {
+            name: "removed from the middle",
+            old: json!({"type": "object", "properties": {"p": {"anyOf": [{"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}, {"type": "object", "properties": {"b": {"type": "string"}}, "required": ["b"]}, {"type": "object", "properties": {"c": {"type": "string"}}, "required": ["c"]}]}}}),
+            new: json!({"type": "object", "properties": {"p": {"anyOf": [{"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}, {"type": "object", "properties": {"c": {"type": "string"}}, "required": ["c"]}]}}}),
+            components: (json!({}), json!({})),
+            request: &["breaking /properties/p/anyOf/1 removed"],
+            response: &["non_breaking /properties/p/anyOf/1 removed"],
+        },
+        Case {
+            name: "only reordered",
+            old: json!({"type": "object", "properties": {"p": {"anyOf": [{"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}, {"type": "object", "properties": {"b": {"type": "string"}}, "required": ["b"]}, {"type": "object", "properties": {"c": {"type": "string"}}, "required": ["c"]}]}}}),
+            new: json!({"type": "object", "properties": {"p": {"anyOf": [{"type": "object", "properties": {"c": {"type": "string"}}, "required": ["c"]}, {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}, {"type": "object", "properties": {"b": {"type": "string"}}, "required": ["b"]}]}}}),
+            components: (json!({}), json!({})),
+            request: &[],
+            response: &[],
+        },
+        Case {
+            name: "reordered allOf",
+            old: json!({"type": "object", "properties": {"p": {"allOf": [{"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}, {"type": "object", "properties": {"b": {"type": "string"}}, "required": ["b"]}, {"type": "object", "properties": {"c": {"type": "string"}}, "required": ["c"]}]}}}),
+            new: json!({"type": "object", "properties": {"p": {"allOf": [{"type": "object", "properties": {"c": {"type": "string"}}, "required": ["c"]}, {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}, {"type": "object", "properties": {"b": {"type": "string"}}, "required": ["b"]}]}}}),
+            components: (json!({}), json!({})),
+            request: &[],
+            response: &[],
+        },
+        Case {
+            name: "oneOf of different types",
+            old: json!({"type": "object", "properties": {"p": {"oneOf": [{"type": "string"}, {"type": "boolean"}]}}}),
+            new: json!({"type": "object", "properties": {"p": {"oneOf": [{"type": "integer"}, {"type": "string"}, {"type": "boolean"}]}}}),
+            components: (json!({}), json!({})),
+            request: &["non_breaking /properties/p/oneOf/0 added"],
+            response: &["review /properties/p/oneOf/0 added"],
+        },
+        Case {
+            name: "oneOf of overlapping types",
+            old: json!({"type": "object", "properties": {"p": {"oneOf": [{"type": "string"}, {"type": "number"}]}}}),
+            new: json!({"type": "object", "properties": {"p": {"oneOf": [{"type": "integer"}, {"type": "string"}, {"type": "number"}]}}}),
+            components: (json!({}), json!({})),
+            request: &["review /properties/p/oneOf/0 added may_overlap"],
+            response: &["review /properties/p/oneOf/0 added may_overlap"],
+        },
+        Case {
+            name: "an overlapping member goes",
+            old: json!({"type": "object", "properties": {"p": {"oneOf": [{"type": "integer"}, {"type": "string"}, {"type": "number"}]}}}),
+            new: json!({"type": "object", "properties": {"p": {"oneOf": [{"type": "string"}, {"type": "number"}]}}}),
+            components: (json!({}), json!({})),
+            request: &["breaking /properties/p/oneOf/0 removed may_overlap"],
+            response: &["review /properties/p/oneOf/0 removed may_overlap"],
+        },
+        Case {
+            name: "allOf gains a constraint",
+            old: json!({"type": "object", "properties": {"p": {"allOf": [{"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}]}}}),
+            new: json!({"type": "object", "properties": {"p": {"allOf": [{"minProperties": 1}, {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}]}}}),
+            components: (json!({}), json!({})),
+            request: &["breaking /properties/p/allOf/0 added"],
+            response: &["non_breaking /properties/p/allOf/0 added"],
+        },
+        Case {
+            name: "allOf loses a constraint",
+            old: json!({"type": "object", "properties": {"p": {"allOf": [{"minProperties": 1}, {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}]}}}),
+            new: json!({"type": "object", "properties": {"p": {"allOf": [{"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}]}}}),
+            components: (json!({}), json!({})),
+            request: &["non_breaking /properties/p/allOf/0 removed"],
+            response: &["breaking /properties/p/allOf/0 removed"],
+        },
+        Case {
+            name: "allOf gains a member that says nothing",
+            old: json!({"type": "object", "properties": {"p": {"allOf": [{"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}]}}}),
+            new: json!({"type": "object", "properties": {"p": {"allOf": [{"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}, {"description": "d"}]}}}),
+            components: (json!({}), json!({})),
+            request: &["non_breaking /properties/p/allOf/1 added"],
+            response: &["non_breaking /properties/p/allOf/1 added"],
+        },
+        Case {
+            name: "allOf gains an optional property",
+            old: json!({"type": "object", "properties": {"p": {"allOf": [{"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}]}}}),
+            new: json!({"type": "object", "properties": {"p": {"allOf": [{"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}, {"type": "object", "properties": {"b": {"type": "string"}}}]}}}),
+            components: (json!({}), json!({})),
+            request: &["review /properties/p/allOf/1 added declares_properties"],
+            response: &["non_breaking /properties/p/allOf/1 added declares_properties"],
+        },
+        Case {
+            name: "allOf loses a property",
+            old: json!({"type": "object", "properties": {"p": {"allOf": [{"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}, {"type": "object", "properties": {"b": {"type": "string"}}}]}}}),
+            new: json!({"type": "object", "properties": {"p": {"allOf": [{"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}]}}}),
+            components: (json!({}), json!({})),
+            request: &["review /properties/p/allOf/1 removed declares_properties"],
+            response: &["breaking /properties/p/allOf/1 removed declares_properties"],
+        },
+    ]);
+}
+
+#[test]
+fn members_are_paired_before_they_are_compared() {
+    check(&[
+        Case {
+            name: "in an allOf of an overlapping member",
+            old: json!({"type": "object", "properties": {"p": {"oneOf": [{"allOf": [{"enum": ["a"]}, {"minLength": 1}]}, {"minLength": 3}]}}}),
+            new: json!({"type": "object", "properties": {"p": {"oneOf": [{"allOf": [{"enum": ["a", "b"]}, {"minLength": 1}]}, {"minLength": 3}]}}}),
+            components: (json!({}), json!({})),
+            request: &["review /properties/p/oneOf/0/allOf/0/enum/b added may_overlap"],
+            response: &["review /properties/p/oneOf/0/allOf/0/enum/b added may_overlap"],
+        },
+        Case {
+            name: "in a union of an overlapping member",
+            old: json!({"type": "object", "properties": {"p": {"oneOf": [{"oneOf": [{"type": "string"}, {"type": "integer"}]}, {"minLength": 3}]}}}),
+            new: json!({"type": "object", "properties": {"p": {"oneOf": [{"oneOf": [{"type": "string"}, {"type": "integer"}, {"type": "boolean"}]}, {"minLength": 3}]}}}),
+            components: (json!({}), json!({})),
+            request: &["review /properties/p/oneOf/0/oneOf/2 added may_overlap"],
+            response: &["review /properties/p/oneOf/0/oneOf/2 added may_overlap"],
+        },
+        Case {
+            name: "by reference",
+            old: json!({"anyOf": [{"$ref": "#/components/schemas/X", "nullable": true}, {"$ref": "#/components/schemas/Y"}]}),
+            new: json!({"anyOf": [{"$ref": "#/components/schemas/Y"}, {"$ref": "#/components/schemas/X"}]}),
+            components: (
+                json!({"X": {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}, "Y": {"type": "object", "properties": {"b": {"type": "string"}}, "required": ["b"]}}),
+                json!({"X": {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}, "Y": {"type": "object", "properties": {"b": {"type": "string"}}, "required": ["b"]}}),
+            ),
+            request: &["breaking /anyOf/1/nullable removed"],
+            response: &["non_breaking /anyOf/1/nullable removed"],
+        },
+        Case {
+            name: "by constant",
+            old: json!({"oneOf": [{"type": "object", "properties": {"kind": {"const": "a"}, "x": {"type": "string"}}, "required": ["kind", "x"]}, {"type": "object", "properties": {"kind": {"const": "b"}, "x": {"type": "string"}}, "required": ["kind", "x"]}]}),
+            new: json!({"oneOf": [{"type": "object", "properties": {"kind": {"const": "b"}, "x": {"type": "string"}}, "required": ["kind", "x"]}, {"type": "object", "properties": {"kind": {"const": "a"}, "x": {"type": "integer"}}, "required": ["kind", "x"]}]}),
+            components: (json!({}), json!({})),
+            request: &["breaking /oneOf/1/properties/x/type changed"],
+            response: &["breaking /oneOf/1/properties/x/type changed"],
+        },
+        Case {
+            name: "by one-value enum",
+            old: json!({"oneOf": [{"type": "object", "properties": {"k": {"enum": ["a"]}, "x": {"type": "string"}}, "required": ["k", "x"]}, {"type": "object", "properties": {"k": {"enum": ["b"]}, "x": {"type": "string"}}, "required": ["k", "x"]}]}),
+            new: json!({"oneOf": [{"type": "object", "properties": {"k": {"enum": ["b"]}, "x": {"type": "string"}}, "required": ["k", "x"]}, {"type": "object", "properties": {"k": {"enum": ["a"]}, "x": {"type": "integer"}}, "required": ["k", "x"]}]}),
+            components: (json!({}), json!({})),
+            request: &["breaking /oneOf/1/properties/x/type changed"],
+            response: &["breaking /oneOf/1/properties/x/type changed"],
+        },
+        Case {
+            name: "by title",
+            old: json!({"anyOf": [{"type": "object", "properties": {"x": {"type": "string"}}, "title": "A"}, {"type": "object", "properties": {"x": {"type": "boolean"}}, "title": "B"}]}),
+            new: json!({"anyOf": [{"type": "object", "properties": {"x": {"type": "boolean"}}, "title": "B", "minProperties": 1}, {"type": "object", "properties": {"x": {"type": "integer"}}, "title": "A"}]}),
+            components: (json!({}), json!({})),
+            request: &[
+                "review /anyOf/0/minProperties added",
+                "breaking /anyOf/1/properties/x/type changed",
+            ],
+            response: &[
+                "review /anyOf/0/minProperties added",
+                "breaking /anyOf/1/properties/x/type changed",
+            ],
+        },
+        Case {
+            name: "a title that two members have says nothing",
+            old: json!({"anyOf": [{"type": "object", "properties": {"x": {"type": "string"}}, "title": "A"}, {"type": "object", "properties": {"y": {"type": "string"}}, "title": "A"}]}),
+            new: json!({"anyOf": [{"type": "object", "properties": {"y": {"type": "integer"}}, "title": "A"}, {"type": "object", "properties": {"x": {"type": "integer"}}, "title": "B"}]}),
+            components: (json!({}), json!({})),
+            request: &[
+                "breaking /anyOf/0/properties/x removed",
+                "non_breaking /anyOf/0/properties/y added",
+                "breaking /anyOf/1/properties/y removed",
+                "non_breaking /anyOf/1/properties/x added",
+            ],
+            response: &[
+                "breaking /anyOf/0/properties/x removed",
+                "non_breaking /anyOf/0/properties/y added",
+                "breaking /anyOf/1/properties/y removed",
+                "non_breaking /anyOf/1/properties/x added",
+            ],
+        },
+        Case {
+            name: "by position",
+            old: json!({"anyOf": [{"type": "object", "properties": {"x": {"type": "string"}}}, {"type": "boolean"}]}),
+            new: json!({"anyOf": [{"type": "boolean"}, {"type": "object", "properties": {"x": {"type": "integer"}}}]}),
+            components: (json!({}), json!({})),
+            request: &["breaking /anyOf/1/properties/x/type changed"],
+            response: &["breaking /anyOf/1/properties/x/type changed"],
+        },
+        Case {
+            name: "duplicates of anyOf say nothing",
+            old: json!({"anyOf": [{"type": "string"}]}),
+            new: json!({"anyOf": [{"type": "string"}, {"type": "string"}]}),
+            components: (json!({}), json!({})),
+            request: &[],
+            response: &[],
+        },
+        Case {
+            name: "duplicates of oneOf refuse everything",
+            old: json!({"oneOf": [{"type": "string"}, {"type": "boolean"}]}),
+            new: json!({"oneOf": [{"type": "string"}, {"type": "string"}, {"type": "boolean"}]}),
+            components: (json!({}), json!({})),
+            request: &["review /oneOf/1 added may_overlap"],
+            response: &["review /oneOf/1 added may_overlap"],
+        },
+        Case {
+            name: "null is never paired with something else",
+            old: json!({"anyOf": [{"type": "string"}, {"type": "null"}]}),
+            new: json!({"anyOf": [{"type": "string"}, {"type": "integer"}]}),
+            components: (json!({}), json!({})),
+            request: &["breaking /anyOf/1 removed", "non_breaking /anyOf/1 added"],
+            response: &["non_breaking /anyOf/1 removed", "review /anyOf/1 added"],
+        },
+        Case {
+            name: "a nested union, reordered and edited",
+            old: json!({"anyOf": [{"oneOf": [{"type": "string"}, {"type": "integer"}]}, {"type": "boolean"}]}),
+            new: json!({"anyOf": [{"type": "boolean"}, {"oneOf": [{"type": "integer"}, {"type": "string"}, {"type": "object"}]}]}),
+            components: (json!({}), json!({})),
+            request: &["non_breaking /anyOf/1/oneOf/2 added"],
+            response: &["review /anyOf/1/oneOf/2 added"],
+        },
+        Case {
+            name: "members of a tuple keep their places",
+            old: json!({"type": "array", "prefixItems": [{"type": "string"}, {"type": "integer"}]}),
+            new: json!({"type": "array", "prefixItems": [{"type": "integer"}, {"type": "string"}]}),
+            components: (json!({}), json!({})),
+            request: &[
+                "breaking /prefixItems/0/type changed",
+                "breaking /prefixItems/1/type changed",
+            ],
+            response: &[
+                "breaking /prefixItems/0/type changed",
+                "breaking /prefixItems/1/type changed",
+            ],
+        },
+    ]);
+}
+
+#[test]
+fn a_schema_is_compared_with_the_member_it_became() {
+    check(&[
+        Case {
+            name: "null where two members may accept it",
+            old: json!({"type": "object", "properties": {"p": {"oneOf": [{"type": "string"}, {"minLength": 1}], "nullable": true}}}),
+            new: json!({"type": "object", "properties": {"p": {"oneOf": [{"type": "string"}, {"minLength": 1}, {"type": "null"}]}}}),
+            components: (json!({}), json!({})),
+            request: &["review /properties/p/oneOf/2 added may_overlap null_on_both_sides"],
+            response: &["review /properties/p/oneOf/2 added may_overlap null_on_both_sides"],
+        },
+        Case {
+            name: "null where two members may accept it, back",
+            old: json!({"type": "object", "properties": {"p": {"oneOf": [{"type": "string"}, {"minLength": 1}, {"type": "null"}]}}}),
+            new: json!({"type": "object", "properties": {"p": {"oneOf": [{"type": "string"}, {"minLength": 1}], "nullable": true}}}),
+            components: (json!({}), json!({})),
+            request: &["review /properties/p/oneOf/2 removed may_overlap null_on_both_sides"],
+            response: &["review /properties/p/oneOf/2 removed may_overlap null_on_both_sides"],
+        },
+        Case {
+            name: "the format of the union and of its member",
+            old: json!({"type": "object", "properties": {"p": {"format": "date", "anyOf": [{"type": "string", "format": "date"}, {"type": "integer"}]}}}),
+            new: json!({"type": "object", "properties": {"p": {"type": "string"}}}),
+            components: (json!({}), json!({})),
+            request: &[
+                "review /properties/p/format removed",
+                "breaking /properties/p/anyOf/1 removed",
+            ],
+            response: &[
+                "review /properties/p/format removed",
+                "non_breaking /properties/p/anyOf/1 removed",
+            ],
+        },
+        Case {
+            name: "what the resolver found in the member",
+            old: json!({"type": "object", "properties": {"p": {"anyOf": [{"enum": [{"$ref": "#/components/schemas/X"}, 2]}, {"type": "string"}]}}}),
+            new: json!({"type": "object", "properties": {"p": {"enum": [{"const": 1}, 2]}}}),
+            components: (json!({"X": {"const": 1}}), json!({"X": {"const": 1}})),
+            request: &[
+                "breaking /properties/p/anyOf/1 removed",
+                "review /properties/p/enum/{\"$ref\":\"#~1components~1schemas~1X\"} changed",
+            ],
+            response: &[
+                "non_breaking /properties/p/anyOf/1 removed",
+                "review /properties/p/enum/{\"$ref\":\"#~1components~1schemas~1X\"} changed",
+            ],
+        },
+        Case {
+            name: "the format goes into the member",
+            old: json!({"type": "object", "properties": {"p": {"type": "string", "format": "date"}}}),
+            new: json!({"type": "object", "properties": {"p": {"anyOf": [{"type": "string", "format": "date"}, {"type": "integer"}]}}}),
+            components: (json!({}), json!({})),
+            request: &["non_breaking /properties/p/anyOf/1 added"],
+            response: &["review /properties/p/anyOf/1 added"],
+        },
+        Case {
+            name: "the format goes into the member, back",
+            old: json!({"type": "object", "properties": {"p": {"anyOf": [{"type": "string", "format": "date"}, {"type": "integer"}]}}}),
+            new: json!({"type": "object", "properties": {"p": {"type": "string", "format": "date"}}}),
+            components: (json!({}), json!({})),
+            request: &["breaking /properties/p/anyOf/1 removed"],
+            response: &["non_breaking /properties/p/anyOf/1 removed"],
+        },
+        Case {
+            name: "the format stays beside the union",
+            old: json!({"type": "object", "properties": {"p": {"type": "string", "format": "date"}}}),
+            new: json!({"type": "object", "properties": {"p": {"format": "date", "anyOf": [{"type": "string"}, {"type": "integer"}]}}}),
+            components: (json!({}), json!({})),
+            request: &["non_breaking /properties/p/anyOf/1 added"],
+            response: &["review /properties/p/anyOf/1 added"],
+        },
+        Case {
+            name: "the format stays beside the union, back",
+            old: json!({"type": "object", "properties": {"p": {"format": "date", "anyOf": [{"type": "string"}, {"type": "integer"}]}}}),
+            new: json!({"type": "object", "properties": {"p": {"type": "string", "format": "date"}}}),
+            components: (json!({}), json!({})),
+            request: &["breaking /properties/p/anyOf/1 removed"],
+            response: &["non_breaking /properties/p/anyOf/1 removed"],
+        },
+        Case {
+            name: "nullable goes into the member",
+            old: json!({"type": "object", "properties": {"p": {"type": "string", "nullable": true}}}),
+            new: json!({"type": "object", "properties": {"p": {"anyOf": [{"type": "string", "nullable": true}, {"type": "integer"}]}}}),
+            components: (json!({}), json!({})),
+            request: &["non_breaking /properties/p/anyOf/1 added"],
+            response: &["review /properties/p/anyOf/1 added"],
+        },
+        Case {
+            name: "nullable goes into the member, back",
+            old: json!({"type": "object", "properties": {"p": {"anyOf": [{"type": "string", "nullable": true}, {"type": "integer"}]}}}),
+            new: json!({"type": "object", "properties": {"p": {"type": "string", "nullable": true}}}),
+            components: (json!({}), json!({})),
+            request: &["breaking /properties/p/anyOf/1 removed"],
+            response: &["non_breaking /properties/p/anyOf/1 removed"],
+        },
+        Case {
+            name: "nullable in both places",
+            old: json!({"type": "object", "properties": {"p": {"type": "string", "nullable": true}}}),
+            new: json!({"type": "object", "properties": {"p": {"nullable": true, "anyOf": [{"type": "string", "nullable": true}, {"type": "integer"}]}}}),
+            components: (json!({}), json!({})),
+            request: &["non_breaking /properties/p/anyOf/1 added"],
+            response: &["review /properties/p/anyOf/1 added"],
+        },
+        Case {
+            name: "nullable in both places, back",
+            old: json!({"type": "object", "properties": {"p": {"nullable": true, "anyOf": [{"type": "string", "nullable": true}, {"type": "integer"}]}}}),
+            new: json!({"type": "object", "properties": {"p": {"type": "string", "nullable": true}}}),
+            components: (json!({}), json!({})),
+            request: &["breaking /properties/p/anyOf/1 removed"],
+            response: &["non_breaking /properties/p/anyOf/1 removed"],
+        },
+        Case {
+            name: "nullable stays beside the union",
+            old: json!({"type": "object", "properties": {"p": {"type": "string", "nullable": true}}}),
+            new: json!({"type": "object", "properties": {"p": {"nullable": true, "anyOf": [{"type": "string"}, {"type": "integer"}]}}}),
+            components: (json!({}), json!({})),
+            request: &["non_breaking /properties/p/anyOf/1 added"],
+            response: &["review /properties/p/anyOf/1 added"],
+        },
+        Case {
+            name: "nullable stays beside the union, back",
+            old: json!({"type": "object", "properties": {"p": {"nullable": true, "anyOf": [{"type": "string"}, {"type": "integer"}]}}}),
+            new: json!({"type": "object", "properties": {"p": {"type": "string", "nullable": true}}}),
+            components: (json!({}), json!({})),
+            request: &["breaking /properties/p/anyOf/1 removed"],
+            response: &["non_breaking /properties/p/anyOf/1 removed"],
+        },
+        Case {
+            name: "nothing was accepted",
+            old: json!({"type": "object", "properties": {"p": {"not": {}}}}),
+            new: json!({"type": "object", "properties": {"p": {"anyOf": [{"type": "string"}, {"type": "integer"}]}}}),
+            components: (json!({}), json!({})),
+            request: &["non_breaking /properties/p changed"],
+            response: &["review /properties/p changed"],
+        },
+        Case {
+            name: "nothing is accepted",
+            old: json!({"type": "object", "properties": {"p": {"anyOf": [{"type": "string"}, {"type": "integer"}]}}}),
+            new: json!({"type": "object", "properties": {"p": {"not": {}}}}),
+            components: (json!({}), json!({})),
+            request: &["breaking /properties/p changed"],
+            response: &["review /properties/p changed"],
+        },
+        Case {
+            name: "a reference becomes optional",
+            old: json!({"$ref": "#/components/schemas/X"}),
+            new: json!({"anyOf": [{"$ref": "#/components/schemas/X"}, {"type": "null"}]}),
+            components: (
+                json!({"X": {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}}),
+                json!({"X": {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}}),
+            ),
+            request: &["non_breaking /anyOf/1 added"],
+            response: &["breaking /anyOf/1 added"],
+        },
+        Case {
+            name: "and its target is edited",
+            old: json!({"$ref": "#/components/schemas/X"}),
+            new: json!({"anyOf": [{"$ref": "#/components/schemas/X"}, {"type": "null"}]}),
+            components: (
+                json!({"X": {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}}),
+                json!({"X": {"type": "object", "properties": {"a": {"type": "integer"}}, "required": ["a"]}}),
+            ),
+            request: &[
+                "non_breaking /anyOf/1 added",
+                "breaking component X /properties/a/type changed",
+                "breaking type X /properties/a/type changed",
+            ],
+            response: &[
+                "breaking /anyOf/1 added",
+                "breaking component X /properties/a/type changed",
+                "breaking type X /properties/a/type changed",
+            ],
+        },
+        Case {
+            name: "a reference is no longer optional",
+            old: json!({"anyOf": [{"$ref": "#/components/schemas/X"}, {"type": "null"}]}),
+            new: json!({"$ref": "#/components/schemas/X"}),
+            components: (
+                json!({"X": {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}}),
+                json!({"X": {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}}),
+            ),
+            request: &["breaking /anyOf/1 removed"],
+            response: &["non_breaking /anyOf/1 removed"],
+        },
+        Case {
+            name: "nullable moves into a union",
+            old: json!({"$ref": "#/components/schemas/X", "nullable": true}),
+            new: json!({"anyOf": [{"$ref": "#/components/schemas/X"}, {"type": "null"}]}),
+            components: (
+                json!({"X": {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}}),
+                json!({"X": {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}}),
+            ),
+            request: &[],
+            response: &[],
+        },
+        Case {
+            name: "edited on the way",
+            old: json!({"type": "string", "maxLength": 5}),
+            new: json!({"anyOf": [{"type": "null"}, {"type": "string", "maxLength": 4}]}),
+            components: (json!({}), json!({})),
+            request: &[
+                "review /anyOf/1/maxLength changed",
+                "non_breaking /anyOf/0 added",
+            ],
+            response: &[
+                "review /anyOf/1/maxLength changed",
+                "breaking /anyOf/0 added",
+            ],
+        },
+        Case {
+            name: "edited on the way back",
+            old: json!({"anyOf": [{"type": "null"}, {"type": "string", "maxLength": 4}]}),
+            new: json!({"type": "string", "maxLength": 5}),
+            components: (json!({}), json!({})),
+            request: &["review /maxLength changed", "breaking /anyOf/0 removed"],
+            response: &["review /maxLength changed", "non_breaking /anyOf/0 removed"],
+        },
+        Case {
+            name: "the member of the same type",
+            old: json!({"type": "integer"}),
+            new: json!({"anyOf": [{"type": "string"}, {"type": "integer"}, {"type": "boolean"}]}),
+            components: (json!({}), json!({})),
+            request: &["non_breaking /anyOf/0 added", "non_breaking /anyOf/2 added"],
+            response: &["review /anyOf/0 added", "review /anyOf/2 added"],
+        },
+        Case {
+            name: "no member of the same type",
+            old: json!({"type": "boolean"}),
+            new: json!({"anyOf": [{"type": "string"}, {"type": "integer"}]}),
+            components: (json!({}), json!({})),
+            request: &[
+                "breaking /anyOf/0/type changed",
+                "non_breaking /anyOf/1 added",
+            ],
+            response: &["breaking /anyOf/0/type changed", "review /anyOf/1 added"],
+        },
+        Case {
+            name: "a constraint beside the union stays",
+            old: json!({"type": "string", "maxLength": 5}),
+            new: json!({"maxLength": 5, "anyOf": [{"type": "string"}, {"type": "null"}]}),
+            components: (json!({}), json!({})),
+            request: &["breaking /type removed", "review /anyOf added"],
+            response: &["breaking /type removed", "review /anyOf added"],
+        },
+        Case {
+            name: "another union",
+            old: json!({"anyOf": [{"type": "string"}, {"type": "integer"}]}),
+            new: json!({"oneOf": [{"type": "string"}, {"type": "integer"}]}),
+            components: (json!({}), json!({})),
+            request: &["review /anyOf removed", "review /oneOf added"],
+            response: &["review /anyOf removed", "review /oneOf added"],
+        },
+        Case {
+            name: "anything becomes a union",
+            old: json!({}),
+            new: json!({"anyOf": [{"type": "string"}, {"type": "integer"}]}),
+            components: (json!({}), json!({})),
+            request: &["review /anyOf added"],
+            response: &["review /anyOf added"],
+        },
+        Case {
+            name: "an empty union",
+            old: json!({"anyOf": []}),
+            new: json!({"anyOf": [{"type": "string"}]}),
+            components: (json!({}), json!({})),
+            request: &["review /anyOf changed"],
+            response: &["review /anyOf changed"],
+        },
+        Case {
+            name: "a union without a member left",
+            old: json!({"oneOf": [{"type": "string"}]}),
+            new: json!({"oneOf": []}),
+            components: (json!({}), json!({})),
+            request: &["review /oneOf changed"],
+            response: &["review /oneOf changed"],
+        },
+        Case {
+            name: "true as a member",
+            old: json!({"anyOf": [{"type": "string"}, true]}),
+            new: json!({"anyOf": [{"type": "string"}]}),
+            components: (json!({}), json!({})),
+            request: &["breaking /anyOf/1 removed"],
+            response: &["non_breaking /anyOf/1 removed"],
+        },
+        Case {
+            name: "false as a member",
+            old: json!({"anyOf": [{"type": "string"}, false]}),
+            new: json!({"anyOf": [{"type": "string"}]}),
+            components: (json!({}), json!({})),
+            request: &["breaking /anyOf/1 removed"],
+            response: &["non_breaking /anyOf/1 removed"],
+        },
+        Case {
+            name: "true becomes a union",
+            old: json!({"type": "array", "items": true}),
+            new: json!({"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "null"}]}}),
+            components: (json!({}), json!({})),
+            request: &["review /items/anyOf added"],
+            response: &["review /items/anyOf added"],
+        },
+        Case {
+            name: "a discriminator",
+            old: json!({"oneOf": [{"$ref": "#/components/schemas/X"}]}),
+            new: json!({"oneOf": [{"$ref": "#/components/schemas/X"}], "discriminator": {"propertyName": "a"}}),
+            components: (
+                json!({"X": {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}}),
+                json!({"X": {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}}),
+            ),
+            request: &["review /discriminator added"],
+            response: &["review /discriminator added"],
+        },
+        Case {
+            name: "a new member under a discriminator",
+            old: json!({"oneOf": [{"$ref": "#/components/schemas/X"}], "discriminator": {"propertyName": "kind"}}),
+            new: json!({"oneOf": [{"$ref": "#/components/schemas/X"}, {"$ref": "#/components/schemas/Y"}], "discriminator": {"propertyName": "kind"}}),
+            components: (
+                json!({"X": {"type": "object", "properties": {"kind": {"const": "x"}}, "required": ["kind"]}, "Y": {"type": "object", "properties": {"kind": {"const": "y"}}, "required": ["kind"]}}),
+                json!({"X": {"type": "object", "properties": {"kind": {"const": "x"}}, "required": ["kind"]}, "Y": {"type": "object", "properties": {"kind": {"const": "y"}}, "required": ["kind"]}}),
+            ),
+            request: &["non_breaking /oneOf/1 added"],
+            response: &["review /oneOf/1 added"],
+        },
+        Case {
+            name: "allOf of one",
+            old: json!({"$ref": "#/components/schemas/X"}),
+            new: json!({"allOf": [{"$ref": "#/components/schemas/X"}]}),
+            components: (
+                json!({"X": {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}}),
+                json!({"X": {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}}),
+            ),
+            request: &[],
+            response: &[],
+        },
+    ]);
+}
+
+#[test]
+fn components_follow_the_same_rules() {
+    check(&[
+        Case {
+            name: "through a member behind a component",
+            old: json!({"$ref": "#/components/schemas/A"}),
+            new: json!({"$ref": "#/components/schemas/A"}),
+            components: (
+                json!({"A": {"type": "object", "properties": {"b": {"$ref": "#/components/schemas/B"}}}, "B": {"oneOf": [{"$ref": "#/components/schemas/X"}, {"minLength": 1}]}, "X": {"enum": ["a"]}}),
+                json!({"A": {"type": "object", "properties": {"b": {"$ref": "#/components/schemas/B"}}}, "B": {"oneOf": [{"$ref": "#/components/schemas/X"}, {"minLength": 1}]}, "X": {"enum": ["a", "b"]}}),
+            ),
+            request: &[
+                "review component X /enum/b added may_overlap",
+                "review type X /enum/b added",
+            ],
+            response: &[
+                "review component X /enum/b added may_overlap",
+                "review type X /enum/b added",
+            ],
+        },
+        Case {
+            name: "through a member behind a component, beside an overlay",
+            old: json!({"type": "object", "properties": {"m": {"$ref": "#/components/schemas/A"}, "z": {"$ref": "#/components/schemas/Z", "minLength": 2}}}),
+            new: json!({"type": "object", "properties": {"m": {"$ref": "#/components/schemas/A"}, "z": {"$ref": "#/components/schemas/Z", "minLength": 2}}}),
+            components: (
+                json!({"A": {"type": "object", "properties": {"b": {"$ref": "#/components/schemas/B"}}}, "B": {"oneOf": [{"$ref": "#/components/schemas/X"}, {"minLength": 1}]}, "X": {"enum": ["a"]}, "Z": {"type": "string"}}),
+                json!({"A": {"type": "object", "properties": {"b": {"$ref": "#/components/schemas/B"}}}, "B": {"oneOf": [{"$ref": "#/components/schemas/X"}, {"minLength": 1}]}, "X": {"enum": ["a", "b"]}, "Z": {"type": "string", "minLength": 1}}),
+            ),
+            request: &[
+                "review component X /enum/b added may_overlap",
+                "review type X /enum/b added",
+                "review type Z /minLength added",
+            ],
+            response: &[
+                "review component X /enum/b added may_overlap",
+                "review type X /enum/b added",
+                "review type Z /minLength added",
+            ],
+        },
+        Case {
+            name: "through a member before a component",
+            old: json!({"oneOf": [{"$ref": "#/components/schemas/A"}, {"minLength": 1}]}),
+            new: json!({"oneOf": [{"$ref": "#/components/schemas/A"}, {"minLength": 1}]}),
+            components: (
+                json!({"A": {"type": "object", "properties": {"b": {"$ref": "#/components/schemas/X"}}}, "X": {"enum": ["a"]}}),
+                json!({"A": {"type": "object", "properties": {"b": {"$ref": "#/components/schemas/X"}}}, "X": {"enum": ["a", "b"]}}),
+            ),
+            request: &[
+                "review component X /enum/b added may_overlap",
+                "review type X /enum/b added",
+            ],
+            response: &[
+                "review component X /enum/b added may_overlap",
+                "review type X /enum/b added",
+            ],
+        },
+        Case {
+            name: "through a member before a component, beside an overlay",
+            old: json!({"type": "object", "properties": {"m": {"oneOf": [{"$ref": "#/components/schemas/A"}, {"minLength": 1}]}, "z": {"$ref": "#/components/schemas/Z", "minLength": 2}}}),
+            new: json!({"type": "object", "properties": {"m": {"oneOf": [{"$ref": "#/components/schemas/A"}, {"minLength": 1}]}, "z": {"$ref": "#/components/schemas/Z", "minLength": 2}}}),
+            components: (
+                json!({"A": {"type": "object", "properties": {"b": {"$ref": "#/components/schemas/X"}}}, "X": {"enum": ["a"]}, "Z": {"type": "string"}}),
+                json!({"A": {"type": "object", "properties": {"b": {"$ref": "#/components/schemas/X"}}}, "X": {"enum": ["a", "b"]}, "Z": {"type": "string", "minLength": 1}}),
+            ),
+            request: &[
+                "review component X /enum/b added may_overlap",
+                "review type X /enum/b added",
+                "review type Z /minLength added",
+            ],
+            response: &[
+                "review component X /enum/b added may_overlap",
+                "review type X /enum/b added",
+                "review type Z /minLength added",
+            ],
+        },
+        Case {
+            name: "through a member and beside it",
+            old: json!({"$ref": "#/components/schemas/A"}),
+            new: json!({"$ref": "#/components/schemas/A"}),
+            components: (
+                json!({"A": {"type": "object", "properties": {"p": {"$ref": "#/components/schemas/B"}, "q": {"oneOf": [{"$ref": "#/components/schemas/B"}, {"minLength": 1}]}}}, "B": {"type": "object", "properties": {"x": {"$ref": "#/components/schemas/X"}}}, "X": {"enum": ["a"]}}),
+                json!({"A": {"type": "object", "properties": {"p": {"$ref": "#/components/schemas/B"}, "q": {"oneOf": [{"$ref": "#/components/schemas/B"}, {"minLength": 1}]}}}, "B": {"type": "object", "properties": {"x": {"$ref": "#/components/schemas/X"}}}, "X": {"enum": ["a", "b"]}}),
+            ),
+            request: &[
+                "non_breaking component X /enum/b added",
+                "review component X /enum/b added may_overlap",
+                "review type X /enum/b added",
+            ],
+            response: &[
+                "review component X /enum/b added",
+                "review component X /enum/b added may_overlap",
+                "review type X /enum/b added",
+            ],
+        },
+        Case {
+            name: "through a member and beside it, beside an overlay",
+            old: json!({"type": "object", "properties": {"m": {"$ref": "#/components/schemas/A"}, "z": {"$ref": "#/components/schemas/Z", "minLength": 2}}}),
+            new: json!({"type": "object", "properties": {"m": {"$ref": "#/components/schemas/A"}, "z": {"$ref": "#/components/schemas/Z", "minLength": 2}}}),
+            components: (
+                json!({"A": {"type": "object", "properties": {"p": {"$ref": "#/components/schemas/B"}, "q": {"oneOf": [{"$ref": "#/components/schemas/B"}, {"minLength": 1}]}}}, "B": {"type": "object", "properties": {"x": {"$ref": "#/components/schemas/X"}}}, "X": {"enum": ["a"]}, "Z": {"type": "string"}}),
+                json!({"A": {"type": "object", "properties": {"p": {"$ref": "#/components/schemas/B"}, "q": {"oneOf": [{"$ref": "#/components/schemas/B"}, {"minLength": 1}]}}}, "B": {"type": "object", "properties": {"x": {"$ref": "#/components/schemas/X"}}}, "X": {"enum": ["a", "b"]}, "Z": {"type": "string", "minLength": 1}}),
+            ),
+            request: &[
+                "non_breaking component X /enum/b added",
+                "review component X /enum/b added may_overlap",
+                "review type X /enum/b added",
+                "review type Z /minLength added",
+            ],
+            response: &[
+                "review component X /enum/b added",
+                "review component X /enum/b added may_overlap",
+                "review type X /enum/b added",
+                "review type Z /minLength added",
+            ],
+        },
+        Case {
+            name: "a property of a member beside null, through an overlay",
+            old: json!({"$ref": "#/components/schemas/X", "nullable": true}),
+            new: json!({"$ref": "#/components/schemas/X", "nullable": true}),
+            components: (
+                json!({"X": {"nullable": true, "anyOf": [{"type": "string"}, {"type": "object", "properties": {"a": {"type": "string"}}}]}}),
+                json!({"X": {"anyOf": [{"type": "string"}, {"type": "object", "properties": {"a": {"type": "string"}, "b": {"type": "string"}}}, {"type": "null"}]}}),
+            ),
+            request: &[
+                "non_breaking component X /anyOf/1/properties/b added",
+                "non_breaking component X /anyOf/2 added",
+                "non_breaking type X /anyOf/1/properties/b added",
+            ],
+            response: &[
+                "non_breaking component X /anyOf/1/properties/b added",
+                "breaking component X /anyOf/2 added",
+                "non_breaking type X /anyOf/1/properties/b added",
+            ],
+        },
+        Case {
+            name: "another component that became a union, through an overlay",
+            old: json!({"$ref": "#/components/schemas/A", "minLength": 2}),
+            new: json!({"$ref": "#/components/schemas/B", "minLength": 2}),
+            components: (
+                json!({"A": {"type": "string"}, "B": {"anyOf": [{"type": "string"}, {"type": "null"}]}}),
+                json!({"A": {"type": "string"}, "B": {"anyOf": [{"type": "string"}, {"type": "null"}]}}),
+            ),
+            request: &[
+                "review component B /$ref changed",
+                "breaking component B /type removed",
+                "review component B /anyOf added",
+            ],
+            response: &[
+                "review component B /$ref changed",
+                "breaking component B /type removed",
+                "review component B /anyOf added",
+            ],
+        },
+        Case {
+            name: "through not and a member",
+            old: json!({"$ref": "#/components/schemas/A"}),
+            new: json!({"$ref": "#/components/schemas/A"}),
+            components: (
+                json!({"A": {"not": {"oneOf": [{"$ref": "#/components/schemas/X"}, {"minLength": 1}]}}, "X": {"enum": ["a"]}}),
+                json!({"A": {"not": {"oneOf": [{"$ref": "#/components/schemas/X"}, {"minLength": 1}]}}, "X": {"enum": ["a", "b"]}}),
+            ),
+            request: &[
+                "review component X /enum/b added",
+                "review type X /enum/b added",
+            ],
+            response: &[
+                "review component X /enum/b added",
+                "review type X /enum/b added",
+            ],
+        },
+        Case {
+            name: "a member that may overlap",
+            old: json!({"$ref": "#/components/schemas/A"}),
+            new: json!({"$ref": "#/components/schemas/A"}),
+            components: (
+                json!({"A": {"oneOf": [{"type": "string"}, {"minLength": 1}]}}),
+                json!({"A": {"oneOf": [{"type": "string"}, {"minLength": 1}, {"type": "integer"}]}}),
+            ),
+            request: &[
+                "review component A /oneOf/2 added may_overlap",
+                "review type A /oneOf/2 added may_overlap",
+            ],
+            response: &[
+                "review component A /oneOf/2 added may_overlap",
+                "review type A /oneOf/2 added may_overlap",
+            ],
+        },
+        Case {
+            name: "allOf declares a property",
+            old: json!({"$ref": "#/components/schemas/A"}),
+            new: json!({"$ref": "#/components/schemas/A"}),
+            components: (
+                json!({"A": {"allOf": [{"type": "string"}]}}),
+                json!({"A": {"allOf": [{"type": "string"}, {"type": "object", "properties": {"a": {"type": "string"}}}]}}),
+            ),
+            request: &[
+                "review component A /allOf/1 added declares_properties",
+                "review type A /allOf/1 added declares_properties",
+            ],
+            response: &[
+                "non_breaking component A /allOf/1 added declares_properties",
+                "non_breaking type A /allOf/1 added declares_properties",
+            ],
+        },
+        Case {
+            name: "a boolean schema in the member that is left",
+            old: json!({"$ref": "#/components/schemas/A"}),
+            new: json!({"$ref": "#/components/schemas/A"}),
+            components: (
+                json!({"A": {"type": "object", "properties": {"a": {"anyOf": [{"type": "object", "properties": {"b": true}}, {"type": "string"}]}}}}),
+                json!({"A": {"type": "object", "properties": {"a": {"type": "object", "properties": {"b": false}}}}}),
+            ),
+            request: &[
+                "breaking component A /properties/a/properties/b changed",
+                "breaking component A /properties/a/anyOf/1 removed",
+                "breaking type A /properties/a/properties/b changed",
+                "breaking type A /properties/a/anyOf/1 removed",
+            ],
+            response: &[
+                "review component A /properties/a/properties/b changed",
+                "non_breaking component A /properties/a/anyOf/1 removed",
+                "review type A /properties/a/properties/b changed",
+                "non_breaking type A /properties/a/anyOf/1 removed",
+            ],
+        },
+        Case {
+            name: "a boolean schema in a member that moved",
+            old: json!({"$ref": "#/components/schemas/A"}),
+            new: json!({"$ref": "#/components/schemas/A"}),
+            components: (
+                json!({"A": {"anyOf": [{"type": "object", "properties": {"b": true}}, {"type": "string"}]}}),
+                json!({"A": {"anyOf": [{"type": "string"}, {"type": "object", "properties": {"b": false}}]}}),
+            ),
+            request: &[
+                "breaking component A /anyOf/1/properties/b changed",
+                "breaking type A /anyOf/1/properties/b changed",
+            ],
+            response: &[
+                "review component A /anyOf/1/properties/b changed",
+                "review type A /anyOf/1/properties/b changed",
+            ],
+        },
+        Case {
+            name: "an object like a boolean schema in another member",
+            old: json!({"$ref": "#/components/schemas/A"}),
+            new: json!({"$ref": "#/components/schemas/A"}),
+            components: (
+                json!({"A": {"anyOf": [{"type": "object", "properties": {"b": true}}, {"type": "object", "properties": {"b": {}, "c": {"type": "string"}}}]}}),
+                json!({"A": {"anyOf": [{"type": "object", "properties": {"b": false}}, {"type": "object", "properties": {"b": {"not": {}}, "c": {"type": "integer"}}}]}}),
+            ),
+            request: &[
+                "breaking component A /anyOf/0/properties/b changed",
+                "breaking component A /anyOf/1/properties/b changed",
+                "breaking component A /anyOf/1/properties/c/type changed",
+                "breaking type A /anyOf/0/properties/b changed",
+                "breaking type A /anyOf/1/properties/b changed",
+                "breaking type A /anyOf/1/properties/c/type changed",
+            ],
+            response: &[
+                "review component A /anyOf/0/properties/b changed",
+                "review component A /anyOf/1/properties/b changed",
+                "breaking component A /anyOf/1/properties/c/type changed",
+                "review type A /anyOf/0/properties/b changed",
+                "review type A /anyOf/1/properties/b changed",
+                "breaking type A /anyOf/1/properties/c/type changed",
+            ],
+        },
+        Case {
+            name: "only annotations and the order",
+            old: json!({"$ref": "#/components/schemas/A"}),
+            new: json!({"$ref": "#/components/schemas/A"}),
+            components: (
+                json!({"A": {"anyOf": [{"type": "string"}, {"type": "integer"}]}}),
+                json!({"A": {"anyOf": [{"type": "integer", "description": "x"}, {"type": "string", "description": "y"}]}}),
+            ),
+            request: &[],
+            response: &[],
+        },
+        Case {
+            name: "after a oneOf whose members overlap",
+            old: json!({"type": "object", "properties": {"a": {"oneOf": [{"minLength": 1}, {"minLength": 2}]}, "b": {"$ref": "#/components/schemas/X"}}}),
+            new: json!({"type": "object", "properties": {"a": {"oneOf": [{"minLength": 1}, {"minLength": 2}]}, "b": {"$ref": "#/components/schemas/X"}}}),
+            components: (
+                json!({"X": {"enum": ["a"]}}),
+                json!({"X": {"enum": ["a", "b"]}}),
+            ),
+            request: &[
+                "non_breaking component X /enum/b added",
+                "non_breaking type X /enum/b added",
+            ],
+            response: &[
+                "review component X /enum/b added",
+                "review type X /enum/b added",
+            ],
+        },
+        Case {
+            name: "a member beside null, through an overlay",
+            old: json!({"type": "object", "properties": {"p": {"$ref": "#/components/schemas/X", "nullable": true}}}),
+            new: json!({"type": "object", "properties": {"p": {"$ref": "#/components/schemas/X", "nullable": true}}}),
+            components: (
+                json!({"X": {"nullable": true, "anyOf": [{"type": "string"}, {"type": "integer"}]}}),
+                json!({"X": {"anyOf": [{"type": "string"}, {"type": "boolean"}, {"type": "null"}]}}),
+            ),
+            request: &[
+                "breaking component X /anyOf/1/type changed",
+                "non_breaking component X /anyOf/2 added",
+                "breaking type X /anyOf/1/type changed",
+            ],
+            response: &[
+                "breaking component X /anyOf/1/type changed",
+                "breaking component X /anyOf/2 added",
+                "breaking type X /anyOf/1/type changed",
+            ],
+        },
+        Case {
+            name: "a component becomes a union",
+            old: json!({"$ref": "#/components/schemas/X"}),
+            new: json!({"$ref": "#/components/schemas/X"}),
+            components: (
+                json!({"X": {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}}),
+                json!({"X": {"anyOf": [{"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}, {"type": "null"}]}}),
+            ),
+            request: &[
+                "non_breaking component X /anyOf/1 added",
+                "non_breaking type X /anyOf/1 added",
+            ],
+            response: &[
+                "breaking component X /anyOf/1 added",
+                "breaking type X /anyOf/1 added",
+            ],
+        },
+        Case {
+            name: "a union becomes one of its members",
+            old: json!({"$ref": "#/components/schemas/X"}),
+            new: json!({"$ref": "#/components/schemas/X"}),
+            components: (
+                json!({"X": {"anyOf": [{"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}, {"type": "null"}]}}),
+                json!({"X": {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}}),
+            ),
+            request: &[
+                "breaking component X /anyOf/1 removed",
+                "breaking type X /anyOf/1 removed",
+            ],
+            response: &[
+                "non_breaking component X /anyOf/1 removed",
+                "non_breaking type X /anyOf/1 removed",
+            ],
+        },
+        Case {
+            name: "a member is inserted",
+            old: json!({"$ref": "#/components/schemas/X"}),
+            new: json!({"$ref": "#/components/schemas/X"}),
+            components: (
+                json!({"X": {"anyOf": [{"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}, {"type": "object", "properties": {"c": {"type": "string"}}, "required": ["c"]}]}}),
+                json!({"X": {"anyOf": [{"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}, {"type": "object", "properties": {"b": {"type": "string"}}, "required": ["b"]}, {"type": "object", "properties": {"c": {"type": "string"}}, "required": ["c"]}]}}),
+            ),
+            request: &[
+                "non_breaking component X /anyOf/1 added",
+                "non_breaking type X /anyOf/1 added",
+            ],
+            response: &[
+                "review component X /anyOf/1 added",
+                "review type X /anyOf/1 added",
+            ],
+        },
+        Case {
+            name: "a use that constrains the union",
+            old: json!({"$ref": "#/components/schemas/X", "minProperties": 1}),
+            new: json!({"$ref": "#/components/schemas/X", "minProperties": 1}),
+            components: (
+                json!({"X": {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}}),
+                json!({"X": {"anyOf": [{"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}, {"type": "null"}]}}),
+            ),
+            request: &[
+                "breaking component X /properties/a removed",
+                "breaking component X /type removed",
+                "review component X /anyOf added",
+                "review type X /anyOf/1 added",
+            ],
+            response: &[
+                "breaking component X /properties/a removed",
+                "breaking component X /type removed",
+                "review component X /anyOf added",
+                "review type X /anyOf/1 added",
+            ],
+        },
+        Case {
+            name: "a use that is nullable itself",
+            old: json!({"$ref": "#/components/schemas/X", "nullable": true}),
+            new: json!({"$ref": "#/components/schemas/X", "nullable": true}),
+            components: (
+                json!({"X": {"oneOf": [{"type": "string"}, {"type": "null"}]}}),
+                json!({"X": {"oneOf": [{"type": "string"}]}}),
+            ),
+            request: &[
+                "breaking component X /oneOf/1 removed",
+                "breaking type X /oneOf/1 removed",
+            ],
+            response: &[
+                "non_breaking component X /oneOf/1 removed",
+                "non_breaking type X /oneOf/1 removed",
+            ],
+        },
+        Case {
+            name: "behind an overlapping member",
+            old: json!({"oneOf": [{"$ref": "#/components/schemas/X"}, {"$ref": "#/components/schemas/Y"}]}),
+            new: json!({"oneOf": [{"$ref": "#/components/schemas/X"}, {"$ref": "#/components/schemas/Y"}]}),
+            components: (
+                json!({"X": {"type": "object", "properties": {"a": {"type": "integer"}}}, "Y": {"type": "object", "properties": {"b": {"type": "string"}}}}),
+                json!({"X": {"type": "object", "properties": {"a": {"type": "number"}}}, "Y": {"type": "object", "properties": {"b": {"type": "string"}}}}),
+            ),
+            request: &[
+                "review component X /properties/a/type changed may_overlap",
+                "review type X /properties/a/type changed",
+            ],
+            response: &[
+                "breaking component X /properties/a/type changed may_overlap",
+                "breaking type X /properties/a/type changed",
+            ],
+        },
+        Case {
+            name: "behind a member that overlaps nothing",
+            old: json!({"oneOf": [{"$ref": "#/components/schemas/X"}, {"type": "string"}]}),
+            new: json!({"oneOf": [{"$ref": "#/components/schemas/X"}, {"type": "string"}]}),
+            components: (
+                json!({"X": {"type": "object", "properties": {"a": {"type": "integer"}}}}),
+                json!({"X": {"type": "object", "properties": {"a": {"type": "number"}}}}),
+            ),
+            request: &[
+                "non_breaking component X /properties/a/type changed",
+                "non_breaking type X /properties/a/type changed",
+            ],
+            response: &[
+                "breaking component X /properties/a/type changed",
+                "breaking type X /properties/a/type changed",
+            ],
+        },
+        Case {
+            name: "behind not",
+            old: json!({"not": {"$ref": "#/components/schemas/X"}}),
+            new: json!({"not": {"$ref": "#/components/schemas/X"}}),
+            components: (
+                json!({"X": {"anyOf": [{"type": "string"}]}}),
+                json!({"X": {"anyOf": [{"type": "string"}, {"type": "integer"}]}}),
+            ),
+            request: &[
+                "review component X /anyOf/1 added",
+                "review type X /anyOf/1 added",
+            ],
+            response: &[
+                "review component X /anyOf/1 added",
+                "review type X /anyOf/1 added",
+            ],
+        },
+        Case {
+            name: "a cycle through a union",
+            old: json!({"$ref": "#/components/schemas/T"}),
+            new: json!({"$ref": "#/components/schemas/T"}),
+            components: (
+                json!({"T": {"type": "object", "properties": {"next": {"anyOf": [{"$ref": "#/components/schemas/T"}, {"type": "null"}]}, "v": {"type": "string"}}}}),
+                json!({"T": {"type": "object", "properties": {"next": {"anyOf": [{"type": "null"}, {"$ref": "#/components/schemas/T"}]}, "v": {"type": "integer"}}}}),
+            ),
+            request: &[
+                "breaking component T /properties/v/type changed",
+                "breaking type T /properties/v/type changed",
+            ],
+            response: &[
+                "breaking component T /properties/v/type changed",
+                "breaking type T /properties/v/type changed",
+            ],
+        },
+        Case {
+            name: "a cycle that becomes optional",
+            old: json!({"$ref": "#/components/schemas/T"}),
+            new: json!({"$ref": "#/components/schemas/T"}),
+            components: (
+                json!({"T": {"type": "object", "properties": {"next": {"$ref": "#/components/schemas/T"}}}}),
+                json!({"T": {"type": "object", "properties": {"next": {"anyOf": [{"$ref": "#/components/schemas/T"}, {"type": "null"}]}}}}),
+            ),
+            request: &[
+                "non_breaking component T /properties/next/anyOf/1 added",
+                "non_breaking type T /properties/next/anyOf/1 added",
+            ],
+            response: &[
+                "breaking component T /properties/next/anyOf/1 added",
+                "breaking type T /properties/next/anyOf/1 added",
+            ],
+        },
+        Case {
+            name: "a union that holds itself",
+            old: json!({"$ref": "#/components/schemas/T"}),
+            new: json!({"$ref": "#/components/schemas/T"}),
+            components: (
+                json!({"T": {"anyOf": [{"$ref": "#/components/schemas/T"}, {"type": "string"}]}}),
+                json!({"T": {"anyOf": [{"type": "string"}, {"$ref": "#/components/schemas/T"}, {"type": "integer"}]}}),
+            ),
+            request: &[
+                "non_breaking component T /anyOf/2 added",
+                "non_breaking type T /anyOf/2 added",
+            ],
+            response: &[
+                "review component T /anyOf/2 added",
+                "review type T /anyOf/2 added",
+            ],
+        },
+    ]);
+}
+
+/// A component that became a union is compared as one member of it, and keyword by
+/// keyword for a use with something beside its reference. Neither use sees the
+/// changes that only the other comparison finds, also not those behind it.
+#[test]
+fn each_use_sees_the_comparison_its_overlay_leaves() {
+    let plain = json!({"$ref": "#/components/schemas/X"});
+    let overlaid = json!({"$ref": "#/components/schemas/X", "minLength": 2});
+    let member = json!({"$ref": "#/components/schemas/Y"});
+    let y = json!({"anyOf": [{"$ref": "#/components/schemas/Q"}, {"type": "integer"}]});
+    let old = json!({"X": member, "Y": y, "Q": {"enum": ["a"]}});
+    let new = json!({
+        "X": {"anyOf": [member, {"type": "null"}]},
+        "Y": y,
+        "Q": {"enum": ["a", "b"]},
+    });
+    let seen = |request: &Value, response: &Value| -> Vec<String> {
+        let spec = |components: &Value| {
+            let mut document = spec(false, request, components);
+            document["paths"]["/x"]["post"]["responses"]["200"]["content"] =
+                json!({"application/json": {"schema": response}});
+            document
+        };
+        changes(&spec(&old), &spec(&new), &[])
+            .iter()
+            .filter(|change| change["native_kind"] == "component_schema_changed")
+            .map(|change| {
+                let direction = change["details"]["direction"].as_str().unwrap();
+                format!("{direction} {}", fact(change))
+            })
+            .collect()
+    };
+    assert_eq!(
+        seen(&plain, &overlaid),
+        [
+            "request non_breaking component X /anyOf/1 added",
+            "response breaking component X /anyOf/1 added",
+            "response non_breaking component X /anyOf/1 removed",
+            "response review component Y /$ref changed",
+            "response review component Y /anyOf/0/enum/b added",
+            "response review component Y /anyOf/1 added",
+            "request non_breaking component Q /enum/b added",
+        ]
+    );
+    // Without an overlay anywhere, nothing is seen of what only one shows.
+    assert_eq!(
+        seen(&plain, &plain),
+        [
+            "request non_breaking component X /anyOf/1 added",
+            "response breaking component X /anyOf/1 added",
+            "request non_breaking component Q /enum/b added",
+            "response review component Q /enum/b added",
+        ]
+    );
+    assert_eq!(
+        seen(&overlaid, &plain),
+        [
+            "request non_breaking component X /anyOf/1 added",
+            "response breaking component X /anyOf/1 added",
+            "request breaking component X /anyOf/1 removed",
+            "request review component Y /$ref changed",
+            "request non_breaking component Y /anyOf/0/enum/b added",
+            "request non_breaking component Y /anyOf/1 added",
+            "response review component Q /enum/b added",
+        ]
+    );
+}
+
+#[test]
+fn an_overlay_beside_a_reference_hides_only_what_it_replaces() {
+    check(&[
+        Case {
+            name: "an annotation",
+            old: json!({"$ref": "#/components/schemas/X", "description": "d"}),
+            new: json!({"$ref": "#/components/schemas/X", "description": "d"}),
+            components: (
+                json!({"X": {"type": "string"}}),
+                json!({"X": {"anyOf": [{"type": "string"}, {"type": "null"}]}}),
+            ),
+            request: &[
+                "non_breaking component X /anyOf/1 added",
+                "non_breaking type X /anyOf/1 added",
+            ],
+            response: &[
+                "breaking component X /anyOf/1 added",
+                "breaking type X /anyOf/1 added",
+            ],
+        },
+        Case {
+            name: "a constraint, over nullable written another way",
+            old: json!({"$ref": "#/components/schemas/X", "minLength": 1}),
+            new: json!({"$ref": "#/components/schemas/X", "minLength": 1}),
+            components: (
+                json!({"X": {"type": ["string", "null"]}}),
+                json!({"X": {"anyOf": [{"type": "string"}, {"type": "null"}]}}),
+            ),
+            request: &[
+                "breaking component X /type removed",
+                "review component X /anyOf added",
+            ],
+            response: &[
+                "breaking component X /type removed",
+                "review component X /anyOf added",
+            ],
+        },
+        Case {
+            name: "nullable, over a member that changed",
+            old: json!({"$ref": "#/components/schemas/X", "nullable": true}),
+            new: json!({"$ref": "#/components/schemas/X", "nullable": true}),
+            components: (
+                json!({"X": {"anyOf": [{"type": "string"}, {"type": "null"}]}}),
+                json!({"X": {"anyOf": [{"type": "integer"}, {"type": "null"}]}}),
+            ),
+            request: &[
+                "breaking component X /anyOf/0/type changed",
+                "breaking type X /anyOf/0/type changed",
+            ],
+            response: &[
+                "breaking component X /anyOf/0/type changed",
+                "breaking type X /anyOf/0/type changed",
+            ],
+        },
+        Case {
+            name: "nullable, over a schema that became a union",
+            old: json!({"$ref": "#/components/schemas/X", "nullable": true}),
+            new: json!({"$ref": "#/components/schemas/X", "nullable": true}),
+            components: (
+                json!({"X": {"type": "string"}}),
+                json!({"X": {"anyOf": [{"type": "string"}, {"type": "integer"}, {"type": "null"}]}}),
+            ),
+            request: &[
+                "breaking component X /type removed",
+                "review component X /anyOf added",
+                "review type X /anyOf/1 added",
+                "review type X /anyOf/2 added",
+            ],
+            response: &[
+                "breaking component X /type removed",
+                "review component X /anyOf added",
+                "review type X /anyOf/1 added",
+                "review type X /anyOf/2 added",
+            ],
+        },
+        Case {
+            name: "a type, over a schema that became a union",
+            old: json!({"$ref": "#/components/schemas/X", "type": "string"}),
+            new: json!({"$ref": "#/components/schemas/X", "type": "string"}),
+            components: (
+                json!({"X": {"type": "string"}}),
+                json!({"X": {"anyOf": [{"type": "string"}, {"type": "integer"}]}}),
+            ),
+            request: &[
+                "review component X /anyOf added",
+                "review type X /anyOf/1 added",
+            ],
+            response: &[
+                "review component X /anyOf added",
+                "review type X /anyOf/1 added",
+            ],
+        },
+        Case {
+            name: "an enum, over a constant",
+            old: json!({"$ref": "#/components/schemas/X", "enum": ["a"]}),
+            new: json!({"$ref": "#/components/schemas/X", "enum": ["a"]}),
+            components: (
+                json!({"X": {"const": "a"}}),
+                json!({"X": {"anyOf": [{"const": "a"}, {"const": "b"}]}}),
+            ),
+            request: &[
+                "non_breaking component X /const removed",
+                "review component X /anyOf added",
+                "review type X /anyOf/1 added",
+            ],
+            response: &[
+                "review component X /const removed",
+                "review component X /anyOf added",
+                "review type X /anyOf/1 added",
+            ],
+        },
+        Case {
+            name: "the union itself",
+            old: json!({"anyOf": [{"$ref": "#/components/schemas/X", "anyOf": [{"type": "string"}]}]}),
+            new: json!({"anyOf": [{"$ref": "#/components/schemas/X", "anyOf": [{"type": "string"}]}]}),
+            components: (
+                json!({"X": {"anyOf": [{"type": "string"}]}}),
+                json!({"X": {"anyOf": [{"type": "string"}, {"type": "integer"}]}}),
+            ),
+            request: &["review type X /anyOf/1 added"],
+            response: &["review type X /anyOf/1 added"],
+        },
+    ]);
+}
+
+#[test]
+fn changes_under_not_are_for_review() {
+    check(&[
+        Case {
+            name: "a member added",
+            old: json!({"not": {"anyOf": [{"type": "string"}]}}),
+            new: json!({"not": {"anyOf": [{"type": "string"}, {"type": "integer"}]}}),
+            components: (json!({}), json!({})),
+            request: &["review /not/anyOf/1 added"],
+            response: &["review /not/anyOf/1 added"],
+        },
+        Case {
+            name: "a schema becomes a union",
+            old: json!({"not": {"type": "string"}}),
+            new: json!({"not": {"anyOf": [{"type": "string"}, {"type": "integer"}]}}),
+            components: (json!({}), json!({})),
+            request: &["review /not/anyOf/1 added"],
+            response: &["review /not/anyOf/1 added"],
+        },
+        Case {
+            name: "a wider type",
+            old: json!({"not": {"type": "integer"}}),
+            new: json!({"not": {"type": "number"}}),
+            components: (json!({}), json!({})),
+            request: &["review /not/type changed"],
+            response: &["review /not/type changed"],
+        },
+    ]);
+}
+
+/// One change ID stands for one verdict: whatever a verdict depends on is in the
+/// change's details.
+#[test]
+fn one_change_id_has_one_verdict() {
+    let string = || json!({"type": "string"});
+    let integer = || json!({"type": "integer"});
+    let null_type = || json!({"type": "null"});
+    // The same edit beside members that overlap and members that do not, and with
+    // and without another way to say `null`.
+    let pairs = [
+        (
+            json!({"oneOf": [string()]}),
+            json!({"oneOf": [string(), integer()]}),
+        ),
+        (
+            json!({"oneOf": [string(), {"type": "number"}]}),
+            json!({"oneOf": [string(), integer(), {"type": "number"}]}),
+        ),
+        (
+            json!({"oneOf": [{"minLength": 1}]}),
+            json!({"oneOf": [{"minLength": 1}, integer()]}),
+        ),
+        (
+            json!({"anyOf": [string()]}),
+            json!({"anyOf": [string(), null_type()]}),
+        ),
+        (
+            json!({"anyOf": [string()], "nullable": true}),
+            json!({"anyOf": [string(), null_type()], "nullable": true}),
+        ),
+        (
+            json!({"anyOf": [string(), {}]}),
+            json!({"anyOf": [string(), null_type(), {}]}),
+        ),
+        (
+            json!({"allOf": [string()]}),
+            json!({"allOf": [string(), {"minLength": 1}]}),
+        ),
+        (
+            json!({"oneOf": [{"allOf": [string()]}, string()]}),
+            json!({"oneOf": [{"allOf": [string(), {"minLength": 1}]}, string()]}),
+        ),
+    ];
+    for response in [false, true] {
+        let mut verdicts = std::collections::BTreeMap::new();
+        for (a, b) in &pairs {
+            for (old, new) in [(a, b), (b, a)] {
+                let none = json!({});
+                let (old, new) = (spec(response, old, &none), spec(response, new, &none));
+                for change in changes(&old, &new, &[]) {
+                    let id = change["id"].as_str().unwrap().to_owned();
+                    let severity = change["severity"].clone();
+                    let known = verdicts.entry(id).or_insert_with(|| severity.clone());
+                    assert_eq!(known, &severity, "{change}");
+                }
+            }
+        }
+    }
+}
+
+/// `--contract 1` compares the same way; it only writes the result differently.
+#[test]
+fn contract_1_has_the_same_rules() {
+    let none = json!({});
+    let old = json!({"anyOf": [{"type": "string"}, {"type": "integer"}]});
+    let new = json!({"anyOf": [{"type": "number"}, {"type": "string"}, {"type": "null"}]});
+    for (response, expected) in [
+        (
+            false,
+            [
+                ("/anyOf/0/type", "non_breaking"),
+                ("/anyOf/2", "non_breaking"),
+            ],
+        ),
+        (
+            true,
+            [("/anyOf/0/type", "breaking"), ("/anyOf/2", "breaking")],
+        ),
+    ] {
+        let (old, new) = (spec(response, &old, &none), spec(response, &new, &none));
+        let found: Vec<(String, String)> = changes(&old, &new, &["--contract", "1"])
+            .iter()
+            .map(|change| {
+                let schema = &change["details"]["schema_change"];
+                let text = |value: &Value| value.as_str().unwrap().to_owned();
+                (text(&schema["pointer"]), text(&change["severity"]))
+            })
+            .collect();
+        let expected = expected.map(|(a, b)| (a.to_owned(), b.to_owned()));
+        assert_eq!(found, expected);
+    }
+}
+
+/// A parameter follows the rules of a request, and every output names a member by
+/// its index in the new list, a removed one by its index in the old list.
+#[test]
+fn every_format_names_the_same_member() {
+    let spec = |schema: Value| {
+        json!({
+            "openapi": "3.1.0",
+            "info": {"title": "t", "version": "1"},
+            "paths": {"/x": {"get": {
+                "parameters": [{"name": "q", "in": "query", "schema": schema}],
+                "responses": {"200": {"description": "ok"}},
+            }}},
+        })
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let old = spec(json!({"anyOf": [{"type": "boolean"}, {"type": "null"}, {"type": "string"}]}));
+    let new = spec(json!({"anyOf": [{"type": "string", "minLength": 1}, {"type": "boolean"}]}));
+    let (old, new) = (
+        write_spec(&dir, "old.json", &old),
+        write_spec(&dir, "new.json", &new),
+    );
+    for (format, removed, changed) in [
+        ("markdown", "`/anyOf/1`", "`/anyOf/0/minLength`"),
+        ("json", "\"/anyOf/1\"", "\"/anyOf/0/minLength\""),
+        ("sarif", "/anyOf/1", "/anyOf/0/minLength"),
+        ("github", "/anyOf/1", "/anyOf/0/minLength"),
+        ("junit", "/anyOf/1", "/anyOf/0/minLength"),
+    ] {
+        let output = vimanam()
+            .args(["diff", &old, &new, "--format", format, "--fail-on-breaking"])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(3), "{format}");
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(text.contains(removed), "{format}: {text}");
+        assert!(text.contains(changed), "{format}: {text}");
+        // The keys that pair the members stay inside.
+        assert!(!text.contains("0000000"), "{format}: {text}");
+        assert!(!text.contains("\\u0000"), "{format}: {text}");
+    }
+}
+
+#[test]
+fn every_format_says_what_a_severity_rests_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let many = json!({"minLength": 1});
+    let old = json!({"nullable": true, "oneOf": [{"type": "string"}, many]});
+    let new = json!({"oneOf": [{"type": "string"}, many, {"type": "null"}]});
+    let all = |member: &Value| json!({"allOf": [{"minProperties": 1}, member]});
+    let extra = json!({"type": "object", "properties": {"a": {"type": "string"}}});
+    let write = |name: &str, one: &Value, two: &Value| {
+        let schema = json!({"type": "object", "properties": {"one": one, "two": two}});
+        write_spec(&dir, name, &spec(false, &schema, &json!({})))
+    };
+    let old = write("old.json", &old, &json!({"allOf": [{"minProperties": 1}]}));
+    let new = write("new.json", &new, &all(&extra));
+    for format in ["markdown", "sarif", "github", "junit"] {
+        let output = vimanam()
+            .args(["diff", &old, &new, "--format", format])
+            .output()
+            .unwrap();
+        let text = String::from_utf8(output.stdout).unwrap();
+        for note in [
+            "a value may match more than one member of the `oneOf`",
+            "both versions accept `null` somewhere in this schema",
+            "the member declares properties",
+        ] {
+            assert_eq!(text.matches(note).count(), 1, "{format}: {note}: {text}");
+        }
+    }
+}
+
+/// A boolean schema is reported as the document wrote it, also in a union member,
+/// and only where it did.
+#[test]
+fn a_boolean_schema_in_a_member_is_reported_as_written() {
+    let object = |b: Value, c: &str| json!({"type": "object", "properties": {"b": b, c: {}}});
+    let never = json!({"not": {}});
+    let text = json!({"type": "string"});
+    let cases = [
+        // The member that is left of a union, and one that moved.
+        (
+            json!({"anyOf": [object(json!(true), "c"), text]}),
+            object(json!(false), "c"),
+            vec![("/properties/b", json!(true), json!(false))],
+        ),
+        (
+            object(json!(true), "c"),
+            json!({"anyOf": [text, object(json!(false), "c")]}),
+            vec![("/anyOf/1/properties/b", json!(true), json!(false))],
+        ),
+        (
+            json!({"anyOf": [object(json!(true), "c"), object(json!({}), "d"), text]}),
+            json!({"anyOf": [text, object(never.clone(), "c"), object(json!(false), "d")]}),
+            vec![
+                ("/anyOf/1/properties/b", json!(true), never.clone()),
+                ("/anyOf/2/properties/b", json!({}), json!(false)),
+            ],
+        ),
+    ];
+    let reference = json!({"$ref": "#/components/schemas/A"});
+    for (old, new, expected) in cases {
+        let old = spec(false, &reference, &json!({"A": old}));
+        let new = spec(false, &reference, &json!({"A": new}));
+        for kind in ["component_schema_changed", "surface_changed"] {
+            let mut found = Vec::new();
+            for change in changes(&old, &new, &[]) {
+                let details = change["details"].get("schema_change");
+                let details = details.unwrap_or(&change["details"]);
+                let pointer = details["pointer"].as_str().unwrap().to_owned();
+                if change["native_kind"] == kind && pointer.ends_with("/b") {
+                    let value = |side: &str| details[side]["value"].clone();
+                    found.push((pointer, value("before"), value("after")));
+                }
+            }
+            let expected: Vec<_> = expected
+                .iter()
+                .map(|(at, before, after)| ((*at).to_owned(), before.clone(), after.clone()))
+                .collect();
+            assert_eq!(found, expected, "{kind}");
+        }
+    }
+}
+
+#[test]
+fn descriptions_are_compared_between_paired_members() {
+    let described = |schema: Value, text: &str| {
+        let mut schema = schema;
+        schema["description"] = json!(text);
+        schema
+    };
+    let text = |of: &str| described(json!({"type": "string"}), of);
+    let number = |of: &str| described(json!({"type": "integer"}), of);
+    let object =
+        |of: &str, a: &str| described(json!({"type": "object", "properties": {"a": text(a)}}), of);
+    let found = |old: Value, new: Value| -> Vec<String> {
+        let (old, new) = (spec(false, &old, &json!({})), spec(false, &new, &json!({})));
+        changes(&old, &new, &["--report-descriptions"])
+            .iter()
+            .filter(|change| change["kind"] == "description_changed")
+            .map(|change| {
+                let native = change["native"]["pointer"].as_str().unwrap();
+                let value = |side: &str| change["details"][side]["value"].to_string();
+                format!("{native} {} {}", value("before"), value("after"))
+            })
+            .collect()
+    };
+    assert_eq!(
+        found(
+            json!({"anyOf": [text("one"), number("two")]}),
+            json!({"anyOf": [number("two"), text("uno")]}),
+        ),
+        ["/schema/anyOf/1/description \"one\" \"uno\""]
+    );
+    // The description of a union that stays one is its own.
+    let union = json!({"anyOf": [text("one"), number("two")]});
+    let turned = json!({"anyOf": [number("two"), text("one")]});
+    assert_eq!(
+        found(described(union, "x"), described(turned, "y")),
+        ["/schema/description \"x\" \"y\""]
+    );
+    // A union that is reduced to one member has the description of the union, or
+    // that of the member.
+    for (old, expected) in [
+        (json!({"anyOf": [object("one", "x"), number("two")]}), true),
+        (
+            described(json!({"anyOf": [object("two", "x"), number("two")]}), "one"),
+            true,
+        ),
+        (json!({"anyOf": [object("two", "x"), number("two")]}), false),
+    ] {
+        let mut wanted = vec!["/properties/a/description \"x\" \"y\"".to_owned()];
+        if !expected {
+            wanted.push("/schema/description \"two\" \"one\"".to_owned());
+        }
+        assert_eq!(found(old, object("one", "y")), wanted);
+    }
+}

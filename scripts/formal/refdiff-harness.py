@@ -13,7 +13,9 @@ a shrunk repro per disagreement class.
 
 Inputs: the fixed cases in formal/refdiff/cases/ (repros from #182's review
 rounds) and `--seeds` generated pairs (cycles, siblings over refs, retargets,
-aliases, one-sided components, mixed ref spellings, refs under `not`, refs
+aliases, one-sided components, mixed ref spellings, refs under `not`, unions
+and `allOf` lists whose members are reordered, edited, added, dropped, wrapped
+and unwrapped (#281, #283), refs
 outside the schema grammar such as `default`, `if` and `$defs`, and
 `definitions` entries the Rust cannot deserialise).
 
@@ -139,6 +141,10 @@ class Gen:
         # without them are unchanged.
         self.rmt = random.Random(seed * 15485863 + 7)
         self.mt = not self.oas2 and self.rmt.random() < 0.3
+        # Unions and `allOf` lists (#281, #283): their own stream, applied to
+        # the drawn documents, so seeds without them are unchanged.
+        self.run = random.Random(seed * 32452843 + 9)
+        self.un = self.run.random() < 0.45
 
     # Keywords used to place a reference: mostly outside the schema grammar
     # (`default`, `const`, an `enum` member, `if`, `$defs`), plus the grammar
@@ -253,6 +259,149 @@ class Gen:
                     nc[self.respell(k)] = v
                 else:
                     nc["application/xml" if k != "application/xml" else "text/plain"] = v
+
+    def member(self, depth: int = 0) -> dict:
+        """A member of a union, or a schema that becomes one, from `run`. Without
+        titles: the model reads documents without annotations, so that rule of the
+        pairing is outside it (`src/diff/align.rs` has its tests)."""
+        r = self.run
+        base = "#/definitions/" if (self.oas2 or r.random() < 0.2) else "#/components/schemas/"
+        k = r.random()
+        if k < 0.25:
+            s: dict = {"$ref": base + enc(r.choice(NAMES))}
+            if r.random() < 0.15:
+                s["nullable"] = True
+            return s
+        if k < 0.35:
+            return {"type": "null"}
+        if k < 0.6:
+            s = {"type": r.choice(["string", "integer", "number", "boolean", "string | integer"])}
+            if s["type"].count("|"):
+                s["type"] = s["type"].split(" | ")
+            if r.random() < 0.15:
+                s["enum"] = r.sample(["p", "q", 1, None], r.randint(1, 2))
+            if r.random() < 0.15:
+                s["nullable"] = True
+            return s
+        if k < 0.8:
+            s = {"type": "object", "properties": {"kind": r.choice(
+                [{"const": r.choice(["a", "b", "c"])}, {"enum": [r.choice(["a", "b", "c"])]}])}}
+            if r.random() < 0.7:
+                s["required"] = ["kind"]
+            if r.random() < 0.6:
+                s["properties"]["v"] = {"type": r.choice(["string", "integer", "number"])}
+            return s
+        if k < 0.87:
+            return {"type": "array", "items": {"type": r.choice(["string", "integer"])}}
+        if k < 0.9 or depth > 0:
+            return r.choice([{}, {"not": {}}, {"description": "any"}, {"minLength": 1}])
+        return self.union(depth + 1)
+
+    def union(self, depth: int = 0) -> dict:
+        r = self.run
+        s: dict = {r.choice(["anyOf", "oneOf", "oneOf", "allOf"]):
+                   [self.member(depth) for _ in range(r.randint(0 if r.random() < 0.2 else 1, 4))]}
+        x = r.random()
+        if x < 0.1:
+            s["type"] = r.choice(["object", "string"])
+        elif x < 0.2:
+            s["nullable"] = r.choice([True, False])
+        elif x < 0.25:
+            s["properties"] = {"kind": {"type": "string"}}
+        elif x < 0.3:
+            s["discriminator"] = {"propertyName": "kind"}
+        elif x < 0.34:
+            s["required"] = ["kind"]
+        return s
+
+    def edited(self, s: dict) -> dict:
+        """`s` with its members edited, or as one member of a union, from `run`."""
+        r = self.run
+        s = copy.deepcopy(s)
+        for _ in range(r.choice([1, 1, 2, 3])):
+            keys = [k for k in ("anyOf", "oneOf", "allOf") if isinstance(s.get(k), list)]
+            x = r.random()
+            if not keys or x < 0.12:
+                ms = [s] + [self.member(1) for _ in range(r.randint(0, 2))]
+                r.shuffle(ms)
+                s = {r.choice(["anyOf", "oneOf", "allOf"]): ms}
+                continue
+            ms = s[r.choice(keys)]
+            if x < 0.3:
+                r.shuffle(ms)
+            elif x < 0.45:
+                ms.insert(r.randint(0, len(ms)), self.member(1))
+            elif x < 0.6 and ms:
+                ms.pop(r.randrange(len(ms)))
+            elif x < 0.68 and ms:
+                ms.append(copy.deepcopy(r.choice(ms)))
+            elif x < 0.78 and ms:
+                s = copy.deepcopy(r.choice(ms))
+            elif x < 0.82:
+                k = r.choice(keys)
+                s[r.choice(["anyOf", "oneOf"])] = s.pop(k)
+            elif ms:
+                i = r.randrange(len(ms))
+                ms[i] = self.edited(ms[i]) if r.random() < 0.2 else self.mutate_member(ms[i])
+        return s
+
+    def mutate_member(self, m: dict) -> dict:
+        r = self.run
+        m = copy.deepcopy(m)
+        x = r.random()
+        if x < 0.4:
+            m["type"] = r.choice(["string", "integer", "number", "boolean", "object"])
+        elif x < 0.55:
+            m["nullable"] = not m.get("nullable", False)
+        elif x < 0.75 and isinstance(m.get("properties"), dict):
+            m["properties"]["w"] = {"type": "string"}
+        else:
+            m["format"] = "x"
+        return m
+
+    def unions(self, old: dict, new: dict) -> None:
+        """Puts a union on the old side and an edit of it on the new one, or the
+        reverse, at some schemas both sides have (#281, #283), from `run`."""
+        if not self.un:
+            return
+        r = self.run
+
+        def sites(o, n, out):
+            if isinstance(o, dict) and isinstance(n, dict):
+                for k in o:
+                    if k not in n:
+                        continue
+                    if k in ("schema", "items", "not") and isinstance(o[k], dict) and isinstance(n[k], dict):
+                        out.append((o, n, k))
+                    if k in ("schemas", "definitions", "properties"):
+                        out.extend((o[k], n[k], c) for c in o[k]
+                                   if isinstance(o[k][c], dict) and isinstance(n[k].get(c), dict))
+                    sites(o[k], n[k], out)
+            elif isinstance(o, list) and isinstance(n, list):
+                for a, b in zip(o, n):
+                    sites(a, b, out)
+            return out
+
+        for _ in range(r.randint(1, 5)):
+            all_ = sites(old, new, [])
+            if not all_:
+                return
+            o, n, k = r.choice(all_)
+            if r.random() < 0.2:
+                # A use with siblings of a component that may become a union.
+                use = {"$ref": "#/components/schemas/" + enc(r.choice(NAMES))}
+                use.update(r.choice([{"nullable": True}, {"minLength": 2}, {"enum": ["p", None]},
+                                     {"anyOf": [{"type": "string"}]}, {"deprecated": True}]))
+                o[k], n[k] = copy.deepcopy(use), use
+                continue
+            # A schema keeps what refers to it: the union may hold the old one.
+            a = self.union() if r.random() < 0.7 else copy.deepcopy(o[k])
+            b = self.edited(a)
+            if r.random() < 0.5:
+                a, b = b, a
+            if r.random() < 0.15:
+                a, b = {"not": a}, {"not": b}
+            o[k], n[k] = copy.deepcopy(a), copy.deepcopy(b)
 
     def respell(self, key: str) -> str:
         """`key` spelled differently, from `rmt`: type/subtype or parameter
@@ -466,6 +615,7 @@ class Gen:
         if r.random() < 0.2:
             new_paths["/v2/p0"] = new_paths.pop("/p0")
         old, new = self.doc(comps, paths), self.doc(new_comps, new_paths)
+        self.unions(old, new)
         self.malformed(old, new)
         self.multimedia(old, new)
         return old, new
@@ -524,6 +674,14 @@ def norm_value(v):
     return json.dumps(v, sort_keys=True)
 
 
+# What a verdict depends on beside the values (#281, #283), written only when true.
+EVIDENCE = ("may_overlap", "null_on_both_sides", "declares_properties")
+
+
+def with_evidence(change: str, source: dict) -> str:
+    return " ".join([change] + [f"[{k}]" for k in EVIDENCE if source.get(k)])
+
+
 def norm_change(op: str, before, after) -> str:
     # v1 writes a schema that is absent (`null`) on one side as added/removed.
     if op == "changed" and before is None:
@@ -568,7 +726,8 @@ def model_grouped(m: dict) -> tuple[Counter, set[tuple]]:
         o = r["owner"]
         owner = "use" if o is None else f"{o['old']}->{o['new']}"
         c = r["change"]
-        rec = (r["use"], owner, norm_ptr(r["ptr"]), norm_change(c["op"], c.get("before"), c.get("after")), r["severity"])
+        change = with_evidence(norm_change(c["op"], c.get("before"), c.get("after")), c)
+        rec = (r["use"], owner, norm_ptr(r["ptr"]), change, r["severity"])
         out[rec] += 1
         if r["neg"]:
             neg.add(rec)
@@ -646,7 +805,7 @@ def rust_records(rust: dict, grouped: bool) -> tuple[Counter, set[tuple]]:
         sc = d["schema_change"]
         before = sc["before"].get("value") if sc["before"]["present"] else None
         after = sc["after"].get("value") if sc["after"]["present"] else None
-        change = norm_change(sc["operation"], before, after)
+        change = with_evidence(norm_change(sc["operation"], before, after), sc)
         if grouped:
             comp = d.get("component")
             old_comp = d.get("old_component", comp)

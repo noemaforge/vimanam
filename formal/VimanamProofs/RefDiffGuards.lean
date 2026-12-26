@@ -394,7 +394,7 @@ private def oas3 (comps : List (String × J)) (resp : J) : J :=
     ("properties", .obj [("a", .obj [("type", .str t)])]), ("required", .str "a")]
   let doc (t : String) : J := .obj [("definitions", .obj [("Bad", bad t)])]
   ((side (doc "string")).comps.lookup "Bad").any (· == bad "string")
-    && ((pairContent (side (doc "string")) (side (doc "integer")) "Bad" "Bad").1.map (·.1))
+    && ((pairWalk (side (doc "string")) (side (doc "integer")) "Bad" "Bad").content.1.map (·.1))
       == [["properties", "a", "type"]]
 
 /-! ## Spec pairs -/

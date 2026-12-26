@@ -1,0 +1,4 @@
+[
+{"change": {"after": "number", "before": "integer", "may_overlap": true, "op": "changed"}, "dir": "request", "neg": false, "owner": {"new": "A", "old": "A"}, "ptr": "/properties/a/type", "severity": "review", "use": "POST /x body"},
+{"change": {"after": "number", "before": "integer", "may_overlap": true, "op": "changed"}, "dir": "response", "neg": false, "owner": {"new": "A", "old": "A"}, "ptr": "/properties/a/type", "severity": "breaking", "use": "POST /x response:200"}
+]

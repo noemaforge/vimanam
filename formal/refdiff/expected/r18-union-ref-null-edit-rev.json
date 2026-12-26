@@ -1,0 +1,6 @@
+[
+{"change": {"after": "string", "before": "integer", "op": "changed"}, "dir": "request", "neg": false, "owner": {"new": "X", "old": "X"}, "ptr": "/properties/a/type", "severity": "breaking", "use": "POST /x body"},
+{"change": {"after": "string", "before": "integer", "op": "changed"}, "dir": "response", "neg": false, "owner": {"new": "X", "old": "X"}, "ptr": "/properties/a/type", "severity": "breaking", "use": "POST /x response:200"},
+{"change": {"before": {"type": "null"}, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a/anyOf/0", "severity": "breaking", "use": "POST /x body"},
+{"change": {"before": {"type": "null"}, "op": "removed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/a/anyOf/0", "severity": "non_breaking", "use": "POST /x response:200"}
+]

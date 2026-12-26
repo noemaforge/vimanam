@@ -12,6 +12,9 @@ Runs `$REFDIFF_REAL_BIN` with the given arguments, then, by env `OP`:
           same owner, or component `$OWNER` when set);
   flip    rates Breaking records whose pointer contains `PTR` Non-breaking;
   rate    rates every record whose pointer contains `PTR` as `$SEV`;
+  evidence-strip  removes what a verdict depends on beside the values
+          (`may_overlap` and the like) from those records;
+  move    reports those records at the pointer `$TO`;
   media-drop  removes the media-type records (#154: `*_media_type_added`,
           `*_media_type_removed`) whose media type contains `PTR`;
   media-rate  rates those records `$SEV`;
@@ -73,6 +76,11 @@ def main() -> int:
             c["severity"] = "non_breaking"
         if op == "rate" and s is not None and ptr in s["pointer"]:
             c["severity"] = os.environ["SEV"]
+        if op == "evidence-strip" and s is not None and ptr in s["pointer"]:
+            for key in ("may_overlap", "null_on_both_sides", "declares_properties"):
+                s.pop(key, None)
+        if op == "move" and s is not None and ptr in s["pointer"]:
+            s["pointer"] = to
         out.append(c)
     if op == "inject":
         c = copy.deepcopy(next(c for c in changes if sc(c)))

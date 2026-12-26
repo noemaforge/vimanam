@@ -9,8 +9,9 @@ use super::extensions::extensions_value;
 use super::facts::UseOperationMap;
 use super::surface::{escape, operation_coordinate, schema_value};
 use crate::contract::*;
-use crate::diff::ComponentReach;
 use crate::diff::json::canonical_json;
+use crate::diff::{ComponentReach, align};
+use crate::resolve::PairResolver;
 use crate::{ApiDocumentation, Endpoint};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -311,6 +312,33 @@ fn child_pointer(base: &str, suffix: &str) -> String {
     format!("{base}/{suffix}")
 }
 
+/// Whether one of two schemas is a union and the other all that is left of it.
+/// They have one description each, on the schema itself or on that member.
+fn is_reduced(old: &Value, new: &Value) -> bool {
+    ["allOf", "oneOf", "anyOf"].iter().any(|key| {
+        let lists = old.get(key).zip(new.get(key));
+        let members = lists.and_then(|(old, new)| align::aligned_members(key, old, new));
+        members.is_some_and(|members| {
+            let mut members = members.iter();
+            members.any(|(member, ..)| member.index().is_none())
+        })
+    })
+}
+
+/// The descriptions in two schemas of one subject, whose union members are
+/// paired first, as the comparison itself pairs them.
+fn compare_schemas(
+    facts: &mut Vec<Change>,
+    old: &Value,
+    new: &Value,
+    coordinate: &str,
+    subject: &Subject,
+    resolver: &PairResolver,
+) {
+    let (old, new) = align::align_schemas(old, new, (&resolver.old, &resolver.new));
+    compare_schema_pair(facts, &old, &new, coordinate, "", "", subject, true);
+}
+
 #[allow(clippy::too_many_arguments)]
 fn compare_schema_pair(
     facts: &mut Vec<Change>,
@@ -322,8 +350,33 @@ fn compare_schema_pair(
     subject: &Subject,
     surface_created: bool,
 ) {
-    let old_desc = description_of(old_node);
-    let new_desc = description_of(new_node);
+    compare_described_pair(
+        facts,
+        (old_node, None),
+        (new_node, None),
+        root_coordinate,
+        schema_pointer,
+        node_rel,
+        subject,
+        surface_created,
+    );
+}
+
+/// [`compare_schema_pair`], each side with the description that stands for it when
+/// it was a member of a union and the schema around it has one.
+#[allow(clippy::too_many_arguments)]
+fn compare_described_pair(
+    facts: &mut Vec<Change>,
+    (old_node, old_around): (&Value, Option<&str>),
+    (new_node, new_around): (&Value, Option<&str>),
+    root_coordinate: &str,
+    schema_pointer: &str,
+    node_rel: &str,
+    subject: &Subject,
+    surface_created: bool,
+) {
+    let old_desc = old_around.or(description_of(old_node));
+    let new_desc = new_around.or(description_of(new_node));
     let old_enum = if surface_created {
         non_empty_enum(old_node)
     } else {
@@ -373,7 +426,7 @@ fn compare_schema_pair(
                 );
             }
         }
-    } else if old_desc != new_desc {
+    } else if old_desc != new_desc && !is_reduced(old_node, new_node) {
         emit_description_changed(facts, subject, schema_pointer, node_rel, old_desc, new_desc);
     }
 
@@ -448,6 +501,35 @@ fn compare_schema_pair(
     }
 
     for key in ["allOf", "oneOf", "anyOf"] {
+        if let (Some(old_list), Some(new_list)) = (old_obj.get(key), new_obj.get(key))
+            && let Some(members) = align::aligned_members(key, old_list, new_list)
+        {
+            for (member, old_item, new_item) in members {
+                let (Some(old_item), Some(new_item)) = (old_item, new_item) else {
+                    continue;
+                };
+                // The schema itself, where it was a member of a union.
+                let child = |base: &str| match member.index() {
+                    Some(index) => child_pointer(base, &format!("{key}/{index}")),
+                    None => base.to_owned(),
+                };
+                let (old_around, new_around) = match member.index() {
+                    None => (old_desc, new_desc),
+                    Some(_) => (None, None),
+                };
+                compare_described_pair(
+                    facts,
+                    (old_item, old_around),
+                    (new_item, new_around),
+                    root_coordinate,
+                    &child(schema_pointer),
+                    &child(node_rel),
+                    subject,
+                    surface_created,
+                );
+            }
+            continue;
+        }
         if let (Some(old_items), Some(new_items)) = (
             old_obj.get(key).and_then(Value::as_array),
             new_obj.get(key).and_then(Value::as_array),
@@ -599,6 +681,7 @@ pub(super) fn description_facts(
     new: &ApiDocumentation,
     reach: &ComponentReach,
     use_ops: &mut UseOperationMap,
+    resolver: &PairResolver,
 ) -> Vec<Change> {
     let mut facts = Vec::new();
 
@@ -704,8 +787,8 @@ pub(super) fn description_facts(
                 parameter_in: Some(new_p.parameter_in.clone()),
                 status: None,
             };
-            compare_schema_pair(
-                &mut facts, &old_value, &new_value, &arg_path, "", "", &subject, true,
+            compare_schemas(
+                &mut facts, &old_value, &new_value, &arg_path, &subject, resolver,
             );
         }
 
@@ -733,15 +816,13 @@ pub(super) fn description_facts(
                 parameter_in: None,
                 status: Some(status.clone()),
             };
-            compare_schema_pair(
+            compare_schemas(
                 &mut facts,
                 &old_value,
                 &new_value,
                 &result_path,
-                "",
-                "",
                 &subject,
-                true,
+                resolver,
             );
         }
     }
@@ -766,15 +847,13 @@ pub(super) fn description_facts(
             status: None,
         };
         let start = facts.len();
-        compare_schema_pair(
+        compare_schemas(
             &mut facts,
             &old_value,
             &new_value,
             &coordinate,
-            "",
-            "",
             &subject,
-            true,
+            resolver,
         );
         // All edits under the same top-level key see the same reaching uses.
         let mut uses_by_key = HashMap::new();

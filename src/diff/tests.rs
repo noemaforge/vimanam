@@ -839,8 +839,11 @@ fn severity_request_schema_review_rows() {
         request(changed("/items/format", json!("a"), json!("b"))),
         Severity::Review
     );
-    assert_eq!(request(added("/allOf/1", json!({}))), Severity::Review);
-    assert_eq!(request(removed("/oneOf/0", json!({}))), Severity::Review);
+    for whole in ["/allOf", "/anyOf", "/oneOf"] {
+        let list = json!([{"type": "string"}]);
+        assert_eq!(request(added(whole, list.clone())), Severity::Review);
+        assert_eq!(request(removed(whole, list)), Severity::Review);
+    }
     assert_eq!(
         request(changed("/additionalProperties", json!(false), json!(true))),
         Severity::Review
@@ -964,8 +967,163 @@ fn severity_response_schema_review_rows() {
         response(changed("/additionalProperties", json!(true), json!(false))),
         Severity::Review
     );
-    assert_eq!(response(added("/allOf/1", json!({}))), Severity::Review);
     assert_eq!(response(added("/minimum", json!(1))), Severity::Review);
+}
+
+// ── severity: sets of types and members of compositions (#281–#283) ──
+
+/// `(request, response)` for one change.
+fn both(change: ValueChange) -> (Severity, Severity) {
+    (request(change.clone()), response(change))
+}
+
+const BREAKS: Severity = Severity::Breaking;
+const SAFE: Severity = Severity::NonBreaking;
+const OPEN: Severity = Severity::Review;
+
+#[test]
+fn severity_types_are_compared_as_sets() {
+    for (old, new, expected) in [
+        ("integer", "number", (SAFE, BREAKS)),
+        ("number", "integer", (BREAKS, SAFE)),
+        ("integer", "integer | string", (SAFE, BREAKS)),
+        ("integer | string", "integer", (BREAKS, SAFE)),
+        ("integer | string", "number | string", (SAFE, BREAKS)),
+        ("string", "null | string", (SAFE, BREAKS)),
+        ("null", "null | string", (SAFE, BREAKS)),
+        // The same set, written differently.
+        ("integer | number", "number", (SAFE, SAFE)),
+        // Neither holds the other.
+        ("string", "integer", (BREAKS, BREAKS)),
+        ("integer | string", "number", (BREAKS, BREAKS)),
+        ("object", "array", (BREAKS, BREAKS)),
+        // Not a JSON Schema type.
+        ("file", "string", (BREAKS, BREAKS)),
+        ("string", "string | file", (BREAKS, BREAKS)),
+    ] {
+        for pointer in [
+            "/type",
+            "/properties/a/type",
+            "/items/type",
+            "/anyOf/0/type",
+        ] {
+            let change = changed(pointer, json!(old), json!(new));
+            assert_eq!(both(change), expected, "{pointer}: {old} -> {new}");
+        }
+        let change = changed("/not/type", json!(old), json!(new));
+        assert_eq!(both(change), (OPEN, OPEN), "not: {old} -> {new}");
+    }
+    // The whole keyword has a rule of its own.
+    assert_eq!(both(added("/type", json!("string"))), (BREAKS, BREAKS));
+    assert_eq!(both(removed("/type", json!("string"))), (BREAKS, BREAKS));
+}
+
+#[test]
+fn severity_members_of_compositions() {
+    let member = || json!({"type": "string"});
+    let null = || json!({"type": "null"});
+    for union in ["/anyOf/1", "/oneOf/1", "/properties/a/anyOf/1"] {
+        assert_eq!(both(added(union, member())), (SAFE, OPEN), "{union}");
+        assert_eq!(both(removed(union, member())), (BREAKS, SAFE), "{union}");
+        // `null` where it was not returned, or no longer accepted.
+        assert_eq!(both(added(union, null())), (SAFE, BREAKS), "{union}");
+        assert_eq!(both(removed(union, null())), (BREAKS, SAFE), "{union}");
+        let nullable = json!({"type": "string", "nullable": true});
+        assert_eq!(both(added(union, nullable)), (SAFE, BREAKS), "{union}");
+    }
+    assert_eq!(both(added("/allOf/1", member())), (BREAKS, SAFE));
+    assert_eq!(both(removed("/allOf/1", member())), (SAFE, BREAKS));
+    for any in [json!({}), json!(true), json!({"description": "d"})] {
+        assert_eq!(both(added("/allOf/1", any.clone())), (SAFE, SAFE));
+        assert_eq!(both(removed("/allOf/1", any)), (SAFE, SAFE));
+    }
+    for list in ["/allOf/1", "/anyOf/1", "/oneOf/1"] {
+        let change = added(&format!("/not{list}"), member());
+        assert_eq!(both(change), (OPEN, OPEN), "{list}");
+    }
+    // A position in a tuple is no member of a set.
+    assert_eq!(both(added("/prefixItems/1", member())), (OPEN, OPEN));
+}
+
+/// What a member overlaps, and what the other side accepts, only ever turns a
+/// verdict into Review.
+#[test]
+fn severity_reads_the_evidence_of_a_change() {
+    let with = |mut change: ValueChange, set: fn(&mut Evidence)| {
+        set(&mut change.evidence);
+        both(change)
+    };
+    let member = || json!({"type": "string"});
+    let null = || json!({"type": "null"});
+    let overlap = |change| with(change, |evidence| evidence.may_overlap = true);
+    assert_eq!(overlap(added("/oneOf/1", member())), (OPEN, OPEN));
+    assert_eq!(overlap(removed("/oneOf/1", member())), (BREAKS, OPEN));
+    assert_eq!(overlap(added("/oneOf/1", null())), (OPEN, BREAKS));
+    let wider = |pointer: &str| changed(pointer, json!("integer"), json!("number"));
+    assert_eq!(overlap(wider("/oneOf/0/type")), (OPEN, BREAKS));
+    let narrower = changed("/oneOf/0/type", json!("number"), json!("integer"));
+    assert_eq!(overlap(narrower), (BREAKS, OPEN));
+    assert_eq!(overlap(added("/oneOf/0/allOf/1", member())), (BREAKS, OPEN));
+    assert_eq!(
+        overlap(removed("/oneOf/0/allOf/1", member())),
+        (OPEN, BREAKS)
+    );
+    let required = |pointer: &str| removed(pointer, json!("a"));
+    assert_eq!(overlap(required("/oneOf/0/required/a")), (OPEN, BREAKS));
+    assert_eq!(overlap(added("/oneOf/0/enum/a", json!("a"))), (OPEN, OPEN));
+    assert_eq!(
+        overlap(removed("/oneOf/0/enum/a", json!("a"))),
+        (BREAKS, OPEN)
+    );
+    // Declaring a property is Non-breaking whatever values it refuses.
+    assert_eq!(
+        overlap(added("/oneOf/0/properties/a", member())),
+        (SAFE, SAFE)
+    );
+    // It does not matter what a member without a constraint overlaps.
+    assert_eq!(overlap(added("/oneOf/0/allOf/1", json!({}))), (SAFE, SAFE));
+
+    let accepted = |change| with(change, |evidence| evidence.null_on_both_sides = true);
+    assert_eq!(accepted(added("/anyOf/1", null())), (SAFE, OPEN));
+    assert_eq!(accepted(removed("/anyOf/1", null())), (OPEN, SAFE));
+
+    let declares = |change| with(change, |evidence| evidence.declares_properties = true);
+    assert_eq!(declares(added("/allOf/1", member())), (OPEN, SAFE));
+    assert_eq!(declares(removed("/allOf/1", member())), (OPEN, BREAKS));
+}
+
+/// The flag is on a change only where it decides something, so the ID of any
+/// other change does not say that there was an overlap.
+#[test]
+fn overlap_is_recorded_only_where_it_matters() {
+    let matters = |change: ValueChange| super::overlap_matters(&change);
+    let member = || json!({"type": "string"});
+    assert!(matters(added("/oneOf/1", member())));
+    assert!(matters(removed("/oneOf/1", member())));
+    assert!(matters(added("/oneOf/0/allOf/1", member())));
+    assert!(matters(changed(
+        "/oneOf/0/type",
+        json!("integer"),
+        json!("number")
+    )));
+    assert!(!matters(changed(
+        "/oneOf/0/type",
+        json!("string"),
+        json!("integer")
+    )));
+    assert!(!matters(added("/oneOf/0/type", json!("string"))));
+    assert!(!matters(added("/oneOf/0/allOf/1", json!({}))));
+    assert!(matters(added("/oneOf/0/required/a", json!("a"))));
+    assert!(matters(removed("/oneOf/0/required/a", json!("a"))));
+    assert!(matters(added("/oneOf/0/enum/a", json!("a"))));
+    assert!(matters(removed("/oneOf/0/enum/a", json!("a"))));
+    assert!(matters(added("/oneOf/0/nullable", json!(true))));
+    assert!(matters(changed("/oneOf/0", json!({"not": {}}), json!({}))));
+    assert!(!matters(added("/oneOf/0/nullable", json!(false))));
+    assert!(!matters(added("/oneOf/0/properties/a", json!({}))));
+    assert!(!matters(removed("/oneOf/0/properties/a", json!({}))));
+    assert!(!matters(added("/not/oneOf/1", member())));
+    assert!(!matters(added("/oneOf/0/minimum", json!(1))));
 }
 
 // ── severity: shared component rows (#181) ───────────────────────────

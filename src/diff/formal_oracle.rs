@@ -16,7 +16,8 @@ use super::{
     Acceptance, ChangeKind, ComponentRef, Direction, MoveRule, Severity, ValueChange,
     ValueChangeKind, severity,
 };
-use super::{diff_values, locate, under_not};
+use super::{Evidence, diff_values, locate, overlap_matters, under_not};
+use crate::diff::align::{NoTargets, align_lists};
 use crate::diff::value::{Location, schema_position};
 use crate::models::OperationSurface;
 use crate::report::EndpointRef;
@@ -102,6 +103,8 @@ fn location_name(location: Location) -> &'static str {
         Location::AdditionalProperties => "additional_properties",
         Location::Nullable => "nullable",
         Location::Const => "const",
+        Location::Alternative => "alternative",
+        Location::Conjunct => "conjunct",
         Location::Other => "other",
     }
 }
@@ -119,6 +122,8 @@ fn value(name: &Value) -> Value {
         "annotation_only_object" => json!({"default": 5}),
         "not_empty" => json!({"not": {}}),
         "not_true" => json!({"not": true}),
+        "null_only" => json!({"type": "null"}),
+        "null_too" => json!({"type": "string", "nullable": true}),
         other => panic!("unknown value {other}"),
     }
 }
@@ -131,6 +136,11 @@ fn kind(input: &Value) -> ValueChangeKind {
         "changed" => ValueChangeKind::Changed {
             old: value(&parts[1]),
             new: value(&parts[2]),
+        },
+        // The names of a `type` keyword as the document wrote them.
+        "retyped" => ValueChangeKind::Changed {
+            old: parts[1].clone(),
+            new: parts[2].clone(),
         },
         other => panic!("unknown kind {other}"),
     }
@@ -285,7 +295,7 @@ pub(super) fn surface(name: &Value) -> OperationSurface {
 }
 
 fn schema_change(rust: &str, pointer: String, kind: ValueChangeKind) -> ChangeKind {
-    let change = ValueChange { pointer, kind };
+    let change = ValueChange::new(pointer, kind);
     match rust {
         "diff::severity(RequestSchemaChanged)" => ChangeKind::RequestSchemaChanged {
             media_type: None,
@@ -314,6 +324,42 @@ fn enum_schema(members: &Value) -> Value {
     } else {
         json!({ "enum": members })
     }
+}
+
+/// The verdicts of one schema change in a request and in a response, each the same
+/// for a component's change.
+fn rate_schema(change: &ValueChange, seen: &mut BTreeSet<&'static str>) -> [&'static str; 2] {
+    let request = ChangeKind::RequestSchemaChanged {
+        media_type: None,
+        change: change.clone(),
+        fail_closed: None,
+    };
+    let response = ChangeKind::ResponseSchemaChanged {
+        media_type: None,
+        status: "200".into(),
+        change: change.clone(),
+        fail_closed: None,
+    };
+    [
+        (Direction::Request, request),
+        (Direction::Response, response),
+    ]
+    .map(|(direction, kind)| {
+        let component = ChangeKind::ComponentSchemaChanged {
+            component: ComponentRef {
+                old: "Widget".into(),
+                new: "Widget".into(),
+            },
+            direction,
+            change: change.clone(),
+            negated: false,
+            fail_closed: None,
+            uses: Vec::new(),
+        };
+        let severity = rate(kind, seen);
+        assert_eq!(rate(component, seen), severity, "{change:?}");
+        severity_name(severity)
+    })
 }
 
 /// Replays one function's cases; returns the mismatches.
@@ -351,6 +397,24 @@ fn replay(rust: &str, cases: &[Value], seen: &mut BTreeSet<&'static str>) -> Vec
             }
             "diff::severity(structural ChangeKind)" => {
                 json!(severity_name(rate(structural(input), seen)))
+            }
+            "diff::severity and diff::overlap_matters with evidence" => {
+                let holds = |index: usize| input[2][index].as_bool().expect("evidence");
+                let mut change = ValueChange::new(pointer(&input[0]), kind(&input[1]));
+                change.evidence = Evidence {
+                    may_overlap: holds(0),
+                    null_on_both_sides: holds(1),
+                    declares_properties: holds(2),
+                };
+                let [request, response] = rate_schema(&change, seen);
+                json!([request, response, overlap_matters(&change)])
+            }
+            "diff::severity on a type keyword" => {
+                let kind = ValueChangeKind::Changed {
+                    old: input[0].clone(),
+                    new: input[1].clone(),
+                };
+                json!(rate_schema(&ValueChange::new("/type", kind), seen))
             }
             "diff::value::diff_values on an enum keyword" => {
                 let mut out = Vec::new();
@@ -395,12 +459,16 @@ fn replay(rust: &str, cases: &[Value], seen: &mut BTreeSet<&'static str>) -> Vec
             | "diff::value::diff_values on the nullable keyword" => {
                 let nullable_only = rust.ends_with("nullable keyword");
                 let mut out = Vec::new();
-                diff_values(&input[0], &input[1], &mut String::new(), &mut out);
+                let [old, new] = [0, 1].map(|side| input[side].as_object().expect("schema"));
+                let none = NoTargets::default();
+                let (old, new) = align_lists(old, new, (&none, &none));
+                let [old, new] = [old, new].map(|side| Value::Object(side.into_owned()));
+                diff_values(&old, &new, &mut String::new(), &mut out);
                 if nullable_only {
-                    // The model reports `nullable`, then the `oneOf` keyword.
-                    out.retain(|change| {
-                        change.pointer == "/nullable" || change.pointer == "/oneOf"
-                    });
+                    // The model reports `nullable`, then the `oneOf` keyword or its
+                    // `null` member, which comes first.
+                    let modelled = ["/nullable", "/oneOf", "/oneOf/0"];
+                    out.retain(|change| modelled.contains(&change.pointer.as_str()));
                     out.sort_by_key(|change| change.pointer != "/nullable");
                 }
                 Value::Array(
@@ -445,10 +513,7 @@ fn replay(rust: &str, cases: &[Value], seen: &mut BTreeSet<&'static str>) -> Vec
                         new: "Widget".into(),
                     },
                     direction,
-                    change: ValueChange {
-                        pointer: pointer(&input[2]),
-                        kind: kind(&input[3]),
-                    },
+                    change: ValueChange::new(pointer(&input[2]), kind(&input[3])),
                     negated: input[1].as_bool().expect("negated"),
                     fail_closed: input[4]
                         .as_bool()
@@ -483,10 +548,7 @@ fn replay(rust: &str, cases: &[Value], seen: &mut BTreeSet<&'static str>) -> Vec
                     | "request_schema_changed"
                     | "response_schema_changed" => {
                         let pointer = pointer(&body[1]);
-                        let value_change = ValueChange {
-                            pointer,
-                            kind: kind(&body[2]),
-                        };
+                        let value_change = ValueChange::new(pointer, kind(&body[2]));
                         match tag {
                             "parameter_schema_changed" => ChangeKind::ParameterSchemaChanged {
                                 name: "p".into(),
