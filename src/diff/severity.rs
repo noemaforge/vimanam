@@ -169,8 +169,8 @@ use crate::models::OperationSurface;
 /// ([`super::Evidence::refuses_nothing`]). Where the values of a record do not say
 /// what became of the limit, the record does
 /// ([`super::Evidence::tightens_bound`], [`super::Evidence::loosens_bound`]).
-/// Numbers are compared as they are written. A `multipleOf` with more digits than a
-/// float holds is Review.
+/// Numbers are compared as they are written. A changed `multipleOf` is Review where
+/// a side has more digits than are known exactly (15, but for integers).
 ///
 /// `oneOf` refuses a value that matches two of its members. Where a member may
 /// overlap another one ([`super::Evidence::may_overlap`]), what widens it can refuse
@@ -385,8 +385,8 @@ fn at_default(kind: &ValueChangeKind, default: bool) -> bool {
 }
 
 /// The `(request, response)` rows of the changes that move a set of accepted
-/// values as a whole: a changed `type` (#282), and a member of a composition
-/// that has no partner (#283), and a bound (#284). `None` for any other change.
+/// values as a whole: a changed `type` (#282), a member of a composition that has
+/// no partner (#283), and a bound (#284). `None` for any other change.
 fn set_rows(change: &ValueChange) -> Option<(Severity, Severity)> {
     use Severity::{Breaking, NonBreaking, Review};
     use ValueChangeKind::{Added, Changed, Removed};

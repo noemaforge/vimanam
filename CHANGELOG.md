@@ -13,7 +13,7 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
 **Change ID impact:** all `ve2_` IDs are preserved, and so is the ID of every
 change that is still reported at the same place with the same values, also where
 its severity is new. The `vc1_` and `vc2_` IDs of these changes are gone or
-different (#281, #282, #283):
+different (#281, #282, #283, #284):
 
 - Changes at or in a member of `anyOf`, `oneOf` or `allOf` that is now compared
   with another member than the one at its position, or with none. The new
@@ -34,6 +34,15 @@ different (#281, #282, #283):
   `nullable: true` there has the value of the referenced schema on the other side.
 - An empty `anyOf` or `oneOf` that gained members, or one that lost them all: one
   change of the whole union, where there was one per member.
+- Changes of a bound (`minimum`, `maxLength`, `pattern`, ...) that do not move the
+  limit in force are gone, as are those of the keywords beside the one that says
+  what became of it. A change has a new ID where its severity depends on something
+  that is now part of it: `refuses_nothing`, `tightens_bound`, `loosens_bound`, or
+  `may_overlap` in a `oneOf`.
+- Changes of a bound of a Swagger 2 parameter outside the body: v2 JSON reports them
+  only as `parameter_schema_changed`, and no longer as `surface_changed`. Those
+  beside the parameter's `type` have such a record for the first time, in v1 JSON
+  too.
 - Changed descriptions of such members (`--report-descriptions`): the members are
   paired in the same way.
 
@@ -123,6 +132,25 @@ them. An accepted ID that stays may have another severity now.
     one direction needs review in a member that may overlap another one. **Such
     changes were Non-breaking until now**, for example an added `enum` value in a
     request.
+- `vimanam diff` and `history` rate a changed bound by what happens to the accepted
+  values: `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, the minimum and
+  maximum of lengths, items and properties, `uniqueItems`, `multipleOf` and `pattern`.
+  Every such change used to need review. In a request a stricter or added bound is
+  Breaking, so **`--fail-on-breaking` can fail where 2.9.0 passed**, and a looser or
+  removed one is Non-breaking. In a response a stricter one is Non-breaking, and a
+  looser one still needs review, as does a `pattern` that became another one. The
+  rules hold in every format, `--contract 1` included, and through `$ref`. List an
+  intended change in the accept file. (#284)
+  - The limit in force is compared. `minimum: 5` with `exclusiveMinimum: true` and
+    `exclusiveMinimum: 5` are the same, and so are `minimum: 1` and
+    `exclusiveMinimum: 0` for integers. A limit that refuses nothing, such as
+    `minLength: 0`, or `maximum: 2147483647` where both versions have
+    `format: int32`, is as good as none. Such edits are no longer reported.
+  - A new bound needs review when it is about a type that the schema does not accept,
+    or when every value of the old `enum` or `const` passes it.
+  - Bounds beside the `type` of a Swagger 2 parameter outside the body are compared
+    in every format. Markdown and v1 JSON left them out, and v2 JSON reported eight of the
+    keywords, always for review.
 - `nullable: true` with a one-member `allOf`, rewritten as `anyOf` or `oneOf` with a
   `null` member, is no change when the other member is known not to accept `null`,
   and for `anyOf` in any case. The rewrite used to need review. (#281)

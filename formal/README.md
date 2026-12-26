@@ -33,6 +33,7 @@ python3 -I scripts/formal/check-model-drift.py
 | `VimanamProofs/Severity.lean` | The table encoding only: `severity`, the request and response schema tables, `became`, and the pointer grammar (`Node`, `locate`, `under_not`). Re-reading the Rust touches this file. |
 | `VimanamProofs/Direction.lean` | The specification (`effect`, `noop`) and the direction theorems over `Severity.lean`. Reads no Rust of its own. |
 | `VimanamProofs/Alignment.lean` | Where the direction of a changed `type` and of a member of `anyOf`, `oneOf` or `allOf` comes from (#281, #282, #283), and what the evidence beside a change (`Evidence`) does to a verdict. Reads no Rust of its own. |
+| `VimanamProofs/Bounds.lean` | What a changed bound (`minimum`, `maxLength`, `multipleOf`, `pattern`, ...) does to the values accepted, which keywords report it, and the theorems about both (#284). The Rust is `src/diff/bounds.rs`. |
 | `VimanamProofs/EnumReport.lean` | What `diff_values` reports for an `enum` keyword, and the direction theorems for the verdicts it then gets. |
 | `VimanamProofs/EnumConst.lean` | `enum` and `const` of one schema object as the value set they admit together (#261): the two comparison modes, and the theorems that a respelling is silent and no real change is hidden. |
 | `VimanamProofs/NullBranch.lean` | When the `nullable` keyword is skipped because both sides positively admit `null` (#266), proved sound whatever the other keywords decide, with the first, unsound version of the rule as a finding. |
@@ -48,6 +49,7 @@ python3 -I scripts/formal/check-model-drift.py
 | `VimanamProofs/RefDiffInlineProofs.lean`, `VimanamProofs/RefDiffInlineWalk.lean` | The theorems over it and over how the walk carries it out: the limits lose no change, no change found below them is altered, and the work is bounded. Read no Rust of their own. |
 | `VimanamProofs/RefDiffAlign.lean` | How the members of a composition are paired, when a schema is compared with one member of a union, and which members of a `oneOf` overlap no other (#281, #283). |
 | `VimanamProofs/RefDiffAlignProofs.lean` | The theorems over the pairing. Reads no Rust of its own. |
+| `VimanamProofs/RefDiffBounds.lean` | The bounds of two schema objects as the walk reads them: numbers, types, formats, and what an overlay or an open `$ref` leaves of the comparison (#284). |
 | `VimanamProofs/RefDiffWalk.lean` | `Ch`, `Hop`, `Out` and the three-rule comparison walk `go`, with `plain`, `setCmp`, `expand` and `suppress`. |
 | `VimanamProofs/RefDiffUses.lean` | Endpoint matching over the Paths Object and the Webhooks Object (#167), parameter pairing, bodies, responses, the direction inversion a webhook needs, and media-type matching (#154). |
 | `VimanamProofs/RefDiffViews.lean` | `Rec` and its verdict, the grouped and per-path views, the removal overlay, and `pointer_matches_inline` (the `$ref` pointer analogue of `component_matches_inline`, which is why it imports `Direction.lean`). |
@@ -75,8 +77,9 @@ schema admits: a `required` member added narrows; an `enum` member added
 widens; a whole `enum` keyword added narrows (an absent `enum` admits every
 value); `nullable` (default `false`) and `additionalProperties` (default
 `true`) move with their effective value. A `type` that changed has the direction of its two
-sets of types, and a member of a composition that came or went the one its
-keyword gives it. Properties have no direction there. A table theorem then says, for example, that every change
+sets of types, a member of a composition that came or went the one its
+keyword gives it, and a bound the one its move has (`Kind.rebounded`; `Bounds.lean`
+says which move that is). Properties have no direction there. A table theorem then says, for example, that every change
 `effect` calls a narrowing is Breaking on the request side.
 
 `effect` gives a direction to those changes only. Every other change has
@@ -85,10 +88,7 @@ additions/removals by convention (a `patternProperties` entry counts as a
 property), and so an `allOf` member that declares properties; everything
 else falls through to Review (`Location::Other`, `_ => Review`), even where
 JSON Schema would call it a narrowing or a widening. For example:
-`maxLength`, `minLength`, `minimum`, `maximum`, `exclusiveMinimum`,
-`exclusiveMaximum`, `multipleOf`, `pattern`, `format`, `minItems`,
-`maxItems`, `uniqueItems`, `minProperties`, `maxProperties`, `readOnly`,
-`writeOnly`, `prefixItems`, `contains`, `propertyNames`,
+a `pattern` that became another one, `format`, `readOnly`, `writeOnly`, `prefixItems`, `contains`, `propertyNames`,
 `dependentRequired`, `if`/`then`/`else`, `unevaluated*`,
 `additionalProperties` between a boolean and a schema, `items` shape, a whole
 `allOf`/`oneOf`/`anyOf` that came or went where no member stands for the schema,
@@ -108,17 +108,17 @@ to pointers through `locate` and `under_not`; nothing uses `native_decide`.
 
 ## What is proved
 
-**458 theorems, and they are not one kind of guarantee.** A reader deciding
+**485 theorems, and they are not one kind of guarantee.** A reader deciding
 whether the model covers their concern needs to know which is which, so the
 count is always split:
 
 | Kind | Count | What it is |
 | --- | --- | --- |
-| Specification theorems | 178 | A property stated from *outside* the code: the direction guarantees over `effect` and `boolSchemaEffect` (requests are contravariant, responses covariant, no narrowing silently accepted), `EnumReport`'s reporting of an `enum` keyword, the protobuf wire and source hazards, the removal overlay, the pointer analogue of `component_matches_inline`, what a security requirement lets in (`Security.lean`), what a set of types and a composition accept (`Alignment.lean`), that the pairing of members compares none twice and that members told apart share no value (`RefDiffAlignProofs.lean`), and the inlining limit of the `$ref` model (sound, exact below the limit, bounded) and what it leaves out of a schema and of data. These can be false, and that is the point: they are written from JSON Schema or protobuf semantics, not from the table. |
-| Table pins | 29 | A `decide`-proved restatement of a row of a rule table: `removal_breaking_addition_not`, `parameter_schema_is_request`, `parameter_required_like_schema_required`, `operation_id`, the four media-type rows and their swap, `named_type_issue204`, `doc_rows`, `security_rows`, `name_rows`, and nine rows for types and members in `Alignment.lean`. A pin fails when the row moves, which is worth having, but it cannot disagree with the table, because it *is* the table. |
+| Specification theorems | 189 | A property stated from *outside* the code: the direction guarantees over `effect` and `boolSchemaEffect` (requests are contravariant, responses covariant, no narrowing silently accepted), `EnumReport`'s reporting of an `enum` keyword, the protobuf wire and source hazards, the removal overlay, the pointer analogue of `component_matches_inline`, what a security requirement lets in (`Security.lean`), what a set of types and a composition accept (`Alignment.lean`), what a bound accepts and that a report says so (`Bounds.lean`), that the pairing of members compares none twice and that members told apart share no value (`RefDiffAlignProofs.lean`), and the inlining limit of the `$ref` model (sound, exact below the limit, bounded) and what it leaves out of a schema and of data. These can be false, and that is the point: they are written from JSON Schema or protobuf semantics, not from the table. |
+| Table pins | 34 | A `decide`-proved restatement of a row of a rule table: `removal_breaking_addition_not`, `parameter_schema_is_request`, `parameter_required_like_schema_required`, `operation_id`, the four media-type rows and their swap, `named_type_issue204`, `doc_rows`, `security_rows`, `name_rows`, nine rows for types and members in `Alignment.lean`, and in `Bounds.lean` four rows and `bound_keywords`. A pin fails when the row moves, which is worth having, but it cannot disagree with the table, because it *is* the table. |
 | Findings | 11 | `History.lean`: statements about a superseded table that the current one violates (#169, #175, #184), and the two in `NullBranch.lean` (#266: `migration_was_breaking`, and `firstRule_unsound`, the rule as first written for that fix). They are the evidence that the guarantees above are not vacuous. |
-| Proof lemmas | 240 | The machinery: membership over the finite tables (`forall_of_check`, `forall_of_check_at`), the pointer-grammar append lemmas, the class-table facts the direction theorems split on, the protobuf fragment's well-formedness, the choice behind `assignable`, and the induction behind the inlining certificate. |
-| **Total** | **458** | |
+| Proof lemmas | 251 | The machinery: membership over the finite tables (`forall_of_check`, `forall_of_check_at`), the pointer-grammar append lemmas, the class-table facts the direction theorems split on, the protobuf fragment's well-formedness, the choice behind `assignable`, and the induction behind the inlining certificate. |
+| **Total** | **485** | |
 
 `Direction.lean`, over the table in `Severity.lean` (`diff::severity`, `request_schema_severity`,
 `response_schema_severity`, `locate`, `under_not`, `schema_position`):
@@ -260,6 +260,24 @@ values, so these say what the rows rest on, not what the Rust finds in a schema:
 | `unevaluated_member`, `unevaluated_removed_may_narrow` | A member of an `allOf` that an `unevaluated*` keyword may read is never Non-breaking to remove from a request or to add to a response; the witness is why. |
 | `asserting_nothing` | A member of an `allOf` that refers to a schema that accepts everything is rated like one that says so itself. |
 
+`Bounds.lean`, about the limits that `src/diff/bounds.rs` compares (#284). An instance
+is a number, or the length or size of one:
+
+| Theorem | Rust behaviour |
+| --- | --- |
+| `tightened_rows`, `loosened_rows`, `both_rows`, `unclear_rows` | The four rows of a bound. |
+| `threshold_spec` | The threshold read from `minimum` and `exclusiveMinimum`, in either spelling, accepts what the two keywords accept together. |
+| `atInteger_spec`, `clamp_spec` | Rounding to integers changes nothing for an integer, and the limit of a `format` nothing for an instance that the format accepts. |
+| `relate_same_iff`, `relate_tightened_iff`, `relate_loosened_iff` | Two thresholds are the same exactly when they accept the same instances, and one is tightened or loosened exactly when instances were lost and none came, or the reverse. |
+| `multiple_spec`, `multipleAtInteger_spec` | A `multipleOf` loses nothing exactly when it divides the old one, and among integers the reduced divisor accepts the same ones. |
+| `numeric_report_says_whole`, `multiple_report_says_whole` | An end that was tightened or loosened as a whole is reported, and every record of it says that. |
+| `nothing_is_review` | A bound that refuses nothing is Review in both directions, and any other record keeps its move. |
+| `bound_keywords` | The severity table and the ends name the same keywords. |
+
+Not proved: that a `pattern` or a count is read like a number (the oracle replays
+both), and anything about two different limits together, such as a `maximum` that a
+`multipleOf` makes pointless.
+
 `RefDiffAlignProofs.lean`, over the pairing of `RefDiffAlign.lean`:
 
 | Theorem | Rust behaviour |
@@ -337,9 +355,9 @@ record shape decides whether it applies (see
 position predicate both halves of the model use, index rule included, and the
 oracle pins it (`schemaPosition` on every `locate` vector).
 
-### Respelled keywords (#261, #266)
+### Respelled keywords (#261, #266, #284)
 
-Two more equivalences read two keywords of one schema object together, which no
+More equivalences read several keywords of one schema object together, which no
 keyword row can do. They live in the walk (`RefDiffWalk.lean`: `respelled`,
 `admittedValues`, `admitsNull`; the Rust is `value::Respelled`), and the
 harness cases `formal/refdiff/cases/r12-*` pin them in both directions:
@@ -371,11 +389,16 @@ harness cases `formal/refdiff/cases/r12-*` pin them in both directions:
   cases `formal/refdiff/cases/r18-*` pin these in both directions, and the
   negative checks `u281` and `u283` that a wrong pointer, verdict or missing
   `may_overlap` is caught.
+- **Bounds (#284).** Each end is compared as a whole, and which of its keywords are
+  reported comes from `boundRecords` (`RefDiffBounds.lean`). The harness cases
+  `formal/refdiff/cases/r22-bounds-*` pin it inline, through references and overlays,
+  and for Swagger 2 parameters. Where a `$ref` leaves open whether a keyword is in
+  force (`leavesOpen`), the keywords are rated one by one.
 - **Overlays.** At the root of a component, a use that reaches it through a
   `$ref` with a sibling keyword a rule reads sees the root keywords compared
   one by one for that rule (`walkPlain`, `voidsSets`, `voidsNull`;
   `Components::finish` keeps both reports of `enum`, `const` and `nullable`
-  and `Seen` says which uses get which). A sibling `enum` or `const` voids the
+  and `Seen` says which uses get which; bounds likewise, `voidsBounds`). A sibling `enum` or `const` voids the
   value-set rule; a sibling that can reject or decide `null` voids the
   nullability rule.
 
@@ -524,7 +547,8 @@ members of a composition with the combinations of evidence that its rows read
 together, random pointers over a keyword
 vocabulary, every structural change, `ComponentSchemaChanged` in both
 directions, negated and plain (the component root with every change kind,
-then random pairs), and every pair of a small family of `enum` keywords.
+then random pairs), every pair of a small family of `enum` keywords, and pairs of
+schema objects with bounds (`diff::bounds::Bounds`).
 `oracle/Security.json` replays `Security.verdict` the same way, but on whole
 documents: each case is two sides with schemes, a document-level and an
 operation-level `security`, many with one definition under several names and some with an extension that differs, parsed and compared by `diff::diff` as a path

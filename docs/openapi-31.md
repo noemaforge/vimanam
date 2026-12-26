@@ -439,7 +439,8 @@ boolean is a type error.
   A pair with **neither** side *never* and different canonical forms is compared
   keyword by keyword, at every schema position including `additionalProperties`,
   and takes the keyword's own row: `true` → `{"type": "string"}` is the `type`
-  row, `true` → `{"format": "date"}` and `{}` → `{"minLength": 3}` are Review, and
+  row, `true` → `{"format": "date"}` is Review, `{}` → `{"minLength": 3}` is a
+  [bound](#bounds) that was tightened, and
   `{"type": "string"}` → `{}` is the `type` row again — Breaking in requests,
   because removing `type` is. A class verdict is not invented for those pairs:
   the table cannot say *which* keyword narrowed without recursing, and a single
@@ -873,18 +874,10 @@ modifier of `minimum`; only 3.1 makes it a number.
   misread.
 - **RENDER** — `> 1.1` and `< 3.0`. An inclusive `≥` would be a factual error,
   and a renderer that only knows `minimum` shows nothing. [I]
-- **DIFF** — Review. A direction is locally available (raising a lower bound
-  narrows), but every other bound — `minimum`, `maximum`, `multipleOf`,
-  `minLength`, `maxLength`, `minItems`, `maxItems`, `minProperties`,
-  `maxProperties` — is Review by the same long-standing convention, and the
-  severity table abstracts values to "true, false, null, or anything else", so it
-  cannot see that a number went up. Rating exclusive bounds while the inclusive
-  ones stay Review would be inconsistent, and extending the abstraction is a
-  model change with no evidence behind it. [D]
-- Cross-version: `exclusiveMinimum: true` → `exclusiveMinimum: 5` is a shape
-  change at one pointer, compared as written. Vimanam does not compute whether
-  the effective bound moved, because the old form's meaning depends on the
-  sibling `minimum`. [D]
+- **DIFF** — Rated by what the limit in force accepts, together with `minimum` or
+  `maximum` beside it: see [Bounds](#bounds). [D]
+- Cross-version: `minimum: 5` with `exclusiveMinimum: true` and
+  `exclusiveMinimum: 5` are the same limit, and no change. [D]
 
 ## Schema-level `examples`
 
@@ -1076,7 +1069,11 @@ in a row falls through to Review.
 | `if` / `then` / `else` (any change) | Review | Review | `other` |
 | `not`, and anything beneath it | Review | Review | `other` |
 | `contentEncoding` / `contentMediaType` | Review | Review | `other` |
-| numeric `exclusiveMinimum` / `exclusiveMaximum` | Review | Review | `other` |
+| bound tightened, or `pattern` or `uniqueItems` added (see [Bounds](#bounds)) | Breaking | Non-breaking | `other` |
+| bound loosened, or `pattern` or `uniqueItems` removed | Non-breaking | Review | `other` |
+| `multipleOf` changed so that neither value divides the other | Breaking | Review | `other` |
+| `pattern` changed, a bound that refuses nothing the old side accepted, or one whose values cannot be compared | Review | Review | `other` |
+| the same limit in other keywords, or one that refuses nothing written or dropped | no fact | no fact | (none) |
 | schema-level `examples` member | Review | Review | `other` |
 | any change beneath a `not` keyword | Review | Review | any |
 
@@ -1181,6 +1178,59 @@ Rows that need their reasoning restated:
   rated Review: a `true → false` there is Review rather than Breaking. That is a
   stated limit, not a claim that the value is not a schema; widening the walk is
   a change to the comparison model, not to this table. [D]
+
+## Bounds
+
+`minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `minLength`,
+`maxLength`, `minItems`, `maxItems`, `minProperties`, `maxProperties`,
+`uniqueItems`, `multipleOf` and `pattern` say which values are refused. Until 2.9.0
+every change of one was Review. Now it is rated by what happens to the accepted
+values (#284), with the rows of the table above. [D]
+
+**What is compared is the limit in force.**
+
+- `minimum` and `exclusiveMinimum` of one schema object are one limit, and so are
+  `maximum` and `exclusiveMaximum`. `exclusiveMinimum: true` modifies `minimum`, and
+  says nothing without one. A number is a limit of its own, and the stricter of the
+  two counts.
+- Where both sides accept no numbers but integers, the least or greatest integer
+  counts: `minimum: 1` is `exclusiveMinimum: 0`, and `multipleOf: 0.5` refuses
+  nothing.
+- `format: int32` or `int64` on both sides is a limit too. When they differ, the
+  wider one counts, so `maximum: 2147483647` beside `int32` that became `int64` is a
+  stricter limit than nothing.
+- `minLength: 0`, `minItems: 0`, `minProperties: 0`, `uniqueItems: false`,
+  `exclusiveMinimum: false` and the patterns `""`, `.*`, `^.*` and `.*$` refuse
+  nothing. `^.*$` refuses a string with a line break.
+- Numbers are compared as written, not as floats. A divisor counts as tightened
+  when the old one divides it. A changed `multipleOf` is Review where a side has
+  more than 15 significant digits or is above 2^53, unless it is an integer that
+  fits in 64 bits.
+
+**What is reported.** One end of a range gives one record as a rule: the keyword
+whose own change says what became of the limit. If none does, the record has
+`tightens_bound` or `loosens_bound`, as when `minimum: 5` with
+`exclusiveMinimum: true` becomes `exclusiveMinimum: 6`. The two ends are separate,
+so a range that moved is one tightened and one loosened bound.
+
+**What refuses nothing is not Breaking.** A tightened bound is Review, with
+`refuses_nothing`, when no type that both sides accept is one it is about
+(`minLength` on an integer), or when every value of the old side's `enum` or `const`
+passes it.
+
+**Beside a `$ref`** the target's keywords and the siblings are read together, after
+the siblings replaced the target's. A component is compared once, so its record
+holds for the uses whose siblings write neither `type`, `format`, `enum`, `const` nor
+a keyword of that end. The other uses see the component's own keywords one by one.
+That can be stricter than the schema in force: `minimum: 1` rewritten as
+`exclusiveMinimum: 0` in an integer component is Breaking for a request that writes
+`minimum: 3` beside the `$ref`. Beside a `$ref` that leads to nothing the document
+declares, keywords are compared one by one as well.
+
+**What is not seen.** Each limit is rated by itself. A stricter `maximum` is Breaking
+also where `multipleOf` or `not` leaves no value that it newly refuses, or in a
+schema that accepts nothing. A member of an `allOf` does not know the `type` beside
+the `allOf`.
 
 ## Unions and other compositions
 
@@ -1387,8 +1437,8 @@ object spellings; that is the third row above, and it is the only one of the
 four that a 2.x document can hit without using a 3.1-only keyword.
 
 **Later fixes to the shared comparison reach v1 too.** The value-set and
-nullability rules of 2.7.1 (#261, #266) and the type sets, pairing and unions of
-#281, #282 and #283 change which records exist and how they are rated, in both
+nullability rules of 2.7.1 (#261, #266), the type sets, pairing and unions of
+#281, #282 and #283, and the bounds of #284 change which records exist and how they are rated, in both
 contracts. A record that still says the same thing at the same pointer keeps its
 `vc1_` ID, as `CHANGELOG.md` states for each release.
 
@@ -1405,7 +1455,7 @@ is not read as a guarantee:
 
 | 3.0 spelling | 3.1 spelling | Vimanam's reading |
 | --- | --- | --- |
-| `exclusiveMinimum: true` + `minimum: 5` | `exclusiveMinimum: 5` | a shape change at `/exclusiveMinimum` (Review). The effective bound is not computed, because the old form's meaning depends on the sibling `minimum`. |
+| `exclusiveMinimum: true` + `minimum: 5` | `exclusiveMinimum: 5` | **unified**: the limits in force are compared, so the two spellings are equal (see [Bounds](#bounds)). |
 | `nullable: true` | `type: ["T", "null"]` | **unified**: the parser folds a `"null"` member into `nullable: true`, so the two spellings compare equal and the `nullable` rows apply. This is the one translation Vimanam performs, and it is why nullability verdicts are stable across versions. |
 | `nullable: true` + `allOf: [T]` | `anyOf: [T, {"type": "null"}]` | the `nullable` keyword is **not** reported when both sides of the schema object positively admit `null` (#266): a side does when it writes `nullable: true`, or when it writes an `anyOf` with a branch that is exactly `{"type": "null"}` and no keyword beside it that could still reject `null` (`type`, `enum`, `const`, `allOf`, `oneOf`, `not`, `$ref`, `if`). The rewrite of `allOf: [T]` to `anyOf: [T, null]` is not reported either: both are `T` (see [Unions and other compositions](#unions-and-other-compositions)). A `oneOf` branch is as good a witness when no other branch can admit `null`, and a weaker one otherwise, because `oneOf` rejects `null` when another branch admits it too: then, when only one side has the branch and nothing else beside the `oneOf` could reject `null`, the `nullable` keyword is not rated either way and the branch that came or went is the Review verdict, with `null_on_both_sides: true` in its details. Otherwise the `nullable` rows apply as before. Both rules, and the `enum`/`const` one, describe the object in force: at the root of a component reached through a `$ref` with sibling keywords, a sibling `enum` or `const` voids the `enum`/`const` rule for that use, and a sibling that decides or can reject `null` (`nullable`, `anyOf`, `type`, `enum`, `const`, `allOf`, `oneOf`, `not`, `if`) voids the nullable rules; that use then sees the component's own `enum`, `const` or `nullable` compared keyword by keyword. This follows the reading Vimanam's `nullable` rows have always used (`nullable: true` makes the schema nullable). OAS 3.0.3 is stricter: `nullable` only adds `null` to a `type` in the same Schema Object, so the 3.0 wrapper admits `null` only if `T` does; under that reading the migration can be a widening, which is not reported. `formal/VimanamProofs/NullBranch.lean` proves both statements. |
 | `example: X` | `examples: [X]` | `example` is an annotation and `examples` is compared, so the two spellings are *not* equal: a 3.0 `example` edit is silent while a 3.1 `examples` edit is Review. |

@@ -155,6 +155,30 @@ Some cases stay with you:
 - **Keywords beside a union.** When something else than `nullable` or `discriminator` constrains the schema beside the union, a schema and a union are compared keyword by keyword: the `type` that went is `breaking` and the union that appeared is `review`. So are `anyOf` that became `oneOf`, and a component used with constraints beside its `$ref`.
 - **Members paired by position.** One member removed and another one added look like one member that changed. That can be `breaking` where the two edits would not be.
 
+## Bounds
+
+A bound says which values are refused: `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `minLength`, `maxLength`, `minItems`, `maxItems`, `minProperties`, `maxProperties`, `uniqueItems`, `multipleOf` and `pattern`.
+
+| Change | In a request | In a response |
+|---|---|---|
+| Stricter, or added (`maxLength: 10` → `5`) | `breaking` | `non-breaking` |
+| Looser, or removed (`maxLength: 5` → `10`) | `non-breaking` | `review` |
+| `multipleOf` where neither number divides the other (`2` → `3`) | `breaking` | `review` |
+| `pattern` changed to another | `review` | `review` |
+| The limit stays the same | no change | no change |
+
+A range that moved, such as 1 to 5 that became 2 to 6, is two rows with a verdict each. The rules are the same for parameters, including those of Swagger 2.0, for bodies, and for components behind a `$ref`. In a webhook the directions are swapped.
+
+`diff` compares the limit in force, not the keywords:
+
+- `minimum: 5` with `exclusiveMinimum: true` (OpenAPI 3.0) is `exclusiveMinimum: 5` (3.1). When both keywords are numbers, the stricter one counts.
+- For integers, `minimum: 1` is `exclusiveMinimum: 0`.
+- A limit that refuses nothing is as good as none: `minLength: 0`, `uniqueItems: false`, `multipleOf: 1` for integers, or `maximum: 2147483647` when both versions have `format: int32`.
+
+A new bound is `review`, and says `the limit refuses nothing that was accepted before`, when it is about a type that the schema does not accept, or when every value of the old `enum` or `const` passes it. A row says `the limit became stricter` or `the limit became looser` when the two values in it do not show that.
+
+**A stricter bound fails `--fail-on-breaking`, where 2.9.0 left it to review.** Sometimes only the document was wrong: the server refused those values before. A spec cannot show that. [Accept](#accepting-known-breaking-changes) such a change by its ID.
+
 ## Equivalent spellings are not changes
 
 Some edits change how a schema is written without changing what it accepts. `diff` reports nothing for these:
@@ -162,6 +186,7 @@ Some edits change how a schema is written without changing what it accepts. `dif
 - `enum: ["sip"]` rewritten as `const: "sip"`, the reverse, or a `const` added beside an `enum` that already allows only that value. When the two sides use different keywords and the allowed values do differ, the change is reported per value at `/enum/<value>`.
 - `nullable: true` moved into a `{"type": "null"}` branch of `anyOf`, the usual OpenAPI 3.0 to 3.1 rewrite of a nullable `allOf` wrapper. This applies only when nothing beside the `anyOf` could still reject `null` (a sibling `type`, `enum`, `const`, `allOf`, `oneOf`, `not`, `if` or `$ref`); otherwise the `nullable` change is reported as before.
 - `nullable: true` moved into a `{"type": "null"}` member of `oneOf`, on the same conditions, when no other member can accept `null`.
+- The same [bound](#bounds) in other keywords, or one that refuses nothing.
 - A schema written as the only member of an `anyOf`, `oneOf` or `allOf`, the reverse, and members of these in another order.
 - `nullable: true` written as a `type` array with `"null"`, a one-member `type` array, reordered `enum` or `required` lists, and `true`/`{}` or `false`/`{"not": {}}` boolean schemas.
 

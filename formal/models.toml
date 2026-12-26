@@ -32,8 +32,8 @@
 
 [[model]]
 lean = "formal/VimanamProofs/Severity.lean"
-read_against = "ad014a203cb3"
-read_digest = "v1:sha256:4724bd7e284f1cac24bdf2d453edd7d69a4dc51758b00e6c276a9a2c06bdfc96"
+read_against = "4a2ef524dbe9"
+read_digest = "v1:sha256:ffbf86df9c5220586098838f10604e42fc990209c201cb8fbc17fd630eedc138"
 rust = [
   "src/cli/removal_policy.rs#CalendarDate",
   "src/cli/removal_policy.rs#Notice",
@@ -111,8 +111,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/EnumReport.lean"
-read_against = "db3734fdd229"
-read_digest = "v1:sha256:443a679bf0897b35dcbfc50ff6aa8aa434d12ccce74986dcc63e939bb941fb85"
+read_against = "4a2ef524dbe9"
+read_digest = "v1:sha256:bc279ae0e2def059cbb3a4ed038c6f8f2fc518100684e39b8debe62ffde3ca7e"
 rust = [
   "src/diff/value.rs#diff_values",
   "src/diff/value.rs#diff_nodes",
@@ -130,8 +130,8 @@ rust = [
 # keywords and replayed through `diff_values` by `lake exe oracle`.
 [[model]]
 lean = "formal/VimanamProofs/EnumConst.lean"
-read_against = "db3734fdd229"
-read_digest = "v1:sha256:699a259071f174ac28c715e80374050dc8b8d84228e2cffdc90e87fba02b53d1"
+read_against = "4a2ef524dbe9"
+read_digest = "v1:sha256:58b5bfbf4977377a1d1b7582c260d6292161da3a5c7116f07e5b8ceb0697090c"
 rust = [
   "src/diff/value.rs#diff_nodes",
   "src/diff/value.rs#diff_members",
@@ -143,8 +143,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/NullBranch.lean"
-read_against = "db3734fdd229"
-read_digest = "v1:sha256:d91d94f56094ed1c2e6e05595b9b9259512e3ca9ef77617725eb57f5c1f760f1"
+read_against = "4a2ef524dbe9"
+read_digest = "v1:sha256:830d05399475f2cd691bfb3bf70f5e2bb7c9fca59a43ed48a0ba61756a607db5"
 rust = [
   "src/diff/value.rs#diff_nodes",
   "src/diff/value.rs#diff_aligned",
@@ -284,13 +284,35 @@ rust = [
   "src/utils.rs#KeywordForm",
 ]
 
+# What a changed bound does to the values accepted, and which keywords report it
+# (#284).
+[[model]]
+lean = "formal/VimanamProofs/Bounds.lean"
+read_against = "4a2ef524dbe9"
+read_digest = "v1:sha256:ec8da95fca311540a030ca16d87f8b5f8dcd128199794c710ad31f95d0c9bb18"
+rust = [
+  "src/diff/bounds.rs",
+  "src/diff/severity.rs#bound_move",
+]
+
+# The bounds of two schema objects in the walk, and what an overlay leaves of them.
+[[model]]
+lean = "formal/VimanamProofs/RefDiffBounds.lean"
+read_against = "4a2ef524dbe9"
+read_digest = "v1:sha256:a06765b39337b3d3502abef39a377d7808ad5eb7d30d8115c3371c82dea2c79a"
+rust = [
+  "src/diff/bounds.rs",
+  "src/diff/value.rs#admitted_values",
+  "src/diff/align.rs#types_of_keyword",
+]
+
 # How the members of `anyOf`, `oneOf` and `allOf` are paired, when a schema is
 # compared with one member of a union, and which members overlap nothing
 # (#281, #283).
 [[model]]
 lean = "formal/VimanamProofs/RefDiffAlign.lean"
-read_against = "582765ed8c59"
-read_digest = "v1:sha256:4fcade837ce10ad498f1c4f1beaab1da7acf385a7d4159ddc51aa67e36cc6f74"
+read_against = "4a2ef524dbe9"
+read_digest = "v1:sha256:3eca8f76e30a8b81d289565ecc4992aaacf94a37a9b5f3a3f7f1751d565ad6bc"
 rust = [
   "src/diff/align.rs",
   "src/diff/align/says.rs",
@@ -302,8 +324,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffWalk.lean"
-read_against = "ad014a203cb3"
-read_digest = "v1:sha256:323392863507c97fa774d6ccf95844534b5aa6cd1cd81323a70b39d28161ac7e"
+read_against = "4a2ef524dbe9"
+read_digest = "v1:sha256:c01dc0b964373e02f2e7a882627b5df9aaaf51fd4be0aa1e9a67a7e9d38d86fc"
 rust = [
   "src/diff/operations.rs#value_changes",
   "src/diff/render.rs#required_member_pointer",
@@ -356,8 +378,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffUses.lean"
-read_against = "c03cc631db61"
-read_digest = "v1:sha256:7ccb51d94d2c93be40d4da7f1f0a9fbf3f5e511f312ba1785b76cb0f27c38a72"
+read_against = "4a2ef524dbe9"
+read_digest = "v1:sha256:c0a3f6e7e506785dd40c25d3eb29a29a5f760db5298935d8540ca3135a5020a1"
 rust = [
   "src/diff/operations.rs#diff_parameters",
   "src/diff/operations.rs#find_parameter",
@@ -410,8 +432,8 @@ rust = []
 # `adapt` decide which attributes a fragment change touches.
 [[model]]
 lean = "formal/VimanamProofs/Protobuf.lean"
-read_against = "d8f939bdb908"
-read_digest = "v1:sha256:c418c3cdb02753ae50aed267ba09d7017c2466676145061395fd535c443a8eb0"
+read_against = "4a2ef524dbe9"
+read_digest = "v1:sha256:2618f958f2f3a212c174ec8aa7a203ba600863293f0b3220fee52e0ac2c4cfb0"
 rust = [
   "src/cli/removal_policy.rs#NumberedRemoval",
   "src/cli/removal_policy.rs#protobuf_removal",
