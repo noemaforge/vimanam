@@ -89,8 +89,8 @@ rust = [
 # replayed on whole documents by `lake exe oracle`.
 [[model]]
 lean = "formal/VimanamProofs/Security.lean"
-read_against = "2d03a66b7073"
-read_digest = "v1:sha256:187aa7768dc781ddeaf72bb05a109c2757ab0d96f8265615998ee760dc367dcf"
+read_against = "a779844d9a59"
+read_digest = "v1:sha256:8d26056b800de7cdbf360c8680727c2eeca120a49af0329a5a90340a08034c71"
 rust = [
   "src/diff/security.rs",
   "src/diff/security/requirement.rs#normalized",
@@ -344,8 +344,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffViews.lean"
-read_against = "2d03a66b7073"
-read_digest = "v1:sha256:4af6c13d45215e9831d3b5efd1be835e8d91fd0c7665c89165d730281876ce49"
+read_against = "a779844d9a59"
+read_digest = "v1:sha256:494c46fdd209898cc34a5a923ae4d98ca76e32d79a4d8d5d8f76a3bfb1b236e8"
 rust = [
   "src/diff/json.rs#json_kind_and_details",
   "src/diff/severity.rs#fail_closed",
