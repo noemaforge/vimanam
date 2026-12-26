@@ -5,17 +5,17 @@
 use crate::common::{vimanam, write_spec};
 use serde_json::{Value, json};
 
-struct Case<'a> {
-    name: &'a str,
-    old: Value,
-    new: Value,
+pub(crate) struct Case<'a> {
+    pub(crate) name: &'a str,
+    pub(crate) old: Value,
+    pub(crate) new: Value,
     /// `components.schemas` of the two documents.
-    components: (Value, Value),
-    request: &'a [&'a str],
-    response: &'a [&'a str],
+    pub(crate) components: (Value, Value),
+    pub(crate) request: &'a [&'a str],
+    pub(crate) response: &'a [&'a str],
 }
 
-fn spec(response: bool, schema: &Value, components: &Value) -> Value {
+pub(crate) fn spec(response: bool, schema: &Value, components: &Value) -> Value {
     let content = json!({"application/json": {"schema": schema}});
     let operation = if response {
         json!({"responses": {"200": {"description": "ok", "content": content}}})
@@ -34,12 +34,12 @@ fn spec(response: bool, schema: &Value, components: &Value) -> Value {
 }
 
 /// A reference to a component.
-fn r(name: &str) -> Value {
+pub(crate) fn r(name: &str) -> Value {
     json!({"$ref": format!("#/components/schemas/{name}")})
 }
 
 /// `vimanam diff` as v2 JSON.
-fn changes(old: &Value, new: &Value, args: &[&str]) -> Vec<Value> {
+pub(crate) fn changes(old: &Value, new: &Value, args: &[&str]) -> Vec<Value> {
     let dir = tempfile::tempdir().unwrap();
     let old = write_spec(&dir, "old.json", old);
     let new = write_spec(&dir, "new.json", new);
@@ -55,7 +55,7 @@ fn changes(old: &Value, new: &Value, args: &[&str]) -> Vec<Value> {
 }
 
 /// A change as `severity [component|type NAME] pointer operation [evidence]`.
-fn fact(change: &Value) -> String {
+pub(crate) fn fact(change: &Value) -> String {
     let text = |value: &Value| {
         let text = value.as_str().unwrap_or_else(|| panic!("{change}"));
         text.to_owned()
@@ -107,7 +107,7 @@ fn fact(change: &Value) -> String {
     words.join(" ")
 }
 
-fn check(cases: &[Case]) {
+pub(crate) fn check(cases: &[Case]) {
     let mut wrong = Vec::new();
     for case in cases {
         for (response, expected) in [(false, case.request), (true, case.response)] {

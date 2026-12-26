@@ -739,3 +739,80 @@ fn is_open(old: &Map<String, Value>, new: &Map<String, Value>, key: &str) -> boo
         silent(old) || silent(new)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn decimal(value: Value) -> Decimal {
+        match value {
+            Value::Number(number) => Decimal::of(&number).expect("a number"),
+            other => panic!("{other}"),
+        }
+    }
+
+    /// Every pair of a list in ascending order, however far apart the powers are.
+    #[test]
+    fn numbers_keep_their_order() {
+        let ascending = [
+            json!(-1.7976931348623157e308),
+            json!(i64::MIN),
+            json!(-1.5),
+            json!(-1),
+            json!(-1e-300),
+            json!(0),
+            json!(5e-324),
+            json!(0.1),
+            json!(0.30000000000000004),
+            json!(1),
+            json!(9007199254740992u64),
+            json!(9007199254740993u64),
+            json!(u64::MAX),
+            json!(1e30),
+            json!(1.0000000000000002e30),
+            json!(1.7976931348623157e308),
+        ]
+        .map(decimal);
+        for (i, a) in ascending.iter().enumerate() {
+            for (j, b) in ascending.iter().enumerate() {
+                assert_eq!(a.compare(*b), i.cmp(&j), "{a:?} {b:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn numbers_round_to_integers() {
+        for (value, floor, ceil) in [
+            (json!(1.5), 1, 2),
+            (json!(-1.5), -2, -1),
+            (json!(3), 3, 3),
+            (json!(1e-300), 0, 1),
+            (json!(-1e-300), -1, 0),
+            (json!(0), 0, 0),
+        ] {
+            let value = decimal(value);
+            assert_eq!(value.floor().0, Decimal::new(floor, 0), "{value:?}");
+            assert_eq!(value.ceil(), Decimal::new(ceil, 0), "{value:?}");
+        }
+        // No integer is next to it that would fit, and nothing overflows.
+        assert_eq!(decimal(json!(1e300)).next(), None);
+        let strict = |value: Value| Threshold {
+            at: decimal(value),
+            exclusive: true,
+        };
+        assert_eq!(strict(json!(1e300)).at_integer(), strict(json!(1e300)));
+        assert_eq!(strict(json!(2.5)).at_integer().at, decimal(json!(3)));
+        assert_eq!(strict(json!(2)).at_integer().at, decimal(json!(3)));
+    }
+
+    #[test]
+    fn divisors_past_what_can_be_compared() {
+        let moved = |old: Value, new: Value| keyword_move("multipleOf", Some(&old), Some(&new));
+        assert_eq!(moved(json!(1e-300), json!(1)), Move::Unknown);
+        assert_eq!(moved(json!(0.1), json!(1e30)), Move::Unknown);
+        assert_eq!(moved(json!(0.01), json!(0.1)), Move::Tightened);
+        assert_eq!(moved(json!(-2), json!(2)), Move::Unknown);
+        assert_eq!(moved(json!(u64::MAX), json!(5)), Move::Loosened);
+    }
+}

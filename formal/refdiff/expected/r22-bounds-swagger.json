@@ -1,0 +1,6 @@
+[
+{"change": {"after": 4, "before": 3, "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/items/maximum", "severity": "non_breaking", "use": "POST /a/{c} param:path:c"},
+{"change": {"after": 4, "before": 5, "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/maxLength", "severity": "breaking", "use": "POST /a/{c} param:header:b"},
+{"change": {"after": true, "op": "added"}, "dir": "request", "neg": false, "owner": null, "ptr": "/uniqueItems", "severity": "breaking", "use": "POST /a/{c} param:path:c"},
+{"change": {"before": true, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/exclusiveMaximum", "severity": "non_breaking", "use": "POST /a/{c} param:formData:d"}
+]

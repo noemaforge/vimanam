@@ -120,12 +120,12 @@ def schemaField? (j : J) : Option J := (j.field? "schema").bind fun
   | .null => none
   | s => some (schemaNorm s)
 
-/-- `operations::INLINE_KEYWORDS`: what Swagger 2.0 writes beside a parameter's name
+/-- What Swagger 2.0 writes beside a parameter's name
 instead of a `schema`, as far as it is compared. -/
 def inlineKeywords : List String :=
   ["type", "format", "items", "enum", "minimum", "exclusiveMinimum", "maximum",
    "exclusiveMaximum", "multipleOf", "minLength", "maxLength", "pattern", "minItems",
-   "maxItems", "uniqueItems"]
+   "maxItems", "minProperties", "maxProperties", "uniqueItems"]
 
 /-- `diff::parameter_schema_json`: the parameter's `schema`, else its inline
 keywords (kept as written), else `null`; in either OpenAPI version. -/

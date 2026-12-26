@@ -1,0 +1,50 @@
+{
+ "swagger": "2.0",
+ "info": {
+  "title": "t",
+  "version": "1"
+ },
+ "paths": {
+  "/a/{c}": {
+   "post": {
+    "parameters": [
+     {
+      "name": "a",
+      "in": "query",
+      "type": "integer",
+      "minimum": 0,
+      "exclusiveMinimum": true
+     },
+     {
+      "name": "b",
+      "in": "header",
+      "type": "string",
+      "maxLength": 4
+     },
+     {
+      "name": "c",
+      "in": "path",
+      "required": true,
+      "type": "array",
+      "items": {
+       "type": "integer",
+       "maximum": 4
+      },
+      "uniqueItems": true
+     },
+     {
+      "name": "d",
+      "in": "formData",
+      "type": "number",
+      "maximum": 5
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "ok"
+     }
+    }
+   }
+  }
+ }
+}

@@ -151,6 +151,10 @@ class Gen:
         # applied last, so seeds without them are unchanged.
         self.rsay = random.Random(seed * 49979687 + 11)
         self.say = self.rsay.random() < 0.35
+        # Bounds (#284), inline, behind references, beside them and in unions:
+        # their own stream, applied last, so seeds without them are unchanged.
+        self.rbd = random.Random(seed * 67867967 + 13)
+        self.bd = self.rbd.random() < 0.5
 
     # Keywords used to place a reference: mostly outside the schema grammar
     # (`default`, `const`, an `enum` member, `if`, `$defs`), plus the grammar
@@ -493,6 +497,107 @@ class Gen:
                              "responses": {"200": {"description": "ok", "content": copy.deepcopy(content)}}}}
         old["paths"]["/says"], new["paths"]["/says"] = op(a), op(b)
 
+    def bound(self) -> dict:
+        """Some bounds with what the rule reads beside them, from `rbd`."""
+        r = self.rbd
+        s: dict = {}
+        if r.random() < 0.7:
+            s["type"] = r.choice(["integer", "integer", "number", "string", "array", "object",
+                                  ["integer", "null"], ["number", "string"]])
+        if r.random() < 0.2:
+            s["format"] = r.choice(["int32", "int64", "double"])
+        if r.random() < 0.1:
+            s["enum"] = r.choice([[1, 2, 3], ["a", "abc"], [0.5, None]])
+        numbers = [0, 1, 2, 3, 1.5, -1, 2147483647, 9223372036854775807]
+        for low, high in (("minimum", "exclusiveMinimum"), ("maximum", "exclusiveMaximum")):
+            if r.random() < 0.4:
+                s[low] = r.choice(numbers)
+            if r.random() < 0.35:
+                s[high] = r.choice([True, True, False, *numbers])
+        for key in ("minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties"):
+            if r.random() < 0.12:
+                s[key] = r.choice([0, 1, 2, 3])
+        if r.random() < 0.15:
+            s["multipleOf"] = r.choice([1, 2, 3, 4, 0.5, 0.1, 0.3])
+        if r.random() < 0.1:
+            s["pattern"] = r.choice(["", ".*", "^a", "^b"])
+        if r.random() < 0.1:
+            s["uniqueItems"] = r.choice([True, False])
+        return s
+
+    def rebound(self, s: dict) -> dict:
+        """`s` with a few of its keywords as another draw has them."""
+        r, out, other = self.rbd, copy.deepcopy(s), self.bound()
+        for key in r.sample(sorted({*s, *other}), k=min(3, len({*s, *other}))):
+            if key in other:
+                out[key] = other[key]
+            else:
+                out.pop(key, None)
+        return out
+
+    def bounds(self, old: dict, new: dict) -> None:
+        """Adds an operation whose schemas and parameters have bounds that changed,
+        from `rbd`."""
+        if not self.bd:
+            return
+        r = self.rbd
+        prefix = "#/definitions/" if self.oas2 else "#/components/schemas/"
+        a = self.bound()
+        b = self.rebound(a)
+        comps = [doc["definitions"] if self.oas2 else doc["components"]["schemas"] for doc in (old, new)]
+        x = r.random()
+        if x < 0.5:
+            # Behind a reference, with or without an overlay, itself or through an alias.
+            comps[0]["BUse"], comps[1]["BUse"] = a, b
+            a, b = {"$ref": prefix + "BUse"}, {"$ref": prefix + "BUse"}
+            if r.random() < 0.3:
+                alias = [{**a, **(self.bound() if r.random() < 0.5 else {})}] * 2
+                comps[0]["BAlias"], comps[1]["BAlias"] = copy.deepcopy(alias)
+                a, b = {"$ref": prefix + "BAlias"}, {"$ref": prefix + "BAlias"}
+            if r.random() < 0.6:
+                beside = self.bound()
+                a.update(beside)
+                b.update(beside if r.random() < 0.6 else self.rebound(beside))
+            if r.random() < 0.15:
+                b = {**comps[1]["BUse"], **{k: v for k, v in b.items() if k != "$ref"}}
+        elif x < 0.6:
+            gone = {"$ref": prefix + "Gone"}
+            a = {**gone, **a}
+            b = {**gone, **b} if r.random() < 0.7 else b
+        x = r.random()
+        if x < 0.1:
+            a, b = {"not": a}, {"not": b}
+        elif x < 0.2:
+            a, b = {"properties": {"p": a}}, {"properties": {"p": b}}
+        elif x < 0.3:
+            a, b = {"items": a}, {"items": b}
+        elif x < 0.5:
+            other = r.choice([{"type": "boolean"}, {"minLength": 3}, {"type": "null"}])
+            key = r.choice(["oneOf", "anyOf", "allOf"])
+            a, b = {key: [a, other]}, {key: [other, b]}
+        elif x < 0.6:
+            b = {"anyOf": [{"type": "null"}, b]}
+        elif x < 0.65:
+            a, b = {"default": a}, {"default": b}
+        if r.random() < 0.5:
+            a, b = b, a
+        p, q = self.bound(), None
+        q = self.rebound(p)
+
+        def op(s: dict, param: dict) -> dict:
+            s = copy.deepcopy(s)
+            if self.oas2:
+                inline = {k: v for k, v in param.items() if not isinstance(v, list)}
+                return {"post": {
+                    "parameters": [{"name": "body", "in": "body", "schema": s},
+                                   {"name": "q", "in": "query", **inline}],
+                    "responses": {"200": {"description": "ok", "schema": copy.deepcopy(s)}}}}
+            content = {"application/json": {"schema": s}}
+            return {"post": {"parameters": [{"name": "q", "in": "query", "schema": param}],
+                             "requestBody": {"content": content},
+                             "responses": {"200": {"description": "ok", "content": copy.deepcopy(content)}}}}
+        old["paths"]["/bounds"], new["paths"]["/bounds"] = op(a, p), op(b, q)
+
     def respell(self, key: str) -> str:
         """`key` spelled differently, from `rmt`: type/subtype or parameter
         names in another case, or whitespace around `;` (RFC 9110: the same
@@ -709,6 +814,7 @@ class Gen:
         self.malformed(old, new)
         self.multimedia(old, new)
         self.says(old, new)
+        self.bounds(old, new)
         return old, new
 
 
@@ -765,9 +871,10 @@ def norm_value(v):
     return json.dumps(v, sort_keys=True)
 
 
-# What a verdict depends on beside the values (#281, #283), written only when true.
+# What a verdict depends on beside the values (#281, #283, #284), written only when true.
 EVIDENCE = ("may_overlap", "null_on_both_sides", "declares_properties", "accepts_null",
-            "feeds_unevaluated", "asserts_nothing")
+            "feeds_unevaluated", "asserts_nothing", "refuses_nothing", "tightens_bound",
+            "loosens_bound")
 
 
 def with_evidence(change: str, source: dict) -> str:

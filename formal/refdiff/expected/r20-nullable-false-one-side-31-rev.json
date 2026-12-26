@@ -1,7 +1,7 @@
 [
 {"change": {"after": "number", "before": "integer", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/type/type", "severity": "non_breaking", "use": "POST /x body"},
 {"change": {"after": "number", "before": "integer", "op": "changed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/type/type", "severity": "breaking", "use": "POST /x response:200"},
-{"change": {"before": 1, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/beside/minLength", "severity": "review", "use": "POST /x body"},
+{"change": {"before": 1, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/beside/minLength", "severity": "non_breaking", "use": "POST /x body"},
 {"change": {"before": 1, "op": "removed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/beside/minLength", "severity": "review", "use": "POST /x response:200"},
 {"change": {"before": true, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/all/nullable", "severity": "breaking", "use": "POST /x body"},
 {"change": {"before": true, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/allOf/nullable", "severity": "breaking", "use": "POST /x body"},

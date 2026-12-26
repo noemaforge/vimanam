@@ -7,6 +7,7 @@ mod conversion;
 mod costs;
 mod description_changes;
 mod diff;
+mod diff_bounds;
 mod diff_components;
 mod diff_extensions;
 mod diff_json;
