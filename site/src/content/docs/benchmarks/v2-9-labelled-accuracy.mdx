@@ -12,12 +12,12 @@ This page answers one question for each format: can `vimanam diff --fail-on-brea
 | GraphQL | **Yes.** All 66 real breaks were found, with no false alarm in 8 pairs. |
 | Protocol Buffers | **Yes, with the default `--breaking all`.** All 8 build decisions were right. When a package is renamed, the report says that everything in it is gone, so look for the smaller edits yourself. Don't rely on `--breaking wire` for gRPC services: it passes a removed method or a renamed package. |
 | OpenAPI 3 | **Yes, if someone can overrule it.** All 8 releases with a real break failed the build, but so did 1 of the 4 without one. Read "Needs review" too: about 1 real break in 6 is only there. |
-| Swagger 2 | **Yes, if someone can overrule it.** The evidence is thin: 50 of the 53 real breaks are in one release. Of the other 4 releases, one failed without a real break, and one with real breaks passed. |
+| Swagger 2 | **Yes, if someone can overrule it.** The evidence is thin: 49 of the 52 real breaks are in one release. Of the other 4 releases, one failed without a real break, and one with real breaks passed. |
 
 Don't use the gate for OpenAPI or Swagger where nobody can [accept a finding](../../diff/#accepting-known-breaking-changes). It also can't see a change that the contract doesn't show, such as a stricter permission check.
 
 <Aside type="caution" title="AI agents made the labels">
-  No person labelled or checked the changes behind these figures. The labels were committed before the scoring program first ran, but that doesn't make them blind. For 17 of the 33 pairs, tool verdicts were already public, and the agent that labelled them had read them. The sample is small, so treat every percentage as an estimate. Zero errors in 60 cases is not an error rate of zero.
+  No person labelled or checked the changes behind these figures. The labels were committed before the scoring program first ran, except for two pairs, five entries and ten changed labels ([listed here](https://github.com/noemaforge/vimanam/blob/main/scripts/labelled-accuracy/RUBRIC.md#changes-after-scoring)). That doesn't make them blind. For 17 of the 33 pairs, tool verdicts were already public, and the agent that labelled them had read them. The sample is small, so treat every percentage as an estimate. Zero errors in 60 cases is not an error rate of zero.
 </Aside>
 
 ## Results
@@ -33,17 +33,17 @@ Ranges are 95% Wilson intervals. They treat changes as independent, but changes 
 | Vimanam 2.9.0 | Pairs | Precision | Recall | Surfaced |
 |---|---:|---:|---:|---:|
 | OpenAPI 3.0 and 3.1 | 12 | 82.5% (52 of 63), 71.4 to 90.0 | 81.2% (52 of 64), 70.0 to 88.9 | 96.9% (62 of 64) |
-| Swagger 2.0 | 5 | 98.1% (51 of 52), 89.9 to 99.7 | 96.2% (51 of 53), 87.2 to 99.0 | 96.2% (51 of 53) |
+| Swagger 2.0 | 5 | 96.2% (50 of 52), 87.0 to 98.9 | 96.2% (50 of 52), 87.0 to 98.9 | 96.2% (50 of 52) |
 | Protocol Buffers | 8 | 100% (57 of 57), 93.7 to 100 | 89.1% (57 of 64), 79.1 to 94.6 | 89.1% (57 of 64) |
 | Protocol Buffers, without the renamed package | 7 | 100% (32 of 32), 89.3 to 100 | 100% (32 of 32), 89.3 to 100 | 100% (32 of 32) |
 | GraphQL | 8 | 100% (66 of 66), 94.5 to 100 | 100% (66 of 66), 94.5 to 100 | 100% (66 of 66) |
 
-One release can dominate these totals. It holds 50 of the 53 Swagger breaks (Memos), 48 of the 66 GraphQL breaks (Saleor), and 32 and 30 of the 64 Protobuf breaks (CSI and OpenTelemetry). The average over pairs gives each release the same weight:
+One release can dominate these totals. It holds 49 of the 52 Swagger breaks (Memos), 48 of the 66 GraphQL breaks (Saleor), and 32 and 30 of the 64 Protobuf breaks (CSI and OpenTelemetry). The average over pairs gives each release the same weight:
 
 | Average over pairs | Precision | Recall |
 |---|---:|---:|
 | OpenAPI 3.0 and 3.1 | 70.2% (9 pairs) | 72.9% (8 pairs) |
-| Swagger 2.0 | 66.7% (3 pairs) | 66.7% (3 pairs) |
+| Swagger 2.0 | 66.0% (3 pairs) | 66.7% (3 pairs) |
 | Protocol Buffers | 100% (3 pairs) | 92.7% (3 pairs) |
 | GraphQL | 100% (4 pairs) | 100% (4 pairs) |
 
@@ -78,7 +78,7 @@ Changes labelled `needs-review` count neither for nor against precision above. V
 | Vimanam 2.9.0 | Precision | Precision, counting these as errors |
 |---|---:|---:|
 | OpenAPI 3.0 and 3.1 | 82.5% | 80.0% (52 of 65) |
-| Swagger 2.0 | 98.1% | 76.1% (51 of 67) |
+| Swagger 2.0 | 96.2% | 74.6% (50 of 67) |
 | Protocol Buffers | 100% | 100% (57 of 57) |
 | Protocol Buffers, without the renamed package | 100% | 100% (32 of 32) |
 | GraphQL | 100% | 98.5% (66 of 67) |
@@ -91,7 +91,7 @@ Issue [#171](https://github.com/noemaforge/vimanam/issues/171) and earlier bench
 |---|---|---:|---:|---:|---:|
 | OpenAPI 3.0 and 3.1 | Yes | 9 | 90.9% (30 of 33) | 85.7% (30 of 35) | 8 of 9 |
 | OpenAPI 3.0 and 3.1 | No | 3 | 73.3% (22 of 30) | 75.9% (22 of 29) | 3 of 3 |
-| Swagger 2.0 | Yes | 2 | 100% (51 of 51) | 100% (51 of 51) | 2 of 2 |
+| Swagger 2.0 | Yes | 2 | 98.0% (50 of 51) | 100% (50 of 50) | 2 of 2 |
 | Swagger 2.0 | No | 3 | 0.0% (0 of 1) | 0.0% (0 of 2) | 1 of 3 |
 | Protocol Buffers | Yes | 3 | 100% (32 of 32) | 100% (32 of 32) | 3 of 3 |
 | Protocol Buffers | No | 5 | 100% (25 of 25) | 78.1% (25 of 32) | 5 of 5 |
@@ -102,22 +102,23 @@ For OpenAPI the new pairs score clearly lower. Most of that is Airflow, which ha
 
 ### Per record
 
-The exit code counts records in the v2 JSON, and one change can have several: one for the use and one for the named type, for example. Of the OpenAPI and Swagger records called breaking, 146 of 173 were about a real break (84.4%). For GraphQL it is 66 of 66.
+The exit code counts records in the v2 JSON, and one change can have several: one for the use and one for the named type, for example. Of the OpenAPI and Swagger records called breaking, 145 of 173 were about a real break (83.8%). For GraphQL it is 66 of 66.
 
-For Protocol Buffers it is 382 of 382, but that says little. The renamed CSI package alone gives 227 of those records.
+For Protocol Buffers it is 382 of 382, but that says little. The pair with the renamed CSI package gives 292 of those records, and 227 of them only repeat that the package changed.
 
 ## What goes wrong
 
-All 12 false alarms are in OpenAPI and Swagger:
+All 13 false alarms are in OpenAPI and Swagger:
 
 | Edit | Changes | Direction |
 |---|---:|---|
-| A type moves into or out of a union, such as `T` to `anyOf: [T, null]` in a request or the reverse in a response | 6 | Both |
+| A type moves into or out of a union, such as `T` to `anyOf: [T, null]` in a request or the reverse in a response | 5 | Both |
 | A one-member `oneOf` is replaced by its member | 2 | Request |
 | An object becomes a `oneOf` of objects | 1 | Response |
-| A member is inserted in the middle of an `anyOf`, so later members are compared with the wrong one | 1 | Request |
+| A member is inserted in the middle of an `anyOf`, so later members are compared with the wrong one | 2 | Request |
 | `integer` becomes `number` | 1 | Request |
 | A documented `Content-Type` header parameter is dropped | 1 | Request |
+| An operation is removed that the server never had: the old document misspelled its path (Memos) | 1 | Both |
 
 There, 14 real breaks were not called breaking:
 
@@ -142,7 +143,7 @@ A break that was missed has no Vimanam rule attached, so recall is given for eac
 
 | OpenAPI and Swagger, real breaks | Called breaking |
 |---|---:|
-| Operation removed | 45 of 45 |
+| Operation removed | 44 of 44 |
 | Response property removed | 19 of 19 |
 | Response property no longer required | 9 of 9 |
 | Response property can now be `null` | 9 of 9 |
@@ -168,8 +169,8 @@ Each tool ran on the same inputs with its default rules. (`oasdiff changelog` al
 |---|---|---:|---:|---:|---:|---:|
 | Vimanam 2.9.0 | OpenAPI 3 | 82.5% (52 of 63) | 80.0% | 81.2% (52 of 64) | 96.9% | 11 of 12 |
 | oasdiff 1.46.0 | OpenAPI 3 | 67.2% (45 of 67) | 54.2% | 70.3% (45 of 64) | 82.8% | 9 of 12 |
-| Vimanam 2.9.0 | Swagger 2 | 98.1% (51 of 52) | 76.1% | 96.2% (51 of 53) | 96.2% | 3 of 5 |
-| oasdiff 1.46.0 | Swagger 2 | 100% (42 of 42) | 100% | 79.2% (42 of 53) | 84.9% | 3 of 5 |
+| Vimanam 2.9.0 | Swagger 2 | 96.2% (50 of 52) | 74.6% | 96.2% (50 of 52) | 96.2% | 3 of 5 |
+| oasdiff 1.46.0 | Swagger 2 | 97.6% (41 of 42) | 97.6% | 78.8% (41 of 52) | 84.6% | 3 of 5 |
 | Vimanam 2.9.0 | Protobuf | 100% (57 of 57) | 100% | 89.1% (57 of 64) | 89.1% | 8 of 8 |
 | buf 1.76.0, `FILE` | Protobuf | 100% (52 of 52) | 100% | 81.2% (52 of 64) | 81.2% | 8 of 8 |
 | Vimanam 2.9.0 | Protobuf, without CSI 1.0.0 | 100% (32 of 32) | 100% | 100% (32 of 32) | 100% | 7 of 7 |
@@ -199,7 +200,7 @@ Vimanam rates the removal of a method, a service or a package as a source break 
 
 ## Corpus
 
-There are 33 version pairs from 17 public projects. The [selection rule](https://github.com/noemaforge/vimanam/blob/main/scripts/labelled-accuracy/RUBRIC.md#which-version-pairs-are-in) picks pairs by name and position, not by what a comparison finds. Every pair it selects is kept or listed as [excluded with a reason](https://github.com/noemaforge/vimanam/blob/main/scripts/labelled-accuracy/corpus.json). A review of the first version found that the rule hadn't been followed everywhere: it added Stripe `6a1ea0a` to `fbd0091` and Gitea 1.27.2 to 1.27.3, and recorded two exclusions.
+There are 33 version pairs from 17 public projects. The [selection rule](https://github.com/noemaforge/vimanam/blob/main/scripts/labelled-accuracy/RUBRIC.md#which-version-pairs-are-in) picks pairs by name and position, not by what a comparison finds. Every pair it selects is kept or listed as [excluded with a reason](https://github.com/noemaforge/vimanam/blob/main/scripts/labelled-accuracy/corpus.json).
 
 | Project | Versions | Format | Verdicts public before | Breaking / review / non-breaking | Build should fail | Vimanam fails it |
 |---|---|---|---|---:|---|---|
@@ -219,7 +220,7 @@ There are 33 version pairs from 17 public projects. The [selection rule](https:/
 | Gitea | 1.27.2 to 1.27.3 | Swagger 2.0 | No | 2 / 0 / 4 | Yes | **No** |
 | Docker Engine API | 1.56 to 1.57 | Swagger 2.0 | No | 0 / 0 / 40 | No | **Yes** |
 | Docker Engine API | 1.57.0 to 1.57.1 | Swagger 2.0 | No | 0 / 0 / 4 | No | No |
-| Memos | 0.21.0 to 0.22.0 | Swagger 2.0 | Yes | 50 / 31 / 82 | Yes | Yes |
+| Memos | 0.21.0 to 0.22.0 | Swagger 2.0 | Yes | 49 / 31 / 83 | Yes | Yes |
 | OpenTelemetry | 1.4.0 to 1.5.0 | Protobuf | Yes | 2 / 0 / 2 | Yes | Yes |
 | OpenTelemetry | 1.7.0 to 1.8.0 | Protobuf | Yes | 30 / 0 / 2 | Yes | Yes |
 | OpenTelemetry | 1.11.0 to 1.11.1 | Protobuf | Yes | 0 / 0 / 0 | No | No |
@@ -248,9 +249,9 @@ The inputs aren't copied into the repository. Each one is pinned by commit, path
 3. An AI agent labelled all 1,209 changes from both raw documents and, where they settled the question, changelogs and source code.
 4. Every Vimanam change ID was then tied to the changes it is about, by name and pointer, with severities hidden.
 
-Of the labels, 282 were decided one by one. The other 927 come from 18 stated rules for repeated edits, such as "an operation that exists only on the new side is non-breaking". The agent checked 315 of those against the documents or the source, including every rule-made `breaking` label (66) and every added error status (73).
+Of the labels, 282 were decided one by one. The other 927 come from 18 stated rules for repeated edits, such as "an operation that exists only on the new side is non-breaking". The agent checked 314 of those against the documents or the source, including every rule-made `breaking` label (66) and every added error status (73).
 
-Seventeen OpenAPI and Swagger labels rest on evidence that contradicts the documents: for example, a header that was dropped from the description while the server stayed the same. Scored on the documents alone, precision and recall for the two formats together are both 90.4% (104 of 115). In the main results they are 89.6% (103 of 115) and 88.0% (103 of 117).
+Eighteen OpenAPI and Swagger labels rest on evidence that contradicts the documents: for example, a header that was dropped from the description while the server stayed the same. Scored on the documents alone, precision and recall for the two formats together are both 90.4% (104 of 115). In the main results they are 88.7% (102 of 115) and 87.9% (102 of 116).
 
 ### A second look
 
@@ -262,11 +263,12 @@ The [rubric](https://github.com/noemaforge/vimanam/blob/main/scripts/labelled-ac
 
 - **Eight Saleor labels** became `non-breaking`. The fields had been *added*, but were labelled together with the removed fields they replace. GraphQL recall went from 89.2% (66 of 74) to 100%, for Vimanam and graphql-inspector alike.
 - **One Airflow label** became `breaking`. `POST /api/v2/connections/test` now answers 400 when a test names another host without a password. Before, it used the stored one. A rule for added error statuses had let it through, so all 73 were then checked in the source.
+- **One Memos label** became `non-breaking`. The old document lists `GET /o/get/GetImage`, but the server only ever had `/o/get/image`. This is one false alarm more for Vimanam and for oasdiff.
 - **The renamed CSI package.** Vimanam had been credited with finding every edit inside it. Its Protobuf recall went from 100% (64 of 64) to 89.1% (57 of 64).
 - **Renamed map fields.** buf had been credited with some it doesn't report. Its recall went from 55 of 64 to 52 of 64, and its precision from 55 of 56 to 52 of 52.
-- **Two added pairs.** Gitea 1.27.3 brought two real breaks that Vimanam calls non-breaking.
+- **Two added pairs.** The selection rule asks for them, and the first version had missed them. Gitea 1.27.2 to 1.27.3 brought two real breaks that Vimanam calls non-breaking. Stripe `6a1ea0a` to `fbd0091` has none.
 
-This page also corrects earlier ones. The v2.3 to v2.8 pages call the `notification_channel` findings on OpenAI `a01e367` to `373f26a` a real break. They are false alarms: a `oneOf` with one member became that member, and both accept the same JSON.
+This page also corrects earlier ones. The v2.2 to v2.8 pages call the `notification_channel` findings on OpenAI `a01e367` to `373f26a` a real break. They are false alarms: a `oneOf` with one member became that member, and both accept the same JSON.
 
 ## Limits
 
@@ -284,4 +286,4 @@ python3 scripts/benchmark-labelled-accuracy.py fetch
 python3 scripts/benchmark-labelled-accuracy.py run --binary target/release/vimanam --output results.json
 ```
 
-The [results file](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-labelled-accuracy-v29-results.json) has every change with its label and the verdict of each tool, and every figure on this page can be computed from it. Vimanam's own CI compares each verdict with a [list of expected ones](https://github.com/noemaforge/vimanam/blob/main/scripts/labelled-accuracy/expected.json) and fails on any difference.
+The [results file](https://github.com/noemaforge/vimanam/blob/main/scripts/benchmark-labelled-accuracy-v29-results.json) has every change with its label and the verdict of each tool, and the scores on this page come from it. It describes the released 2.9.0 and doesn't follow later versions. For those, Vimanam's own CI compares each verdict with a [list of expected ones](https://github.com/noemaforge/vimanam/blob/main/scripts/labelled-accuracy/expected.json) and fails on any difference.
