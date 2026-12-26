@@ -2708,6 +2708,86 @@ fn nullable_false_beside_a_reference_to_nothing_declared_counts() {
     }
 }
 
+/// A keyword that `anyOf` members are not compared inside of is read the same way
+/// when they are paired: `nullable: false` beside a reference tells no two members
+/// apart in a schema, and does in data (third review of #287).
+#[test]
+fn nullable_false_beside_a_reference_pairs_members_as_it_is_read() {
+    let components = json!({"X": {"type": "string", "nullable": true}});
+    let union = |members: &[&Value]| json!({"anyOf": members});
+    // Changed itself, so what is not equal to a member is paired by position.
+    let [short, long] = [1, 2].map(|least| json!({"minLength": least}));
+    for (keyword, value) in [
+        ("else", (r("X"), used_as_not_null("X"))),
+        (
+            "then",
+            (
+                json!({"properties": {"a": r("X")}}),
+                json!({"properties": {"a": used_as_not_null("X")}}),
+            ),
+        ),
+        (
+            "dependentSchemas",
+            (
+                json!({"a": {"allOf": [r("X")]}}),
+                json!({"a": {"allOf": [used_as_not_null("X")]}}),
+            ),
+        ),
+        ("default", (r("X"), used_as_not_null("X"))),
+        (
+            "else",
+            (
+                json!({"const": r("X")}),
+                json!({"const": used_as_not_null("X")}),
+            ),
+        ),
+    ] {
+        let schema = !value.0.to_string().contains("const") && keyword != "default";
+        let [bare, idle] = [&value.0, &value.1].map(|value| json!({ keyword: value }));
+        for (old, new) in [(&bare, &idle), (&idle, &bare)] {
+            let changes = changes(
+                &spec(false, &union(&[old, &short]), &components),
+                &spec(false, &union(&[&long, new]), &components),
+                &[],
+            );
+            assert_eq!(changes.len() == 1, schema, "{old} to {new}: {changes:#?}");
+        }
+    }
+}
+
+/// The fact about a named type leaves `nullable: false` beside a reference out of
+/// the lists and maps of schemas it shows, and the component's shows it as
+/// written. They are one edit all the same (third review of #287).
+#[test]
+fn a_type_fact_is_linked_to_a_list_with_nullable_false_beside_a_reference() {
+    let of = |schema: Value| json!({"X": {"type": "string", "nullable": true}, "T": schema});
+    for (keyword, value) in [
+        ("anyOf", json!([used_as_not_null("X"), {"type": "integer"}])),
+        ("if", json!({"prefixItems": [used_as_not_null("X")]})),
+        ("dependentSchemas", json!({"a": used_as_not_null("X")})),
+        ("default", json!([used_as_not_null("X")])),
+    ] {
+        let mut with = json!({"minProperties": 1});
+        let without = with.clone();
+        with[keyword] = value;
+        for (old, new) in [(&with, &without), (&without, &with)] {
+            let mut changes = changes(
+                &spec(false, &r("T"), &of(old.clone())),
+                &spec(false, &r("T"), &of(new.clone())),
+                &[],
+            );
+            // T also refers to one component more or less.
+            changes.retain(|change| change["details"].get("structural").is_none());
+            let [component, named] = &changes[..] else {
+                panic!("{keyword}: {changes:#?}");
+            };
+            assert_eq!(component["native_kind"], "component_schema_changed");
+            assert_eq!(named["native_kind"], "surface_changed");
+            assert_eq!(named["same_edit_as"], json!([component["id"]]), "{keyword}");
+        }
+    }
+}
+
 /// `true` is `{}`: beside the reference it is compared with, `nullable: false` is
 /// not reported either (third review of #287).
 #[test]

@@ -24,7 +24,7 @@ use serde_json::{Map, Value};
 
 use super::value::{is_annotation, is_assertion_free, is_never_object, is_null_type};
 use crate::models::{TYPE_UNION_SEPARATOR, Unevaluated};
-use crate::resolve::{is_idle, reference_name};
+use crate::resolve::{Reading, is_idle, reference_name};
 
 mod says;
 use says::{Says, Unpaired, bare_reference, denotes_null, target_name};
@@ -711,7 +711,7 @@ fn text(schema: &Value, doc: &dyn Targets, out: &mut String) {
         Value::Bool(true) => return out.push_str("{}"),
         Value::Bool(false) => return out.push_str("{\"not\":{}}"),
         Value::Object(map) => map,
-        _ => return raw_text(schema, out),
+        _ => return raw_text(schema, Reading::Data, doc, out),
     };
     let mut keys: Vec<&String> = map
         .keys()
@@ -758,7 +758,7 @@ fn text(schema: &Value, doc: &dyn Targets, out: &mut String) {
                     .iter()
                     .map(|member| {
                         let mut out = String::new();
-                        raw_text(member, &mut out);
+                        raw_text(member, Reading::Data, doc, &mut out);
                         out
                     })
                     .collect();
@@ -768,16 +768,16 @@ fn text(schema: &Value, doc: &dyn Targets, out: &mut String) {
             ("type", _) => {
                 let mut value = value.clone();
                 crate::utils::canonicalize_type_union(&mut value);
-                raw_text(&value, out);
+                raw_text(&value, Reading::Data, doc, out);
             }
             ("$ref", Value::String(reference)) => match reference_name(reference) {
                 Some(name) => {
                     out.push_str("ref ");
                     out.push_str(&Value::String(name).to_string());
                 }
-                None => raw_text(value, out),
+                None => raw_text(value, Reading::Data, doc, out),
             },
-            _ => raw_text(value, out),
+            _ => raw_text(value, Reading::of(key), doc, out),
         }
         out.push(',');
     }
@@ -793,17 +793,18 @@ fn list_text(texts: &[String], out: &mut String) {
     out.push(']');
 }
 
-/// JSON with sorted keys.
-fn raw_text(value: &Value, out: &mut String) {
+/// JSON as it is read, with sorted keys.
+fn raw_text(value: &Value, reading: Reading, doc: &dyn Targets, out: &mut String) {
     match value {
         Value::Object(map) => {
-            let mut keys: Vec<&String> = map.keys().collect();
+            let idle = |key: &String| reading == Reading::Schema && doc.is_idle(map, key);
+            let mut keys: Vec<&String> = map.keys().filter(|key| !idle(key)).collect();
             keys.sort_unstable();
             out.push('{');
             for key in keys {
                 out.push_str(&Value::String(key.clone()).to_string());
                 out.push(':');
-                raw_text(&map[key.as_str()], out);
+                raw_text(&map[key.as_str()], reading.entry(key), doc, out);
                 out.push(',');
             }
             out.push('}');
@@ -811,7 +812,7 @@ fn raw_text(value: &Value, out: &mut String) {
         Value::Array(items) => {
             out.push('[');
             for item in items {
-                raw_text(item, out);
+                raw_text(item, reading.item(), doc, out);
                 out.push(',');
             }
             out.push(']');

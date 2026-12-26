@@ -412,11 +412,11 @@ impl Added {
     }
 }
 
-/// How a value outside the schema grammar is read (`Reading` in
-/// RefDiffInline.lean): what is beside a `$ref` means something else in a schema
+/// How a value is read where the walk does not follow references itself (`Reading`
+/// in RefDiffInline.lean): what is beside a `$ref` means something else in a schema
 /// than in data ([`is_idle`]). Data wherever a value is not known to be a schema.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Reading {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Reading {
     Schema,
     /// Named schemas (`$defs`).
     Named,
@@ -427,7 +427,7 @@ pub(super) enum Reading {
 
 impl Reading {
     /// How the value of the schema keyword `key` is read (`""`: plain data).
-    pub(super) fn of(key: &str) -> Self {
+    pub(crate) fn of(key: &str) -> Self {
         match KeywordForm::of(key) {
             KeywordForm::Schema => Reading::Schema,
             KeywordForm::SchemaMap => Reading::Named,
@@ -436,7 +436,7 @@ impl Reading {
         }
     }
 
-    pub(super) fn entry(self, key: &str) -> Self {
+    pub(crate) fn entry(self, key: &str) -> Self {
         match self {
             Reading::Schema => Self::of(key),
             Reading::Named => Reading::Schema,
@@ -444,7 +444,7 @@ impl Reading {
         }
     }
 
-    pub(super) fn item(self) -> Self {
+    pub(crate) fn item(self) -> Self {
         match self {
             Reading::Listed => Reading::Schema,
             _ => Reading::Data,
@@ -452,7 +452,7 @@ impl Reading {
     }
 
     /// How the target of a reference is read: as a schema only where one stands.
-    fn target(self) -> Self {
+    pub(crate) fn target(self) -> Self {
         match self {
             Reading::Schema => Reading::Schema,
             _ => Reading::Data,

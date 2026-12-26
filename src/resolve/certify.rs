@@ -27,8 +27,19 @@ enum Reading {
     Data,
     /// Only for `deprecated`: nothing says it.
     NotDeprecated,
-    /// Only for `deprecated`: both sides say it in the same places.
-    Outline,
+    /// Only for `deprecated`: both sides say it in the same places. The inlining
+    /// reads the value as the position says.
+    Outline(Position),
+}
+
+impl Reading {
+    /// How the inlining reads something in a value read like this.
+    fn within(self, step: impl FnOnce(Position) -> Position) -> Self {
+        match self {
+            Reading::Outline(position) => Reading::Outline(step(position)),
+            reading => reading,
+        }
+    }
 }
 
 /// One target as it is read somewhere (`TargetUse.target`).
@@ -82,7 +93,7 @@ impl Certificates {
             && !has_deprecated(new)
             && self.reach_same(docs, both(Reading::NotDeprecated)))
             || (outline_at(key, old, true) == outline_at(key, new, true)
-                && self.reach_same(docs, both(Reading::Outline)))
+                && self.reach_same(docs, both(Reading::Outline(Position::of(key)))))
     }
 
     /// Whether everything `uses` reaches is the same in both documents
@@ -155,10 +166,10 @@ fn targets(docs: (&DocResolver, &DocResolver), (name, reading): &Use) -> Option<
     };
     let (same, uses) = match reading {
         Reading::NotDeprecated => (!has_deprecated(&old) && !has_deprecated(&new), every_use()),
-        Reading::Outline => (
+        Reading::Outline(position) => (
             old.is_object()
                 && new.is_object()
-                && outline_at("", &old, true) == outline_at("", &new, true),
+                && outline(&old, *position, false, true) == outline(&new, *position, false, true),
             every_use(),
         ),
         Reading::Data => (
@@ -200,11 +211,14 @@ fn own_use(map: &Map<String, Value>, reading: Reading, uses: &mut Vec<Use>) {
 fn all_uses(value: &Value, reading: Reading, uses: &mut Vec<Use>) {
     match value {
         Value::Object(map) => {
-            own_use(map, reading, uses);
-            map.values()
-                .for_each(|child| all_uses(child, reading, uses));
+            own_use(map, reading.within(Position::target), uses);
+            map.iter().for_each(|(key, child)| {
+                all_uses(child, reading.within(|position| position.entry(key)), uses);
+            });
         }
-        Value::Array(items) => items.iter().for_each(|item| all_uses(item, reading, uses)),
+        Value::Array(items) => items
+            .iter()
+            .for_each(|item| all_uses(item, reading.within(Position::item), uses)),
         _ => {}
     }
 }
@@ -326,5 +340,39 @@ fn keyword_uses(key: &str, value: &Value, uses: &mut Vec<Use>) -> bool {
         (KeywordForm::Schema, value) => schema_uses(value, uses),
         (KeywordForm::Data, value) => data_uses(value, uses),
         (_, value) => !contains_ref(value),
+    }
+}
+
+#[cfg(all(test, feature = "openapi"))]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// What a target says beside its references is read as the reference to it is:
+    /// as a schema under `if`, as data under `default`.
+    #[test]
+    fn the_deprecations_of_a_target_are_read_as_its_reference_is() {
+        let document = |beside: &str| {
+            let text = format!(
+                r##"{{"openapi": "3.1.0", "info": {{"title": "t", "version": "1"}}, "paths": {{}},
+                "components": {{"schemas": {{
+                    "X": {{"type": "string", "deprecated": true}},
+                    "T": {{"not": {{"$ref": "#/components/schemas/X"{beside}}}}}
+                }}}}}}"##
+            );
+            crate::parse_openapi_bytes(text.as_bytes(), "json", None).unwrap()
+        };
+        let [old, new] = [document(""), document(r#", "nullable": false"#)];
+        let docs = (&DocResolver::for_doc(&old), &DocResolver::for_doc(&new));
+        let target = json!({"$ref": "#/components/schemas/T"});
+        for (key, same) in [("if", true), ("default", false)] {
+            let known = Certificates::default();
+            assert_eq!(
+                known.certify_deprecations(docs, key, &target, &target),
+                same,
+                "{key}"
+            );
+        }
     }
 }

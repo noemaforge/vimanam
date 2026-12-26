@@ -532,6 +532,13 @@ def unwrapped : J → J
   | j => j
 termination_by j => sizeOf j
 
+/-- `align::raw_text`: a value as it is read, with sorted keys. -/
+partial def Side.sorted (s : Side) (r : Reading) : J → J
+  | .obj kvs => .obj (((s.readAs r kvs).map fun (k, v) => (k, s.sorted (r.entry k) v)).mergeSort
+      fun a b => decide (a.1 ≤ b.1))
+  | .arr xs => .arr (xs.map (s.sorted r.item))
+  | j => j
+
 /-- What two schemas share only when they are the same but for annotations and
 the order of keys, sets and members (`align::text`). -/
 partial def Side.normal (s : Side) : J → J
@@ -544,13 +551,13 @@ partial def Side.normal (s : Side) : J → J
       | .obj named => if k == "properties" || k == "patternProperties" then
             .obj ((named.map fun (n, x) => (n, s.normal x)).mergeSort fun a b => decide (a.1 ≤ b.1))
           else if k == "items" || k == "additionalProperties" || k == "not" then s.normal v
-          else v.sortKeys
+          else s.sorted (.of k) v
       | .bool _ => if k == "items" || k == "additionalProperties" || k == "not" then s.normal v else v
       | .arr xs => if isAlignedKeyword k then listed true (xs.map s.normal)
           else if k == "prefixItems" then listed false (xs.map s.normal)
           else if k == "required" || k == "enum" then listed true (xs.map (·.sortKeys))
           else if k == "type" then canonType v
-          else v.sortKeys
+          else s.sorted (.of k) v
       | .str r => if k == "$ref" then match refKey? r with
               | some key => .arr [.str key.text]
               | none => v

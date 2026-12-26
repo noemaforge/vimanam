@@ -9,8 +9,8 @@ use super::extensions::extensions_value;
 use super::pagination::{PAGINATION_CONTROLS, SWAGGER_CONSTRAINT_SUFFIXES};
 use super::pagination::{pagination, pagination_inputs_equal, pagination_strength};
 use super::pointers::{
-    PointerKey, collect_ref_target_names, compatible_enum_presence, compatible_presence,
-    is_schema_deprecation_pointer, is_schema_keyword_pointer, pointer_key,
+    PointerKey, as_read_presence, collect_ref_target_names, compatible_enum_presence,
+    compatible_presence, is_schema_deprecation_pointer, is_schema_keyword_pointer, pointer_key,
     schema_has_deprecated_key, value_change_presence,
 };
 use super::removal::{body_argument_id, first_body_name, media_body_name};
@@ -581,6 +581,7 @@ pub(super) fn compare_aligned(
                         || (schema_position
                             && compatible_presence(left, declares)
                                 == compatible_presence(right, declares))
+                        || as_read_presence(left, &value.pointer, declares) == *right
                         || (enum_keyword
                             && compatible_enum_presence(left) == compatible_enum_presence(right))
                 };

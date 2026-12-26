@@ -20,6 +20,51 @@ pub(super) fn compatible_presence(presence: &Value, declares: &dyn Fn(&str) -> b
     result
 }
 
+/// The value a component fact shows at `pointer`, as a type fact shows it: without
+/// what says nothing beside a reference ([`semantic_attributes`]).
+pub(super) fn as_read_presence(
+    presence: &Value,
+    pointer: &str,
+    declares: &dyn Fn(&str) -> bool,
+) -> Value {
+    fn as_read(value: &Value, node: Node, declares: &dyn Fn(&str) -> bool) -> Value {
+        match value {
+            Value::Object(map) => {
+                let idle = |key: &str| {
+                    node == Node::Schema
+                        && crate::resolve::is_idle(map, key)
+                        && crate::resolve::component_ref(map).is_some_and(|name| declares(&name))
+                };
+                map.iter()
+                    .filter(|(key, _)| !idle(key))
+                    .map(|(key, child)| {
+                        let node = advance_node(node, key);
+                        (key.clone(), as_read(child, node, declares))
+                    })
+                    .collect()
+            }
+            Value::Array(items) => {
+                let node = advance_node(node, "");
+                items
+                    .iter()
+                    .map(|item| as_read(item, node, declares))
+                    .collect()
+            }
+            value => value.clone(),
+        }
+    }
+    let node = pointer
+        .split('/')
+        .skip(1)
+        .map(crate::utils::decode_json_pointer_token)
+        .fold(Node::Schema, |node, token| advance_node(node, &token));
+    let mut result = presence.clone();
+    if let Some(value) = result.get_mut("value") {
+        *value = as_read(value, node, declares);
+    }
+    result
+}
+
 /// Sort a whole enum keyword by canonical literal representation. Objects
 /// remain opaque enum values, including keys named like schema annotations.
 pub(super) fn compatible_enum_presence(presence: &Value) -> Value {
