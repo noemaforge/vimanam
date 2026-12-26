@@ -7,17 +7,6 @@ use crate::resolve::{DocResolver, PairResolver, schemas_identical};
 use crate::{Endpoint, Schema};
 use serde_json::json;
 
-pub(super) const SWAGGER_CONSTRAINT_SUFFIXES: [&str; 8] = [
-    "/maximum",
-    "/minimum",
-    "/maxLength",
-    "/minLength",
-    "/maxItems",
-    "/minItems",
-    "/pattern",
-    "/multipleOf",
-];
-
 pub(super) fn pagination_inputs_equal(
     old_ep: &Endpoint,
     new_ep: &Endpoint,

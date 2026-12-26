@@ -269,14 +269,14 @@ impl Targets for NoTargets {
 /// a number.
 pub(crate) type Types = u8;
 
-const INTEGER: Types = 1;
-const FRACTION: Types = 1 << 1;
-const STRING: Types = 1 << 2;
+pub(crate) const INTEGER: Types = 1;
+pub(crate) const FRACTION: Types = 1 << 1;
+pub(crate) const STRING: Types = 1 << 2;
 const BOOLEAN: Types = 1 << 3;
-const OBJECT: Types = 1 << 4;
-const ARRAY: Types = 1 << 5;
+pub(crate) const OBJECT: Types = 1 << 4;
+pub(crate) const ARRAY: Types = 1 << 5;
 const NULL: Types = 1 << 6;
-const ALL: Types = (1 << 7) - 1;
+pub(crate) const ALL: Types = (1 << 7) - 1;
 
 fn type_named(name: &str) -> Option<Types> {
     Some(match name {

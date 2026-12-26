@@ -1,6 +1,7 @@
 import VimanamProofs.Severity
 import VimanamProofs.Direction
 import VimanamProofs.Alignment
+import VimanamProofs.Bounds
 import VimanamProofs.EnumReport
 import VimanamProofs.EnumConst
 import VimanamProofs.NullBranch

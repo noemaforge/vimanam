@@ -64,14 +64,14 @@ def flagBefore (dflt : Bool) : Kind → Option Bool
   | .added _ => some dflt
   | .removed v => v.bool?
   | .changed v _ => v.bool?
-  | .retyped _ _ => none
+  | .retyped _ _ | .rebounded _ _ => none
 
 /-- A boolean keyword's value after the change (see `flagBefore`). -/
 def flagAfter (dflt : Bool) : Kind → Option Bool
   | .added v => v.bool?
   | .removed _ => some dflt
   | .changed _ v => v.bool?
-  | .retyped _ _ => none
+  | .retyped _ _ | .rebounded _ _ => none
 
 /-- The direction of a change to a boolean keyword whose `true` admits more
 (`nullable`, `additionalProperties`): `none` when either side is not a
@@ -107,6 +107,8 @@ def effect : Loc → Kind → Option Dir
   | .constValue, .removed _ => some .widens
   | .type, .retyped true false => some .widens
   | .type, .retyped false true => some .narrows
+  | .bound, .rebounded true false => some .widens
+  | .bound, .rebounded false true => some .narrows
   | .alternative, .added _ => some .widens
   | .alternative, .removed _ => some .narrows
   | .conjunct, .added v => if v.assertion = .any then none else some .narrows
@@ -143,11 +145,13 @@ def allVals : List Val := [.tru, .fls, .null, .anySchema, .neverSchema, .nullOnl
 def allKinds : List Kind :=
   allVals.map .added ++ allVals.map .removed ++
     (allVals.flatMap fun a => allVals.map (.changed a)) ++
-    [.retyped true true, .retyped true false, .retyped false true, .retyped false false]
+    [.retyped true true, .retyped true false, .retyped false true, .retyped false false,
+     .rebounded true true, .rebounded true false, .rebounded false true, .rebounded false false]
 
 def allLocs : List Loc :=
   [.type, .requiredElement, .enumElement, .enum, .property,
-   .additionalProperties, .nullable, .constValue, .alternative, .conjunct, .other]
+   .additionalProperties, .nullable, .constValue, .alternative, .conjunct, .bound,
+   .other]
 
 theorem mem_allKinds (k : Kind) : k ∈ allKinds := by
   cases k with
@@ -155,6 +159,7 @@ theorem mem_allKinds (k : Kind) : k ∈ allKinds := by
   | removed v => cases v <;> decide
   | changed a b => cases a <;> cases b <;> decide
   | retyped a b => cases a <;> cases b <;> decide
+  | rebounded a b => cases a <;> cases b <;> decide
 
 theorem mem_allLocs (l : Loc) : l ∈ allLocs := by
   cases l <;> decide

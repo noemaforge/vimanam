@@ -315,6 +315,17 @@ pub struct JsonSchemaChange {
     /// everything. Written only when true.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub asserts_nothing: bool,
+    /// The bound refuses nothing that the old version accepted. Written only when
+    /// true.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub refuses_nothing: bool,
+    /// Together with the other keywords of the schema the limit became stricter,
+    /// which these values do not say. Written only when true.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tightens_bound: bool,
+    /// The same for a limit that became looser. Written only when true.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub loosens_bound: bool,
 }
 
 /// Schema-grammar classification of a canonical JSON pointer.
@@ -895,6 +906,9 @@ pub(crate) fn json_schema_change(change: &ValueChange) -> JsonSchemaChange {
         accepts_null: change.evidence.accepts_null,
         feeds_unevaluated: change.evidence.feeds_unevaluated,
         asserts_nothing: change.evidence.asserts_nothing,
+        refuses_nothing: change.evidence.refuses_nothing,
+        tightens_bound: change.evidence.tightens_bound,
+        loosens_bound: change.evidence.loosens_bound,
     }
 }
 
@@ -964,9 +978,11 @@ fn target_and_member(pointer: &str) -> (JsonTarget, Option<String>) {
         Location::EnumElement => (JsonTarget::EnumMember, member()),
         // A whole `enum` keyword gained or lost; `other` keeps the published
         // target vocabulary unchanged.
-        Location::Enum | Location::Const | Location::Alternative | Location::Conjunct => {
-            (JsonTarget::Other, None)
-        }
+        Location::Enum
+        | Location::Const
+        | Location::Alternative
+        | Location::Conjunct
+        | Location::Bound => (JsonTarget::Other, None),
         Location::Property => (JsonTarget::Property, member()),
         Location::AdditionalProperties => (JsonTarget::AdditionalProperties, None),
         Location::Nullable => (JsonTarget::Nullable, None),

@@ -85,7 +85,7 @@ anything is seen beside the whole union instead (`Components::uncollapsed`). -/
 def pairWalk (os ns : Side) (x y : String) (mask : List String := []) : Out :=
   let (o, n) := (os.target x, ns.target y)
   walkPlain os ns o n (voidsSets mask) (voidsNull mask)
-    (refuse := voidsCollapsed mask && (walk os ns o n).collapsedRoot)
+    (refuse := voidsCollapsed mask && (walk os ns o n).collapsedRoot) (mask := mask)
 
 /-- A pair's content, compared once: the targets walked from their roots with
 `required` suppression applied over the pair's own comparison. -/
@@ -260,7 +260,7 @@ theorem pointer_matches_inline (u : String) (d : Dir) (x y : String) (pre p : Po
       | .response => responseSeverity p (c.kindAt p) c.evidence := by
     cases c with
     | retargeted o n => simp [Ch.atPtr] at hc
-    | added v e | removed v e | changed a b e => simp [Rec.severity, failClosed_plain]
+    | added v e | removed v e | changed a b e | bounded a b m f e => simp [Rec.severity, failClosed_plain]
   rw [hr, hk]
   cases d
   · exact requestSeverity_append_schema pre p _ hs h hn hp _

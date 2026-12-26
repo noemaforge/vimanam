@@ -7,22 +7,25 @@ the plain comparison `plain`/`rawCmp`, the set comparison `setCmp`, the
 expansion cut `expand`, and the `required` suppression `suppress`. Split out
 of `RefDiff.lean`; the module doc there states the whole specification.
 -/
-import VimanamProofs.RefDiffAlign
+import VimanamProofs.RefDiffBounds
 
 namespace Vimanam.RefDiff
 
 open Vimanam.Severity (Pointer Kind Node Loc locate Val classVerdicts Evidence retype
   overlapMatters)
+open Vimanam.Bounds (Move Finding)
 
 /-! ## Changes and the local walk -/
 
 /-- A reported change, and what the walk found out beside it (`Evidence`).
-`retargeted` is the Review fact a reached pair of differently named components
+`bounded` is a change of a bound with the move it stands for, and how the record says
+so where its values do not (#284, `Bounds.lean`). `retargeted` is the Review fact a reached pair of differently named components
 gets. -/
 inductive Ch where
   | added (v : J) (e : Evidence := {})
   | removed (v : J) (e : Evidence := {})
   | changed (a b : J) (e : Evidence := {})
+  | bounded (old new : Option J) (m : Move) (f : Finding) (e : Evidence := {})
   | retargeted (old new : String)
   deriving Inhabited, Repr
 
@@ -31,6 +34,8 @@ instance : BEq Ch where
     | .added a e, .added b f => a == b && e == f
     | .removed a e, .removed b f => a == b && e == f
     | .changed a b e, .changed c d f => a == c && b == d && e == f
+    | .bounded a b m f e, .bounded a' b' m' f' e' =>
+      a == a' && b == b' && m == m' && f == f' && e == e'
     | .retargeted a b, .retargeted c d => a == c && b == d
     | _, _ => false
 
@@ -45,11 +50,12 @@ def Ch.kindAt (p : Pointer) : Ch → Kind
     match locate p, typeNames? a, typeNames? b with
     | .type, some old, some new => retype old new
     | _, _, _ => .changed (a.valAt p) (b.valAt p)
+  | .bounded _ _ m _ _ => m.kind
   | .retargeted _ _ => .changed .other .other
 
 /-- What the walk found out beside a change. -/
 def Ch.evidence : Ch → Evidence
-  | .added _ e | .removed _ e | .changed _ _ e => e
+  | .added _ e | .removed _ e | .changed _ _ e | .bounded _ _ _ _ e => e
   | .retargeted _ _ => {}
 
 /-- The change in, or reached through, a member of a `oneOf` that may overlap
@@ -61,6 +67,7 @@ def Ch.overlapping (p : Pointer) (c : Ch) : Ch :=
   | .added v e => .added v (mark e)
   | .removed v e => .removed v (mark e)
   | .changed a b e => .changed a b (mark e)
+  | .bounded a b m f e => .bounded a b m f (mark e)
   | .retargeted _ _ => c
 
 /-- Whether a pair reports this change at a relative pointer. Everything but a
@@ -127,6 +134,9 @@ structure Out where
   plainSets : Bool := false
   /-- The same for the nullability rule (`voidsNull`). -/
   plainNull : Bool := false
+  /-- The keys of that overlay: an end of which it writes a keyword, or beside which it
+  writes what the rule reads, is compared keyword by keyword (`voidsBounds`). -/
+  plainMask : List String := []
   /-- The walked schema itself is not compared with one member of a union
   (`RootUnion::Refused`). -/
   refuseRoot : Bool := false
@@ -306,20 +316,6 @@ def setCmp (os ns : Side) (p : Pointer) (xs ys : List J) : W Unit := do
 
 Two rules of `diff_nodes` read two keywords of one schema object together,
 which no keyword row can do (`value::Respelled`). -/
-
-/-- `value::admitted_values`: the finite set of values the `enum` and `const`
-keywords of one schema object accept, the `enum` members narrowed to the `const`
-value when both are written. `c` is the `const` as the Rust sees it after
-localizing (`localConsts`). `none` when neither is present, when `enum` is not
-an array, or when a value still holds a reference. -/
-def admittedValues (kvs : List (String × J)) (c : Option J) : Option (List J) :=
-  if (c.map hasRef).getD false then none
-  else match kvs.lookup "enum", c with
-    | none, none => none
-    | none, some v => some [v]
-    | some (.arr xs), none => if xs.any hasRef then none else some xs
-    | some (.arr xs), some v => if xs.any hasRef then none else some (xs.filter (· == v))
-    | some _, _ => none
 
 /-- The `const` of an object at `p` on each side, as the Rust's localized
 objects hold them (`PairResolver::local_maps`): written on both sides, they are
@@ -647,12 +643,20 @@ partial def schemaFields (os ns : Side) (chain : List (Pointer × J × J)) (p : 
   let st ← get
   let consts ← localConsts os ns p s.old s.new
   let r := (respelled consts s).atRoot st p
+  let bounds := boundRecords (if p.isEmpty then st.plainMask else []) s.old s.new consts
   r.emitSets p
   let start := (← get).facts.size
   -- In key order (`byKey`), as the Rust walks: see `spent`.
   for k in s.keys do
     if r.skips k || (k == "$ref" && s.old.lookup k == some (.str "")) then pure ()
     else if k == "const" then constCmp (p ++ [k]) consts
+    else if (Vimanam.Bounds.endOf? k).isSome then
+      -- A bound that is not in the list says nothing, or nothing more.
+      match bounds.lookup k with
+      | none => pure ()
+      | some (.unknown, .none) =>
+        goOpt os ns chain (Node.schema.child k) (p ++ [k]) (s.old.lookup k) (s.new.lookup k)
+      | some (m, f) => emit (p ++ [k]) (.bounded (s.old.lookup k) (s.new.lookup k) m f)
     else match s.lists.lookup k with
       | some members => goMembers os ns chain p k r members
       | none => goOpt os ns chain (Node.schema.child k) (p ++ [k]) (s.old.lookup k) (s.new.lookup k)
@@ -813,8 +817,9 @@ def walk (os ns : Side) (o n : J) : Out :=
 
 /-- `walk` with the chosen respelling rules off at the root
 (`value::plain_root_keywords`, `components::Seen`). -/
-def walkPlain (os ns : Side) (o n : J) (sets null : Bool) (refuse : Bool := false) : Out :=
+def walkPlain (os ns : Side) (o n : J) (sets null : Bool) (refuse : Bool := false)
+    (mask : List String := []) : Out :=
   ((go os ns [] .schema [] o n).run
-    { plainSets := sets, plainNull := null, refuseRoot := refuse }).2
+    { plainSets := sets, plainNull := null, refuseRoot := refuse, plainMask := mask }).2
 
 end Vimanam.RefDiff

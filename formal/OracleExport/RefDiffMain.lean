@@ -117,7 +117,18 @@ def evidenceJson (e : Vimanam.Severity.Evidence) : List (String × J) :=
     ("asserts_nothing", e.assertsNothing)].filterMap fun (k, holds) =>
       if holds then some (k, .bool true) else none
 
+/-- How a bound's record says what its values do not (#284). -/
+def findingJson : Vimanam.Bounds.Finding → List (String × J)
+  | .none => []
+  | .refusesNothing => [("refuses_nothing", .bool true)]
+  | .tightens => [("tightens_bound", .bool true)]
+  | .loosens => [("loosens_bound", .bool true)]
+
 def chJson : Ch → J
+  | .bounded o n _ f e =>
+    let op := if o.isNone then "added" else if n.isNone then "removed" else "changed"
+    .obj ([("op", .str op)] ++ (o.map (("before", ·))).toList ++ (n.map (("after", ·))).toList ++
+      evidenceJson e ++ findingJson f)
   | .added v e => .obj ([("op", .str "added"), ("after", v)] ++ evidenceJson e)
   | .removed v e => .obj ([("op", .str "removed"), ("before", v)] ++ evidenceJson e)
   | .changed a b e => .obj ([("op", .str "changed"), ("before", a), ("after", b)] ++ evidenceJson e)

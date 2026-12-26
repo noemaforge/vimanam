@@ -829,8 +829,6 @@ fn severity_request_schema_review_rows() {
         request(changed("/format", json!("float"), json!("double"))),
         Severity::Review
     );
-    assert_eq!(request(added("/minimum", json!(0))), Severity::Review);
-    assert_eq!(request(removed("/maximum", json!(10))), Severity::Review);
     assert_eq!(
         request(changed("/pattern", json!("a"), json!("b"))),
         Severity::Review
@@ -967,7 +965,90 @@ fn severity_response_schema_review_rows() {
         response(changed("/additionalProperties", json!(true), json!(false))),
         Severity::Review
     );
-    assert_eq!(response(added("/minimum", json!(1))), Severity::Review);
+}
+
+// ── severity: bounds (#284) ──────────────────────────────────────────
+
+/// Every row for every keyword: tightened, loosened, and what neither says.
+#[test]
+fn severity_bounds_row_by_row() {
+    // A keyword, a looser value and a stricter one.
+    let rows = [
+        ("minimum", json!(1), json!(2)),
+        ("exclusiveMinimum", json!(1), json!(1.5)),
+        ("exclusiveMinimum", json!(false), json!(true)),
+        ("maximum", json!(2), json!(-1)),
+        ("exclusiveMaximum", json!(0), json!(-1)),
+        ("exclusiveMaximum", json!(false), json!(true)),
+        ("minLength", json!(1), json!(2)),
+        ("maxLength", json!(2), json!(1)),
+        ("minItems", json!(1), json!(2)),
+        ("maxItems", json!(2), json!(1)),
+        ("minProperties", json!(1), json!(2)),
+        ("maxProperties", json!(2), json!(0)),
+        ("uniqueItems", json!(false), json!(true)),
+        ("multipleOf", json!(2), json!(4)),
+        ("multipleOf", json!(0.1), json!(0.3)),
+    ];
+    for (key, loose, strict) in rows {
+        for at in ["", "/properties/a", "/items", "/allOf/0"] {
+            let pointer = format!("{at}/{key}");
+            let tightened = changed(&pointer, loose.clone(), strict.clone());
+            let loosened = changed(&pointer, strict.clone(), loose.clone());
+            assert_eq!(both(tightened), (BREAKS, SAFE), "{pointer}");
+            assert_eq!(both(loosened), (SAFE, OPEN), "{pointer}");
+            let set = both(added(&pointer, strict.clone()));
+            assert_eq!(set, (BREAKS, SAFE), "{pointer}");
+            let dropped = both(removed(&pointer, strict.clone()));
+            assert_eq!(dropped, (SAFE, OPEN), "{pointer}");
+        }
+        // Not a bound there, and reversed there.
+        for pointer in [format!("/not/{key}"), format!("/default/{key}")] {
+            let change = changed(&pointer, loose.clone(), strict.clone());
+            assert_eq!(both(change), (OPEN, OPEN), "{pointer}");
+        }
+    }
+    assert_eq!(both(added("/pattern", json!("^a$"))), (BREAKS, SAFE));
+    assert_eq!(both(removed("/pattern", json!("^a$"))), (SAFE, OPEN));
+    let other = changed("/pattern", json!("^a$"), json!("^b$"));
+    assert_eq!(both(other), (OPEN, OPEN));
+    // Neither divides the other.
+    let crossed = changed("/multipleOf", json!(2), json!(3));
+    assert_eq!(both(crossed), (BREAKS, OPEN));
+    // Nothing to compare: no bound, or a number that lost digits when it was read.
+    for (key, old, new) in [
+        ("minimum", json!(1), json!("2")),
+        ("minLength", json!(1), Value::Null),
+        ("uniqueItems", json!(true), json!(1)),
+        ("pattern", json!("a"), json!(1)),
+        ("multipleOf", json!(2), json!(0)),
+        ("multipleOf", json!(2), json!(1e300)),
+        ("multipleOf", json!(0.1), json!(0.12345678901234568)),
+        ("exclusiveMinimum", json!(true), json!(5)),
+    ] {
+        let pointer = format!("/{key}");
+        assert_eq!(both(changed(&pointer, old, new)), (OPEN, OPEN), "{key}");
+    }
+}
+
+/// What the rest of the schema says about a bound decides instead of its values.
+#[test]
+fn severity_bounds_read_the_evidence() {
+    let with = |change: ValueChange, set: fn(&mut super::Evidence)| {
+        let mut change = change;
+        set(&mut change.evidence);
+        both(change)
+    };
+    let swapped = || changed("/exclusiveMinimum", json!(true), json!(5));
+    assert_eq!(with(swapped(), |e| e.tightens_bound = true), (BREAKS, SAFE));
+    assert_eq!(with(swapped(), |e| e.loosens_bound = true), (SAFE, OPEN));
+    let stricter = added("/minLength", json!(3));
+    assert_eq!(with(stricter, |e| e.refuses_nothing = true), (OPEN, OPEN));
+    // In a member of a `oneOf` that may overlap another one.
+    let stricter = added("/oneOf/0/minLength", json!(3));
+    assert_eq!(with(stricter, |e| e.may_overlap = true), (BREAKS, OPEN));
+    let looser = removed("/oneOf/0/minLength", json!(3));
+    assert_eq!(with(looser, |e| e.may_overlap = true), (OPEN, OPEN));
 }
 
 // ── severity: sets of types and members of compositions (#281–#283) ──
@@ -1123,7 +1204,9 @@ fn overlap_is_recorded_only_where_it_matters() {
     assert!(!matters(added("/oneOf/0/properties/a", json!({}))));
     assert!(!matters(removed("/oneOf/0/properties/a", json!({}))));
     assert!(!matters(added("/not/oneOf/1", member())));
-    assert!(!matters(added("/oneOf/0/minimum", json!(1))));
+    assert!(matters(added("/oneOf/0/minimum", json!(1))));
+    assert!(matters(removed("/oneOf/0/minimum", json!(1))));
+    assert!(!matters(changed("/oneOf/0/multipleOf", json!(2), json!(3))));
 }
 
 // ── severity: shared component rows (#181) ───────────────────────────

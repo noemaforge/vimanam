@@ -551,7 +551,10 @@ fn past_the_limit_only_what_would_be_compared_counts_as_a_change() {
         assert_eq!((found, code), (records(&[]), 0), "{name}");
     }
     let (found, code) = case("r17-inline-limit-note-there");
-    assert_eq!((found, code), (records(&[("/maxLength", "review")]), 0));
+    assert_eq!(
+        (found, code),
+        (records(&[("/maxLength", "non_breaking")]), 0)
+    );
     // Inside data a description is a value like any other.
     let (found, code) = case("r17-inline-limit-note-in-data");
     assert_eq!((found, code), (records(&[("/default", "breaking")]), 3));
@@ -609,7 +612,10 @@ fn only_a_certain_match_is_skipped() {
 #[test]
 fn a_walk_with_nothing_left_still_compares_what_holds_no_reference() {
     for (name, z) in [
-        ("minimum", records(&[("/properties/z/minimum", "review")])),
+        (
+            "minimum",
+            records(&[("/properties/z/minimum", "non_breaking")]),
+        ),
         ("title", records(&[])),
         ("nullable", records(&[])),
     ] {
@@ -711,8 +717,8 @@ fn a_position_too_large_to_inline_that_cannot_differ_is_no_change() {
     // The same eight schemas, unchanged: only the unrelated change is there.
     let (found, code) = case("r17-inline-limit-stable");
     assert_eq!(found.len(), 1, "{found:?}");
-    assert_eq!(found[0].0, "/maxLength");
-    assert_eq!(code, 0);
+    assert_eq!(found[0], ("/maxLength".to_owned(), "breaking".to_owned()));
+    assert_eq!(code, 3);
 }
 
 #[test]

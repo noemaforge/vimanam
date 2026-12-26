@@ -158,6 +158,11 @@ inductive Kind
   whether the new one has a type the old one had not, and the reverse. Both
   false is another spelling of one set (`number` and `integer | number`). -/
   | retyped (came went : Bool)
+  /-- A bound (`Loc.bound`) that accepts values it refused before (`came`), or
+  refuses values it accepted (`went`), as far as its record says (#284,
+  `Bounds.lean`). Neither: another `pattern`, a value that is no bound, or one that
+  refuses nothing the old version accepted. -/
+  | rebounded (came went : Bool)
   deriving DecidableEq, Repr
 
 /-! ## Sets of types (#282) -/
@@ -245,6 +250,7 @@ def Kind.swap : Kind → Kind
   | .removed v => .added v
   | .changed a b => .changed b a
   | .retyped came went => .retyped went came
+  | .rebounded came went => .rebounded went came
 
 /-- `diff::value::Location`. -/
 inductive Loc
@@ -260,6 +266,9 @@ inductive Loc
   | alternative
   /-- A member of `allOf`: one more thing that must hold (#283). -/
   | conjunct
+  /-- A keyword that limits numbers, lengths or counts, `multipleOf`, `uniqueItems`
+  or `pattern` (#284). -/
+  | bound
   | other
   deriving DecidableEq, Repr
 
@@ -310,6 +319,9 @@ def Node.locate : Node → String → Loc
     | "enum" => .enum
     | "additionalProperties" => .additionalProperties
     | "const" => .constValue
+    | "minimum" | "maximum" | "exclusiveMinimum" | "exclusiveMaximum" | "minLength"
+    | "maxLength" | "minItems" | "maxItems" | "minProperties" | "maxProperties"
+    | "uniqueItems" | "multipleOf" | "pattern" => .bound
     | _ => .other
   | .propertyMap, _ => .property
   | .set element, _ => element
@@ -383,14 +395,14 @@ def became (k : Kind) (flag dflt : Bool) : Bool :=
     match v.bool? with
     | some was => was != flag && dflt == flag
     | none => false
-  | .retyped _ _ => false
+  | .retyped _ _ | .rebounded _ _ => false
 
 /-- `at_default`: a boolean keyword written or dropped at its default value
 `dflt`, which changes nothing (#184). -/
 def atDefault (k : Kind) (dflt : Bool) : Bool :=
   match k with
   | .added v | .removed v => v.bool? == some dflt
-  | .changed _ _ | .retyped _ _ => false
+  | .changed _ _ | .retyped _ _ | .rebounded _ _ => false
 
 /-! ## The assertion-class rows (#167)
 
@@ -420,7 +432,7 @@ def classPair (ap : Bool) : Kind → Option (Assertion × Assertion)
     else none
   | .added v => if ap then some (.any, v.assertion) else none
   | .removed v => if ap then some (v.assertion, .any) else none
-  | .retyped _ _ => none
+  | .retyped _ _ | .rebounded _ _ => none
 
 /-- The class rows, as `(request, response)`: one function for both columns, so
 a record cannot be a class pair to one table and a keyword to the other.
@@ -487,7 +499,10 @@ accepted values as a whole, `none` for any other change.
   constraint alone would not call Breaking is Review.
 * An `unevaluatedProperties` or `unevaluatedItems` that sees what such a member
   evaluates accepts more with it than without, so one that went may refuse a
-  request, and one that came may let a response return more: Review. -/
+  request, and one that came may let a response return more: Review.
+* A bound that refuses more is Breaking for a request and Non-breaking for a
+  response; one that refuses less is Non-breaking and Review; one that does both is
+  Breaking and Review (#284). -/
 def setRows (e : Evidence) : Loc → Kind → Option (Severity × Severity)
   | .type, .retyped came went =>
     some (if went then .breaking else .nonBreaking, if came then .breaking else .nonBreaking)
@@ -505,6 +520,9 @@ def setRows (e : Evidence) : Loc → Kind → Option (Severity × Severity)
     if v.assertion = .any || e.assertsNothing then some (.nonBreaking, .nonBreaking)
     else some (if e.declaresProperties || e.feedsUnevaluated then .review else .nonBreaking,
       .breaking)
+  | .bound, .rebounded came went =>
+    some (if went then .breaking else if came then .nonBreaking else .review,
+      if came then .review else if went then .nonBreaking else .review)
   | _, _ => none
 
 /-- The match of `request_row`, after the class rows and the set rows. -/

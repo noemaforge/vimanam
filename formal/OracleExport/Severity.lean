@@ -46,6 +46,7 @@ import VimanamProofs.EnumConst
 import VimanamProofs.NullBranch
 import VimanamProofs.RefDiffAlign
 import OracleExport.Gen
+import OracleExport.Bounds
 
 namespace Vimanam.Oracle.Severity
 
@@ -67,6 +68,7 @@ def locName : Loc → String
   | .constValue => "const"
   | .alternative => "alternative"
   | .conjunct => "conjunct"
+  | .bound => "bound"
   | .other => "other"
 
 def surfaceName : Surface → String
@@ -106,7 +108,11 @@ are no fact at all), and a schema-position `Val` is the assertion class, so it
 cannot carry the boolean-ness the keyword rows would read from such a record.
 The retarget record, whose kind is `changed other other` at a pair's root, is
 emitted explicitly by the component vectors. -/
+def allRebounded : List Kind :=
+  [false, true].flatMap fun came => [false, true].map fun went => .rebounded came went
+
 def kindsAt (p : Pointer) : List Kind :=
+  (if locate p = .bound && p.getLast? == some "multipleOf" then allRebounded else []) ++
   (domain p).map .added ++ (domain p).map .removed ++
     (domain p).flatMap fun a =>
       (domain p).filterMap fun b => if a = b then none else some (.changed a b)
@@ -118,6 +124,14 @@ def retypedNames (came went : Bool) : String × String :=
   | true, false => ("integer", "number")
   | false, true => ("integer | string", "string")
   | true, true => ("string", "integer")
+
+/-- A pair of `multipleOf` values for each `Kind.rebounded`, spelled like a changed
+type keyword: raw. -/
+def reboundedJson : Bool → Bool → Json
+  | false, false => toJson #[toJson "retyped", toJson (0 : Nat), toJson (2 : Nat)]
+  | true, false => toJson #[toJson "retyped", toJson (4 : Nat), toJson (2 : Nat)]
+  | false, true => toJson #[toJson "retyped", toJson (2 : Nat), toJson (4 : Nat)]
+  | true, true => toJson #[toJson "retyped", toJson (2 : Nat), toJson (3 : Nat)]
 
 def retypedJson (came went : Bool) : Json :=
   let (o, n) := retypedNames came went
@@ -132,6 +146,7 @@ def kindJsonOne (p : Pointer) (k : Kind) : Json :=
   | .changed a b =>
     toJson #["changed", (valNames p a).headD "other", (valNames p b).headD "other"]
   | .retyped came went => retypedJson came went
+  | .rebounded came went => reboundedJson came went
 
 /-- Every spelling of a kind at `p`: the spelling gate. -/
 def kindJson (p : Pointer) (k : Kind) : List Json :=
@@ -142,6 +157,7 @@ def kindJson (p : Pointer) (k : Kind) : List Json :=
     (valNames p a).flatMap fun sa => (valNames p b).map fun sb =>
       toJson #["changed", sa, sb]
   | .retyped came went => [retypedJson came went]
+  | .rebounded came went => [reboundedJson came went]
 
 instance : Inhabited Val := ⟨.other⟩
 instance : Inhabited Kind := ⟨.added .other⟩
@@ -160,14 +176,18 @@ def fixedPointers : List Pointer := [
   ["const"], ["const", "x"], ["properties", "a", "const"],
   ["prefixItems"], ["prefixItems", "0"], ["prefixItems", "0", "type"],
   ["dependentRequired", "a", "0"], ["unevaluatedProperties"],
-  ["anyOf", "0", "not"], ["allOf", "items"], ["allOf", "0", "not"]
+  ["anyOf", "0", "not"], ["allOf", "items"], ["allOf", "0", "not"],
+  ["multipleOf"], ["items", "multipleOf"], ["allOf", "0", "multipleOf"],
+  ["not", "multipleOf"], ["properties", "multipleOf"], ["minLength"], ["pattern", "x"],
+  ["default", "minimum"]
 ]
 
 def vocabulary : List String := [
   "properties", "patternProperties", "allOf", "oneOf", "anyOf", "items",
   "additionalProperties", "not", "required", "enum", "type", "nullable",
   "format", "default", "a", "0", "x",
-  "const", "prefixItems", "dependentRequired", "unevaluatedProperties"
+  "const", "prefixItems", "dependentRequired", "unevaluatedProperties",
+  "minimum", "maxItems"
 ]
 
 def genPointer : Gen Pointer := do
@@ -187,7 +207,8 @@ def memberPointers : List Pointer := [
   ["oneOf", "0", "type"], ["oneOf", "0", "properties", "a"], ["oneOf", "0", "required", "a"],
   ["anyOf", "0", "enum", "x"], ["oneOf", "0", "nullable"],
   ["oneOf", "0", "additionalProperties"], ["oneOf"], ["prefixItems", "0"],
-  ["not", "oneOf", "0"], ["properties", "a", "allOf", "1"], []
+  ["not", "oneOf", "0"], ["properties", "a", "allOf", "1"], [],
+  ["oneOf", "0", "multipleOf"]
 ]
 
 def allRetyped : List Kind :=
@@ -337,7 +358,7 @@ def ratedJson (out : List (Pointer × Kind × Evidence)) : Json :=
     let tag := match k with
       | .added _ => "added"
       | .removed _ => "removed"
-      | .changed _ _ | .retyped _ _ => "changed"
+      | .changed _ _ | .retyped _ _ | .rebounded _ _ => "changed"
     toJson #[toJson ("/" ++ "/".intercalate p), toJson tag,
       toJson (sevName (requestSeverity p k e)),
       toJson (sevName (responseSeverity p k e))]).toArray
@@ -473,11 +494,12 @@ def vectors : Vectors :=
         "component: [direction, negated, pointer, kind, unparsed]; the pointer is relative to the component; unparsed (#188) applies failClosed; the retarget record ([\"$ref\"], changed other other), the root with every kind, then the first 100 random pairs, for each direction and negated flag.",
         "severity_on: [surface, change], where a schema change is [tag, pointer, kind]; both surfaces for the three schema variants over every fixed pointer and for every structural change, so the surface delegation and the rows that do not move are both pinned.",
         "Changed with equal values is not emitted: diff_values never produces one, and a schema-position Val is the assertion class, so the boolean-ness a keyword row would read from it is not representable. The retarget record (changed other other) is emitted explicitly.",
-        "evidence: [pointer, kind, [may_overlap, null_on_both_sides, declares_properties, accepts_null, feeds_unevaluated, asserts_nothing]]; output is [request verdict, response verdict, whether may_overlap decides one of them]. A kind [retyped, old, new] is a changed type keyword.",
+        "evidence: [pointer, kind, [may_overlap, null_on_both_sides, declares_properties, accepts_null, feeds_unevaluated, asserts_nothing]]; output is [request verdict, response verdict, whether may_overlap decides one of them]. A kind [retyped, old, new] is a changed type keyword, or a changed multipleOf.",
         "retype: [old, new] type keywords as the parser writes them (names joined by \" | \"); output is [request verdict, response verdict].",
         "enum_report: the enum keyword of a root schema, old and new each absent (null) or a list of distinct integers; output is [pointer, kind, request verdict, response verdict] per reported change, in order.",
         "enum_const: [old, new] schema objects holding only enum and const (EnumConst.Spec); output is [pointer, tag, request verdict, response verdict] per reported change, in order.",
-        "null_branch: [old, new] schema objects built from NullBranch.Spec (type: \"string\" for hasType, allOf: [{}] for otherRejecting); oneOf with or without a null branch, beside one that may accept null too or one that cannot; output is the records at /nullable, then the record at /oneOf itself or at its null branch, as [pointer, tag, request verdict, response verdict]."
+        "null_branch: [old, new] schema objects built from NullBranch.Spec (type: \"string\" for hasType, allOf: [{}] for otherRejecting); oneOf with or without a null branch, beside one that may accept null too or one that cannot; output is the records at /nullable, then the record at /oneOf itself or at its null branch, as [pointer, tag, request verdict, response verdict].",
+        "bounds: [old, new] schema objects; output is [the reported bounds, the same where the pair is the root of a component seen through an overlay that writes type], each a list of [pointer, tag, request verdict, response verdict, finding] in the order of the pointers."
       ]
       fns := [
         { lean := "Severity.namedTypeSeverity", rust := "contract::named_type_severity",
@@ -510,7 +532,9 @@ def vectors : Vectors :=
         { lean := "EnumConst.report", rust := "diff::value::diff_values on enum and const",
           cases := enumConstCases },
         { lean := "NullBranch.report", rust := "diff::value::diff_values on the nullable keyword",
-          cases := nullBranchCases }
+          cases := nullBranchCases },
+        { lean := "RefDiff.boundRecords", rust := "diff::bounds::Bounds",
+          cases := Bounds.cases }
       ]
     }
 

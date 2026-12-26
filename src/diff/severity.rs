@@ -3,6 +3,7 @@
 use serde_json::Value;
 
 use crate::diff::align::types_of_keyword;
+use crate::diff::bounds::{Move, own_move};
 use crate::diff::value::{
     Assertion, Location, assertion, class_verdicts, is_null_type, locate, under_not, writes_null,
 };
@@ -104,7 +105,11 @@ use crate::models::OperationSurface;
 /// | `nullable` became `true` | Non-breaking |
 /// | `nullable` became `false` (clients sending `null` now fail) | Breaking |
 /// | `nullable: false` or `additionalProperties: true` added or removed (the default either way) | Non-breaking |
-/// | anything else (`format`, bounds, `pattern`, `items` shape, a whole `allOf`/`oneOf`/`anyOf`, other `additionalProperties`) | Review |
+/// | bound tightened (`minimum`, `maxLength`, `multipleOf`, ..., see below), or `pattern` or `uniqueItems` added | Breaking |
+/// | bound loosened, or `pattern` or `uniqueItems` removed | Non-breaking |
+/// | `multipleOf` changed so that neither divides the other | Breaking |
+/// | bound that refuses nothing the old version accepted | Review |
+/// | anything else (`format`, a changed `pattern`, `items` shape, a whole `allOf`/`oneOf`/`anyOf`, other `additionalProperties`) | Review |
 ///
 /// Response schemas (what the client receives):
 ///
@@ -131,6 +136,9 @@ use crate::models::OperationSurface;
 /// | `nullable` became `true` | Breaking |
 /// | `nullable` became `false` | Non-breaking |
 /// | `nullable: false` or `additionalProperties: true` added or removed (the default either way) | Non-breaking |
+/// | bound tightened, or `pattern` or `uniqueItems` added | Non-breaking |
+/// | bound loosened, or `pattern` or `uniqueItems` removed | Review |
+/// | `multipleOf` changed so that neither divides the other | Review |
 /// | anything else | Review |
 ///
 /// "Became" is about the effective value: an absent `nullable` is `false`
@@ -148,12 +156,28 @@ use crate::models::OperationSurface;
 /// Non-breaking either way. What a member says through references is found out when
 /// the members are paired, and is part of the change ([`super::Evidence`]).
 ///
+/// The bounds (#284) are `minimum`, `maximum`, `exclusiveMinimum`,
+/// `exclusiveMaximum`, `minLength`, `maxLength`, `minItems`, `maxItems`,
+/// `minProperties`, `maxProperties`, `uniqueItems`, `multipleOf` and `pattern`. What
+/// is compared is the limit in force (`diff::bounds`): `minimum` and
+/// `exclusiveMinimum` of one schema together, in either spelling of an exclusive
+/// limit, as integers where only integers are accepted, and beside an `int32` or
+/// `int64` that both versions write. A limit that stays the same is not reported,
+/// whatever keyword says it, and neither is one that refuses nothing, such as
+/// `minLength: 0`. A bound about a type that the schema does not accept, or that
+/// every value the old version lists passes, refuses nothing
+/// ([`super::Evidence::refuses_nothing`]). Where the values of a record do not say
+/// what became of the limit, the record does
+/// ([`super::Evidence::tightens_bound`], [`super::Evidence::loosens_bound`]).
+/// Numbers are compared as they are written. A `multipleOf` with more digits than a
+/// float holds is Review.
+///
 /// `oneOf` refuses a value that matches two of its members. Where a member may
 /// overlap another one ([`super::Evidence::may_overlap`]), what widens it can refuse
 /// values and what narrows it can let new ones through, so in either table a row
 /// that is Non-breaking there and not in the other one is Review: `type`, members
-/// of a composition, `enum`, `const`, `required`, `nullable` and a schema that
-/// accepts nothing. A `null` member that came or
+/// of a composition, `enum`, `const`, `required`, `nullable`, a bound and a schema
+/// that accepts nothing. A `null` member that came or
 /// went while the other side accepts `null` too, though a `oneOf` leaves open
 /// whether it really does ([`super::Evidence::null_on_both_sides`]), is Review instead
 /// of Breaking.
@@ -362,7 +386,7 @@ fn at_default(kind: &ValueChangeKind, default: bool) -> bool {
 
 /// The `(request, response)` rows of the changes that move a set of accepted
 /// values as a whole: a changed `type` (#282), and a member of a composition
-/// that has no partner (#283). `None` for any other change.
+/// that has no partner (#283), and a bound (#284). `None` for any other change.
 fn set_rows(change: &ValueChange) -> Option<(Severity, Severity)> {
     use Severity::{Breaking, NonBreaking, Review};
     use ValueChangeKind::{Added, Changed, Removed};
@@ -412,9 +436,30 @@ fn set_rows(change: &ValueChange) -> Option<(Severity, Severity)> {
             ),
             Breaking,
         ),
+        (Location::Bound, kind) => match bound_move(evidence, &change.pointer, kind) {
+            Move::Tightened => (Breaking, NonBreaking),
+            Move::Loosened => (NonBreaking, Review),
+            Move::Both => (Breaking, Review),
+            Move::Same | Move::Unknown => (Review, Review),
+        },
         _ => return None,
     };
     Some((request, response))
+}
+
+/// What became of the values that the bound at `pointer` accepts: what its schema as a
+/// whole says ([`super::Evidence`]), else what the two values say.
+fn bound_move(evidence: &super::Evidence, pointer: &str, kind: &ValueChangeKind) -> Move {
+    if evidence.refuses_nothing {
+        Move::Unknown
+    } else if evidence.tightens_bound {
+        Move::Tightened
+    } else if evidence.loosens_bound {
+        Move::Loosened
+    } else {
+        // No bound has a character that a pointer escapes.
+        own_move(pointer.rsplit('/').next().unwrap_or_default(), kind)
+    }
 }
 
 /// The `(request, response)` rows of a change to a schema.

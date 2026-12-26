@@ -94,6 +94,9 @@ fn fact(change: &Value) -> String {
         "accepts_null",
         "feeds_unevaluated",
         "asserts_nothing",
+        "refuses_nothing",
+        "tightens_bound",
+        "loosens_bound",
     ] {
         // Written only when it holds.
         if let Some(value) = schema.get(evidence) {
@@ -425,11 +428,11 @@ fn members_are_paired_before_they_are_compared() {
             new: json!({"anyOf": [{"type": "object", "properties": {"x": {"type": "boolean"}}, "title": "B", "minProperties": 1}, {"type": "object", "properties": {"x": {"type": "integer"}}, "title": "A"}]}),
             components: (json!({}), json!({})),
             request: &[
-                "review /anyOf/0/minProperties added",
+                "breaking /anyOf/0/minProperties added",
                 "breaking /anyOf/1/properties/x/type changed",
             ],
             response: &[
-                "review /anyOf/0/minProperties added",
+                "non_breaking /anyOf/0/minProperties added",
                 "breaking /anyOf/1/properties/x/type changed",
             ],
         },
@@ -709,11 +712,11 @@ fn a_schema_is_compared_with_the_member_it_became() {
             new: json!({"anyOf": [{"type": "null"}, {"type": "string", "maxLength": 4}]}),
             components: (json!({}), json!({})),
             request: &[
-                "review /anyOf/1/maxLength changed",
+                "breaking /anyOf/1/maxLength changed",
                 "non_breaking /anyOf/0 added",
             ],
             response: &[
-                "review /anyOf/1/maxLength changed",
+                "non_breaking /anyOf/1/maxLength changed",
                 "breaking /anyOf/0 added",
             ],
         },
@@ -722,7 +725,10 @@ fn a_schema_is_compared_with_the_member_it_became() {
             old: json!({"anyOf": [{"type": "null"}, {"type": "string", "maxLength": 4}]}),
             new: json!({"type": "string", "maxLength": 5}),
             components: (json!({}), json!({})),
-            request: &["review /maxLength changed", "breaking /anyOf/0 removed"],
+            request: &[
+                "non_breaking /maxLength changed",
+                "breaking /anyOf/0 removed",
+            ],
             response: &["review /maxLength changed", "non_breaking /anyOf/0 removed"],
         },
         Case {

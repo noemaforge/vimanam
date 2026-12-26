@@ -481,3 +481,31 @@ import VimanamProofs
 
 #print axioms Vimanam.Severity.requestSeverity_plain
 #print axioms Vimanam.Severity.responseSeverity_plain
+
+#print axioms Vimanam.Bounds.tightened_rows
+#print axioms Vimanam.Bounds.loosened_rows
+#print axioms Vimanam.Bounds.both_rows
+#print axioms Vimanam.Bounds.unclear_rows
+#print axioms Vimanam.Bounds.passes_maxOpt
+#print axioms Vimanam.Bounds.threshold_spec
+#print axioms Vimanam.Bounds.atInteger_spec
+#print axioms Vimanam.Bounds.clamp_spec
+#print axioms Vimanam.Bounds.relate_same_iff
+#print axioms Vimanam.Bounds.relate_tightened_iff
+#print axioms Vimanam.Bounds.relate_loosened_iff
+#print axioms Vimanam.Bounds.report_says_whole
+#print axioms Vimanam.Bounds.atInteger_mono
+#print axioms Vimanam.Bounds.effective_mono
+#print axioms Vimanam.Bounds.relate_tightened_not_le
+#print axioms Vimanam.Bounds.relate_loosened_not_le
+#print axioms Vimanam.Bounds.not_tightened
+#print axioms Vimanam.Bounds.inclMove_flip
+#print axioms Vimanam.Bounds.exclMove_flip
+#print axioms Vimanam.Bounds.numeric_report_says_whole
+#print axioms Vimanam.Bounds.multiple_spec
+#print axioms Vimanam.Bounds.multipleAtInteger_spec
+#print axioms Vimanam.Bounds.relateMultiples_flip
+#print axioms Vimanam.Bounds.wholeMultiples_mono
+#print axioms Vimanam.Bounds.multiple_report_says_whole
+#print axioms Vimanam.Bounds.bound_keywords
+#print axioms Vimanam.Bounds.nothing_is_review
