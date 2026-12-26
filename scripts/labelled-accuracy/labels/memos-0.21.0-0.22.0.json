@@ -6,61 +6,71 @@
    "coordinate": "GET /api/v1/idp",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "POST /api/v1/idp",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "GET /api/v1/idp/{idpId}",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "DELETE /api/v1/idp/{idpId}",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "PATCH /api/v1/idp/{idpId}",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "GET /api/v1/memo",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "POST /api/v1/memo",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "GET /api/v1/memo/{memoId}",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "DELETE /api/v1/memo/{memoId}",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "PATCH /api/v1/memo/{memoId}",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "POST /api/v1/memo/{memoId}/organizer",
@@ -73,19 +83,22 @@
    "coordinate": "GET /api/v1/memo/{memoId}/relation",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "POST /api/v1/memo/{memoId}/relation",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "DELETE /api/v1/memo/{memoId}/relation/{relatedMemoId}/type/{relationType}",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "GET /api/v1/memo/all",
@@ -98,19 +111,22 @@
    "coordinate": "GET /api/v1/memo/stats",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "GET /api/v1/ping",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "GET /api/v1/resource",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "POST /api/v1/resource",
@@ -123,61 +139,71 @@
    "coordinate": "DELETE /api/v1/resource/{resourceId}",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "PATCH /api/v1/resource/{resourceId}",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "POST /api/v1/resource/blob",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "GET /api/v1/status",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "GET /api/v1/storage",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "POST /api/v1/storage",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "DELETE /api/v1/storage/{storageId}",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "PATCH /api/v1/storage/{storageId}",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "GET /api/v1/system/setting",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "POST /api/v1/system/setting",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "POST /api/v1/system/vacuum",
@@ -190,37 +216,43 @@
    "coordinate": "GET /api/v1/tag",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "POST /api/v1/tag",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "POST /api/v1/tag/delete",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "GET /api/v1/tag/suggestion",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "GET /api/v1/user",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "POST /api/v1/user",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "GET /api/v1/user/{id}",
@@ -233,31 +265,36 @@
    "coordinate": "DELETE /api/v1/user/{id}",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "PATCH /api/v1/user/{id}",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "GET /api/v1/user/me",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "GET /api/v1/user/name/{username}",
    "op": "removed",
    "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "checked": true
   },
   {
    "coordinate": "GET /o/get/GetImage",
    "op": "removed",
-   "rule": "R16",
-   "label": "breaking"
+   "label": "breaking",
+   "reason": "The image proxy is gone. The document misspelled its path, which was `/o/get/image`, and 0.22.0 serves neither.",
+   "link": "https://github.com/usememos/memos/blob/v0.21.0/server/route/api/v1/http_getter.go"
   },
   {
    "coordinate": "GET /api/v1/activities/{id}",
@@ -712,7 +749,8 @@
    "op": "added",
    "rule": "R6",
    "label": "non-breaking",
-   "checked": true
+   "checked": true,
+   "note": "The gateway's catch-all error. The handler that replaced the old one documents no single statuses."
   },
   {
    "coordinate": "POST /api/v1/auth/signin/sso#operationId",
@@ -797,7 +835,8 @@
    "op": "added",
    "rule": "R6",
    "label": "non-breaking",
-   "checked": true
+   "checked": true,
+   "note": "The gateway's catch-all error. The handler that replaced the old one documents no single statuses."
   },
   {
    "coordinate": "POST /api/v1/auth/signout#operationId",
@@ -823,7 +862,8 @@
    "op": "added",
    "rule": "R6",
    "label": "non-breaking",
-   "checked": true
+   "checked": true,
+   "note": "The gateway's catch-all error. The handler that replaced the old one documents no single statuses."
   },
   {
    "coordinate": "POST /api/v1/auth/signup#operationId",
@@ -904,7 +944,9 @@
    "coordinate": "POST /api/v1/auth/signup <default",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "The gateway's catch-all error. The handler that replaced the old one documents no single statuses."
   },
   {
    "coordinate": "v1User@response/properties/avatarURL",

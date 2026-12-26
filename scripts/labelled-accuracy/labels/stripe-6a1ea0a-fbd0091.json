@@ -1,0 +1,18 @@
+{
+ "pair": "stripe-6a1ea0a-fbd0091",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "payments_primitives_payment_records_resource_payment_method_details@response/properties/scalapay/$ref",
+   "op": "retargeted",
+   "names": [
+    "payment_method_details_scalapay",
+    "payment_method_details_payment_record_scalapay"
+   ],
+   "rule": "R17",
+   "label": "needs-review",
+   "checked": true
+  }
+ ],
+ "ids": {}
+}

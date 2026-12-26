@@ -1,8 +1,14 @@
 # Labelled diff accuracy: selection rule and labelling rubric
 
-This file was committed before any pair in the corpus was compared with any
-tool. Later corrections are listed in "Changes after scoring" at the end, with a
-reason each.
+The labels were committed before the program that scores them first ran. That
+doesn't make them blind. Verdicts for 17 of the 33 pairs, every S1 and S2 pair
+below, were already public: Vimanam's or another tool's, in the comment on
+[issue #171](https://github.com/noemaforge/vimanam/issues/171) and in this
+repository's earlier benchmark results. The comment also gives counts and notes
+on what the right label is. The labeller had read both. `corpus.json` marks those pairs with
+`verdicts_published_before`, and the results give their scores apart from the
+rest. Corrections made after the first score are listed in "Changes after
+scoring" at the end, with a reason each.
 
 **Who made the labels:** AI agents. No person labelled or checked the entries in
 `labels/`. Treat them as a careful, evidence-backed first pass, not as expert
@@ -16,11 +22,13 @@ The rule decides by name and position. No diff output was consulted.
 - **S2, histories already scripted here.** From the Stripe, octokit GraphQL and
   OpenTelemetry series in `benchmark-diff-accuracy*.py`: the first pair, the last
   pair, and for OpenTelemetry the fourth of eight. Stripe contributes only the
-  pair S1 names and the last pair, so that it can't dominate.
+  pairs S1 names and the last pair, so that it can't dominate.
 - **S3, added projects.** Enough well-known public projects to give each format
   at least three. For each: the two newest minor `.0` releases on 2026-12-26 (the
   *feature pair*), and the newest patch release against the one before it, or
-  against its `.0` (the *maintenance pair*).
+  against its `.0` (the *maintenance pair*). When the feature pair has more than 400 raw
+  changes, the feature pair before it stands in, or another published rendering
+  of the same versions.
 - **S4, major versions.** Protobuf and GraphQL contracts rarely break inside a
   major version, so the newest crossing of a major version is added for one or
   more projects where the project has one.
@@ -60,10 +68,13 @@ formats.
   both ways, because no tool that reads only the documents can tell.
 - **Announced instability doesn't excuse a break.** A removed preview or alpha
   element is `breaking`, tagged `unstable`.
-- **One cause, one real change.** A tool may report one edit in several records.
-  Every record gets a label. Recall counts causes.
+- **One changed place, one real change.** A tool may report one edit in several
+  records. Every record gets a label, and the edit counts once. Recall counts
+  changed places: one coordinate, in one direction. A single decision upstream
+  can change several places, such as a property removed from four responses, and
+  then counts several times.
 
-The labeller doesn't see any tool's severity.
+The labeller doesn't look at a tool's severity while labelling a change.
 
 ## OpenAPI and Swagger
 
@@ -106,6 +117,14 @@ clients, so an edit that changes only names inside regenerated code is
 
 - `operationId`, tag or component name changed with the same shape:
   `needs-review`. Nothing changes on the wire; generated names do.
+- A pattern or minimum length that newly refuses an empty or blank string is a
+  tightened bound that a consumer could plausibly hit, when the old server
+  accepted such a string. It is `breaking`. Three Airflow entries rest on this:
+  the names in `PoolBody`, `VariableBody` and `CreateAssetEventsBody`. Someone who
+  thinks nobody sends a blank name would call them `non-breaking`.
+- A newly documented error status is `non-breaking` only when no request that
+  worked before is now refused. If the source shows that one is, the entry is
+  `breaking` and tagged `behaviour-change`.
 - Inline schema extracted to a component, or the reverse, with the same shape:
   `non-breaking`. An inline schema has no name in the contract.
 - Two spellings of one set of values (`enum: [v]` and `const: v`, `nullable: true`
@@ -148,8 +167,13 @@ compile error in generated code is `breaking` here. Each `breaking` entry lists 
 
 Source: the validation rules of the
 [GraphQL specification](https://spec.graphql.org/September2025/#sec-Validation).
-A change is `breaking` when an operation that was valid stops being valid, or
-returns a value its types ruled out.
+A change is `breaking` when an operation that was valid stops being valid,
+returns a value its types ruled out, or gets another named type for the same
+field, because typed clients generate code from that name. The last part covers
+one custom scalar replaced by another. The operation stays valid and the value may be
+the same, so this is the weakest reason for `breaking` in this table. Four labels rest on
+it, all `JSON` to `JSONObject` in Linear 103.0.0 to 104.0.0. The results page
+says what leaving them out does.
 
 | Change | Label |
 |---|---|
@@ -174,6 +198,25 @@ entry names the rule (`R...`, listed in the labels file with its wording), and a
 sample is checked one by one. The results report how many labels were made this
 way and how many of those were checked individually.
 
+Every `breaking` label made by a rule has been checked. For the 41 Memos
+operations (`R16`), the routes of both versions were read from the source: 0.22.0 serves none
+of them. For the 25 Saleor elements (`R18`), both schemas and the changelog were read.
+
+### Added error statuses
+
+All 73 added error statuses in the OpenAPI pairs have been checked against the source of
+both versions, because rule `R6` had let a real break through (see "Changes after scoring").
+
+| Pair | Checked | Result |
+|---|---|---|
+| Airflow 3.3.0 to 3.4.0 | 61 | 60 `non-breaking`, 1 `breaking`: `POST /api/v2/connections/test <400` |
+| Airflow 3.4.0 to 3.4.1 | 1 | `non-breaking` |
+| Gitea 1.23.8 to 1.24.0 | 5 | `non-breaking`: only with a new setting that is off by default |
+| Gitea 1.27.2 to 1.27.3 | 2 | both `breaking`: `PUT` and `DELETE /repos/{owner}/{repo}/teams/{team} <403` |
+| Memos 0.21.0 to 0.22.0 | 4 | `non-breaking` |
+
+Each `non-breaking` entry says in `note` when the server sends the status.
+
 ## From changes to change IDs
 
 Vimanam's v2 JSON often describes one edit in several records: one for the use,
@@ -189,7 +232,10 @@ before the first score.
 
 ## Changes after scoring
 
-Labels changed after the first score, with the reason for each:
+The first score was of commit `b83b53a`. Everything below came later, so the
+tools' verdicts were known. No change was made because of what it does to a score.
+
+### Labels
 
 1. **Saleor 3.22.0 to 3.23.0, eight entries, `breaking` to `non-breaking`:**
    `AppExtension.mountName`, `.targetName` and `.settings`, the same three on
@@ -202,8 +248,33 @@ Labels changed after the first score, with the reason for each:
    for graphql-inspector alike. After that, every entry whose label is unusual
    for its kind of edit was read again in all pairs, whether or not a tool
    disagreed. No other error turned up.
+2. **Airflow 3.3.0 to 3.4.0, `POST /api/v2/connections/test <400`,
+   `non-breaking` to `breaking`** (`face_value` stays `non-breaking`, tagged
+   `behaviour-change`). It was labelled by rule `R6` and never checked. In 3.3.0
+   the handler added the stored password to a test that named another host or port, and answered with
+   200. In 3.4.0 it answers 400 unless the request brings its own password. The release
+   notes say so: "Skip stored credentials when a connection test overrides host
+   or port (#70010)". The follow-up in 3.4.1 on the same endpoint was already labelled this way. A
+   second AI agent that labelled a sample without seeing the labels found this.
+3. **Airflow 3.3.0 to 3.4.0, `MaterializeAssetBody`, two entries:** filed as a component that no
+   operation uses, under rule `R3`. A request body uses it. The coordinate
+   and the rule (`R2`) are corrected. The label, `non-breaking`, is the same.
+4. **Five new entries** that the raw comparison had missed: the two values
+   added to `DagWarningType` as Airflow sends it (`needs-review`, rule `R5`), and
+   the encoding of three new properties in Stripe `a402765..0aaf9a6` (`non-breaking`).
+5. **Memos, `GET /o/get/GetImage`:** still `breaking`, with a reason of its own. Rule `R16` is about API v1, and this isn't.
+6. **Two new pairs**, Stripe `6a1ea0a..fbd0091` and Gitea 1.27.2 to 1.27.3, with one
+   and six entries. `corpus.json` says why under `corrections_after_scoring`. They were
+   labelled before any tool was run on them here. The issue comment had already said what Vimanam
+   and oasdiff make of the Stripe pair.
 
-The rubric itself has one clarification from after the first score: a directive
-applied to a schema element, such as `@doc` or Saleor's `@webhookEventsInfo`, is
-`out-of-scope`, like a description. The raw comparison never listed these. They
-came up because graphql-inspector 8 reports them. No label changed.
+### Rubric
+
+- A directive
+  applied to a schema element, such as `@doc` or Saleor's `@webhookEventsInfo`, is
+  `out-of-scope`, like a description. The raw comparison never listed these. They
+  came up because graphql-inspector 8 reports them. No label changed.
+- The notes on blank strings, on error statuses that refuse requests which
+  worked, and on one custom scalar replacing another write down choices the
+  labels had already made. Only label 2 above changed.
+- "Recall counts causes" was wrong. It counts changed places, and always did.

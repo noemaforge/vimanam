@@ -2,9 +2,15 @@
  "schema_version": 1,
  "selected_on": "2026-12-26",
  "selection_rule": "RUBRIC.md, 'Which version pairs are in'",
- "corrections_before_any_tool_ran": [
+ "corrections_before_the_first_run": [
   "memos-0.21.0-0.22.0: the old side was first pinned to server/route/api/v2/apidocs.swagger.yaml. The pair that issue #171 refers to starts from server/route/api/v1/swagger.yaml.",
   "moby: first pinned as 1.55 to 1.56. Rule S3 asks for the two newest, which are 1.56 and 1.57."
+ ],
+ "corrections_after_scoring": [
+  "stripe-6a1ea0a-fbd0091: added. Issue #171 names it, so rule S1 selects it. The first version of this file neither included nor excluded it.",
+  "gitea-1.27.2-1.27.3: added in place of the exclusion of 1.26.3 to 1.26.4. That pair wasn't the newest patch release on the selection date.",
+  "gitea-28.4.0-28.5.0 and dagger-0.21.0-1.0.0: recorded as excluded. Both are what rule S3 selects, and neither was mentioned.",
+  "Rule S3: the sentence about a stand-in for a pair with more than 400 changes was added then. It describes what had been done for Dagger and Moby 1.57."
  ],
  "exclusion_reasons": {
   "a": "not publicly readable, or no exact versions to pin",
@@ -19,6 +25,7 @@
    "spec": "3.0",
    "rule": "S1",
    "kind": "feature",
+   "verdicts_published_before": true,
    "repo": "immich-app/immich",
    "licence": "AGPL-3.0",
    "old": {
@@ -50,6 +57,7 @@
    "spec": "3.0",
    "rule": "S1",
    "kind": "feature",
+   "verdicts_published_before": true,
    "repo": "immich-app/immich",
    "licence": "AGPL-3.0",
    "old": {
@@ -81,6 +89,7 @@
    "spec": "3.0",
    "rule": "S1",
    "kind": "maintenance",
+   "verdicts_published_before": true,
    "repo": "immich-app/immich",
    "licence": "AGPL-3.0",
    "old": {
@@ -112,6 +121,7 @@
    "spec": "3.0",
    "rule": "S1",
    "kind": "feature",
+   "verdicts_published_before": true,
    "repo": "immich-app/immich",
    "licence": "AGPL-3.0",
    "old": {
@@ -143,6 +153,7 @@
    "spec": "3.0",
    "rule": "S1",
    "kind": "maintenance",
+   "verdicts_published_before": true,
    "repo": "goauthentik/authentik",
    "licence": "MIT (schema.yml is outside the enterprise directory)",
    "old": {
@@ -169,11 +180,44 @@
    }
   },
   {
+   "id": "stripe-6a1ea0a-fbd0091",
+   "format": "openapi",
+   "spec": "3.0",
+   "rule": "S1",
+   "kind": "feature",
+   "verdicts_published_before": true,
+   "repo": "stripe/openapi",
+   "licence": "MIT",
+   "old": {
+    "ref": "6a1ea0a",
+    "commit": "6a1ea0ab2edca83b9fdeeac76355231745788cb4",
+    "files": [
+     {
+      "path": "openapi/spec3.json",
+      "sha256": "e36ef23113744a09b4a9101473bd4dc036420180a66256e84fe4670f93a3d536",
+      "bytes": 7830018
+     }
+    ]
+   },
+   "new": {
+    "ref": "fbd0091",
+    "commit": "fbd00919865b69647f714ba1c02adced187d4664",
+    "files": [
+     {
+      "path": "openapi/spec3.json",
+      "sha256": "7c7b7b0c3b02c899fb3a0301d99b8489b9e5f7bfd2ca699994b459abc09914e8",
+      "bytes": 7830636
+     }
+    ]
+   }
+  },
+  {
    "id": "stripe-a402765-0aaf9a6",
    "format": "openapi",
    "spec": "3.0",
    "rule": "S1",
    "kind": "feature",
+   "verdicts_published_before": true,
    "repo": "stripe/openapi",
    "licence": "MIT",
    "old": {
@@ -205,6 +249,7 @@
    "spec": "3.0",
    "rule": "S2",
    "kind": "feature",
+   "verdicts_published_before": true,
    "repo": "stripe/openapi",
    "licence": "MIT",
    "old": {
@@ -236,6 +281,7 @@
    "spec": "3.0",
    "rule": "S3",
    "kind": "feature",
+   "verdicts_published_before": false,
    "repo": "qdrant/qdrant",
    "licence": "Apache-2.0",
    "old": {
@@ -267,6 +313,7 @@
    "spec": "3.1",
    "rule": "S1",
    "kind": "feature",
+   "verdicts_published_before": true,
    "repo": "openai/openai-openapi",
    "licence": "MIT",
    "old": {
@@ -298,6 +345,7 @@
    "spec": "3.1",
    "rule": "S3",
    "kind": "feature",
+   "verdicts_published_before": false,
    "repo": "apache/airflow",
    "licence": "Apache-2.0",
    "old": {
@@ -329,6 +377,7 @@
    "spec": "3.1",
    "rule": "S3",
    "kind": "maintenance",
+   "verdicts_published_before": false,
    "repo": "apache/airflow",
    "licence": "Apache-2.0",
    "old": {
@@ -360,6 +409,7 @@
    "spec": "2.0",
    "rule": "S1",
    "kind": "feature",
+   "verdicts_published_before": true,
    "repo": "go-gitea/gitea",
    "licence": "MIT",
    "note": "The file is a Go template. Its two placeholders sit inside JSON strings, so it parses as it is.",
@@ -387,11 +437,45 @@
    }
   },
   {
+   "id": "gitea-1.27.2-1.27.3",
+   "format": "openapi",
+   "spec": "2.0",
+   "rule": "S3",
+   "kind": "maintenance",
+   "verdicts_published_before": false,
+   "repo": "go-gitea/gitea",
+   "licence": "MIT",
+   "note": "The file is a Go template. Its two placeholders sit inside JSON strings, so it parses as it is.",
+   "old": {
+    "ref": "v1.27.2",
+    "commit": "1dac1bb2f8593d4319125fa6bca9283000a2ddc2",
+    "files": [
+     {
+      "path": "templates/swagger/v1_json.tmpl",
+      "sha256": "b9991e6bf9ec7e459cbec9cf4312079f241eb49f682cf6e10688708a7f42b716",
+      "bytes": 870691
+     }
+    ]
+   },
+   "new": {
+    "ref": "v1.27.3",
+    "commit": "146cc3eec57174711eac0e0a0c7b38670c6e3922",
+    "files": [
+     {
+      "path": "templates/swagger/v1_json.tmpl",
+      "sha256": "5a95a50cf527825dfb251071f1dea4634d1ec28adca93f408d1cbc2380779215",
+      "bytes": 870731
+     }
+    ]
+   }
+  },
+  {
    "id": "moby-1.56-1.57",
    "format": "openapi",
    "spec": "2.0",
    "rule": "S3",
    "kind": "feature",
+   "verdicts_published_before": false,
    "repo": "moby/moby",
    "licence": "Apache-2.0",
    "note": "The new side is the Swagger 2.0 rendering that Moby generates for existing tooling. See the exclusion moby-1.56-1.57-openapi32 for the other rendering of the same version.",
@@ -424,6 +508,7 @@
    "spec": "2.0",
    "rule": "S3",
    "kind": "maintenance",
+   "verdicts_published_before": false,
    "repo": "moby/moby",
    "licence": "Apache-2.0",
    "old": {
@@ -455,6 +540,7 @@
    "spec": "2.0",
    "rule": "S1",
    "kind": "feature",
+   "verdicts_published_before": true,
    "repo": "usememos/memos",
    "licence": "MIT",
    "note": "The project replaced a hand-annotated document with one generated from protobuf, at another path. Both are the published description of its HTTP API.",
@@ -487,6 +573,7 @@
    "spec": "proto3",
    "rule": "S2",
    "kind": "feature",
+   "verdicts_published_before": true,
    "repo": "open-telemetry/opentelemetry-proto",
    "licence": "Apache-2.0",
    "old": {
@@ -608,6 +695,7 @@
    "spec": "proto3",
    "rule": "S2",
    "kind": "feature",
+   "verdicts_published_before": true,
    "repo": "open-telemetry/opentelemetry-proto",
    "licence": "Apache-2.0",
    "old": {
@@ -729,6 +817,7 @@
    "spec": "proto3",
    "rule": "S2",
    "kind": "maintenance",
+   "verdicts_published_before": true,
    "repo": "open-telemetry/opentelemetry-proto",
    "licence": "Apache-2.0",
    "old": {
@@ -860,6 +949,7 @@
    "spec": "proto3",
    "rule": "S3",
    "kind": "feature",
+   "verdicts_published_before": false,
    "repo": "substrait-io/substrait",
    "licence": "Apache-2.0",
    "proto_root": "proto",
@@ -932,6 +1022,7 @@
    "spec": "proto2",
    "rule": "S3",
    "kind": "feature",
+   "verdicts_published_before": false,
    "repo": "bufbuild/protovalidate",
    "licence": "Apache-2.0",
    "proto_root": "proto/protovalidate",
@@ -964,6 +1055,7 @@
    "spec": "proto2",
    "rule": "S4",
    "kind": "major",
+   "verdicts_published_before": false,
    "repo": "bufbuild/protovalidate",
    "licence": "Apache-2.0",
    "proto_root": "proto/protovalidate",
@@ -996,6 +1088,7 @@
    "spec": "proto3",
    "rule": "S3",
    "kind": "feature",
+   "verdicts_published_before": false,
    "repo": "container-storage-interface/spec",
    "licence": "Apache-2.0",
    "old": {
@@ -1027,6 +1120,7 @@
    "spec": "proto3",
    "rule": "S4",
    "kind": "major",
+   "verdicts_published_before": false,
    "repo": "container-storage-interface/spec",
    "licence": "Apache-2.0",
    "note": "The project's only crossing of a major version.",
@@ -1059,6 +1153,7 @@
    "spec": "introspection",
    "rule": "S2",
    "kind": "feature",
+   "verdicts_published_before": true,
    "repo": "octokit/graphql-schema",
    "licence": "MIT",
    "old": {
@@ -1090,6 +1185,7 @@
    "spec": "introspection",
    "rule": "S1",
    "kind": "feature",
+   "verdicts_published_before": true,
    "repo": "octokit/graphql-schema",
    "licence": "MIT",
    "old": {
@@ -1121,6 +1217,7 @@
    "spec": "introspection",
    "rule": "S2",
    "kind": "feature",
+   "verdicts_published_before": true,
    "repo": "octokit/graphql-schema",
    "licence": "MIT",
    "old": {
@@ -1152,6 +1249,7 @@
    "spec": "sdl",
    "rule": "S3",
    "kind": "feature",
+   "verdicts_published_before": false,
    "repo": "saleor/saleor",
    "licence": "BSD-3-Clause",
    "old": {
@@ -1183,6 +1281,7 @@
    "spec": "sdl",
    "rule": "S3",
    "kind": "maintenance",
+   "verdicts_published_before": false,
    "repo": "saleor/saleor",
    "licence": "BSD-3-Clause",
    "old": {
@@ -1214,6 +1313,7 @@
    "spec": "sdl",
    "rule": "S3",
    "kind": "feature",
+   "verdicts_published_before": false,
    "repo": "dagger/dagger",
    "licence": "Apache-2.0",
    "old": {
@@ -1245,6 +1345,7 @@
    "spec": "sdl",
    "rule": "S4",
    "kind": "major",
+   "verdicts_published_before": false,
    "repo": "linear/linear",
    "licence": "MIT",
    "old": {
@@ -1276,6 +1377,7 @@
    "spec": "sdl",
    "rule": "S3",
    "kind": "feature",
+   "verdicts_published_before": false,
    "repo": "linear/linear",
    "licence": "MIT",
    "note": "The package has no recent patch release, so there is no maintenance pair.",
@@ -1316,15 +1418,15 @@
    "path": "docs/redoc/master/openapi.json"
   },
   {
-   "id": "gitea-1.26.3-1.26.4",
+   "id": "gitea-28.4.0-28.5.0",
    "format": "openapi",
    "repo": "go-gitea/gitea",
    "rule": "S3",
    "reason": "c",
-   "why": "Both sides are byte-identical.",
-   "old": "4aa0d704f2c7d30351016b740bfc45247fd77efa",
-   "new": "95ba37d9af58db7d9163f9e92e07b5eb4f792bbc",
-   "path": "templates/swagger/v1_json.tmpl"
+   "why": "The feature pair of Gitea. Both sides are byte-identical.",
+   "old": "0b5dfdeeeaadf6350314246c5936b53cce38170c",
+   "new": "e8593fc0200c32cf9a6511de73fe87d93f8fceb2",
+   "path": "templates/swagger/v1-swagger.generated.json"
   },
   {
    "id": "substrait-0.109.0-0.109.1",
@@ -1360,6 +1462,17 @@
    "path": "docs/docs-graphql/schema.graphqls"
   },
   {
+   "id": "dagger-0.21.0-1.0.0",
+   "format": "graphql",
+   "repo": "dagger/dagger",
+   "rule": "S3 and S4",
+   "reason": "d",
+   "why": "Dagger's newest feature pair and its only crossing of a major version. The raw comparison lists 769 changes. The feature pair before it, 0.20.0 to 0.21.0, stands in.",
+   "old": "1be1867fd879109586a39d8a8d999eaf44604fee",
+   "new": "fdc58037bbb4d5e647b2b3ef180355209be00e0e",
+   "path": "docs/docs-graphql/schema.graphqls"
+  },
+  {
    "id": "moby-1.56-1.57-openapi32",
    "format": "openapi",
    "repo": "moby/moby",
@@ -1387,6 +1500,14 @@
    "rule": "S1",
    "reason": "b",
    "why": "A made-up pair for a sample migration, not two published versions."
+  },
+  {
+   "id": "csi-maintenance",
+   "format": "protobuf",
+   "repo": "container-storage-interface/spec",
+   "rule": "S3",
+   "reason": "a",
+   "why": "No maintenance pair exists: no 1.x release has a patch release."
   }
  ]
 }

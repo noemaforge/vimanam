@@ -247,33 +247,40 @@
    "op": "added",
    "rule": "R6",
    "label": "non-breaking",
-   "checked": true
+   "checked": true,
+   "note": "Sent only when an administrator turns stars off with the new `DISABLE_STARS` setting, which is off by default."
   },
   {
    "coordinate": "GET /user/starred <403",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Sent only when an administrator turns stars off with the new `DISABLE_STARS` setting, which is off by default."
   },
   {
    "coordinate": "GET /user/starred/{owner}/{repo} <403",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Sent only when an administrator turns stars off with the new `DISABLE_STARS` setting, which is off by default."
   },
   {
    "coordinate": "DELETE /user/starred/{owner}/{repo} <403",
    "op": "added",
    "rule": "R6",
    "label": "non-breaking",
-   "checked": true
+   "checked": true,
+   "note": "Sent only when an administrator turns stars off with the new `DISABLE_STARS` setting, which is off by default."
   },
   {
    "coordinate": "GET /users/{username}/starred <403",
    "op": "added",
    "rule": "R6",
    "label": "non-breaking",
-   "checked": true
+   "checked": true,
+   "note": "Sent only when an administrator turns stars off with the new `DISABLE_STARS` setting, which is off by default."
   },
   {
    "coordinate": "PublicKey@response/properties/last_used_at",

@@ -36,7 +36,8 @@
    "op": "added",
    "rule": "R6",
    "label": "non-breaking",
-   "checked": true
+   "checked": true,
+   "note": "Sent only for a body that names a stored connection and nothing else. 3.4.0 refused that body."
   },
   {
    "coordinate": "GET /api/v2/eventLogs ?query:cursor",

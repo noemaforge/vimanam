@@ -102,31 +102,45 @@
    "coordinate": "POST /api/v2/backfills <503",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "The database was locked. 3.3.0 let the same error through as a 500."
   },
   {
    "coordinate": "POST /api/v2/backfills/dry_run <400",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "3.3.0 sent this already, without documenting it."
   },
   {
    "coordinate": "POST /api/v2/backfills/dry_run <503",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "The database was locked. 3.3.0 let the same error through as a 500."
   },
   {
    "coordinate": "POST /api/v2/connections/test <400",
    "op": "added",
-   "rule": "R6",
-   "label": "non-breaking"
+   "label": "breaking",
+   "reason": "A test that names a stored connection with another host or port, and sends no password of its own, was answered with 200 and the stored password. It is now refused with 400.",
+   "face_value": "non-breaking",
+   "tags": [
+    "behaviour-change"
+   ],
+   "link": "https://github.com/apache/airflow/blob/3.4.0/RELEASE_NOTES.rst",
+   "checked": true
   },
   {
    "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id} <409",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "3.3.0 sent this already, without documenting it."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns ?query:partition_date_gte",
@@ -162,14 +176,17 @@
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns <400",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Sent only for the new partition date parameters."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/wait <409",
    "op": "added",
    "rule": "R6",
    "label": "non-breaking",
-   "checked": true
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dagWarnings ?query:warning_type/anyOf/1",
@@ -188,13 +205,17 @@
    "coordinate": "DELETE /api/v2/dags/{dag_id} <409",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "3.3.0 sent this already, without documenting it."
   },
   {
    "coordinate": "POST /api/v2/dags/{dag_id}/favorite <409",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "A Dag that is already a favourite hit a unique constraint in 3.3.0, which was answered with 409 as well."
   },
   {
    "coordinate": "GET /api/v2/eventLogs ?query:region_id",
@@ -237,7 +258,9 @@
    "coordinate": "GET /api/v2/eventLogs <400",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Sent only for the new region parameters."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/links ?query:region_id",
@@ -255,14 +278,17 @@
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/links <400",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/links <409",
    "op": "added",
    "rule": "R6",
    "label": "non-breaking",
-   "checked": true
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/jobs ?query:dag_id",
@@ -299,13 +325,16 @@
    "op": "added",
    "rule": "R6",
    "label": "non-breaking",
-   "checked": true
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store <409",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store ?query:region_id",
@@ -324,13 +353,17 @@
    "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store <400",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store <409",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} ?query:map_index/minimum",
@@ -354,13 +387,17 @@
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} <400",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} <409",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "PUT /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} ?query:map_index/minimum",
@@ -385,13 +422,17 @@
    "coordinate": "PUT /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} <400",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "PUT /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} <409",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} ?query:map_index/minimum",
@@ -416,13 +457,17 @@
    "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} <400",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} <409",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} ?query:map_index/minimum",
@@ -446,13 +491,17 @@
    "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} <400",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/state-store/{key} <409",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/xcomEntries/{xcom_key} ?query:map_index/minimum",
@@ -476,7 +525,9 @@
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/xcomEntries/{xcom_key} <409",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/xcomEntries/{xcom_key} ?query:map_index/minimum",
@@ -501,13 +552,17 @@
    "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/xcomEntries/{xcom_key} <409",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/xcomEntries/{xcom_key} <409",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/xcomEntries ?query:order_by/default",
@@ -548,7 +603,9 @@
    "coordinate": "POST /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/xcomEntries <409",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id} ?query:region_id",
@@ -566,13 +623,17 @@
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id} <400",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id} <409",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id} ?query:region_id",
@@ -590,14 +651,17 @@
    "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id} <400",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "DELETE /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id} <409",
    "op": "added",
    "rule": "R6",
    "label": "non-breaking",
-   "checked": true
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id} ?query:region_id",
@@ -627,7 +691,9 @@
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/listMapped <400",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/dependencies ?query:region_id",
@@ -645,13 +711,17 @@
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/dependencies <400",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/dependencies <409",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/dependencies ?query:region_id",
@@ -669,13 +739,17 @@
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/dependencies <400",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/dependencies <409",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/tries ?query:region_id",
@@ -693,13 +767,17 @@
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/tries <400",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/tries <409",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/tries ?query:region_id",
@@ -718,14 +796,16 @@
    "op": "added",
    "rule": "R6",
    "label": "non-breaking",
-   "checked": true
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/tries <409",
    "op": "added",
    "rule": "R6",
    "label": "non-breaking",
-   "checked": true
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index} ?query:region_id",
@@ -744,13 +824,16 @@
    "op": "added",
    "rule": "R6",
    "label": "non-breaking",
-   "checked": true
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index} <409",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index} ?query:region_id",
@@ -812,13 +895,17 @@
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/tries/{task_try_number} <400",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/tries/{task_try_number} <409",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/tries/{task_try_number} ?query:region_id",
@@ -837,19 +924,25 @@
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/tries/{task_try_number} <400",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/tries/{task_try_number} <409",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "POST /api/v2/dags/{dag_id}/clearTaskInstances <400",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "3.3.0 sent this already, without documenting it."
   },
   {
    "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskGroupInstances/{group_id} ?query:region_id",
@@ -880,7 +973,9 @@
    "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskGroupInstances/{group_id}/dry_run <409",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "3.3.0 sent this already when the state was the same. The new cause is a task loop."
   },
   {
    "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/dry_run ?query:region_id",
@@ -898,7 +993,9 @@
    "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/dry_run <409",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "3.3.0 sent this already when the state was the same. The new cause is a task loop."
   },
   {
    "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/dry_run ?query:region_id",
@@ -916,7 +1013,9 @@
    "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/dry_run <409",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "3.3.0 sent this already when the state was the same. The new cause is a task loop."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/tasks/{task_id} ?query:version_number",
@@ -928,7 +1027,9 @@
    "coordinate": "POST /api/v2/variables <404",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Documented late. 3.3.0 could send it and 3.4.0 no longer does."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/logs/{try_number} ?query:region_id",
@@ -946,13 +1047,17 @@
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/logs/{try_number} <400",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/logs/{try_number} <409",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/externalLogUrl/{try_number} ?query:region_id",
@@ -970,7 +1075,9 @@
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/externalLogUrl/{try_number} <409",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/hitlDetails ?query:region_id",
@@ -989,13 +1096,17 @@
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/hitlDetails <400",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/hitlDetails <409",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/hitlDetails ?query:region_id",
@@ -1013,7 +1124,9 @@
    "coordinate": "PATCH /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/hitlDetails <400",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/hitlDetails/tries/{try_number} ?query:region_id",
@@ -1031,13 +1144,17 @@
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/hitlDetails/tries/{try_number} <400",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/{map_index}/hitlDetails/tries/{try_number} <409",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/hitlDetails ?query:region_id",
@@ -1061,7 +1178,9 @@
    "coordinate": "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/hitlDetails <400",
    "op": "added",
    "rule": "R6",
-   "label": "non-breaking"
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Only task loops, which are new in 3.4.0, and the new region parameters get this answer. A request that was valid before is answered as before."
   },
   {
    "coordinate": "GET /api/v2/auth/logout#security",
@@ -1152,6 +1271,20 @@
    "op": "added",
    "rule": "R4",
    "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DagWarningType@response/enum/duplicate dag id",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "DagWarningType@response/enum/task group cycle",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review",
    "checked": true
   },
   {
@@ -1708,16 +1841,18 @@
    "checked": true
   },
   {
-   "coordinate": "MaterializeAssetBody@unused/properties/bundle_version",
+   "coordinate": "MaterializeAssetBody@request/properties/bundle_version",
    "op": "added",
-   "rule": "R3",
-   "label": "non-breaking"
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
   },
   {
-   "coordinate": "MaterializeAssetBody@unused/properties/drain_dag",
+   "coordinate": "MaterializeAssetBody@request/properties/drain_dag",
    "op": "added",
-   "rule": "R3",
-   "label": "non-breaking"
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
   }
  ],
  "ids": {
@@ -1928,11 +2063,6 @@
   "vc2_177c846d4bad1d005a1e8d4c6d99a2324c56c1c325edcb9fbf4ceeb1e26fec36": {
    "covers": [
     "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/tries ?query:region_index"
-   ]
-  },
-  "vc2_17dfa6433e1cd4a7ee6fc74c3cf582ccd7c2c7334ab1522c128ed68ef7d39324": {
-   "covers": [
-    "MaterializeAssetBody@unused/properties/bundle_version"
    ]
   },
   "vc2_17dfeec2c3c178838ea7b92e5fb6c285d02a6dbae765f28e457545b22d75700c": {
@@ -3116,11 +3246,6 @@
   "vc2_8adeaac4477aa9a3da556a70df0faed51d4a620318fd48fc8f74e8459fca4561": {
    "covers": [
     "TaskInstanceResponse@response/properties/loop_iteration"
-   ]
-  },
-  "vc2_8bbf0975ba81a72513e17c1cf4cf0b611cd04f76f6fab4fbb161de7012e1b3c7": {
-   "covers": [
-    "MaterializeAssetBody@unused/properties/drain_dag"
    ]
   },
   "vc2_8be070094617efa0a511a8a151daaf69db19d38ce6e4ffaa45746908cbbecb89": {

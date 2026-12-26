@@ -62,7 +62,7 @@
   },
   "R16": {
    "label": "breaking",
-   "text": "Memos operation of the old hand-written API, absent from the new document. The v0.22.0 release notes list the API v1 change as breaking."
+   "text": "Memos operation of the old hand-written API v1 that 0.22.0 no longer serves. The release notes list the API v1 change as breaking."
   },
   "R17": {
    "label": "needs-review",

@@ -544,6 +544,24 @@
    "op": "added",
    "rule": "R5",
    "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /v1/payment_links/{payment_link} >body[application/x-www-form-urlencoded]#encoding:optional_items",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "Says how to encode a property that is itself new, so no old request contains it."
+  },
+  {
+   "coordinate": "POST /v1/terminal/configurations >body[application/x-www-form-urlencoded]#encoding:cellular",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "Says how to encode a property that is itself new, so no old request contains it."
+  },
+  {
+   "coordinate": "POST /v1/terminal/configurations/{configuration} >body[application/x-www-form-urlencoded]#encoding:cellular",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "Says how to encode a property that is itself new, so no old request contains it."
   }
  ],
  "ids": {

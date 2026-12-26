@@ -1,0 +1,63 @@
+{
+ "pair": "gitea-1.27.2-1.27.3",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "PUT /repos/{owner}/{repo}/teams/{team} <403",
+   "op": "added",
+   "label": "breaking",
+   "reason": "A member of an admin team could change a repository's teams. Unless the organisation allows it, that now takes an organisation owner, and everyone else gets 403.",
+   "face_value": "non-breaking",
+   "tags": [
+    "behaviour-change"
+   ],
+   "link": "https://github.com/go-gitea/gitea/blob/v1.27.3/routers/api/v1/repo/teams.go"
+  },
+  {
+   "coordinate": "DELETE /repos/{owner}/{repo}/teams/{team} <403",
+   "op": "added",
+   "label": "breaking",
+   "reason": "A member of an admin team could change a repository's teams. Unless the organisation allows it, that now takes an organisation owner, and everyone else gets 403.",
+   "face_value": "non-breaking",
+   "tags": [
+    "behaviour-change"
+   ],
+   "link": "https://github.com/go-gitea/gitea/blob/v1.27.3/routers/api/v1/repo/teams.go"
+  },
+  {
+   "coordinate": "User@response/properties/login_name/default",
+   "op": "removed",
+   "label": "non-breaking",
+   "reason": "A default in a response tells a client nothing it could rely on."
+  },
+  {
+   "coordinate": "CreateUserOption@request/properties/login_name/default",
+   "op": "removed",
+   "label": "non-breaking",
+   "reason": "The default was the word \"empty\", a leftover of a source comment. The server treats a missing value as before.",
+   "face_value": "needs-review",
+   "tags": [
+    "spec-correction"
+   ],
+   "link": "https://github.com/go-gitea/gitea/blob/v1.27.3/modules/structs/admin_user.go"
+  },
+  {
+   "coordinate": "EditUserOption@request/properties/login_name/default",
+   "op": "removed",
+   "label": "non-breaking",
+   "reason": "The default was the word \"empty\", a leftover of a source comment, on a property that was required. No old request left it out.",
+   "face_value": "needs-review",
+   "tags": [
+    "spec-correction"
+   ],
+   "link": "https://github.com/go-gitea/gitea/blob/v1.27.3/modules/structs/admin_user.go"
+  },
+  {
+   "coordinate": "EditUserOption@request/required/login_name",
+   "op": "removed",
+   "label": "non-breaking",
+   "reason": "The property was required and is now optional. Every old request stays valid."
+  }
+ ],
+ "ids": {}
+}
