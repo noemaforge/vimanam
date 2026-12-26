@@ -1,0 +1,16 @@
+[
+{"change": {"after": ["b"], "may_overlap": true, "op": "added"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/i/oneOf/0/enum", "severity": "breaking", "use": "POST /x body"},
+{"change": {"after": ["b"], "may_overlap": true, "op": "added"}, "dir": "request", "neg": false, "owner": {"new": "U", "old": "U"}, "ptr": "/enum", "severity": "breaking", "use": "POST /x body"},
+{"change": {"after": ["b"], "may_overlap": true, "op": "added"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/i/oneOf/0/enum", "severity": "review", "use": "POST /x response:200"},
+{"change": {"after": ["b"], "may_overlap": true, "op": "added"}, "dir": "response", "neg": false, "owner": {"new": "U", "old": "U"}, "ptr": "/enum", "severity": "review", "use": "POST /x response:200"},
+{"change": {"before": true, "may_overlap": true, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/i/oneOf/0/nullable", "severity": "breaking", "use": "POST /x body"},
+{"change": {"before": true, "may_overlap": true, "op": "removed"}, "dir": "request", "neg": false, "owner": {"new": "U", "old": "U"}, "ptr": "/nullable", "severity": "breaking", "use": "POST /x body"},
+{"change": {"before": true, "may_overlap": true, "op": "removed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/i/oneOf/0/nullable", "severity": "review", "use": "POST /x response:200"},
+{"change": {"before": true, "may_overlap": true, "op": "removed"}, "dir": "response", "neg": false, "owner": {"new": "U", "old": "U"}, "ptr": "/nullable", "severity": "review", "use": "POST /x response:200"},
+{"change": {"before": true, "op": "removed"}, "dir": "request", "neg": false, "owner": {"new": "U", "old": "U"}, "ptr": "/nullable", "severity": "breaking", "use": "POST /x body"},
+{"change": {"before": true, "op": "removed"}, "dir": "response", "neg": false, "owner": {"new": "U", "old": "U"}, "ptr": "/nullable", "severity": "non_breaking", "use": "POST /x response:200"},
+{"change": {"before": {}, "may_overlap": true, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/i/oneOf/0/oneOf/1", "severity": "breaking", "use": "POST /x body"},
+{"change": {"before": {}, "may_overlap": true, "op": "removed"}, "dir": "request", "neg": false, "owner": {"new": "U", "old": "U"}, "ptr": "/oneOf/1", "severity": "breaking", "use": "POST /x body"},
+{"change": {"before": {}, "may_overlap": true, "op": "removed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/i/oneOf/0/oneOf/1", "severity": "review", "use": "POST /x response:200"},
+{"change": {"before": {}, "may_overlap": true, "op": "removed"}, "dir": "response", "neg": false, "owner": {"new": "U", "old": "U"}, "ptr": "/oneOf/1", "severity": "review", "use": "POST /x response:200"}
+]

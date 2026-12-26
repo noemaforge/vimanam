@@ -1,0 +1,429 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "t",
+  "version": "1"
+ },
+ "paths": {
+  "/x": {
+   "post": {
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "p0": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "if": {
+             "required": [
+              "a"
+             ]
+            },
+            "then": {
+             "properties": {
+              "b": {
+               "type": "string"
+              }
+             }
+            }
+           }
+          ]
+         },
+         "p1": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "dependentSchemas": {
+             "a": {
+              "$ref": "#/components/schemas/Named"
+             }
+            }
+           }
+          ]
+         },
+         "p2": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "$ref": "#/components/schemas/Named"
+           }
+          ]
+         },
+         "p3": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "$dynamicRef": "#n"
+           }
+          ]
+         },
+         "p4": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "unknown": 1
+           }
+          ]
+         },
+         "p5": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "$ref": "#/components/schemas/Gone"
+           }
+          ]
+         },
+         "p6": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "minProperties": 1
+           }
+          ]
+         },
+         "p7": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "$ref": "#/components/schemas/List"
+           }
+          ]
+         },
+         "p8": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "contains": {
+             "type": "string"
+            }
+           }
+          ]
+         },
+         "p9": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "items": false
+           }
+          ]
+         },
+         "p10": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "items": {
+             "type": "string"
+            }
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "p0": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "if": {
+              "required": [
+               "a"
+              ]
+             },
+             "then": {
+              "properties": {
+               "b": {
+                "type": "string"
+               }
+              }
+             }
+            }
+           ]
+          },
+          "p1": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "dependentSchemas": {
+              "a": {
+               "$ref": "#/components/schemas/Named"
+              }
+             }
+            }
+           ]
+          },
+          "p2": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "$ref": "#/components/schemas/Named"
+            }
+           ]
+          },
+          "p3": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "$dynamicRef": "#n"
+            }
+           ]
+          },
+          "p4": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "unknown": 1
+            }
+           ]
+          },
+          "p5": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "$ref": "#/components/schemas/Gone"
+            }
+           ]
+          },
+          "p6": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "minProperties": 1
+            }
+           ]
+          },
+          "p7": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "$ref": "#/components/schemas/List"
+            }
+           ]
+          },
+          "p8": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "contains": {
+              "type": "string"
+             }
+            }
+           ]
+          },
+          "p9": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "items": false
+            }
+           ]
+          },
+          "p10": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "items": {
+              "type": "string"
+             }
+            }
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Null": {
+    "type": "null"
+   },
+   "Nullable": {
+    "type": "integer",
+    "nullable": true
+   },
+   "Chain": {
+    "$ref": "#/components/schemas/Null"
+   },
+   "Union": {
+    "anyOf": [
+     {
+      "type": "integer"
+     },
+     {
+      "$ref": "#/components/schemas/Chain"
+     }
+    ]
+   },
+   "Loop": {
+    "$ref": "#/components/schemas/Loop"
+   },
+   "Any": {},
+   "AnyChain": {
+    "$ref": "#/components/schemas/Any"
+   },
+   "Named": {
+    "properties": {
+     "b": {
+      "type": "string"
+     }
+    }
+   },
+   "List": {
+    "prefixItems": [
+     {
+      "type": "string"
+     }
+    ]
+   }
+  }
+ }
+}

@@ -60,7 +60,7 @@ rust = [
   "src/diff/value.rs#class_verdicts",
   "src/diff/value.rs#class_verdicts_for_pair",
   "src/contract/openapi/facts.rs#compare_aligned",
-  "src/contract/openapi/facts.rs#wrote_bool_at",
+  "src/contract/openapi/facts.rs#WrittenBools",
   "src/contract/openapi/facts.rs#restore_written_bool",
   "src/contract/openapi/pointers.rs#is_schema_keyword_pointer",
   "src/contract/openapi/pointers.rs#advance_node",
@@ -290,6 +290,9 @@ read_against = "d8f939bdb908"
 read_digest = "v1:sha256:1ce03c4b88ea175194368847357ae5ab402356abb014203bc6cdb63a411fd8ca"
 rust = [
   "src/diff/align.rs",
+  "src/diff/align/says.rs",
+  "src/models/ir.rs#Unevaluated",
+  "src/models/ir.rs#SourceText",
   "src/diff/severity.rs#set_rows",
 ]
 

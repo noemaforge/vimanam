@@ -106,17 +106,17 @@ to pointers through `locate` and `under_not`; nothing uses `native_decide`.
 
 ## What is proved
 
-**436 theorems, and they are not one kind of guarantee.** A reader deciding
+**440 theorems, and they are not one kind of guarantee.** A reader deciding
 whether the model covers their concern needs to know which is which, so the
 count is always split:
 
 | Kind | Count | What it is |
 | --- | --- | --- |
-| Specification theorems | 173 | A property stated from *outside* the code: the direction guarantees over `effect` and `boolSchemaEffect` (requests are contravariant, responses covariant, no narrowing silently accepted), `EnumReport`'s reporting of an `enum` keyword, the protobuf wire and source hazards, the removal overlay, the pointer analogue of `component_matches_inline`, what a security requirement lets in (`Security.lean`), what a set of types and a composition accept (`Alignment.lean`), that the pairing of members compares none twice (`RefDiffAlignProofs.lean`), and the inlining limit of the `$ref` model (sound, exact below the limit, bounded). These can be false, and that is the point: they are written from JSON Schema or protobuf semantics, not from the table. |
-| Table pins | 26 | A `decide`-proved restatement of a row of a rule table: `removal_breaking_addition_not`, `parameter_schema_is_request`, `parameter_required_like_schema_required`, `operation_id`, the four media-type rows and their swap, `named_type_issue204`, `doc_rows`, `security_rows`, `name_rows`, and six examples of the rows for types and members in `Alignment.lean`. A pin fails when the row moves, which is worth having, but it cannot disagree with the table, because it *is* the table. |
+| Specification theorems | 174 | A property stated from *outside* the code: the direction guarantees over `effect` and `boolSchemaEffect` (requests are contravariant, responses covariant, no narrowing silently accepted), `EnumReport`'s reporting of an `enum` keyword, the protobuf wire and source hazards, the removal overlay, the pointer analogue of `component_matches_inline`, what a security requirement lets in (`Security.lean`), what a set of types and a composition accept (`Alignment.lean`), that the pairing of members compares none twice (`RefDiffAlignProofs.lean`), and the inlining limit of the `$ref` model (sound, exact below the limit, bounded). These can be false, and that is the point: they are written from JSON Schema or protobuf semantics, not from the table. |
+| Table pins | 29 | A `decide`-proved restatement of a row of a rule table: `removal_breaking_addition_not`, `parameter_schema_is_request`, `parameter_required_like_schema_required`, `operation_id`, the four media-type rows and their swap, `named_type_issue204`, `doc_rows`, `security_rows`, `name_rows`, and nine rows for types and members in `Alignment.lean`. A pin fails when the row moves, which is worth having, but it cannot disagree with the table, because it *is* the table. |
 | Findings | 11 | `History.lean`: statements about a superseded table that the current one violates (#169, #175, #184), and the two in `NullBranch.lean` (#266: `migration_was_breaking`, and `firstRule_unsound`, the rule as first written for that fix). They are the evidence that the guarantees above are not vacuous. |
 | Proof lemmas | 226 | The machinery: membership over the finite tables (`forall_of_check`, `forall_of_check_at`), the pointer-grammar append lemmas, the class-table facts the direction theorems split on, the protobuf fragment's well-formedness, the choice behind `assignable`, and the induction behind the inlining certificate. |
-| **Total** | **436** | |
+| **Total** | **440** | |
 
 `Direction.lean`, over the table in `Severity.lean` (`diff::severity`, `request_schema_severity`,
 `response_schema_severity`, `locate`, `under_not`, `schema_position`):
@@ -252,8 +252,11 @@ values, so these say what the rows rest on, not what the Rust finds in a schema:
 | `overlap_not_nonBreaking` | Where members may overlap and that matters, no verdict is Non-breaking. |
 | `overlap_never_milder` | Overlap never turns Breaking into something milder. |
 | `overlap_recorded_when_it_matters` | Where the Rust leaves `may_overlap` out of the record the verdict is the same with it. |
-| `requestRule_narrows_evidence`, `responseRule_widens_evidence` | No evidence makes a narrowing Non-breaking for a request, or a widening for a response. |
+| `requestRule_narrows_evidence`, `responseRule_widens_evidence` | No evidence makes a narrowing Non-breaking for a request, or a widening for a response, but that a member of an `allOf` accepts everything after all. |
 | `null_member_added`, `null_member_removed`, `member_removed` | A `null` that is newly returned, or may no longer be sent, is Breaking, unless the other side accepts it too (Review). |
+| `null_accepting_member_added` | It is Breaking however the added member comes to accept `null` (`acceptsNull`). |
+| `unevaluated_member`, `unevaluated_removed_may_narrow` | A member of an `allOf` that an `unevaluated*` keyword may read is never Non-breaking to remove from a request or to add to a response; the witness is why. |
+| `asserting_nothing` | A member of an `allOf` that refers to a schema that accepts everything is rated like one that says so itself. |
 
 `RefDiffAlignProofs.lean`, over the pairing of `RefDiffAlign.lean`:
 

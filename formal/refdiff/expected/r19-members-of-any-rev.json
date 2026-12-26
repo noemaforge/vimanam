@@ -1,0 +1,10 @@
+[
+{"change": {"asserts_nothing": true, "before": {"$ref": "#/components/schemas/Any"}, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/p0/allOf/1", "severity": "non_breaking", "use": "POST /x body"},
+{"change": {"asserts_nothing": true, "before": {"$ref": "#/components/schemas/Any"}, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/p2/allOf/1", "severity": "non_breaking", "use": "POST /x body"},
+{"change": {"asserts_nothing": true, "before": {"$ref": "#/components/schemas/Any"}, "op": "removed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/p0/allOf/1", "severity": "non_breaking", "use": "POST /x response:200"},
+{"change": {"asserts_nothing": true, "before": {"$ref": "#/components/schemas/Any"}, "op": "removed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/p2/allOf/1", "severity": "non_breaking", "use": "POST /x response:200"},
+{"change": {"asserts_nothing": true, "before": {"$ref": "#/components/schemas/AnyChain"}, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/p1/allOf/1", "severity": "non_breaking", "use": "POST /x body"},
+{"change": {"asserts_nothing": true, "before": {"$ref": "#/components/schemas/AnyChain"}, "op": "removed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/p1/allOf/1", "severity": "non_breaking", "use": "POST /x response:200"},
+{"change": {"before": {"$ref": "#/components/schemas/Any", "minLength": 1}, "declares_properties": true, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/p3/allOf/1", "severity": "review", "use": "POST /x body"},
+{"change": {"before": {"$ref": "#/components/schemas/Any", "minLength": 1}, "declares_properties": true, "op": "removed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/p3/allOf/1", "severity": "breaking", "use": "POST /x response:200"}
+]

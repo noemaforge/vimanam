@@ -5,8 +5,8 @@
 says nothing about the one after it. This is the reference model of
 `src/diff/align.rs`: which member of the old list is compared with which member
 of the new one (`pairs`), when a schema is compared with one member of a union
-(`collapse`), and which members of a `oneOf` can be shown not to overlap
-(`isolated`).
+(`collapse`), which members of a `oneOf` can be shown not to overlap
+(`isolated`), and what a member without a partner says (`src/diff/align/says.rs`).
 
 Both sides are rewritten rather than compared here: an **aligned list** is an
 object whose keys say what each member is (`Member.key`), the same key on both
