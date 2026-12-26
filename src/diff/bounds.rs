@@ -486,7 +486,7 @@ impl Context {
 }
 
 /// The values a side writes for the keywords of a range, inclusive one first.
-fn pair<'v>(schema: &'v Map<String, Value>, end: End) -> [Option<&'v Value>; 2] {
+fn pair(schema: &Map<String, Value>, end: End) -> [Option<&Value>; 2] {
     let first = end.keywords().start;
     [first, first + 1].map(|index| schema.get(KEYWORDS[index]))
 }

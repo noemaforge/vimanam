@@ -288,8 +288,7 @@ rust = [
 # (#284).
 [[model]]
 lean = "formal/VimanamProofs/Bounds.lean"
-read_against = "4a2ef524dbe9"
-read_digest = "v1:sha256:ec8da95fca311540a030ca16d87f8b5f8dcd128199794c710ad31f95d0c9bb18"
+read_digest = "v1:sha256:9f08297920d2030795084bca784fad2c204d9151e9b49d1c74ade1fae3f65733"
 rust = [
   "src/diff/bounds.rs",
   "src/diff/severity.rs#bound_move",
@@ -298,8 +297,7 @@ rust = [
 # The bounds of two schema objects in the walk, and what an overlay leaves of them.
 [[model]]
 lean = "formal/VimanamProofs/RefDiffBounds.lean"
-read_against = "4a2ef524dbe9"
-read_digest = "v1:sha256:a06765b39337b3d3502abef39a377d7808ad5eb7d30d8115c3371c82dea2c79a"
+read_digest = "v1:sha256:0f37487c916a7c635fbdb9cba170d564705860a0baaf7be10da3275f574f7a57"
 rust = [
   "src/diff/bounds.rs",
   "src/diff/value.rs#admitted_values",
