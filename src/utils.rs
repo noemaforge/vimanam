@@ -1,4 +1,5 @@
-use indexmap::IndexMap;
+use std::borrow::Cow;
+
 use serde_json::Value;
 
 use crate::models::{
@@ -589,49 +590,30 @@ pub(crate) fn extract_servers(spec: &OpenApiSpec) -> Vec<String> {
     servers
 }
 
-/// Extracts security schemes from the OpenAPI spec.
-///
-/// Returns an [`IndexMap`] so the `## Authentication` section is emitted in a
-/// stable order, preserving the output-determinism invariant.
-pub(crate) fn extract_security_schemes(spec: &OpenApiSpec) -> IndexMap<String, String> {
-    let mut schemes = IndexMap::new();
+/// Whether a field of a security scheme says nothing about what a caller sends,
+/// in any definition.
+pub(crate) fn is_note(field: &str) -> bool {
+    field.starts_with("x-") || matches!(field, "description" | "scopes")
+}
 
-    // OpenAPI 3.0+: components.securitySchemes
-    if let Some(components) = &spec.components
-        && let Some(security_schemes) = &components.security_schemes
-    {
-        for (name, scheme) in security_schemes {
-            let desc = format!(
-                "{} ({})",
-                scheme.description.as_deref().unwrap_or(""),
-                scheme.security_type
-            );
-            schemes.insert(name.clone(), desc);
+/// The text of a scalar. YAML reads an unquoted `name: 1` as a number, which
+/// still means the text that is written.
+pub(crate) fn scalar_text(value: &serde_json::Value) -> Option<Cow<'_, str>> {
+    match value {
+        serde_json::Value::String(text) => Some(Cow::Borrowed(text)),
+        serde_json::Value::Number(_) | serde_json::Value::Bool(_) => {
+            Some(Cow::Owned(value.to_string()))
         }
+        _ => None,
     }
+}
 
-    // OpenAPI 2.0: securityDefinitions
-    if let Some(security_defs) = spec.extensions.get("securityDefinitions")
-        && let Some(defs_map) = security_defs.as_object()
-    {
-        for (name, def) in defs_map {
-            if let Some(def_obj) = def.as_object() {
-                let type_str = def_obj
-                    .get("type")
-                    .and_then(|t| t.as_str())
-                    .unwrap_or("unknown");
-
-                let desc = def_obj
-                    .get("description")
-                    .and_then(|d| d.as_str())
-                    .unwrap_or("");
-
-                schemes.insert(name.clone(), format!("{} ({})", desc, type_str));
-            }
-        }
+/// `text`, cut after `max_chars` characters.
+pub(crate) fn cut(text: &str, max_chars: usize) -> Cow<'_, str> {
+    match text.char_indices().nth(max_chars) {
+        Some((end, _)) => Cow::Owned(format!("{}…", &text[..end])),
+        None => Cow::Borrowed(text),
     }
-
-    schemes
 }
 
 /// Cleans a string for use as an ID or anchor in Markdown.
@@ -726,6 +708,8 @@ mod tests {
             endpoints: Vec::new(),
             servers: Vec::new(),
             security_schemes: IndexMap::new(),
+            security_definitions: IndexMap::new(),
+            security: None,
             schemas: schemas
                 .iter()
                 .map(|(name, value)| {

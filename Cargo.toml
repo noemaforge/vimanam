@@ -26,6 +26,11 @@ path = "tests/cli/main.rs"
 required-features = ["cli"]
 
 [[test]]
+name = "security_growth"
+path = "tests/security_growth.rs"
+required-features = ["cli"]
+
+[[test]]
 name = "split"
 path = "tests/split.rs"
 required-features = ["cli"]
@@ -113,7 +118,8 @@ clap_mangen = { version = "0.3", optional = true }
 toml = { version = "1.2", default-features = false, features = ["parse", "serde", "std"], optional = true }
 
 # JSON parsing
-serde = { version = "1.0", features = ["derive"] }
+# rc: records of thousands of operations share one `details` value.
+serde = { version = "1.0", features = ["derive", "rc"] }
 # preserve_order keeps serde_json::Value object keys in spec order, so the
 # OpenAPI 2.0 `securityDefinitions` (read via the extensions map) and `$ref`
 # resolution preserve declaration order rather than sorting alphabetically.

@@ -49,6 +49,8 @@ mod parser;
 mod report;
 #[cfg_attr(not(feature = "openapi"), allow(dead_code))]
 mod resolve;
+#[cfg(feature = "openapi")]
+mod security_schemes;
 pub mod selection;
 #[cfg(feature = "cli")]
 mod stats;
@@ -64,8 +66,9 @@ pub mod cli;
 pub use models::{
     AdditionalProperties, ApiDocumentation, DetailLevel, DocConfig, Encoding, Endpoint, Example,
     GroupBy, Header, License, MediaType, OperationRef, OperationSelector, OperationSurface,
-    Parameter, Response, Schema, Schema31, Schema31Field, Service, SortMethod, SourceText,
-    TokenEstimator, UnparsedSchema,
+    Parameter, Response, Schema, Schema31, Schema31Field, SchemeReference, SecurityDefinition,
+    SecurityRequirement, Service, SortMethod, SourceText, TokenEstimator, UnparsedSchema,
+    UnresolvedReason, UnresolvedReference,
 };
 #[cfg(feature = "openapi")]
 pub use parser::{parse_openapi, parse_openapi_bytes};

@@ -513,7 +513,7 @@
     "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/hitlDetails ?query:region_index": ["non-breaking", "non-breaking"],
     "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/hitlDetails ?query:teams": ["non-breaking", "non-breaking"],
     "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/hitlDetails <400": ["non-breaking", "non-breaking"],
-    "GET /api/v2/auth/logout#security": ["non-breaking", "not reported"],
+    "GET /api/v2/auth/logout#security": ["non-breaking", "breaking"],
     "CreateAssetEventsBody@request/properties/partition_key/anyOf/0/maxLength": ["non-breaking", "needs-review"],
     "CreateAssetEventsBody@request/properties/partition_key/anyOf/0/pattern": ["breaking", "needs-review"],
     "AssetEventResponse@response/properties/source_task_instance_id": ["non-breaking", "non-breaking"],

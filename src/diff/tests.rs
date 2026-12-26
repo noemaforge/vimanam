@@ -1641,8 +1641,8 @@ mod component_tests {
 
 /// `severity_on(Path, c)` is today's `severity` arm for arm (#167), so no
 /// existing change's verdict moves; a webhook is the only surface that differs,
-/// and only for the three schema tables and the two parameter requiredness
-/// rows.
+/// and only for the three schema tables, the two parameter requiredness rows
+/// and the security rows.
 #[test]
 fn severity_on_path_is_severity_for_every_kind() {
     use super::test_support::{added, change, removed};
@@ -1717,6 +1717,10 @@ fn severity_on_path_is_severity_for_every_kind() {
             new: Some("op".into()),
         },
         ChangeKind::DeprecatedChanged { now: true },
+        ChangeKind::SecurityChanged {
+            change: SecurityChange::rated(Acceptance::Refused, Acceptance::Accepted),
+            inherited: false,
+        },
         ChangeKind::ComponentSchemaChanged {
             component: ComponentRef {
                 old: "P".into(),
@@ -1737,7 +1741,7 @@ fn severity_on_path_is_severity_for_every_kind() {
             "{kind:?}"
         );
         // A webhook differs exactly where the surface says so: the two
-        // requiredness rows and the three schema tables.
+        // requiredness rows, the three schema tables and the security rows.
         let webhook = crate::diff::severity::severity_on(OperationSurface::Webhook, &change);
         let differs = matches!(
             kind,
@@ -1746,6 +1750,7 @@ fn severity_on_path_is_severity_for_every_kind() {
                 | ChangeKind::ParameterSchemaChanged { .. }
                 | ChangeKind::RequestSchemaChanged { .. }
                 | ChangeKind::ResponseSchemaChanged { .. }
+                | ChangeKind::SecurityChanged { .. }
         );
         assert_eq!(
             webhook != crate::diff::severity(&change),

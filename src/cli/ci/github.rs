@@ -22,7 +22,7 @@ pub(super) fn write<W: Write>(
     };
     let file = Some(report.spec.path.as_str());
     for finding in at(Level::Error) {
-        command(writer, "error", file, &finding.title, &finding.text)?;
+        command(writer, "error", file, &finding.title, &finding.text())?;
     }
     let (accept, input): (Vec<_>, Vec<_>) = report.warnings.iter().partition(|w| is_accept(w));
     for warning in input {
@@ -31,7 +31,7 @@ pub(super) fn write<W: Write>(
         command(writer, "warning", file, "Input warning", &warning.message)?;
     }
     for finding in at(Level::Warning) {
-        command(writer, "warning", file, &finding.title, &finding.text)?;
+        command(writer, "warning", file, &finding.title, &finding.text())?;
     }
     for warning in accept {
         let title = "Accept file warning";
@@ -39,7 +39,7 @@ pub(super) fn write<W: Write>(
     }
     for finding in at(Level::Note) {
         if finding.change.accepted && finding.change.severity != Severity::NonBreaking {
-            command(writer, "notice", file, &finding.title, &finding.text)?;
+            command(writer, "notice", file, &finding.title, &finding.text())?;
         }
     }
     summary(writer, findings)

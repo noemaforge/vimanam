@@ -10,13 +10,14 @@ mod schema;
 mod source_node;
 mod spec;
 
-#[cfg(feature = "openapi")]
-pub(crate) use ir::SourceSyntax;
 pub use ir::{
     ApiDocumentation, DetailLevel, DocConfig, Endpoint, GroupBy, OperationRef, OperationSelector,
-    OperationSurface, Service, SortMethod, SourceText, TokenEstimator, UnparsedSchema,
+    OperationSurface, SchemeReference, SecurityDefinition, SecurityRequirement, Service,
+    SortMethod, SourceText, TokenEstimator, UnparsedSchema, UnresolvedReason, UnresolvedReference,
 };
 pub(crate) use ir::{GRAPHQL_OPERATION_METHODS, SplitMode, is_proto_source};
+#[cfg(feature = "openapi")]
+pub(crate) use ir::{SourceSyntax, read_source};
 pub(crate) use schema::TYPE_UNION_SEPARATOR;
 pub use schema::{AdditionalProperties, Schema, Schema31, Schema31Field};
 pub(crate) use source_node::SourceNode;

@@ -1,6 +1,11 @@
 //! The spec-version-agnostic intermediate representation the generator reads.
 
+use std::collections::BTreeMap;
+use std::ops::Deref;
+use std::sync::Arc;
+
 use indexmap::{IndexMap, IndexSet};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::schema::Schema;
 use super::spec::{Example, License, Parameter, Response};
@@ -25,6 +30,131 @@ pub enum OperationSurface {
     /// the consumer implements, so its body and parameters behave as a
     /// response and its responses as a request.
     Webhook,
+}
+
+/// A Security Requirement Object: the names of the security schemes a caller
+/// has to satisfy together, each with the scopes (or, since OpenAPI 3.1, the
+/// roles) it needs. Empty when the caller may send nothing.
+///
+/// Sorted by name, one entry each. Specs repeat these small lists on every
+/// operation, and a map would take ten times the memory.
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SecurityRequirement(Vec<(String, Vec<String>)>);
+
+impl Deref for SecurityRequirement {
+    type Target = [(String, Vec<String>)];
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+/// Of entries with one name, the last one counts, as in a JSON object.
+impl FromIterator<(String, Vec<String>)> for SecurityRequirement {
+    fn from_iter<I: IntoIterator<Item = (String, Vec<String>)>>(entries: I) -> Self {
+        SecurityRequirement(
+            BTreeMap::from_iter(entries)
+                .into_iter()
+                .map(|(name, mut scopes)| {
+                    scopes.shrink_to_fit();
+                    (name, scopes)
+                })
+                .collect(),
+        )
+    }
+}
+
+impl Serialize for SecurityRequirement {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_map(self.iter().map(|(name, scopes)| (name, scopes)))
+    }
+}
+
+impl<'de> Deserialize<'de> for SecurityRequirement {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        BTreeMap::deserialize(deserializer).map(Self::from_iter)
+    }
+}
+
+/// A security scheme as the source defines it (an entry of `securitySchemes`
+/// or `securityDefinitions`).
+#[derive(Debug, Clone)]
+pub struct SecurityDefinition {
+    /// The JSON pointer of the entry in the document.
+    pub pointer: String,
+    /// The definition, that of the scheme it leads to for a `$ref` to anything
+    /// in the document. All references to one scheme share it. A
+    /// `$ref` in the place of `flows` or of a flow is replaced by what it names.
+    /// With [`Self::unresolved`], the reference that leads no further is in it.
+    pub definition: Arc<serde_json::Value>,
+    /// The references on the way to the definition, the entry's own one first.
+    pub reference: Option<Arc<SchemeReference>>,
+    /// Why the definition is not known, when it is behind a `$ref` that cannot
+    /// be followed.
+    pub unresolved: Option<Arc<UnresolvedReference>>,
+}
+
+/// A `$ref` on the way from a security scheme to its definition.
+#[derive(Clone)]
+pub struct SchemeReference {
+    /// The fields written beside the `$ref`. They don't change what the scheme
+    /// is (OAS 3.1.1 §4.8.23), but can say whose it is.
+    pub beside: serde_json::Map<String, serde_json::Value>,
+    /// The next reference, which other schemes can lead through too.
+    pub next: Option<Arc<SchemeReference>>,
+}
+
+/// Thousands of references can follow each other, so none of these recurses.
+impl std::fmt::Debug for SchemeReference {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SchemeReference")
+            .field("beside", &self.beside)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Drop for SchemeReference {
+    fn drop(&mut self) {
+        let mut next = self.next.take();
+        while let Some(mut link) = next.and_then(Arc::into_inner) {
+            next = link.next.take();
+        }
+    }
+}
+
+/// A `$ref` that cannot be followed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnresolvedReference {
+    /// The reference as written.
+    pub reference: String,
+    /// Why it cannot be followed.
+    pub reason: UnresolvedReason,
+}
+
+impl UnresolvedReference {
+    #[cfg_attr(not(feature = "openapi"), allow(dead_code))]
+    pub(crate) fn new(reference: &str, reason: UnresolvedReason) -> Arc<Self> {
+        Arc::new(UnresolvedReference {
+            reference: reference.to_string(),
+            reason,
+        })
+    }
+}
+
+/// Why a `$ref` cannot be followed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum UnresolvedReason {
+    /// It names something in another document, which is not read.
+    OtherDocument,
+    /// The document has nothing at that place.
+    Missing,
+    /// It leads back to itself.
+    Circular,
+    /// What it names is not an object, or it stands where OpenAPI has none.
+    NotAScheme,
+    /// What it names is too large to be a security scheme.
+    TooLarge,
 }
 
 /// An operation normalized across OpenAPI versions.
@@ -57,6 +187,10 @@ pub struct Endpoint {
     pub responses: IndexMap<String, Response>,
     /// Whether the operation is marked deprecated.
     pub deprecated: bool,
+    /// The operation's own `security`, whose alternatives replace those of
+    /// [`ApiDocumentation::security`]; an empty list asks for nothing. `None`
+    /// when the operation inherits the document's.
+    pub security: Option<Arc<[SecurityRequirement]>>,
     // True when the operation declared no usable tags and the parser attributed
     // it to the default service. `services` alone can't reveal this: the default
     // is the first declared tag, so an untagged endpoint looks identical to one
@@ -413,21 +547,26 @@ impl SourceText {
     /// only the references of the typed model are known.
     pub(crate) fn read(&self) -> Option<super::SourceNode<'_>> {
         let (text, syntax) = self.0.as_ref()?;
-        let read = match syntax {
-            SourceSyntax::Json => serde_json::from_str(text).map_err(|error| error.to_string()),
-            #[cfg(all(feature = "yaml", feature = "openapi"))]
-            SourceSyntax::Yaml => {
-                serde_saphyr::from_str_with_options(text, crate::utils::yaml_options())
-                    .map_err(|error| error.to_string())
-            }
-            #[cfg(not(all(feature = "yaml", feature = "openapi")))]
-            SourceSyntax::Yaml => Err("the `yaml` feature is disabled".to_owned()),
-        };
-        read.inspect_err(|error| {
-            log::warn!("Cannot re-read the source document to find its references: {error}");
-        })
-        .ok()
+        read_source(text, *syntax)
     }
+}
+
+/// [`SourceText::read`] of `text`.
+pub(crate) fn read_source(text: &str, syntax: SourceSyntax) -> Option<super::SourceNode<'_>> {
+    let read = match syntax {
+        SourceSyntax::Json => serde_json::from_str(text).map_err(|error| error.to_string()),
+        #[cfg(all(feature = "yaml", feature = "openapi"))]
+        SourceSyntax::Yaml => {
+            serde_saphyr::from_str_with_options(text, crate::utils::yaml_options())
+                .map_err(|error| error.to_string())
+        }
+        #[cfg(not(all(feature = "yaml", feature = "openapi")))]
+        SourceSyntax::Yaml => Err("the `yaml` feature is disabled".to_owned()),
+    };
+    read.inspect_err(|error| {
+        log::warn!("Cannot re-read the source document to find its references: {error}");
+    })
+    .ok()
 }
 
 impl std::fmt::Debug for SourceText {
@@ -462,6 +601,11 @@ pub struct ApiDocumentation {
     pub servers: Vec<String>,
     /// Authentication scheme descriptions keyed by name.
     pub security_schemes: IndexMap<String, String>,
+    /// The same schemes as the source defines them. `diff` compares them.
+    pub security_definitions: IndexMap<String, SecurityDefinition>,
+    /// The document's own `security`: the alternatives an operation without
+    /// [`Endpoint::security`] accepts.
+    pub security: Option<Arc<[SecurityRequirement]>>,
     /// Reusable schemas keyed by name in declaration order.
     pub schemas: IndexMap<String, Schema>,
     /// `definitions` entries that do not deserialise as a [`Schema`] (#188),

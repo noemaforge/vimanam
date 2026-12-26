@@ -23,6 +23,7 @@ use crate::{ApiDocumentation, Endpoint};
 use serde_json::{Value, json};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 /// The boolean the document wrote at `pointer`, if it is one: canonicalisation
 /// turns a schema-position `true`/`false` into `{}`/`{"not": {}}` for
@@ -158,6 +159,7 @@ pub(super) fn compare_aligned(
         .collect();
 
     let mut changes = vec![];
+    let mut shared_details = diff::json::SharedDetails::default();
     let mut legacy_fact_map: LegacyFactMap = vec![Vec::new(); legacy.changes.len()];
     let mut use_id_cache: HashMap<&diff::SchemaUse, String> = HashMap::new();
     let mut use_ops: HashMap<String, (String, String)> = HashMap::new();
@@ -216,7 +218,9 @@ pub(super) fn compare_aligned(
             }
             continue;
         }
-        let (record_kind, record_details) = diff::json::json_kind_and_details(&change.kind);
+        let (record_kind, mut details) = shared_details.kind_and_details(&change.kind, |details| {
+            Details::from(Value::Object(Arc::unwrap_or_clone(details.0)))
+        });
         let e = *by_key
             .get(&(
                 change.endpoint.method.as_str(),
@@ -229,7 +233,6 @@ pub(super) fn compare_aligned(
         let mut status = None;
         let mut pointer = String::new();
         let mut resolved = false;
-        let mut details = Value::Object(record_details.0);
         let kind = match &change.kind {
             K::EndpointAdded => ChangeKind::OperationAdded,
             K::EndpointMoved { from, .. } => {
@@ -243,6 +246,7 @@ pub(super) fn compare_aligned(
             K::EndpointRemoved { .. } => ChangeKind::OperationRemoved,
             K::OperationIdChanged { .. } => ChangeKind::OperationRenamed,
             K::DeprecatedChanged { .. } => ChangeKind::DeprecatedChanged,
+            K::SecurityChanged { .. } => ChangeKind::SecurityChanged,
             K::ParameterAdded { name, location, .. }
             | K::ParameterRemoved { name, location }
             | K::ParameterRequiredChanged { name, location, .. }
@@ -402,7 +406,7 @@ pub(super) fn compare_aligned(
                 impacts: vec!["source".into()],
                 native: native(None, &coordinate, None, None, false),
                 native_kind: "surface_changed".into(),
-                details: json!({}),
+                details: json!({}).into(),
                 uses: Vec::new(),
                 same_edit_as: Vec::new(),
                 extensions: None,
@@ -434,7 +438,7 @@ pub(super) fn compare_aligned(
                 impacts: vec!["source".into()],
                 native: native(None, &coordinate, None, None, false),
                 native_kind: "surface_changed".into(),
-                details: json!({}),
+                details: json!({}).into(),
                 uses: Vec::new(),
                 same_edit_as: Vec::new(),
                 extensions: None,
@@ -560,7 +564,7 @@ pub(super) fn compare_aligned(
                         false,
                     ),
                     native_kind: "surface_changed".into(),
-                    details,
+                    details: details.into(),
                     uses: Vec::new(),
                     same_edit_as,
                     extensions: None,
@@ -600,7 +604,8 @@ pub(super) fn compare_aligned(
                     "structural": "references",
                     "before": before_refs,
                     "after": after_refs
-                }),
+                })
+                .into(),
                 uses: Vec::new(),
                 same_edit_as: Vec::new(),
                 extensions: None,
@@ -624,7 +629,7 @@ pub(super) fn compare_aligned(
                 impacts: vec!["source".into()],
                 native: native(None, &coordinate, None, None, false),
                 native_kind: "surface_changed".into(),
-                details: json!({}),
+                details: json!({}).into(),
                 uses: Vec::new(),
                 same_edit_as: Vec::new(),
                 extensions: None,
@@ -647,7 +652,7 @@ pub(super) fn compare_aligned(
                 impacts: vec!["source".into()],
                 native: native(None, &coordinate, None, None, false),
                 native_kind: "surface_changed".into(),
-                details: json!({}),
+                details: json!({}).into(),
                 uses: Vec::new(),
                 same_edit_as: Vec::new(),
                 extensions: None,
@@ -721,7 +726,8 @@ pub(super) fn compare_aligned(
                         "structural": "services",
                         "before": old_svc_ids,
                         "after": new_svc_ids
-                    }),
+                    })
+                    .into(),
                     uses: Vec::new(),
                     same_edit_as: Vec::new(),
                     extensions: None,
@@ -828,7 +834,8 @@ pub(super) fn compare_aligned(
                             "pointer": stripped,
                             "before": before,
                             "after": after
-                        }),
+                        })
+                        .into(),
                         uses: Vec::new(),
                         same_edit_as: Vec::new(),
                         extensions: None,
@@ -925,7 +932,8 @@ pub(super) fn compare_aligned(
                             "pointer": detail_pointer,
                             "before": before,
                             "after": after
-                        }),
+                        })
+                        .into(),
                         uses: Vec::new(),
                         same_edit_as: Vec::new(),
                         extensions: None,
@@ -996,7 +1004,8 @@ pub(super) fn compare_aligned(
                         "pointer": value.pointer,
                         "before": before,
                         "after": after
-                    }),
+                    })
+                    .into(),
                     uses: Vec::new(),
                     same_edit_as: Vec::new(),
                     extensions: None,
@@ -1293,6 +1302,7 @@ pub(super) fn compare_aligned(
                             after.as_ref().or(before.as_ref()).expect("one side"),
                         );
                         json!({"before":before,"after":after,"confidence":confidence,"evidence_rule":rule})
+                        .into()
                     },
                     uses: Vec::new(),
                     same_edit_as: Vec::new(),

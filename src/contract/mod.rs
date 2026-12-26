@@ -16,6 +16,7 @@ use crate::diff::json::{CanonicalField, canonical_object_sha256_hex};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::sync::Arc;
 
 /// Source contract language (not its document version).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -202,6 +203,8 @@ pub enum ChangeKind {
     EnumValueRemoved,
     /// Deprecation changed.
     DeprecatedChanged,
+    /// What a caller has to send to be authorized changed (OpenAPI).
+    SecurityChanged,
     /// A default changed.
     DefaultChanged,
     /// Pagination shape/controls changed.
@@ -248,6 +251,7 @@ impl ChangeKind {
             ChangeKind::EnumValueAdded => "enum_value_added",
             ChangeKind::EnumValueRemoved => "enum_value_removed",
             ChangeKind::DeprecatedChanged => "deprecated_changed",
+            ChangeKind::SecurityChanged => "security_changed",
             ChangeKind::DefaultChanged => "default_changed",
             ChangeKind::PaginationChanged => "pagination_changed",
             ChangeKind::DescriptionChanged => "description_changed",
@@ -313,6 +317,39 @@ impl ChangeExtensions {
     }
 }
 
+/// The details of a [`Change`]: a JSON value that facts can share, since
+/// thousands of operations can have one change in common. It reads and compares
+/// like the [`Value`]; writing to it copies what is shared.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Details(Arc<Value>);
+
+impl From<Value> for Details {
+    fn from(value: Value) -> Self {
+        Details(Arc::new(value))
+    }
+}
+
+impl std::ops::Deref for Details {
+    type Target = Value;
+
+    fn deref(&self) -> &Value {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for Details {
+    fn deref_mut(&mut self) -> &mut Value {
+        Arc::make_mut(&mut self.0)
+    }
+}
+
+impl PartialEq<Value> for Details {
+    fn eq(&self, other: &Value) -> bool {
+        **self == *other
+    }
+}
+
 /// One neutral fact with its adapter verdict and native explanation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Change {
@@ -330,8 +367,9 @@ pub struct Change {
     pub native: NativeLocation,
     /// Adapter's native change kind.
     pub native_kind: String,
-    /// Lossless adapter-specific change details; absence is explicit.
-    pub details: Value,
+    /// Lossless adapter-specific change details; absence is explicit. Facts
+    /// about operations that share a security change share them.
+    pub details: Details,
     /// Context, not identity: entity IDs of the uses (OpenAPI arguments and
     /// results) that reach a changed shared type, for a fact reported once at
     /// the type rather than once per use. Excluded from the ID, so a new
@@ -773,7 +811,7 @@ fn push(
         impacts,
         native,
         native_kind: "surface_changed".into(),
-        details,
+        details: details.into(),
         uses: Vec::new(),
         same_edit_as: Vec::new(),
         extensions: None,
@@ -1014,6 +1052,7 @@ mod tests {
             ChangeKind::EnumValueAdded,
             ChangeKind::EnumValueRemoved,
             ChangeKind::DeprecatedChanged,
+            ChangeKind::SecurityChanged,
             ChangeKind::DefaultChanged,
             ChangeKind::PaginationChanged,
             ChangeKind::DescriptionChanged,

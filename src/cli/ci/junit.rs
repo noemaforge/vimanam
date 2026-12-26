@@ -23,7 +23,8 @@ struct Case<'a> {
     name: String,
     outcome: Outcome,
     message: String,
-    lines: Vec<&'a str>,
+    /// What to say of each change: written one by one, since many can be long.
+    findings: Vec<&'a Finding<'a>>,
 }
 
 pub(super) fn write<W: Write>(
@@ -54,9 +55,9 @@ pub(super) fn write<W: Write>(
     writeln!(writer, "</testsuites>")
 }
 
-fn cases<'a>(report: &Report<'_>, findings: &'a [Finding<'_>]) -> Vec<Case<'a>> {
+fn cases<'a>(report: &Report<'_>, findings: &'a [Finding<'a>]) -> Vec<Case<'a>> {
     let subjects = Subjects::new(report);
-    let mut groups: IndexMap<Subject, Vec<&'a Finding<'_>>> = IndexMap::new();
+    let mut groups: IndexMap<Subject, Vec<&'a Finding<'a>>> = IndexMap::new();
     for finding in findings {
         let subject = subjects.of(finding.change);
         groups.entry(subject).or_default().push(finding);
@@ -72,7 +73,7 @@ fn cases<'a>(report: &Report<'_>, findings: &'a [Finding<'_>]) -> Vec<Case<'a>> 
             name: "no contract changes".into(),
             outcome: Outcome::Passed,
             message: String::new(),
-            lines: Vec::new(),
+            findings: Vec::new(),
         });
     }
     // GitLab keeps nothing of a suite but its cases, so a warning is one too.
@@ -95,13 +96,13 @@ fn cases<'a>(report: &Report<'_>, findings: &'a [Finding<'_>]) -> Vec<Case<'a>> 
             },
             outcome: Outcome::Skipped,
             message: format!("Warning: {}", inline(&warning.message)),
-            lines: Vec::new(),
+            findings: Vec::new(),
         });
     }
     cases
 }
 
-fn changed_case<'a>(subject: Subject, mut findings: Vec<&'a Finding<'_>>) -> Case<'a> {
+fn changed_case<'a>(subject: Subject, mut findings: Vec<&'a Finding<'a>>) -> Case<'a> {
     let blocks = |f: &Finding<'_>| !f.change.accepted && f.change.severity == Severity::Breaking;
     let total = findings.len();
     let breaking = findings.iter().filter(|f| blocks(f)).count();
@@ -131,7 +132,7 @@ fn changed_case<'a>(subject: Subject, mut findings: Vec<&'a Finding<'_>>) -> Cas
         name: subject.name,
         outcome,
         message,
-        lines: findings.iter().map(|f| f.text.as_str()).collect(),
+        findings,
     }
 }
 
@@ -143,7 +144,7 @@ fn write_case<W: Write>(writer: &mut W, case: &Case<'_>) -> io::Result<()> {
         attribute(&case.name)
     )?;
     let element = match case.outcome {
-        Outcome::Passed if case.lines.is_empty() => return writeln!(writer, "/>"),
+        Outcome::Passed if case.findings.is_empty() => return writeln!(writer, "/>"),
         Outcome::Passed => "system-out",
         Outcome::Failed => "failure",
         Outcome::Skipped => "skipped",
@@ -154,16 +155,12 @@ fn write_case<W: Write>(writer: &mut W, case: &Case<'_>) -> io::Result<()> {
         write!(writer, r#" message="{}""#, attribute(&case.message))?;
     }
     write!(writer, ">")?;
-    let head = (!case.message.is_empty()).then_some(case.message.as_str());
-    for (index, line) in head
-        .into_iter()
-        .chain(case.lines.iter().copied())
-        .enumerate()
-    {
-        if index > 0 {
+    write!(writer, "{}", text(&case.message))?;
+    for (index, finding) in case.findings.iter().enumerate() {
+        if index > 0 || !case.message.is_empty() {
             writeln!(writer)?;
         }
-        write!(writer, "{}", text(line))?;
+        write!(writer, "{}", text(&finding.text()))?;
     }
     writeln!(writer, "</{element}>")?;
     writeln!(writer, "    </testcase>")

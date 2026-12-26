@@ -72,7 +72,9 @@ pub struct JsonDiff {
 pub struct JsonWarning {
     /// What kind of problem: `unparsed_definition` (a `definitions` entry
     /// that is not a valid schema), `duplicate_graphql_member` (an identical
-    /// duplicate GraphQL member dropped with a warning), or `accept_expired`,
+    /// duplicate GraphQL member dropped with a warning),
+    /// `unresolved_security_scheme` (a security scheme whose `$ref` cannot be
+    /// followed, in a requirement that was compared), or `accept_expired`,
     /// `accept_stale`, `accept_scope_mismatch` (an accept-file entry that did
     /// not apply).
     pub code: String,
@@ -323,17 +325,24 @@ pub fn openapi_with_options(
 }
 
 #[cfg(feature = "openapi")]
-fn unparsed_warnings(legacy: &crate::diff::SpecDiff) -> Vec<JsonWarning> {
-    legacy
-        .unparsed_definitions
+fn spec_warnings(legacy: &crate::diff::SpecDiff) -> Vec<JsonWarning> {
+    let side = |old: bool| if old { "old" } else { "new" }.to_string();
+    let unparsed = legacy.unparsed_definitions.iter().map(|entry| JsonWarning {
+        code: "unparsed_definition".into(),
+        spec: side(entry.old),
+        pointer: entry.pointer(),
+        message: entry.to_string(),
+    });
+    let unresolved = legacy
+        .unresolved_security_schemes
         .iter()
         .map(|entry| JsonWarning {
-            code: "unparsed_definition".into(),
-            spec: if entry.old { "old" } else { "new" }.into(),
-            pointer: entry.pointer(),
+            code: "unresolved_security_scheme".into(),
+            spec: side(entry.old),
+            pointer: entry.pointer.clone(),
             message: entry.to_string(),
-        })
-        .collect()
+        });
+    unparsed.chain(unresolved).collect()
 }
 
 /// [`openapi_with`] over an endpoint diff the caller already computed for the
@@ -367,7 +376,7 @@ pub(crate) fn openapi_from(
         new_sha,
         crate::diff::json::json_deltas(deltas),
     );
-    document.warnings = unparsed_warnings(legacy);
+    document.warnings = spec_warnings(legacy);
     Ok(document)
 }
 
@@ -442,7 +451,7 @@ pub(crate) fn openapi_from_without_surfaces_with_legacy_map(
             summary,
             changes,
             deltas: crate::diff::json::json_deltas(deltas),
-            warnings: unparsed_warnings(legacy),
+            warnings: spec_warnings(legacy),
         },
         legacy_fact_map,
     ))

@@ -325,6 +325,9 @@ fn run_diff<W: Write>(
     for entry in &spec_diff.unparsed_definitions {
         notice(&format!("vimanam: warning: {entry}"));
     }
+    for entry in &spec_diff.unresolved_security_schemes {
+        notice(&format!("vimanam: warning: {entry}"));
+    }
     let deltas = if args.report {
         Some(diff::compute_deltas(&old, &new).context("Failed to compute deltas")?)
     } else {
@@ -435,6 +438,7 @@ fn run_diff<W: Write>(
                 warnings: document.warnings(),
                 surfaces: None,
                 uses: ci::openapi_uses(&spec_diff, legacy_map, changes),
+                security: ci::openapi_security(&spec_diff, legacy_map),
                 names: ci::openapi_names(&old, &new, changes),
                 old_sha: &old_sha,
                 new_sha: &new_sha,
@@ -679,6 +683,7 @@ fn write_native_ci<W: Write>(
         warnings: &document.warnings,
         surfaces: Some([&document.new.contract, &document.old.contract]),
         uses: Default::default(),
+        security: Default::default(),
         names: Default::default(),
         old_sha: &document.old.file_sha256,
         new_sha: &document.new.file_sha256,
@@ -1426,6 +1431,7 @@ mod tests {
                 },
             }],
             unparsed_definitions: Vec::new(),
+            unresolved_security_schemes: Vec::new(),
         };
         assert_eq!(
             diff::severity(&spec_diff.changes[0]),
@@ -1450,7 +1456,7 @@ mod tests {
                     resolved: false,
                 },
                 native_kind: "parameter_removed".into(),
-                details: serde_json::json!({}),
+                details: serde_json::json!({}).into(),
                 uses: Vec::new(),
                 same_edit_as: Vec::new(),
                 extensions: None,

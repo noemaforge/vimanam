@@ -3,7 +3,9 @@
 use serde_json::Value;
 
 use crate::diff::value::{Location, class_verdicts, locate, under_not};
-use crate::diff::{Change, ChangeKind, Direction, Severity, ValueChange, ValueChangeKind};
+use crate::diff::{
+    Acceptance, Change, ChangeKind, Direction, Severity, ValueChange, ValueChangeKind,
+};
 use crate::models::OperationSurface;
 
 /// Classifies a change. The rule table:
@@ -28,6 +30,50 @@ use crate::models::OperationSurface;
 /// | `operationId` changed (Some→Some, Some→None) | Breaking |
 /// | `operationId` added (None→Some) | Non-breaking |
 /// | `deprecated` flag changed either way | Non-breaking |
+///
+/// Security (#280), the effective requirement of an operation: its own
+/// `security`, else the document's. A caller meets it through any one
+/// alternative, by sending every scheme and scope of it; `{}`, an empty list
+/// and no `security` at all ask for nothing.
+///
+/// | Change | Severity |
+/// |---|---|
+/// | authentication newly required; `{}` alternative removed | Breaking |
+/// | alternative removed, unless another one asks for no more | Breaking |
+/// | scheme, scope or 3.1 role added to an alternative, unless another one asks for no more | Breaking |
+/// | `security` removed or emptied, alternative added, scheme or scope dropped | Non-breaking |
+/// | alternatives, schemes or scopes reordered or repeated; alternative that asks for more than another one | not reported |
+/// | another scheme in place of one, though its definition is the same | Breaking |
+/// | scheme renamed with another definition (URL, `bearerFormat`, ...), or with one that is not complete | Breaking |
+/// | scheme renamed while another field changed too (`description`, `x-*`, scopes that a flow offers, unknown fields) | Review |
+/// | several schemes with one definition renamed, merged or split at once | Review |
+/// | two schemes required together where a caller has only one that may be either | Breaking |
+/// | scheme with another `type`; API key with another `in` or `name`; HTTP authentication with another `scheme` | Breaking |
+/// | OAuth 2.0 flow removed or replaced by another | Breaking |
+/// | OAuth 2.0 flow added | Non-breaking |
+/// | authorization, device authorization or token URL of a flow changed; refresh URL changed or removed; `openIdConnectUrl` changed | Review |
+/// | refresh URL added | Non-breaking |
+/// | scheme of the same name declared or fully defined on one side only | Review |
+/// | scheme renamed; under one name `description`, `bearerFormat`, `x-*`, a flow's list of scopes or an unknown field changed; Swagger 2 `basic` and flow names written the OpenAPI 3 way | not reported |
+/// | any difference where a side has more than 512 schemes and scopes, unless the other one asks for nothing | Breaking (fails closed) |
+///
+/// A scheme is known by its name. It was renamed when the old name is declared
+/// in the old document only and the new one in the new document only, both
+/// with the same complete definition, down to `description` and extensions,
+/// and no other name on either side fits by the fields that are compared.
+///
+/// These rows apply per alternative and compose: a change that leaves some
+/// caller without an alternative is Breaking whatever else it adds. A URL
+/// change is Review because the request stays the same and the documents do
+/// not say whether tokens from the old URL are still accepted.
+///
+/// A webhook's caller is the API provider, so its rows are read with old and
+/// new swapped: a consumer breaks when the provider may stop sending what it
+/// checks for (authentication dropped, an alternative added), not when the
+/// provider sends more. Where either requirement of a webhook is the
+/// document's, a Breaking row is Review: document-level `security` describes
+/// callers of the API, and nothing says that the provider's own calls follow
+/// it.
 ///
 /// Parameter and request schemas (what the client sends):
 ///
@@ -193,6 +239,13 @@ pub(crate) fn severity_on(surface: OperationSurface, change: &Change) -> Severit
         } => Severity::NonBreaking,
         ChangeKind::OperationIdChanged { .. } => Severity::Breaking,
         ChangeKind::DeprecatedChanged { .. } => Severity::NonBreaking,
+        ChangeKind::SecurityChanged { change, inherited } => match surface {
+            OperationSurface::Path => security_severity(change.old_callers),
+            OperationSurface::Webhook => match security_severity(change.new_callers) {
+                Severity::Breaking if *inherited => Severity::Review,
+                severity => severity,
+            },
+        },
         ChangeKind::ResponseSchemaChanged {
             change,
             fail_closed,
@@ -218,6 +271,15 @@ pub(crate) fn severity_on(surface: OperationSurface, change: &Change) -> Severit
                 (false, Direction::Response) => response_schema_severity(change),
             },
         ),
+    }
+}
+
+/// The security rows for the callers that existed before (#280).
+fn security_severity(callers: Acceptance) -> Severity {
+    match callers {
+        Acceptance::Refused => Severity::Breaking,
+        Acceptance::Unclear => Severity::Review,
+        Acceptance::Accepted => Severity::NonBreaking,
     }
 }
 

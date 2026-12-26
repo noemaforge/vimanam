@@ -444,6 +444,15 @@ inductive Direction
   | response
   deriving DecidableEq, Repr
 
+/-- `diff::Acceptance` (#280): how the callers that met one side's security
+requirement fare with the other side's. `Security.lean` says how the
+comparison finds it. -/
+inductive Acceptance
+  | refused
+  | unclear
+  | accepted
+  deriving DecidableEq, Repr
+
 /-- `diff::ChangeKind`, keeping only what `severity` reads. For
 `ComponentSchemaChanged` that is the direction, the `negated` flag and the
 field-level change, whose pointer is relative to the component (`component`
@@ -468,6 +477,7 @@ inductive Change
   | requestMediaTypeRemoved
   | responseMediaTypeAdded
   | responseMediaTypeRemoved
+  | securityChanged (oldCallers newCallers : Acceptance) (inherited : Bool)
   deriving DecidableEq, Repr
 
 /-- The operation surface a change belongs to (#167): a path operation, or a
@@ -478,6 +488,13 @@ inductive Surface
   | webhook
   deriving DecidableEq, Repr
 
+/-- `security_severity`: the security rows for the callers that existed before
+(#280). -/
+def securitySeverity : Acceptance → Severity
+  | .refused => .breaking
+  | .unclear => .review
+  | .accepted => .nonBreaking
+
 /-- `diff::severity_on`: the rule table for one surface. `severityOn .path` is
 [`severity`] arm for arm, so no existing change's verdict moves.
 
@@ -487,7 +504,11 @@ behave as a **response**, and its `responses` are sent by the consumer, so they
 behave as a **request** — and the two parameter requiredness rows invert with
 them. Every other arm is surface-independent: the structural rows, the
 media-type rows (identical in both columns, so they need no surface) and a
-component change, whose `direction` the component walk has already flipped. -/
+component change, whose `direction` the component walk has already flipped.
+
+The security rows (#280) read the callers of the other side for a webhook,
+whose caller is the provider, and are capped at Review where a webhook inherits
+the document's requirement (`inherited`). -/
 def severityOn (s : Surface) : Change → Severity
   | .parameterSchemaChanged p k =>
     match s with
@@ -525,6 +546,12 @@ def severityOn (s : Surface) : Change → Severity
   | .requestMediaTypeRemoved => .breaking
   | .responseMediaTypeAdded => .nonBreaking
   | .responseMediaTypeRemoved => .breaking
+  | .securityChanged oldCallers newCallers inherited =>
+    match s with
+    | .path => securitySeverity oldCallers
+    | .webhook =>
+      if inherited && securitySeverity newCallers == .breaking then .review
+      else securitySeverity newCallers
 
 /-- `diff::severity`: the table for a path operation. -/
 def severity : Change → Severity := severityOn .path
@@ -539,7 +566,8 @@ verdicts stand. `closed` is set (`diff::FailClosed`) for a change
   expansion budget or the chain cap (#187): compared as written, its
   `$ref` added or removed is never a silent pass.
 The retarget record of a pair is never inside either and is not passed
-through this. -/
+through this. A security requirement past the comparison limit fails closed
+another way: it is `refused` in both directions (`securitySeverity`). -/
 def failClosed (closed : Bool) (s : Severity) : Severity :=
   if closed && s == .review then .breaking else s
 

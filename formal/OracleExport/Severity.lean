@@ -173,6 +173,17 @@ def structural : List Change :=
    .requestMediaTypeAdded, .requestMediaTypeRemoved,
    .responseMediaTypeAdded, .responseMediaTypeRemoved]
 
+/-- Every combination of the security rows' three inputs (#280). -/
+def securityChanges : List Change :=
+  [Acceptance.refused, .unclear, .accepted].flatMap fun o =>
+    [Acceptance.refused, .unclear, .accepted].flatMap fun n =>
+      [false, true].map fun i => .securityChanged o n i
+
+def acceptanceName : Acceptance → String
+  | .refused => "refused"
+  | .unclear => "unclear"
+  | .accepted => "accepted"
+
 def changeJson : Change → Json
   | .endpointAdded => toJson #["endpoint_added"]
   | .endpointRemoved d => toJson #[toJson "endpoint_removed", toJson d]
@@ -189,6 +200,8 @@ def changeJson : Change → Json
   | .requestMediaTypeRemoved => toJson #["request_media_type_removed"]
   | .responseMediaTypeAdded => toJson #["response_media_type_added"]
   | .responseMediaTypeRemoved => toJson #["response_media_type_removed"]
+  | .securityChanged o n i =>
+    toJson #[toJson "security_changed", toJson (acceptanceName o), toJson (acceptanceName n), toJson i]
   | _ => toJson #["schema"]
 
 /-- A change's JSON, with a schema change carrying its pointer and kind. -/
@@ -356,9 +369,9 @@ def vectors : Vectors :=
         { lean := "Severity.responseSeverity", rust := "diff::severity(ResponseSchemaChanged)",
           cases := tableCases responseSeverity pairs },
         { lean := "Severity.severityOn", rust := "diff::severity_on",
-          cases := surfaceCases (schemaChanges fixedPairs ++ structural) },
+          cases := surfaceCases (schemaChanges fixedPairs ++ structural ++ securityChanges) },
         { lean := "Severity.severity", rust := "diff::severity(structural ChangeKind)",
-          cases := structural.map fun c => case (changeJson c) (toJson (sevName (severity c))) },
+          cases := (structural ++ securityChanges).map fun c => case (changeJson c) (toJson (sevName (severity c))) },
         { lean := "Severity.severity", rust := "diff::severity(ComponentSchemaChanged)",
           cases := componentCases (randomPairs.take 100) },
         { lean := "EnumReport.report", rust := "diff::value::diff_values on an enum keyword",

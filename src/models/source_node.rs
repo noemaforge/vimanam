@@ -68,6 +68,29 @@ impl<'a> SourceNode<'a> {
         }
     }
 
+    /// The same tree as a [`Value`]; `None` when it holds more than `budget`
+    /// values, which it is charged for.
+    #[cfg_attr(not(feature = "openapi"), allow(dead_code))]
+    pub(crate) fn to_value(&self, budget: &mut usize) -> Option<Value> {
+        *budget = budget.checked_sub(1)?;
+        Some(match self {
+            SourceNode::Null => Value::Null,
+            SourceNode::Bool(value) => (*value).into(),
+            SourceNode::Number(number) => Value::Number(number.clone()),
+            SourceNode::String(text) => (&**text).into(),
+            SourceNode::Array(items) => items
+                .iter()
+                .map(|item| item.to_value(budget))
+                .collect::<Option<Vec<_>>>()?
+                .into(),
+            SourceNode::Object(object) => object
+                .iter()
+                .map(|(key, value)| Some((key.to_owned(), value.to_value(budget)?)))
+                .collect::<Option<serde_json::Map<_, _>>>()?
+                .into(),
+        })
+    }
+
     /// The member `key` of an object.
     pub(crate) fn get(&self, key: &str) -> Option<&SourceNode<'a>> {
         self.as_object()?.get(key)

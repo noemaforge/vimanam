@@ -26,7 +26,7 @@ impl UnparsedDefinition {
 
 /// `text` as a Markdown code span on one line: control characters escaped
 /// (`\n`, `\u{..}`) and fenced with more backticks than any run inside it.
-fn code_span(text: &str) -> String {
+pub(super) fn code_span(text: &str) -> String {
     let text: String = text
         .chars()
         .map(|c| {

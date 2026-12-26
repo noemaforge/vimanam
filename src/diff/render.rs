@@ -1,15 +1,21 @@
 // ── rendering ───────────────────────────────────────────────────────────────
 
+use std::borrow::Cow;
+use std::collections::HashMap;
 use std::io::Write;
+use std::sync::Arc;
 
 use anyhow::Result;
 use serde_json::Value;
 
 use indexmap::{IndexMap, IndexSet};
 
+use crate::utils::cut;
+
 use super::{
-    Change, ChangeKind, ComponentRef, Deltas, Location, MoveRule, SchemaUse, Severity, SpecDiff,
-    UseLocation, ValueChange, ValueChangeKind, locate, severity,
+    Change, ChangeKind, ComponentRef, Deltas, Location, MoveRule, SchemaUse, SecurityChange,
+    Severity, SpecDiff, UseLocation, ValueChange, ValueChangeKind, describe_security_change,
+    locate, severity,
 };
 
 /// Writes the diff as Markdown: a title, a one-line summary, one table per
@@ -47,6 +53,10 @@ fn write_diff_inner<W: Write>(
     // An invalid `definitions` entry is compared as written (#188); the
     // report says so before anything else.
     for entry in &diff.unparsed_definitions {
+        writeln!(writer, "> **Warning:** {entry}.")?;
+        writeln!(writer)?;
+    }
+    for entry in &diff.unresolved_security_schemes {
         writeln!(writer, "> **Warning:** {entry}.")?;
         writeln!(writer)?;
     }
@@ -99,6 +109,8 @@ fn write_diff_inner<W: Write>(
             (Severity::NonBreaking, "Non-breaking changes"),
             (Severity::Review, "Needs review"),
         ];
+        // Operations that inherit one requirement share its change.
+        let mut security: HashMap<*const SecurityChange, String> = HashMap::new();
         for (level, heading) in sections {
             let rows: Vec<(usize, &Change)> = diff
                 .changes
@@ -122,7 +134,7 @@ fn write_diff_inner<W: Write>(
                     ChangeKind::ComponentSchemaChanged { component, .. } => {
                         format!("component {}", component_name(component))
                     }
-                    _ => format!("`{}`", change.endpoint),
+                    _ => code(&change.endpoint.to_string()),
                 };
                 let label = change_label(&change.kind);
                 let label = if legacy_accepted
@@ -134,13 +146,14 @@ fn write_diff_inner<W: Write>(
                 } else {
                     label.to_string()
                 };
-                writeln!(
-                    writer,
-                    "| {} | {} | {} |",
-                    label,
-                    escape_cell(&subject),
-                    escape_cell(&change_detail(&change.kind)),
-                )?;
+                let detail = || escape_cell(&change_detail(&change.kind));
+                let detail = match &change.kind {
+                    ChangeKind::SecurityChanged { change, .. } if Arc::strong_count(change) > 1 => {
+                        Cow::Borrowed(security.entry(Arc::as_ptr(change)).or_insert_with(detail))
+                    }
+                    _ => Cow::Owned(detail()),
+                };
+                writeln!(writer, "| {label} | {} | {detail} |", escape_cell(&subject))?;
             }
         }
         write_affected_operations(writer, diff)?;
@@ -450,6 +463,9 @@ pub(crate) fn write_removal_policy_diff<W: Write>(
     for entry in &diff.unparsed_definitions {
         writeln!(writer, "> **Warning:** {}.\n", v2_cell(&entry.to_string()))?;
     }
+    for entry in &diff.unresolved_security_schemes {
+        writeln!(writer, "> **Warning:** {}.\n", v2_cell(&entry.to_string()))?;
+    }
     for message in accept_warnings {
         writeln!(writer, "> **Warning:** {message}.\n")?;
     }
@@ -573,14 +589,16 @@ fn write_affected_operations<W: Write>(writer: &mut W, diff: &SpecDiff) -> Resul
 /// `response 200`, `request body`, `parameter `limit` (query)`.
 pub(crate) fn use_label(location: &UseLocation) -> String {
     match location {
-        UseLocation::Parameter { name, location } => format!("parameter `{name}` ({location})"),
+        UseLocation::Parameter { name, location } => {
+            format!("parameter {} ({location})", code(name))
+        }
         UseLocation::RequestBody {
             media_type: None, ..
         } => "request body".to_string(),
         UseLocation::RequestBody {
             media_type: Some(media_type),
             ..
-        } => format!("request body `{media_type}`"),
+        } => format!("request body {}", code(media_type)),
         UseLocation::Response {
             status,
             media_type: None,
@@ -588,7 +606,7 @@ pub(crate) fn use_label(location: &UseLocation) -> String {
         UseLocation::Response {
             status,
             media_type: Some(media_type),
-        } => format!("response {status} `{media_type}`"),
+        } => format!("response {status} {}", code(media_type)),
     }
 }
 
@@ -613,7 +631,9 @@ fn pluralize(count: usize, noun: &str) -> String {
 
 /// Escapes the characters that would break a Markdown table cell.
 fn escape_cell(text: &str) -> String {
-    text.replace('|', "\\|").replace('\n', "<br/>")
+    text.replace('|', "\\|")
+        .replace("\r\n", "<br/>")
+        .replace(['\n', '\r'], "<br/>")
 }
 
 /// The `Change` column.
@@ -638,6 +658,7 @@ fn change_label(kind: &ChangeKind) -> &'static str {
         ChangeKind::OperationIdChanged { .. } => "operationId changed",
         ChangeKind::DeprecatedChanged { now: true } => "Marked deprecated",
         ChangeKind::DeprecatedChanged { now: false } => "Deprecation removed",
+        ChangeKind::SecurityChanged { .. } => "Security requirement changed",
         ChangeKind::RequestSchemaChanged { .. } => "Request schema changed",
         ChangeKind::ResponseSchemaChanged { .. } => "Response schema changed",
         ChangeKind::RequestMediaTypeAdded { .. } => "Request media type added",
@@ -659,9 +680,14 @@ fn change_detail(kind: &ChangeKind) -> String {
         Some(super::FailClosed::ExpansionCut) => {
             format!("{detail}; fails closed: `$ref` expansion limit reached")
         }
+        Some(super::FailClosed::RequirementLimit) => format!("{detail}; {SECURITY_LIMIT}"),
         None => detail,
     }
 }
+
+/// Why a security change past the limit counts as it does.
+pub(crate) const SECURITY_LIMIT: &str =
+    "fails closed: comparison limit reached (512 schemes and scopes on each side)";
 
 fn plain_detail(kind: &ChangeKind) -> String {
     match kind {
@@ -675,7 +701,8 @@ fn plain_detail(kind: &ChangeKind) -> String {
         ChangeKind::EndpointMoved {
             from, matched_by, ..
         } => format!(
-            "from `{from}` (matched by {})",
+            "from {} (matched by {})",
+            code(&from.to_string()),
             match matched_by {
                 MoveRule::OperationId => "operationId",
                 MoveRule::VersionSegment => "version segment",
@@ -686,24 +713,29 @@ fn plain_detail(kind: &ChangeKind) -> String {
             location,
             required,
         } => format!(
-            "`{name}` ({location}), {}",
+            "{} ({location}), {}",
+            code(name),
             if *required { "required" } else { "optional" }
         ),
         ChangeKind::ParameterRemoved { name, location }
         | ChangeKind::ParameterRequiredChanged { name, location, .. } => {
-            format!("`{name}` ({location})")
+            format!("{} ({location})", code(name))
         }
         ChangeKind::ParameterLocationChanged {
             name,
             old_location,
             new_location,
-        } => format!("`{name}` {old_location} → {new_location}"),
+        } => format!("{} {old_location} → {new_location}", code(name)),
         ChangeKind::ParameterSchemaChanged {
             name,
             location,
             change,
             ..
-        } => format!("`{name}` ({location}) {}", describe_value_change(change)),
+        } => format!(
+            "{} ({location}) {}",
+            code(name),
+            describe_value_change(change)
+        ),
         ChangeKind::ResponseAdded { status } | ChangeKind::ResponseRemoved { status } => {
             status.clone()
         }
@@ -711,6 +743,7 @@ fn plain_detail(kind: &ChangeKind) -> String {
             format!("{} → {}", operation_id(old), operation_id(new))
         }
         ChangeKind::DeprecatedChanged { .. } => "-".to_string(),
+        ChangeKind::SecurityChanged { change, .. } => describe_security_change(change, &code),
         ChangeKind::RequestSchemaChanged {
             media_type: None,
             change,
@@ -720,7 +753,7 @@ fn plain_detail(kind: &ChangeKind) -> String {
             media_type: Some(media_type),
             change,
             ..
-        } => format!("`{media_type}` {}", describe_value_change(change)),
+        } => format!("{} {}", code(media_type), describe_value_change(change)),
         ChangeKind::ResponseSchemaChanged {
             status,
             media_type: None,
@@ -732,12 +765,16 @@ fn plain_detail(kind: &ChangeKind) -> String {
             media_type: Some(media_type),
             change,
             ..
-        } => format!("{status} `{media_type}` {}", describe_value_change(change)),
+        } => format!(
+            "{status} {} {}",
+            code(media_type),
+            describe_value_change(change)
+        ),
         ChangeKind::RequestMediaTypeAdded { media_type }
-        | ChangeKind::RequestMediaTypeRemoved { media_type } => format!("`{media_type}`"),
+        | ChangeKind::RequestMediaTypeRemoved { media_type } => code(media_type),
         ChangeKind::ResponseMediaTypeAdded { status, media_type }
         | ChangeKind::ResponseMediaTypeRemoved { status, media_type } => {
-            format!("{status} `{media_type}`")
+            format!("{status} {}", code(media_type))
         }
         ChangeKind::ComponentSchemaChanged {
             direction,
@@ -764,9 +801,20 @@ fn plain_detail(kind: &ChangeKind) -> String {
 
 fn operation_id(id: &Option<String>) -> String {
     match id {
-        Some(id) => format!("`{id}`"),
+        Some(id) => code(id),
         None => "(none)".to_string(),
     }
+}
+
+/// `text` as Markdown code, whose fence is longer than any run of backticks in
+/// it (CommonMark §6.1).
+fn code(text: &str) -> String {
+    if !text.contains('`') {
+        return format!("`{text}`");
+    }
+    let longest = text.split(|c| c != '`').map(str::len).max().unwrap_or(0);
+    let fence = "`".repeat(longest + 1);
+    format!("{fence} {text} {fence}")
 }
 
 /// A short rendering of a JSON value for the detail column: bare strings,
@@ -777,12 +825,7 @@ fn brief(value: &Value) -> String {
         Value::String(text) => text.clone(),
         other => other.to_string(),
     };
-    if text.chars().count() > MAX_CHARS {
-        let cut: String = text.chars().take(MAX_CHARS).collect();
-        format!("{cut}…")
-    } else {
-        text
-    }
+    cut(&text, MAX_CHARS).into_owned()
 }
 
 fn display_pointer(pointer: &str) -> &str {
@@ -928,6 +971,7 @@ mod tests {
             new_version: "2".into(),
             changes: Vec::new(),
             unparsed_definitions: Vec::new(),
+            unresolved_security_schemes: Vec::new(),
         };
         let mut buffer = Vec::new();
         write_diff(&mut buffer, &diff, None).unwrap();
@@ -950,6 +994,7 @@ mod tests {
                 name: "Bad".into(),
                 error: "invalid type".into(),
             }],
+            unresolved_security_schemes: Vec::new(),
         };
         let mut buffer = Vec::new();
         write_diff(&mut buffer, &diff, None).unwrap();
@@ -970,6 +1015,7 @@ mod tests {
             new_version: "2".into(),
             changes: Vec::new(),
             unparsed_definitions: Vec::new(),
+            unresolved_security_schemes: Vec::new(),
         };
         let mut buffer = Vec::new();
         write_diff(&mut buffer, &diff, None).unwrap();

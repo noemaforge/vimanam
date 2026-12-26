@@ -2590,6 +2590,11 @@
     "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/hitlDetails ?query:region_id"
    ]
   },
+  "vc2_422558017d29406415e34963c68baac044ea543b28553fd2591d083f0efe2c26": {
+   "covers": [
+    "GET /api/v2/auth/logout#security"
+   ]
+  },
   "vc2_42db047112b41c771961886313a1d5fb73f9f85f9e79888d18e92546456fff7b": {
    "covers": [
     "DagWarningType@request/enum/duplicate dag id"

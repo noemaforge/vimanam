@@ -69,6 +69,17 @@
 //! Media types are visited in spec order (`IndexMap`): old order for matched
 //! and removed ones, then new order for added ones.
 //!
+//! # Security requirements
+//!
+//! Each operation's effective requirement (its own `security`, else the
+//! document's) is compared as alternatives of schemes with scopes, by what a
+//! caller has to send for them, so one [`ChangeKind::SecurityChanged`] covers
+//! a changed requirement and a changed definition of a scheme it uses, and a
+//! reordered requirement is no change. A scheme's name is its identity, and
+//! only an unambiguous rename of an identical definition is no change either (#280,
+//! the `security` module). A document-level change is reported on the operations
+//! that inherit it. An added or removed operation has no security change.
+//!
 //! # Moved operations
 //!
 //! [`diff`] matches by exact `(METHOD, path)` only. [`diff_with`] with
@@ -105,6 +116,9 @@ mod operations;
 mod references;
 mod render;
 mod responses;
+mod security;
+#[cfg(all(test, feature = "openapi"))]
+mod security_rows;
 mod severity;
 #[cfg(all(test, feature = "openapi"))]
 pub(crate) mod shared_pair;
@@ -143,8 +157,10 @@ pub(crate) use render::write_accepted_changes;
 pub use render::write_diff;
 #[cfg(feature = "cli")]
 pub(crate) use render::{
-    accepted_severity_label, use_label, write_diff_v2, write_removal_policy_diff,
+    SECURITY_LIMIT, accepted_severity_label, use_label, write_diff_v2, write_removal_policy_diff,
 };
+pub(crate) use security::describe_security_change;
+pub use security::{Acceptance, EffectiveRequirement, SecurityChange, UnresolvedSecurityScheme};
 pub use severity::severity;
 pub use unparsed::UnparsedDefinition;
 #[cfg_attr(not(feature = "cli"), allow(unused_imports))]
@@ -157,9 +173,10 @@ pub(crate) use value::{
 };
 pub use value::{ValueChange, ValueChangeKind};
 #[cfg(feature = "openapi")]
-pub(crate) use value::{diff_opaque_values, is_schema_position};
+pub(crate) use value::{diff_opaque_values, encode_json_pointer_token, is_schema_position};
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use indexmap::IndexSet;
 
@@ -168,6 +185,7 @@ pub use crate::report::EndpointRef;
 use crate::resolve::PairResolver;
 use components::Components;
 use operations::{EndpointMove, diff_endpoint, endpoint_moves};
+use security::{Security, Sides};
 use unparsed::unparsed_definitions;
 
 // ── changes ─────────────────────────────────────────────────────────────────
@@ -288,6 +306,16 @@ pub enum ChangeKind {
         /// Whether the endpoint is deprecated in the new spec.
         now: bool,
     },
+    /// What a caller has to send to be authorized changed (#280): the
+    /// effective `security` of the operation, or the definition of a scheme
+    /// it uses (see the module docs, "Security requirements").
+    SecurityChanged {
+        /// The change, shared by the operations with the same two requirements.
+        change: Arc<SecurityChange>,
+        /// Whether this is a webhook and either requirement is the document's,
+        /// not the operation's own.
+        inherited: bool,
+    },
     /// A field-level change in the resolved request body schema.
     RequestSchemaChanged {
         /// The media type whose schema changed, when the body is compared
@@ -365,8 +393,8 @@ pub enum ChangeKind {
     },
 }
 
-/// Why a schema change fails closed: the comparison could not see that part
-/// of the schema properly, so a change the rule table leaves to review is
+/// Why a change fails closed: the comparison could not see that part of the
+/// contract properly. A schema change the rule table leaves to review is
 /// Breaking instead and `--fail-on-breaking` trips (Severity.lean's
 /// `failClosed`). Breaking and Non-breaking verdicts stand.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -382,6 +410,9 @@ pub enum FailClosed {
     /// expand. That value is reported as one change without being compared, so
     /// its two sides can be written the same.
     ExpansionCut,
+    /// A security requirement with too many schemes and scopes to compare. It
+    /// counts as one that no caller of the other side meets.
+    RequirementLimit,
 }
 
 impl FailClosed {
@@ -391,6 +422,7 @@ impl FailClosed {
         match self {
             FailClosed::UnparsedDefinition => "unparsed_definition",
             FailClosed::ExpansionCut => "expansion_cut",
+            FailClosed::RequirementLimit => "requirement_limit",
         }
     }
 
@@ -399,17 +431,22 @@ impl FailClosed {
         match self {
             FailClosed::UnparsedDefinition => "unparsed_definition_changed",
             FailClosed::ExpansionCut => "expansion_cut",
+            FailClosed::RequirementLimit => "security_changed",
         }
     }
 }
 
-/// Why a schema change fails closed, if it does; `None` for other kinds.
+/// Why a schema or security change fails closed, if it does; `None` for other
+/// kinds.
 pub fn fail_closed_of(kind: &ChangeKind) -> Option<FailClosed> {
     match kind {
         ChangeKind::ParameterSchemaChanged { fail_closed, .. }
         | ChangeKind::RequestSchemaChanged { fail_closed, .. }
         | ChangeKind::ResponseSchemaChanged { fail_closed, .. }
         | ChangeKind::ComponentSchemaChanged { fail_closed, .. } => *fail_closed,
+        ChangeKind::SecurityChanged { change, .. } => {
+            change.limited.then_some(FailClosed::RequirementLimit)
+        }
         _ => None,
     }
 }
@@ -567,6 +604,11 @@ pub struct SpecDiff {
     /// compared as written, so changes inside them are in `changes`; the
     /// report names them because the spec is invalid there.
     pub unparsed_definitions: Vec<UnparsedDefinition>,
+    /// Security schemes of either spec that a compared requirement uses, but
+    /// whose definition is behind a `$ref` that cannot be followed, old spec
+    /// first, each in document order. A change of the definition is not in
+    /// `changes`; the report names them.
+    pub unresolved_security_schemes: Vec<UnresolvedSecurityScheme>,
 }
 
 impl SpecDiff {
@@ -670,6 +712,8 @@ pub(crate) fn diff_with_component_reach(
 ) -> (SpecDiff, Option<ComponentReach>) {
     let mut changes = Vec::new();
     let mut components = Components::new(resolver);
+    let sides = Sides::new(old, new);
+    let security = Security::new(&sides);
 
     // Lookup tables only; iteration always follows the endpoint vectors so the
     // report order never depends on hashing.
@@ -692,7 +736,13 @@ pub(crate) fn diff_with_component_reach(
     for (index, old_endpoint) in old.endpoints.iter().enumerate() {
         let key = (old_endpoint.method.as_str(), old_endpoint.path.as_str());
         if let Some(new_endpoint) = new_by_key.get(&key) {
-            diff_endpoint(old_endpoint, new_endpoint, &mut components, &mut changes);
+            diff_endpoint(
+                old_endpoint,
+                new_endpoint,
+                &security,
+                &mut components,
+                &mut changes,
+            );
         } else if let Some(pair) = moved_from[index] {
             let new_endpoint = &new.endpoints[pair.new];
             changes.push(Change {
@@ -704,7 +754,13 @@ pub(crate) fn diff_with_component_reach(
                     new_operation_id: new_endpoint.operation_id.clone(),
                 },
             });
-            diff_endpoint(old_endpoint, new_endpoint, &mut components, &mut changes);
+            diff_endpoint(
+                old_endpoint,
+                new_endpoint,
+                &security,
+                &mut components,
+                &mut changes,
+            );
         } else {
             changes.push(Change {
                 endpoint: EndpointRef::from(old_endpoint),
@@ -739,6 +795,7 @@ pub(crate) fn diff_with_component_reach(
         new_version: new.version.clone(),
         changes,
         unparsed_definitions: unparsed_definitions(old, new),
+        unresolved_security_schemes: security.unresolved(),
     };
     (spec, reach)
 }
