@@ -606,11 +606,14 @@ to their own types.
   parentheses; a `mutualTLS` scheme therefore renders as the description
   followed by `(mutualTLS)` (empty description when none is given), without
   empty name/location rows. [I]
-- **DIFF** — Security schemes are outside the schema and structural rules and
-  produce no fact. [D]
-- Security schemes are parsed and rendered only: they are not entities in the
-  neutral contract surface and carry no neutral attributes (see
-  [Known limitations](#known-limitations)).
+- **DIFF** — What each operation requires of its caller is compared, by its
+  `security` and the definitions of the schemes that it names (#280). [N] OAS
+  3.1.1 §4.8.30: for a type other than `oauth2` and `openIdConnect`, "the array
+  MAY contain a list of role names which are required for the execution";
+  they are compared like scopes. The rules are in
+  [Security requirements](../site/src/content/docs/diff.mdx#security-requirements). [D]
+- Security schemes are not entities in the neutral contract surface and carry no
+  neutral attributes (see [Known limitations](#known-limitations)).
 
 ## `type` arrays
 
@@ -1299,7 +1302,8 @@ These metadata constructs are parsed and rendered in Markdown (`info.summary`,
 `PathItem.servers` on the operation; `mutualTLS` in the Authentication section
 with `--include-auth`), but the OpenAPI contract surface creates only
 Service/Operation/Argument/Result/Type/Field/Value entities, so they appear on
-no entity and produce no diff fact; security schemes are not entities.
+no entity and produce no diff fact. Security schemes are not entities either;
+`diff` compares them where an operation uses them.
 
 `attributes` remains the full serialized schema, so a construct Vimanam does not
 model is still present there and still inspectable; what it does not get is a
@@ -1410,7 +1414,8 @@ Stated so that silence is not read as a guarantee.
   `jsonSchemaDialect`, `PathItem.servers` and `mutualTLS` are parsed and
   rendered in Markdown (preamble, operation server line, Authentication section
   with `--include-auth`), but they create no entities or attributes and produce
-  no diff facts; security schemes are not entities.
+  no diff facts. Security schemes are not entities either; `diff` compares them
+  where an operation uses them (`security_changed`).
 - **The parsed model gained public fields.** This is a **breaking change for
   library users** shipping in a minor release; the impact and migration note are
   stated in `CHANGELOG.md`. The new public surface, none of it

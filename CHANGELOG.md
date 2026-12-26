@@ -33,6 +33,13 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
   differs from the committed ones. AI agents made the labels, and tool verdicts
   for 17 of the pairs were already public then. (#171)
 
+### Changed
+
+- Library API break: `Endpoint` has a new public field `security`, and
+  `ApiDocumentation` has `security` and `security_definitions`, for code that
+  builds these structs itself. Both `ChangeKind` enums have a new variant,
+  `SecurityChanged`. (#280)
+
 ### Security
 
 - `diff --from-ref` and `history` no longer run a command that the repository's
@@ -50,6 +57,19 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
   were printed to stderr only, although the contract documents the code. Output
   for schemas without duplicate members is unchanged, and so are stderr, change
   IDs and exit codes. (#210)
+- `vimanam diff` and `history` report changes to what an OpenAPI or Swagger 2
+  operation requires of its caller. Until now a spec could start to require
+  authentication and the report said nothing. A caller that no longer gets in is
+  Breaking: authentication newly required, an alternative removed, a scheme or
+  scope added, an API key that moves from a header to the query. Requiring less
+  is Non-breaking, and a changed token or OpenID URL needs review. Reordering a
+  requirement or renaming a scheme is not a change. **`--fail-on-breaking` can
+  therefore fail where 2.9.0 passed.** The change is one new `security_changed`
+  record per operation in every format, v1 JSON included. No existing ID
+  changes, and specs without such a change give the same output. (#280)
+- An OpenAPI 3 document with a `$ref` or an incomplete definition in
+  `components.securitySchemes` is read, where it used to be rejected as a whole.
+  (#280)
 
 ## [2.9.0] - 2026-12-22
 

@@ -96,6 +96,18 @@ A request body or response with several media types is compared media type by me
 
 When each side has exactly one media type and it is the same key, a side has none, or a side names none (Swagger 2), nothing changes: no `media_type` appears, so every ID of a single-media-type spec is the same as before #154. A body or response that goes from one media type to two is compared per media type from then on, so its schema facts gain `media_type` and new IDs. Pagination inference still reads each 2xx response's first schema. Swagger 2 `consumes`/`produces` are not compared.
 
+### OpenAPI security requirements
+
+A changed effective `security` requirement is one fact per operation both sides have, moved operations included (#280): kind and native kind `security_changed`, subject the operation, empty native pointer. The effective requirement is the operation's own `security`, else the document's. A changed document-level requirement is therefore a fact on each operation that inherits it, and a changed scheme definition one on each operation that uses it. The rules are in the `severity` rule table and the `diff` module docs.
+
+Details, all hashed:
+
+- `before`, `after`: the requirement as a list of `{scheme: [scopes]}` alternatives. Alternatives, schemes and scopes are sorted, and duplicates and alternatives that ask for more than another one are left out, so the ID does not depend on how the requirement is written. `[]` asks for nothing.
+- `schemes`: every scheme either side uses, by name, with `before` and `after` for the sides that use it. The value has only the compared fields (`$ref` when it cannot be resolved, `type`, `in`, `name`, `scheme`, `openIdConnectUrl`, and per flow its URLs), or is `null` when the document does not declare the scheme. Unchanged schemes are listed too. The verdict depends on nothing else, so an accepted `vc2_` ID cannot stand for a worse change later.
+- `inherited: true`: only for a webhook, when either requirement is the document's. It caps the verdict at review.
+
+`security_changed` is an addition: no other fact changes its ID, and the surface is unchanged. Operations carry no security attribute there, because that would change the entities of every existing document. v1 JSON has the same record, as it has for media types.
+
 ## Mapping designed for three adapters
 
 | Surface | OpenAPI (implemented) | GraphQL (implemented) | Protobuf (implemented) |

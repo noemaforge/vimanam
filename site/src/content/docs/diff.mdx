@@ -75,7 +75,7 @@ OpenAPI operations are matched by their identity:
 - A path operation is `(METHOD, path)` with the exact path template (without Swagger 2 `basePath`).
 - A webhook operation is `(METHOD, webhooks/NAME)`, where `NAME` is the key under `webhooks` exactly as written. The identity string `webhooks/NAME` is also what `--operation` accepts and what appears in `native.path` and v1 `endpoint.path`. Because path templates start with `/`, the two identities cannot collide.
 
-Webhooks are matched exactly: a renamed webhook is a removal plus an addition, not a move (the move pairing below applies to path operations only). Their direction is inverted because the provider initiates the request and the consumer implements it: a webhook's `requestBody` and parameters behave like a response (rated by the response column; widening can break the consumer), and its `responses` behave like a request (rated by the request column). The requiredness parameter rows invert accordingly, and a component reached by a path response and a webhook body shares one response-direction fact. `--fail-on-breaking` treats a webhook body break as breaking for the consumer.
+Webhooks are matched exactly: a renamed webhook is a removal plus an addition, not a move (the move pairing below applies to path operations only). Their direction is inverted because the provider initiates the request and the consumer implements it: a webhook's `requestBody` and parameters behave like a response (rated by the response column; widening can break the consumer), and its `responses` behave like a request (rated by the request column). The requiredness parameter rows invert accordingly, and a component reached by a path response and a webhook body shares one response-direction fact. [Security requirements](#security-requirements) are inverted too. `--fail-on-breaking` treats a webhook body break as breaking for the consumer.
 
 ## OpenAPI moved-operation pairing
 
@@ -151,6 +151,48 @@ Some matching is deliberately conservative, so it can over-report but never hide
 - **Wildcards match only themselves.** `*/*` or `application/*` is not matched against the concrete types it covers, so `*/*` → `application/json` is a removal plus an addition.
 - **Two spellings of one media type in one `content` map** are one media type: the first is compared, the rest are ignored.
 - **Adding a response media type is `non-breaking`** on the assumption that a server keeps answering an `Accept` header it answered before with the same type. A client that sends `Accept: */*` (or no `Accept`) to a server that then prefers the new type may receive it; Vimanam does not model the server's content negotiation.
+
+## Security requirements
+
+Vimanam compares what each operation requires of its caller: its own `security`, or the document's when it has none. A caller meets a requirement through any one of its alternatives, by sending every scheme and scope in it. `{}`, an empty list and no `security` at all require nothing. There is one row per operation, also when only the definition of a scheme it uses changed:
+
+```markdown
+| Security requirement changed | `GET /orders` | none → `api_key` |
+| Security requirement changed | `GET /items` | `api_key` → `api_key` or `oauth` (`read`) |
+```
+
+| Change | Severity |
+|---|---|
+| Authentication newly required, or the `{}` alternative removed | `breaking` |
+| Alternative removed, unless another one asks for no more | `breaking` |
+| Scheme, scope or OpenAPI 3.1 role added to an alternative, unless another one asks for no more | `breaking` |
+| `security` removed or emptied, alternative added, scheme or scope dropped | `non-breaking` |
+| Scheme with another `type`, API key with another `in` or `name`, HTTP authentication with another `scheme` | `breaking` |
+| OAuth 2.0 flow removed or replaced by another | `breaking` |
+| OAuth 2.0 flow added | `non-breaking` |
+| Authorization, device authorization or token URL changed, refresh URL changed or removed, `openIdConnectUrl` changed | `review` |
+| Refresh URL added | `non-breaking` |
+| Scheme of the same name declared, or fully defined, on one side only | `review` |
+
+A change that leaves some caller without an alternative is `breaking`, whatever else it adds. A URL change needs review because the request stays the same, and the spec does not say whether tokens from the old URL are still accepted.
+
+These are not changes:
+
+- Alternatives, schemes or scopes in another order or written twice, and an alternative that asks for more than another one.
+- A scheme with another name and the same definition. Schemes are compared by what a caller has to send.
+- `description`, `bearerFormat` (a hint about the token), `x-*` fields and the list of scopes that a flow offers.
+- An operation that writes out what it inherited, or a scheme that moves behind a `$ref`.
+- Swagger 2 `securityDefinitions` written the OpenAPI 3 way: `type: basic` is `http` with `basic`, and the `application` and `accessCode` flows are `clientCredentials` and `authorizationCode`.
+
+A changed document-level `security` is reported on every operation that inherits it, and not on one with its own. An added or removed operation has no security row.
+
+**Webhooks** are read the other way round, because the API provider is the caller and the consumer checks what it sends. Dropping authentication or adding an alternative is `breaking`, and sending more is `non-breaking`. When either side of a webhook inherits the document's `security`, a `breaking` row is `review`, because that usually describes callers of the API and not the provider's own calls.
+
+Limits to know about:
+
+- **The spec can be late.** A row says that the spec changed. If the server always required the key and the spec now says so, no client breaks. [Accept](#accepting-known-breaking-changes) such a change.
+- **Two descriptions of one credential** count as two. An API key in the `Authorization` header that becomes `http` with `bearer`, or `bearer` that becomes `oauth2`, is `breaking`.
+- **Very large requirements** (more than 512 schemes and scopes on one side, with every OAuth 2.0 flow counted) are not compared in detail: any difference is `breaking`.
 
 ## OpenAPI vendor extensions (`x-internal` filtering & metadata)
 
