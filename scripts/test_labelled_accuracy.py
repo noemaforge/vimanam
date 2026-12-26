@@ -164,6 +164,8 @@ class Compare(unittest.TestCase):
         a, b = ({"$ref": f"#/components/schemas/{n}"} for n in "AB")
         self.assertEqual(found(a, {"allOf": [a, b]}), {"GET /a <200/allOf/1": "added"})
         self.assertEqual(found({"allOf": [b, a]}, a), {"GET /a <200/allOf/0": "removed"})
+        # Keywords next to the reference are compared too.
+        self.assertEqual(found({**a, "maxProperties": 1}, {"allOf": [a, b]}), {"GET /a <200/allOf/1": "added", "GET /a <200/maxProperties": "removed"})
         # What changed inside the component is still listed, and so is a reference that is replaced.
         self.assertEqual(found(a, {"allOf": [a, b]}, {"type": "object", "properties": {"x": {"type": "string"}}}),
                          {"GET /a <200/allOf/1": "added", "A@response/properties/y": "removed"})
@@ -688,7 +690,7 @@ class Harness(unittest.TestCase):
 
     def test_bind_keeps_a_record_tied_by_hand_while_its_changes_are_labelled(self):
         pair, change = {"id": "p", "format": "openapi"}, {**component("Other", "/properties/x"), "id": "vc2_1"}
-        tied = {"covers": ["A@response/properties/x"]}
+        tied = {"covers": ["A@response/properties/x"], "reason": "made up"}
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(bench, "DATA", Path(tmp)), mock.patch.object(bench, "vimanam_changes", return_value=[change]):
             (Path(tmp) / "labels").mkdir()
             (Path(tmp) / "labels" / "rules.json").write_text('{"rules": {}}')
@@ -698,6 +700,13 @@ class Harness(unittest.TestCase):
                 with contextlib.redirect_stdout(io.StringIO()):
                     self.assertEqual([bench.bind([pair], Path("/x"), "v") for _ in range(2)], [0 if want else 1] * 2)
                 self.assertEqual(json.loads(path.read_text())["ids"], want)
+
+    def test_an_entry_that_the_matcher_made_earlier_is_not_kept(self):
+        ix, change = index("A@response/properties/x"), {**component("Other", "/properties/x"), "id": "vc2_1"}
+        for kept in ({"covers": ["A@response/properties/x"]}, {"covers": [], "label": N, "derived": "D1"}):
+            self.assertEqual(bench.placed(ix, "openapi", change, NONE, {"vc2_1": kept}), (None, False))
+            by_hand = {"covers": kept["covers"], "reason": "made up", **({"label": N} if "label" in kept else {})}
+            self.assertEqual(bench.placed(ix, "openapi", change, NONE, {"vc2_1": by_hand}), (by_hand, True))
 
     def test_a_changed_input_is_refused(self):
         pair = {"id": "p", "repo": "r/r", "old": {"commit": "0" * 40, "files": [{"path": "a.json", "sha256": "0" * 64}]}, "new": {"commit": "0" * 40, "files": []}}
@@ -763,7 +772,7 @@ class Published(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.data = Path(tmp.name)
-        shutil.copytree(bench.DATA, self.data, dirs_exist_ok=True)
+        shutil.copytree(HERE / "labelled-accuracy", self.data, dirs_exist_ok=True)  # not `bench.DATA`, which an earlier call has patched
         for name, value in (("DATA", self.data), ("EXPECTED", self.data / "expected.json")):
             patch = mock.patch.object(bench, name, value)
             patch.start()
@@ -815,7 +824,8 @@ class Published(unittest.TestCase):
         self.assertEqual(self.edit("expected.json", spoil), [])
 
     def test_a_corrected_label_does(self):
-        for change in (lambda e: e.update(label=N, reason="made up"), lambda e: e.update(face_value=N), lambda e: e.update(coordinate="GET /other")):
+        for change in (lambda e: e.update(label=N, reason="made up"), lambda e: e.update(face_value=N), lambda e: e.update(coordinate="GET /other"),
+                       lambda e: e.update(tags=["made-up"]), lambda e: e.update(impacts=["wire"])):
             self.setUp()
             (problem,) = self.edit(self.FIRST, lambda d: change(next(e for e in d["entries"] if e["label"] == B and "rule" not in e and "face_value" not in e)))
             self.assertIn("a label was corrected", problem)
@@ -831,7 +841,8 @@ class Published(unittest.TestCase):
         self.assertIn("'later'", "".join(self.edit("corpus.json", add({}))))
         self.setUp()
         self.assertEqual(self.edit("corpus.json", add({"since": "99.0.0"})), [])
-        self.assertEqual([p["id"] for p in bench.corpus_of("vimanam 99.0.0", bench.corpus())][-1], "later")
+        for version, counts in (("98.9.9", False), ("99.0.0", True), ("99.0.1", True)):  # the release that `since` names counts
+            self.assertEqual("later" in [p["id"] for p in bench.corpus_of(f"vimanam {version}", bench.corpus())], counts, version)
         self.setUp()
         self.assertEqual(len(self.edit("corpus.json", lambda c: c["pairs"].pop())), 1)
 
@@ -879,6 +890,45 @@ class ScoreAgain(unittest.TestCase):
             path.write_text('{"vimanam": "vimanam 2.9.0"}')
             with self.assertRaisesRegex(SystemExit, "file of its own"):
                 bench.main(["run", "--output", str(path)])
+
+    def main(self, path, *args, pairs=None, tools="1.0", finds=()):
+        """`run` with a made-up corpus and other tools. Returns the pairs that were scored."""
+        collect = mock.Mock(return_value=([table("p", [("a", B, B)], True)], [], [{"tool": "oasdiff", "rule": r, "verdict": B} for r in finds]))
+        with mock.patch.object(bench, "fetch"), mock.patch.object(bench, "corpus", return_value=pairs or [self.pair]), mock.patch.object(bench, "collect", collect), \
+                mock.patch.object(bench, "tool_versions", return_value={"oasdiff": tools}), mock.patch.object(bench.subprocess, "run", return_value=mock.Mock(stdout="vimanam 2.9.0\n")), \
+                contextlib.redirect_stdout(io.StringIO()):
+            bench.main(["run", "--output", str(path), *args])
+        return [p["id"] for p in collect.call_args.args[0]]
+
+    def test_run_leaves_out_a_pair_that_came_later(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(self.main(Path(tmp) / "r.json", pairs=[self.pair, {**self.pair, "id": "q", "since": "2.10.0"}]), ["p"])
+
+    def test_keep_baselines_carries_over_versions_and_findings_and_refuses_other_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path, data, script = Path(tmp) / "r.json", Path(tmp) / "data", Path(tmp) / "script.py"
+            data.mkdir()
+            for f in (script, data / "match.py", data / "compare.py"):
+                f.write_text("1")
+            with mock.patch.object(bench, "DATA", data), mock.patch.object(bench, "__file__", str(script)):
+                self.main(path, finds=["r", "r"])
+                was = bench.load_json(path)
+                self.assertEqual((was["baselines"], [f["count"] for f in was["findings_about_no_labelled_change"]]), ({"oasdiff": "1.0"}, [2]))
+                self.main(path, "--keep-baselines", tools="2.0")
+                self.assertEqual(bench.load_json(path), was)
+                # A later pair doesn't count yet, so it doesn't matter.
+                self.main(path, "--keep-baselines", pairs=[self.pair, {**self.pair, "id": "q", "since": "2.10.0"}])
+                for pairs in ([self.pair, {**self.pair, "id": "q"}], [{**self.pair, "repo": "r/r"}]):
+                    with self.assertRaisesRegex(SystemExit, "another version of: pairs.*1.0"):
+                        self.main(path, "--keep-baselines", pairs=pairs)
+                for f in (script, data / "match.py", data / "compare.py"):
+                    f.write_text("2")
+                    with self.assertRaisesRegex(SystemExit, f"only for corrected labels.*another version of: {f.name}\\."):
+                        self.main(path, "--keep-baselines")
+                    f.write_text("1")
+                path.write_text(json.dumps({k: v for k, v in was.items() if k != "made_from"}))
+                with self.assertRaisesRegex(SystemExit, "script.py, match.py, compare.py, pairs"):
+                    self.main(path, "--keep-baselines")
 
 
 class Gate(unittest.TestCase):

@@ -104,7 +104,7 @@ For OpenAPI the new pairs score clearly lower. Most of that is Airflow, which ha
 
 The exit code counts records in the v2 JSON, and one change can have several: one for the use and one for the named type, for example. Of the OpenAPI and Swagger records called breaking, 145 of 173 were about a real break (83.8%). For GraphQL it is 66 of 66.
 
-For Protocol Buffers it is 382 of 382, but that says little. The pair with the renamed CSI package gives 292 of those records, and 227 of them only repeat that the package changed.
+For Protocol Buffers it is 382 of 382, but that says little. The pair with the renamed CSI package gives 292 of those records. One says that the package changed, and 226 others only repeat it.
 
 ## What goes wrong
 
@@ -249,7 +249,7 @@ The inputs aren't copied into the repository. Each one is pinned by commit, path
 3. An AI agent labelled all 1,209 changes from both raw documents and, where they settled the question, changelogs and source code.
 4. Every Vimanam change ID was then tied to the changes it is about, by name and pointer, with severities hidden.
 
-Of the labels, 282 were decided one by one. The other 927 come from 18 stated rules for repeated edits, such as "an operation that exists only on the new side is non-breaking". The agent checked 314 of those against the documents or the source, including every rule-made `breaking` label (66) and every added error status (73).
+Of the labels, 282 were decided one by one. The other 927 come from 18 stated rules for repeated edits, such as "an operation that exists only on the new side is non-breaking". The agent checked 314 of those against the documents or the source, including all 66 that are `breaking` and all 70 for an added error status.
 
 Eighteen OpenAPI and Swagger labels rest on evidence that contradicts the documents: for example, a header that was dropped from the description while the server stayed the same. Scored on the documents alone, precision and recall for the two formats together are both 90.4% (104 of 115). In the main results they are 88.7% (102 of 115) and 87.9% (102 of 116).
 

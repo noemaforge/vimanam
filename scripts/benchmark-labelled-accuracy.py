@@ -15,7 +15,7 @@ labeller had read them.
     python3 scripts/benchmark-labelled-accuracy.py run --binary "$RELEASED" \\
         --output scripts/benchmark-labelled-accuracy-v29-results.json
 
-    # After correcting a label: the same, with the baselines' verdicts from that file.
+    # After correcting a label, and only then: the same, with the baselines' verdicts from that file.
     python3 scripts/benchmark-labelled-accuracy.py run --binary "$RELEASED" --keep-baselines \\
         --output scripts/benchmark-labelled-accuracy-v29-results.json
 
@@ -117,6 +117,12 @@ def published(directory: Path = HERE) -> list[Path]:
 def corpus_of(version: str, pairs: list[dict]) -> list[dict]:
     """The pairs that count for a release. `since` names the first release scored with a pair that came later."""
     return [p for p in pairs if release(p.get("since", "0")) <= release(version)]
+
+
+def made_from(pairs: list[dict]) -> dict[str, str]:
+    """SHA-256 of what decides which change a tool's finding is about, apart from the list of changes."""
+    files = {p.name: p.read_bytes() for p in (Path(__file__), DATA / "match.py", DATA / "compare.py")}
+    return {name: hashlib.sha256(data).hexdigest() for name, data in {**files, "pairs": json.dumps(pairs, sort_keys=True).encode()}.items()}
 
 
 def labels_path(pair: dict) -> Path:
@@ -375,14 +381,17 @@ def derived(index: match.Index, change: dict, covers: list[str]) -> dict | None:
 
 
 def placed(index: match.Index, fmt: str, change: dict, context: dict, before: dict) -> tuple[dict | None, bool]:
-    """What a record is about, and whether that rests on an entry of `before` that was written by hand."""
+    """What a record is about, and whether that rests on an entry of `before` that was written by hand.
+
+    An entry written by hand has a `reason`. The others were made here before, and are never kept.
+    """
     covers = match.vimanam(index, fmt, change, context)
     if special := derived(index, change, covers):
         return special, False
     if covers:
         return {"covers": covers}, False
     kept = before.get(change["id"], {})
-    if "derived" not in kept and ("label" in kept or kept.get("covers") and all(c in index.entries for c in kept["covers"])):
+    if kept.get("reason") and ("label" in kept or kept.get("covers") and all(c in index.entries for c in kept["covers"])):
         return kept, True
     return None, False
 
@@ -405,7 +414,7 @@ def bind(pairs: list[dict], cache: Path, binary: str) -> int:
         write_json(labels_path(pair), data)
     print(f"{left} change IDs need a label")
     if left:
-        print('Add each to `ids` in its labels file. If it is about a labelled change: "vc2_...": {"covers": ["<coordinate>"]}. '
+        print('Add each to `ids` in its labels file. If it is about a labelled change: "vc2_...": {"covers": ["<coordinate>"], "reason": "..."}. '
               'If it is about none: "vc2_...": {"covers": [], "label": "...", "reason": "..."}')
     return 1 if left else 0
 
@@ -869,7 +878,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--evidence", type=Path, help="write the baseline findings that match no label to this file")
     parser.add_argument("--expected", type=Path, default=EXPECTED, help="expected verdicts for gate and update-expected")
     parser.add_argument("--accept-lost-breaks", action="store_true", help="let update-expected accept a labelled real break that is no longer reported as breaking")
-    parser.add_argument("--keep-baselines", action="store_true", help="let run take the other tools' verdicts from the --output file instead of running them")
+    parser.add_argument("--keep-baselines", action="store_true", help="after correcting a label: let run take the other tools' verdicts from the --output file instead of running them")
     args = parser.parse_args(argv)
     pairs = corpus(args.pair)
     fetch(pairs, args.cache)
@@ -893,13 +902,18 @@ def main(argv: list[str] | None = None) -> int:
             raise Problem(f"{args.output} has the results of {earlier['vimanam']}, and this is {version}. Give each release a file of its own.")
         if args.keep_baselines and not earlier:
             raise Problem("--keep-baselines needs an --output file that already has results")
-        result = evaluate(corpus_of(version, pairs), args.cache, args.binary, earlier, args.keep_baselines)
+        pairs = corpus_of(version, pairs)
+        made = made_from(pairs)
+        if args.keep_baselines and (other := [name for name, sha in made.items() if earlier.get("made_from", {}).get(name) != sha]):
+            raise Problem(f"--keep-baselines is only for corrected labels, and {args.output} was made from another version of: {', '.join(other)}. "
+                          f"Leave it out, and use the versions that the results name: {json.dumps(earlier['baselines'])}")
+        result = evaluate(pairs, args.cache, args.binary, earlier, args.keep_baselines)
         leftovers = result.pop("_tool_only")
         if args.evidence:
             write_json(args.evidence, leftovers)
         if args.output:
             write_compact(args.output, {"schema_version": 2, "labels_made_by": "AI agents, no human review", "vimanam": version,
-                                        "baselines": earlier["baselines"] if args.keep_baselines else tool_versions(), **result})
+                                        "baselines": earlier["baselines"] if args.keep_baselines else tool_versions(), "made_from": made, **result})
         headline(result["tools"])
         for fmt, by in result["vimanam_records_about_no_labelled_change"].items():
             print(f"{fmt}: {sum(by['labelled by hand'].values())} records labelled by hand, which count in no figure per change {by['labelled by hand'] or ''}")

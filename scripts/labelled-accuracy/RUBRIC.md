@@ -232,8 +232,10 @@ first score.
 
 ## Changes after scoring
 
-The first score was of commit `b83b53a`. Everything below came later, so the tools'
-verdicts were known. No change was made because of what it does to a score.
+The first score was of the labels in commit `dda5d06`, and it wasn't committed. Everything
+below came later, so the tools' verdicts were known. The first commit with results,
+`b83b53a`, already has label correction 1 and the first fix under "Matching and scoring".
+No change was made because of what it does to a score.
 
 ### Labels
 

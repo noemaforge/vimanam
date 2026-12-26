@@ -3,6 +3,12 @@
  "labels_made_by": "AI agents, no human review",
  "vimanam": "vimanam 2.9.0",
  "baselines": {"oasdiff": "oasdiff version 1.46.0", "buf": "1.76.0", "graphql-inspector": "8.0.1", "yq": "yq (https://github.com/mikefarah/yq/) version v4.55.1"},
+ "made_from": {
+  "benchmark-labelled-accuracy.py": "075ed09e1d7771acf9b17d0fd4d123d744cccb09528b47bde57b551b00d30f5d",
+  "match.py": "d785d06e353b81ad8091dda7dddb79d7b17de03044e976e86c0b43f0d87d6b09",
+  "compare.py": "c648fa378b091b55877dd2a3f8e6faf2814025dd76404006cf05d240e4aa6550",
+  "pairs": "45e856f8b13887a4a4f0061ebae4b3388edc266e8a53029a86c2634448ebf357"
+ },
  "label_counts": {
   "graphql": {
    "breaking": 66,

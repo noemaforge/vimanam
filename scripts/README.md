@@ -474,9 +474,10 @@ python3 -m unittest discover -s scripts -p 'test_labelled_accuracy.py'
 ### When the gate fails
 
 The gate compares Vimanam's verdict on every change, and each pair's build decision, with
-`expected.json`. For Protobuf it does so again for `--breaking wire`. It fails on any
-difference, and prints one line for each: the pair, the place, whether it is worse, better
-or a judgement call, the label, and both verdicts.
+`expected.json`. For Protobuf it does so again for `--breaking wire`. It works that
+decision out from the `impacts` of each record and doesn't run the option, which
+`cargo test` covers. It fails on any difference, and prints one line for each: the pair,
+the place, whether it is worse, better or a judgement call, the label, and both verdicts.
 
 - **A verdict or build decision differs.** If you didn't mean it, fix the code. If you
   did, run `update-expected` and commit `expected.json`.
@@ -485,8 +486,9 @@ or a judgement call, the label, and both verdicts.
   `--accept-lost-breaks`.
 - **`PROBLEM`: a change ID has no label, or a labelled ID is gone.** Vimanam now
   describes a change differently.
-  1. Run `bind`. It ties new IDs to the labels by name, drops those that are gone, and
-     prints the ones it can't place, without their severity.
+  1. Run `bind`. It ties every ID to the labels again by name, drops those that are gone,
+     and prints the ones it can't place, without their severity. An ID that it could place
+     before a change in `match.py` is listed too.
   2. Add those to `ids` in the labels file by hand, as shown below.
   3. Run the gate again. Until the IDs are right, it leaves out the differences per change
      in those pairs. Handle what it shows as above.
@@ -503,14 +505,14 @@ python3 scripts/benchmark-labelled-accuracy.py update-expected --cache /tmp/labe
 ```
 
 ```json
-"vc2_<id>": {"covers": ["GET /a <200/type"]},
+"vc2_<id>": {"covers": ["GET /a <200/type"], "reason": "The record names the parent of the changed schema."},
 "vc2_<id>": {"covers": [], "label": "non-breaking", "reason": "Says again that the path moved."}
 ```
 
 Use the first form when the record is about a labelled change. Use the second when it is
-about none. Such a record needs a label and a reason. It counts in the figures per
-record, not in those per change, and `run` prints how many there are. `bind` keeps both
-forms the next time.
+about none. Such a record needs a label. It counts in the figures per record, not in
+those per change, and `run` prints how many there are. Always give a reason: it marks the
+entry as written by hand. `bind` and `run` keep those, and never an entry without one.
 
 ### What changes the published results
 
@@ -528,11 +530,13 @@ now ties a finding to another change; only a new `run` shows that.
 
 **A label is wrong.** Correct it only with evidence from the documents or the source,
 never to make the gate pass, and log it in `RUBRIC.md`. Then run `bind`, `update-expected`,
-and `run` with the *released* binary. `--keep-baselines` takes the other tools' verdicts
-from the results file, so you don't need them installed. Leave it out when entries were
-added or removed, and use the tool versions that the file names. `run` works out what each
-record of the release is about by itself, so it doesn't matter that `ids` has moved on.
-Last, correct the page.
+and `run` with the *released* binary. `run` works out what each record of the release is
+about by itself, so it doesn't matter that `ids` has moved on. Last, correct the page.
+
+`--keep-baselines` is only for a corrected label. It takes the other tools' verdicts from
+the results file, so you don't need them installed. `run` refuses it when entries or pairs
+came or went, or when a pair, `match.py`, `compare.py` or the script itself changed since
+that file was made. Then leave it out, and use the tool versions that the file names.
 
 ```bash
 python3 scripts/benchmark-labelled-accuracy.py run --cache /tmp/labelled --keep-baselines \
