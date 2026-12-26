@@ -242,6 +242,7 @@ rust = [
   "src/resolve/refname.rs#Role",
   "src/resolve/refname.rs#component_ref",
   "src/resolve/refname.rs#overlay_keys",
+  "src/resolve/refname.rs#sibling_keys",
   "src/resolve/refname.rs#is_idle",
   "src/parser.rs#extract_schemas",
   "src/parser.rs#collect_pointer_targets",
@@ -266,6 +267,7 @@ rust = [
   "src/resolve/inspect.rs#contains_ref",
   "src/resolve/inspect.rs#weight",
   "src/resolve/doc.rs#DocResolver",
+  "src/resolve/doc.rs#Reading",
   "src/resolve/doc.rs#Inlining",
   "src/resolve/doc.rs#Opened",
   "src/resolve/doc.rs#overridden",
@@ -292,6 +294,7 @@ read_digest = "v1:sha256:aecec8eebd280d00f8acfd2ebe3871b47c87110d4845444ba26ca6e
 rust = [
   "src/diff/align.rs",
   "src/diff/align/says.rs",
+  "src/resolve/doc.rs#Reading",
   "src/models/ir.rs#Unevaluated",
   "src/models/ir.rs#SourceText",
   "src/diff/severity.rs#set_rows",

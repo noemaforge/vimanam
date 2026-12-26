@@ -226,9 +226,12 @@ Schema's conjunction, not a claim that the two semantics are identical.
   sibling is compared at the reference with its effective value (the sibling's,
   else the target's); a change in the target under an overlaid top-level key is
   not reported for a use that reaches it only through that overlay.
-  `nullable: false` is the exception: beside a `$ref` it is read as if it were not
-  written. OpenAPI 3.0 ignores it and 3.1 does not know the keyword, so it does not
-  forbid the `null` that the target accepts; `nullable: true` does override.
+  `nullable: false` is the exception: beside a schema `$ref` to something the
+  document declares, it is read as if it were not written. OpenAPI 3.0 ignores it and
+  3.1 does not know the keyword, so it does not forbid the `null` that the target
+  accepts; `nullable: true` does override. In data, such as an `enum` member, a
+  `const` or a `default`, an object with a `$ref` is a value, and there
+  `nullable: false` is compared like any other key.
   Annotation
   siblings (`description`, `title`, `example`, `deprecated`, `x-*`; `$schema`
   is also ignored) are stripped before the walk and produce no fact by default.

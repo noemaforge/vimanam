@@ -108,17 +108,17 @@ to pointers through `locate` and `under_not`; nothing uses `native_decide`.
 
 ## What is proved
 
-**448 theorems, and they are not one kind of guarantee.** A reader deciding
+**458 theorems, and they are not one kind of guarantee.** A reader deciding
 whether the model covers their concern needs to know which is which, so the
 count is always split:
 
 | Kind | Count | What it is |
 | --- | --- | --- |
-| Specification theorems | 176 | A property stated from *outside* the code: the direction guarantees over `effect` and `boolSchemaEffect` (requests are contravariant, responses covariant, no narrowing silently accepted), `EnumReport`'s reporting of an `enum` keyword, the protobuf wire and source hazards, the removal overlay, the pointer analogue of `component_matches_inline`, what a security requirement lets in (`Security.lean`), what a set of types and a composition accept (`Alignment.lean`), that the pairing of members compares none twice and that members told apart share no value (`RefDiffAlignProofs.lean`), and the inlining limit of the `$ref` model (sound, exact below the limit, bounded). These can be false, and that is the point: they are written from JSON Schema or protobuf semantics, not from the table. |
+| Specification theorems | 178 | A property stated from *outside* the code: the direction guarantees over `effect` and `boolSchemaEffect` (requests are contravariant, responses covariant, no narrowing silently accepted), `EnumReport`'s reporting of an `enum` keyword, the protobuf wire and source hazards, the removal overlay, the pointer analogue of `component_matches_inline`, what a security requirement lets in (`Security.lean`), what a set of types and a composition accept (`Alignment.lean`), that the pairing of members compares none twice and that members told apart share no value (`RefDiffAlignProofs.lean`), and the inlining limit of the `$ref` model (sound, exact below the limit, bounded) and what it leaves out of a schema and of data. These can be false, and that is the point: they are written from JSON Schema or protobuf semantics, not from the table. |
 | Table pins | 29 | A `decide`-proved restatement of a row of a rule table: `removal_breaking_addition_not`, `parameter_schema_is_request`, `parameter_required_like_schema_required`, `operation_id`, the four media-type rows and their swap, `named_type_issue204`, `doc_rows`, `security_rows`, `name_rows`, and nine rows for types and members in `Alignment.lean`. A pin fails when the row moves, which is worth having, but it cannot disagree with the table, because it *is* the table. |
 | Findings | 11 | `History.lean`: statements about a superseded table that the current one violates (#169, #175, #184), and the two in `NullBranch.lean` (#266: `migration_was_breaking`, and `firstRule_unsound`, the rule as first written for that fix). They are the evidence that the guarantees above are not vacuous. |
-| Proof lemmas | 232 | The machinery: membership over the finite tables (`forall_of_check`, `forall_of_check_at`), the pointer-grammar append lemmas, the class-table facts the direction theorems split on, the protobuf fragment's well-formedness, the choice behind `assignable`, and the induction behind the inlining certificate. |
-| **Total** | **448** | |
+| Proof lemmas | 240 | The machinery: membership over the finite tables (`forall_of_check`, `forall_of_check_at`), the pointer-grammar append lemmas, the class-table facts the direction theorems split on, the protobuf fragment's well-formedness, the choice behind `assignable`, and the induction behind the inlining certificate. |
+| **Total** | **458** | |
 
 `Direction.lean`, over the table in `Severity.lean` (`diff::severity`, `request_schema_severity`,
 `response_schema_severity`, `locate`, `under_not`, `schema_position`):
@@ -741,13 +741,22 @@ reported whole, `anyOf`, `oneOf` and `allOf` member by member as paired, other
 arrays by index, scalars by equality; a `required`
 member removed together with its property is not reported, within one
 comparison), with three rules at a schema position holding a `$ref`. In all of
-them, and outside the grammar, a `nullable: false` beside the `$ref` of a declared
-component is read as if it were not written (`siblings`, `isSibling`;
-`resolve::is_idle`): OpenAPI 3.0 ignores what is beside a `$ref`, 3.1 does not know
-the keyword, and laid over the target it would hide that the target accepts
-`null` (cases `r20-nullable-false-*`). It stays as written in a reference that is
-not followed: one to nothing, an `enum` member, or where inlining stops at a
-recursion. There it can only add to what is reported.
+them a `nullable: false` beside the `$ref` of a declared component is read as if it
+were not written (`Side.idle`, `siblings`; `resolve::is_idle`): OpenAPI 3.0 ignores
+what is beside a `$ref`, 3.1 does not know the keyword, and laid over the target it
+would hide that the target accepts `null` (cases `r20-nullable-false-*`). `true`
+compared with such a reference is compared with it as read, not expanded.
+
+Outside the grammar it depends on how a value is read (`Reading`, `doc::Reading`).
+In a schema, such as the value of `if`, an entry of `$defs` or the target of a
+reference there, the keyword is left out, also where inlining stops at a recursion
+(`inline_asRead`). Everything else is data: an `enum` member, a `const`, a
+`default`, a keyword the model does not know. There it is a key like any other and
+overrides the target (`readAs_data`), so a change of it is a change of the value
+(cases `r21-nullable-false-in-data*`). Members of a composition are paired by the
+same reading (`Side.sorted`, `r21-nullable-false-in-paired-members`). Beside a
+reference to nothing declared it counts everywhere
+(`r21-nullable-false-not-followed`).
 
 1. **Hop.** Both sides reference a declared component, `X` (old) and `Y`
    (new). The `$ref` keys are not compared. The *mask* is the set of keys a
@@ -1039,6 +1048,8 @@ budget:
 | `rawCmp_silent` | The comparison says nothing about equal values, so skipping them loses nothing. |
 | `certified_sound` | The certificate is never wrong. The search that proposes it is not trusted: `Stable` checks the result. |
 | `settle_fits`, `inlineWithin_eq` | With budget left and both sides within the limit, the result is that of unbounded inlining, and a position is cut only if the two are equal and not `samePlaces`: a change that is found is never replaced by a cut. |
+| `inline_asRead` | In a schema, a reference with `nullable: false` beside it is inlined as the one without it. |
+| `readAs_data` | In data nothing is left out, and everything beside a reference overrides its target. |
 | `settleOne_sound` | The same for a set member that only one side writes, inlined on its own. |
 | `inlineWithin_bounded`, `settle_built`, `settle_used`, `settleAll_bounded` | What is built, and what is counted, is bounded by the limits and not by the documents: for one value, one position, and any sequence of positions and set members that share a budget. |
 

@@ -28,8 +28,9 @@ different (#281, #282, #283):
   went and accepts `null`), and `declares_properties`, `feeds_unevaluated` and
   `asserts_nothing` (an `allOf` member that came or went). They have a new ID also at
   the same place.
-- Changes at a `$ref` with `nullable: false` beside it: the keyword counts as not
-  written. Adding or removing it is no longer a change, and a change to or from
+- Changes at a `$ref` with `nullable: false` beside it, where the reference is a
+  schema and names one the document declares: the keyword counts as not written.
+  Adding or removing it is no longer a change, and a change to or from
   `nullable: true` there has the value of the referenced schema on the other side.
 - An empty `anyOf` or `oneOf` that gained members, or one that lost them all: one
   change of the whole union, where there was one per member.
@@ -129,10 +130,16 @@ them. An accepted ID that stays may have another severity now.
   `nullable: false`, which forbids nothing beside a `$ref` in OpenAPI 3.0 or 3.1. It
   hid `null` that the referenced schema accepts: when that schema changed, and when
   an inline schema became such a reference or was one. A response that can newly be
-  `null` is Breaking, so **`--fail-on-breaking` can fail where 2.9.0 passed**. (#283)
-- A `$ref` with a `description` to a `definitions` entry that is no schema, such as
-  `"s"`, is Breaking when an inline schema replaces it, as one without a
-  `description` is. Only the warning told of it. (#283)
+  `null` is Breaking, so **`--fail-on-breaking` can fail where 2.9.0 passed**. In
+  data (an `enum` member, a `const`, `default` or `example`, or a keyword Vimanam
+  does not know), and beside a `$ref` to nothing the document declares, the keyword
+  is still compared and reported like any other. (#283)
+- A `$ref` with anything beside it, a `description` or another keyword, to a
+  `definitions` entry that is no schema, such as `"s"`, is Breaking when an inline
+  schema replaces it, as a bare one is. That includes an inline schema that repeats
+  what was beside the reference: `{"$ref": "#/definitions/B", "type": "string"}`
+  replaced by `{"type": "string"}`. Only the warning told of it, so
+  **`--fail-on-breaking` can fail where 2.9.0 passed**. (#283)
 - `vimanam diff --format json` (contract v2) now lists GraphQL duplicate members
   in `warnings`, as `duplicate_graphql_member` with `spec` `old` or `new`. They
   were printed to stderr only, although the contract documents the code. Output
