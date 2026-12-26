@@ -18,8 +18,8 @@
 * `severity` on `ComponentSchemaChanged`, both directions, negated and plain:
   the retarget record (`/$ref`, `changed other other`), the root pointer with
   every change kind, then the first 100 random (pointer, kind) pairs.
-* `requestSeverity`, `responseSeverity` and `overlapMatters` with every
-  `Evidence`, on pointers that name a member of a composition, are inside one, or
+* `requestSeverity`, `responseSeverity` and `overlapMatters` with the
+  combinations of `Evidence` that the rows read together, on pointers that name a member of a composition, are inside one, or
   have nothing to do with one (#281, #283), against `diff::severity` on the schema
   variants (a component's included) and `diff::overlap_matters`.
 * `retype` against `diff::severity` on a `type` keyword: every pair of sets of at

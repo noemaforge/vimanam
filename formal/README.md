@@ -515,7 +515,8 @@ test skips with a message, except under `CI`, where it fails.
 
 Covered: every fixed pointer (keyword lookalikes, `not` at several depths)
 with every change kind in both tables, every pair of small sets of type names,
-members of a composition with every combination of evidence, random pointers over a keyword
+members of a composition with the combinations of evidence that its rows read
+together, random pointers over a keyword
 vocabulary, every structural change, `ComponentSchemaChanged` in both
 directions, negated and plain (the component root with every change kind,
 then random pairs), and every pair of a small family of `enum` keywords.
