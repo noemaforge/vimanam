@@ -39,7 +39,9 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
   new public field `security`, and `ApiDocumentation` has `security` and
   `security_definitions`, of the new types `SecurityRequirement` and
   `SecurityDefinition` (with `SchemeReference`, `UnresolvedReference` and
-  `UnresolvedReason`). `SpecDiff` has a new field `unresolved_security_schemes`,
+  `UnresolvedReason`). Both `security` fields are an
+  `Option<Arc<[SecurityRequirement]>>`, which operations with the same list
+  share. `SpecDiff` has a new field `unresolved_security_schemes`,
   and both `ChangeKind` enums have a new variant, `SecurityChanged`. (#280)
 - Library API break: `contract::Change::details` is a `contract::Details`, which
   reads like the `serde_json::Value` that it was and shares it when it is cloned.
@@ -83,6 +85,9 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
 - An OpenAPI 3 document with a `$ref` or an incomplete definition in
   `components.securitySchemes` is read, where it used to be rejected as a whole.
   (#280)
+- `--include-auth` shows the `components.securitySchemes` entry of an OpenAPI 3
+  document that declares a name there and in a leftover `securityDefinitions`.
+  It showed the Swagger 2 entry. (#280)
 - A line break written as `\r` in a parameter, header or scheme name no longer
   splits a row of the Markdown diff, and a backtick in a name no longer ends its
   code span. (#280)
