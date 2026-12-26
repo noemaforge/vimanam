@@ -219,6 +219,18 @@ theorem oneOf_member_may_narrow :
       oneOf (a :: ms) v = true ∧ oneOf (b :: ms) v = false :=
   ⟨fun _ => false, fun _ => true, [fun _ => true], true, by decide⟩
 
+/-- An object, by the names of its fields, under `unevaluatedProperties: false`
+beside members of an `allOf` that declare `declared`. -/
+def closedTo (declared : List (List Nat)) (fields : List Nat) : Bool :=
+  fields.all fun field => declared.any (·.contains field)
+
+/-- **There one member less can refuse what was accepted**, and one more let
+something new through, though each member is a constraint. -/
+theorem unevaluated_removed_may_narrow :
+    ∃ (m : List Nat) (ms : List (List Nat)) (fields : List Nat),
+      closedTo (m :: ms) fields = true ∧ closedTo ms fields = false :=
+  ⟨[1], [[0]], [0, 1], by decide⟩
+
 end Members
 
 /-! ## The rows, whatever the evidence
@@ -226,11 +238,12 @@ end Members
 `Direction.lean` checks them without evidence. These hold for all of it. -/
 
 def allEvidence : List Evidence :=
-  allBools.flatMap fun a => allBools.flatMap fun b => allBools.map fun c => ⟨a, b, c⟩
+  allBools.flatMap fun a => allBools.flatMap fun b => allBools.flatMap fun c =>
+    allBools.flatMap fun d => allBools.flatMap fun f => allBools.map fun g => ⟨a, b, c, d, f, g⟩
 
 theorem mem_allEvidence (e : Evidence) : e ∈ allEvidence := by
-  rcases e with ⟨a, b, c⟩
-  cases a <;> cases b <;> cases c <;> decide
+  rcases e with ⟨a, b, c, d, f, g⟩
+  cases a <;> cases b <;> cases c <;> cases d <;> cases f <;> cases g <;> decide
 
 theorem forall_of_check_evidence {P : Evidence → Loc → Kind → Prop}
     [∀ e l k, Decidable (P e l k)]
@@ -241,18 +254,24 @@ theorem forall_of_check_evidence {P : Evidence → Loc → Kind → Prop}
   have h2 := List.all_eq_true.mp h1 l (mem_allLocs l)
   exact of_decide_eq_true (List.all_eq_true.mp h2 k (mem_allKinds k))
 
-/-- **No evidence turns a narrowing Non-breaking for a request.** -/
+/-- **No evidence turns a narrowing Non-breaking for a request**, but that a
+member asserts nothing after all (`asserting_nothing`). -/
 theorem requestRule_narrows_evidence :
-    ∀ e l k, k.Wf → effect l k = some .narrows → requestRule l k e ≠ .nonBreaking :=
+    ∀ e l k, k.Wf → e.assertsNothing = false → effect l k = some .narrows →
+      requestRule l k e ≠ .nonBreaking :=
   forall_of_check_evidence
-    (P := fun e l k => k.Wf → effect l k = some .narrows → requestRule l k e ≠ .nonBreaking)
+    (P := fun e l k => k.Wf → e.assertsNothing = false → effect l k = some .narrows →
+      requestRule l k e ≠ .nonBreaking)
     (by decide)
 
-/-- **No evidence turns a widening Non-breaking for a response.** -/
+/-- **No evidence turns a widening Non-breaking for a response**, with the same
+exception. -/
 theorem responseRule_widens_evidence :
-    ∀ e l k, k.Wf → effect l k = some .widens → responseRule l k e ≠ .nonBreaking :=
+    ∀ e l k, k.Wf → e.assertsNothing = false → effect l k = some .widens →
+      responseRule l k e ≠ .nonBreaking :=
   forall_of_check_evidence
-    (P := fun e l k => k.Wf → effect l k = some .widens → responseRule l k e ≠ .nonBreaking)
+    (P := fun e l k => k.Wf → e.assertsNothing = false → effect l k = some .widens →
+      responseRule l k e ≠ .nonBreaking)
     (by decide)
 
 /-- `null` that a response starts to return is Breaking, not Review, unless the old
@@ -261,6 +280,32 @@ theorem null_member_added (v : Val) (hv : v.writesNull = true) :
     responseRule .alternative (.added v) = .breaking ∧
     responseRule .alternative (.added v) { nullOnBothSides := true } = .review := by
   simp [responseRule, setRows, hv]
+
+/-- **It is Breaking however the member comes to accept `null`**, and whatever else
+was found out, unless the old schema accepted it too. -/
+theorem null_accepting_member_added (e : Evidence) (v : Val) (ha : e.acceptsNull = true)
+    (hn : e.nullOnBothSides = false) : responseRule .alternative (.added v) e = .breaking := by
+  simp [responseRule, setRows, ha, hn]
+
+/-- **What an `unevaluated*` keyword may read is never silent**: a request may be
+refused without it, and a response may return more with it
+(`unevaluated_removed_may_narrow`). -/
+theorem unevaluated_member (e : Evidence) (v : Val) (hf : e.feedsUnevaluated = true)
+    (ha : e.assertsNothing = false) (hv : v.assertion ≠ .any) :
+    requestRule .conjunct (.removed v) e ≠ .nonBreaking ∧
+    responseRule .conjunct (.added v) e ≠ .nonBreaking := by
+  constructor
+  · simp [requestRule, setRows, hf, ha, hv]
+  · simp [responseRule, setRows, hf, ha, hv]
+
+/-- A member that accepts everything is rated as one that says so itself
+(`allOf_add_any`). -/
+theorem asserting_nothing (e : Evidence) (v : Val) (ha : e.assertsNothing = true) :
+    requestRule .conjunct (.added v) e = .nonBreaking ∧
+    responseRule .conjunct (.added v) e = .nonBreaking ∧
+    requestRule .conjunct (.removed v) e = .nonBreaking ∧
+    responseRule .conjunct (.removed v) e = .nonBreaking := by
+  simp [requestRule, responseRule, setRows, ha]
 
 /-- `null` that a request may no longer send is Breaking unless it still may. -/
 theorem null_member_removed :

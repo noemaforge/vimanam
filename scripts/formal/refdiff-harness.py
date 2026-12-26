@@ -145,6 +145,12 @@ class Gen:
         # the drawn documents, so seeds without them are unchanged.
         self.run = random.Random(seed * 32452843 + 9)
         self.un = self.run.random() < 0.45
+        # What a member says through a reference or a keyword of its own (review
+        # of #287): `null`, nothing at all, properties and items beside an
+        # `unevaluated*` keyword, `nullable` beside a reference. Their own stream,
+        # applied last, so seeds without them are unchanged.
+        self.rsay = random.Random(seed * 49979687 + 11)
+        self.say = self.rsay.random() < 0.35
 
     # Keywords used to place a reference: mostly outside the schema grammar
     # (`default`, `const`, an `enum` member, `if`, `$defs`), plus the grammar
@@ -403,6 +409,89 @@ class Gen:
                 a, b = {"not": a}, {"not": b}
             o[k], n[k] = copy.deepcopy(a), copy.deepcopy(b)
 
+    # Components that members of `says` refer to.
+    SAYS = {
+        "SNull": {"type": "null"}, "SNullable": {"type": "string", "nullable": True},
+        "SAny": {}, "SText": {"type": "string"}, "SObject": {"properties": {"p": {"type": "string"}}},
+        "SList": {"items": {"type": "string"}},
+        "SChain": {"$ref": "#/components/schemas/SNull"},
+        "SAnyChain": {"$ref": "#/components/schemas/SAny"},
+        "SLoop": {"$ref": "#/components/schemas/SLoop"},
+    }
+
+    def saying(self, depth: int = 0) -> dict:
+        """A member that says something about `null`, properties or items, itself,
+        through a reference or a composition of its own, from `rsay`."""
+        r = self.rsay
+        x = r.random()
+        if x < 0.35:
+            return {"$ref": "#/components/schemas/" + r.choice([*self.SAYS, "Gone"])}
+        if x < 0.45 and depth < 2:
+            return {r.choice(["anyOf", "oneOf", "allOf"]):
+                    [self.saying(depth + 1) for _ in range(r.randint(0, 2))]}
+        if x < 0.55 and depth < 2:
+            return {r.choice(["not", "if", "then"]): self.saying(depth + 1)}
+        return copy.deepcopy(r.choice([
+            {}, {"type": "null"}, {"type": "string"}, {"const": None}, {"const": "a"},
+            {"enum": ["a", None]}, {"enum": ["a"]}, {"type": ["string", "null"]},
+            {"required": ["p"]}, {"minLength": 1}, {"properties": {"p": {"type": "string"}}},
+            {"items": {}}, {"items": False}, {"contains": {"type": "string"}},
+            {"prefixItems": [{"type": "string"}]}, {"dependentSchemas": {"p": {"properties": {"q": {}}}}},
+            {"unevaluatedProperties": {}}, {"$dynamicRef": "#x"}, {"unknown": 1},
+            {"$ref": "#/components/schemas/SText", "nullable": True},
+            {"$ref": "#/components/schemas/SNull", "nullable": False},
+            {"$ref": "#/components/schemas/SNull", "type": "string"}]))
+
+    def says(self, old: dict, new: dict) -> None:
+        """Adds an operation or a component with a composition whose members came,
+        went or were respelled, from `rsay`."""
+        if not self.say or self.oas2:
+            return
+        r = self.rsay
+        for doc in (old, new):
+            doc["components"]["schemas"].update(copy.deepcopy(self.SAYS))
+        members = [self.saying() for _ in range(r.randint(0, 3))]
+        key = r.choice(["anyOf", "oneOf", "allOf"])
+        a: dict = {key: members}
+        if r.random() < 0.2:
+            a[r.choice([k for k in ("anyOf", "oneOf", "allOf") if k != key])] = [self.saying()]
+        x = r.random()
+        if x < 0.35:
+            a[r.choice(["unevaluatedProperties", "unevaluatedItems"])] = False
+        elif x < 0.5:
+            a["type"] = r.choice(["object", "string", ["string", "null"]])
+        elif x < 0.6:
+            a["nullable"] = r.choice([True, False])
+        b = copy.deepcopy(a)
+        for _ in range(r.randint(1, 2)):
+            ms = b.get(key)
+            if ms is None:
+                break
+            x = r.random()
+            if x < 0.6 or not ms:
+                ms.insert(r.randint(0, len(ms)), self.saying())
+            elif x < 0.8:
+                ms[r.randrange(len(ms))] = self.saying()
+            elif x < 0.9:
+                ms.append(copy.deepcopy(r.choice(ms)))
+            else:
+                b = copy.deepcopy(r.choice(ms))
+        if r.random() < 0.5:
+            a, b = b, a
+        if r.random() < 0.5:
+            use: dict = {"$ref": "#/components/schemas/SUse"}
+            if r.random() < 0.6:
+                use.update(copy.deepcopy(r.choice([
+                    {"nullable": False}, {"nullable": True}, {"type": "string"},
+                    {"anyOf": [{"type": "string"}]}, {"enum": ["a", None]}])))
+            old["components"]["schemas"]["SUse"], new["components"]["schemas"]["SUse"] = a, b
+            a = b = use
+        def op(s: dict) -> dict:
+            content = {"application/json": {"schema": copy.deepcopy(s)}}
+            return {"post": {"requestBody": {"content": content},
+                             "responses": {"200": {"description": "ok", "content": copy.deepcopy(content)}}}}
+        old["paths"]["/says"], new["paths"]["/says"] = op(a), op(b)
+
     def respell(self, key: str) -> str:
         """`key` spelled differently, from `rmt`: type/subtype or parameter
         names in another case, or whitespace around `;` (RFC 9110: the same
@@ -618,6 +707,7 @@ class Gen:
         self.unions(old, new)
         self.malformed(old, new)
         self.multimedia(old, new)
+        self.says(old, new)
         return old, new
 
 
@@ -675,7 +765,8 @@ def norm_value(v):
 
 
 # What a verdict depends on beside the values (#281, #283), written only when true.
-EVIDENCE = ("may_overlap", "null_on_both_sides", "declares_properties")
+EVIDENCE = ("may_overlap", "null_on_both_sides", "declares_properties", "accepts_null",
+            "feeds_unevaluated", "asserts_nothing")
 
 
 def with_evidence(change: str, source: dict) -> str:

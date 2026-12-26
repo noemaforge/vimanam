@@ -153,14 +153,17 @@ def report (o n : Spec) : List (Pointer × Kind) :=
 /-- What `diff_values` reports of the `oneOf` keyword that bears on `null`: one that
 only one side writes is reported whole, and a `null` branch only one side writes is
 a member that came or went (`Respelled::evidence`), unless both sides positively
-accept `null`. -/
-def oneOfReport (o n : Spec) : List (Pointer × Kind × Evidence) :=
+accept `null`. `sure` is what the pairing of the members knows of each side
+(`Side.acceptsNull`): that it accepts `null` for certain, which it can tell of more
+schemas than `positive` does. -/
+def oneOfReport (o n : Spec) (sure : Bool × Bool := (false, false)) :
+    List (Pointer × Kind × Evidence) :=
   let gone (overlaps : Bool) := if positive o && positive n then [] else
     [((["oneOf", "0"] : Pointer), Kind.removed .nullOnly,
-      ({ mayOverlap := overlaps, nullOnBothSides := skips o n } : Evidence))]
+      ({ mayOverlap := overlaps, nullOnBothSides := skips o n || sure.2 } : Evidence))]
   let came (overlaps : Bool) := if positive o && positive n then [] else
     [((["oneOf", "0"] : Pointer), Kind.added .nullOnly,
-      ({ mayOverlap := overlaps, nullOnBothSides := positive o || weak o n } : Evidence))]
+      ({ mayOverlap := overlaps, nullOnBothSides := positive o || weak o n || sure.1 } : Evidence))]
   match o.oneOf, n.oneOf with
   | some _, none => [(["oneOf"], .removed .other, {})]
   | none, some _ => [(["oneOf"], .added .other, {})]
@@ -201,19 +204,23 @@ does not positively accept `null` (its witness is a `oneOf` branch only it write
 or in a `oneOf` only it writes), that is a record of its own, and never
 Non-breaking in either direction: such a pair is never silent on the `nullable`
 keyword's word alone. -/
-theorem weak_skip_is_reported (o n : Spec) (hs : skips o n = true)
+theorem weak_skip_is_reported (o n : Spec) (sure : Bool × Bool) (hs : skips o n = true)
     (hw : (positive o && positive n) = false) :
-    ∃ c ∈ oneOfReport o n,
+    ∃ c ∈ oneOfReport o n sure,
       requestSeverity c.1 c.2.1 c.2.2 = .review ∧ responseSeverity c.1 c.2.1 c.2.2 = .review := by
   have removed : requestSeverity ["oneOf"] (.removed .other) = .review ∧
       responseSeverity ["oneOf"] (.removed .other) = .review := by decide
   have added : requestSeverity ["oneOf"] (.added .other) = .review ∧
       responseSeverity ["oneOf"] (.added .other) = .review := by decide
-  have gone : requestSeverity ["oneOf", "0"] (.removed .nullOnly) ⟨true, true, false⟩ = .review ∧
-      responseSeverity ["oneOf", "0"] (.removed .nullOnly) ⟨true, true, false⟩ = .review := by
+  have gone : requestSeverity ["oneOf", "0"] (.removed .nullOnly)
+        { mayOverlap := true, nullOnBothSides := true } = .review ∧
+      responseSeverity ["oneOf", "0"] (.removed .nullOnly)
+        { mayOverlap := true, nullOnBothSides := true } = .review := by
     decide
-  have came : requestSeverity ["oneOf", "0"] (.added .nullOnly) ⟨true, true, false⟩ = .review ∧
-      responseSeverity ["oneOf", "0"] (.added .nullOnly) ⟨true, true, false⟩ = .review := by
+  have came : requestSeverity ["oneOf", "0"] (.added .nullOnly)
+        { mayOverlap := true, nullOnBothSides := true } = .review ∧
+      responseSeverity ["oneOf", "0"] (.added .nullOnly)
+        { mayOverlap := true, nullOnBothSides := true } = .review := by
     decide
   have accepts : (positive o || weak o n) = true := by
     simp only [skips, Bool.and_eq_true] at hs; exact hs.1
@@ -229,7 +236,7 @@ theorem weak_skip_is_reported (o n : Spec) (hs : skips o n = true)
       · exact Or.inr h'
   rcases hweak with h | h <;> simp only [weak, Bool.and_eq_true, Bool.or_eq_true] at h <;>
     obtain ⟨⟨h, _⟩, _⟩ := h <;>
-    simp only [oneOfReport, hw, hs, accepts] <;>
+    simp only [oneOfReport, hw, hs, accepts, Bool.true_or] <;>
     rcases ho : o.oneOf with _ | (_ | (_ | _) | _) <;>
     rcases hn : n.oneOf with _ | (_ | (_ | _) | _) <;>
     simp_all
@@ -237,16 +244,16 @@ theorem weak_skip_is_reported (o n : Spec) (hs : skips o n = true)
 /-- The gate's reading of the two together: if `null` could be admitted on one
 side and refused on the other, either the `nullable` keyword keeps its own row,
 or the pair carries a `oneOf` record that is Review in both directions. -/
-theorem null_change_reported (o n : Spec) (uo un : Bool)
+theorem null_change_reported (o n : Spec) (sure : Bool × Bool) (uo un : Bool)
     (h : admits o uo ≠ admits n un) :
     report o n = nullableReport o.nullable n.nullable ∨
-    ∃ c ∈ oneOfReport o n,
+    ∃ c ∈ oneOfReport o n sure,
       requestSeverity c.1 c.2.1 c.2.2 = .review ∧ responseSeverity c.1 c.2.1 c.2.2 = .review := by
   cases hs : skips o n with
   | false => exact Or.inl (by simp [report, hs])
   | true =>
     cases hp : (positive o && positive n) with
-    | false => exact Or.inr (weak_skip_is_reported o n hs hp)
+    | false => exact Or.inr (weak_skip_is_reported o n sure hs hp)
     | true =>
       simp only [Bool.and_eq_true] at hp
       obtain ⟨ho, hn⟩ := skip_sound o n hp.1 hp.2 uo un

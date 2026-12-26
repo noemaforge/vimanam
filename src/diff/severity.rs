@@ -364,6 +364,7 @@ fn set_rows(change: &ValueChange) -> Option<(Severity, Severity)> {
     use ValueChangeKind::{Added, Changed, Removed};
 
     let evidence = &change.evidence;
+    let review_if = |unsure: bool, row: Severity| if unsure { Review } else { row };
     let (request, response) = match (locate(&change.pointer), &change.kind) {
         (Location::Type, Changed { old, new }) => {
             let (Some(old), Some(new)) = (types_of_keyword(old), types_of_keyword(new)) else {
@@ -377,7 +378,7 @@ fn set_rows(change: &ValueChange) -> Option<(Severity, Severity)> {
         (Location::Type, _) => (Breaking, Breaking),
         (Location::Alternative, Added(member)) => (
             NonBreaking,
-            if writes_null(member) && !evidence.null_on_both_sides {
+            if (writes_null(member) || evidence.accepts_null) && !evidence.null_on_both_sides {
                 Breaking
             } else {
                 Review
@@ -392,14 +393,21 @@ fn set_rows(change: &ValueChange) -> Option<(Severity, Severity)> {
             NonBreaking,
         ),
         (Location::Conjunct, Added(member) | Removed(member))
-            if assertion(member) == Assertion::Any =>
+            if assertion(member) == Assertion::Any || evidence.asserts_nothing =>
         {
             return Some((NonBreaking, NonBreaking));
         }
-        (Location::Conjunct, Added(_)) if evidence.declares_properties => (Review, NonBreaking),
-        (Location::Conjunct, Added(_)) => (Breaking, NonBreaking),
-        (Location::Conjunct, Removed(_)) if evidence.declares_properties => (Review, Breaking),
-        (Location::Conjunct, Removed(_)) => (NonBreaking, Breaking),
+        (Location::Conjunct, Added(_)) => (
+            review_if(evidence.declares_properties, Breaking),
+            review_if(evidence.feeds_unevaluated, NonBreaking),
+        ),
+        (Location::Conjunct, Removed(_)) => (
+            review_if(
+                evidence.declares_properties || evidence.feeds_unevaluated,
+                NonBreaking,
+            ),
+            Breaking,
+        ),
         _ => return None,
     };
     Some((request, response))

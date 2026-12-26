@@ -112,7 +112,9 @@ def ptrText (p : Pointer) : String := String.join (p.map fun t => "/" ++ encodeT
 /-- The evidence beside a change, only what holds, as the Rust writes it. -/
 def evidenceJson (e : Vimanam.Severity.Evidence) : List (String × J) :=
   [("may_overlap", e.mayOverlap), ("null_on_both_sides", e.nullOnBothSides),
-    ("declares_properties", e.declaresProperties)].filterMap fun (k, holds) =>
+    ("declares_properties", e.declaresProperties), ("accepts_null", e.acceptsNull),
+    ("feeds_unevaluated", e.feedsUnevaluated),
+    ("asserts_nothing", e.assertsNothing)].filterMap fun (k, holds) =>
       if holds then some (k, .bool true) else none
 
 def chJson : Ch → J

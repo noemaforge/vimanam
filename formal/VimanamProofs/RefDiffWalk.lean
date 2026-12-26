@@ -413,6 +413,9 @@ structure Respelled where
   nullCertain : Bool := false
   /-- The old side admits `null`, as far as can be told. -/
   oldAdmitsNull : Bool := false
+  /-- Whether what was found of the other side when the members were paired
+  counts (`Member.nullElsewhere`): not where the rule is off. -/
+  readsMembers : Bool := true
 
 /-- `RespelledRule::Collapsed.voided_by`: a sibling that constrains anything is in
 force beside the whole union on one side, and replaces a keyword of the plain
@@ -446,15 +449,21 @@ def Respelled.atRoot (r : Respelled) (st : Out) (p : Pointer) : Respelled :=
   { valueSets := if st.plainSets && p.isEmpty then none else r.valueSets
     nullability := if st.plainNull && p.isEmpty then false else r.nullability
     nullCertain := if st.plainNull && p.isEmpty then false else r.nullCertain
-    oldAdmitsNull := if st.plainNull && p.isEmpty then false else r.oldAdmitsNull }
+    oldAdmitsNull := if st.plainNull && p.isEmpty then false else r.oldAdmitsNull
+    readsMembers := !(st.plainNull && p.isEmpty) }
 
 /-- `Evidence` of a member of the list `k` that came or went, `null` being whether
 it is exactly `{"type": "null"}` (`value::diff_aligned`). -/
 def Respelled.evidence (r : Respelled) (k : String) (a : Aligned) (null : Bool) : Evidence :=
+  let elsewhere := a.member.nullElsewhere && r.readsMembers
   { declaresProperties := a.member.declaresProperties
+    acceptsNull := a.member.acceptsNull
+    feedsUnevaluated := a.member.feedsUnevaluated
+    assertsNothing := a.member.assertsNothing
     nullOnBothSides := unionKeys.contains k && match a.member.place with
-      | .old _ => null && r.nullability
-      | _ => r.oldAdmitsNull && a.new.any writesNull }
+      | .old _ => null && (r.nullability || elsewhere)
+      | _ => (r.oldAdmitsNull || elsewhere) &&
+          (a.member.acceptsNull || a.new.any writesNull) }
 
 /-- The keywords of a schema object pair in key order (`byKey`), those with an
 aligned list among them. -/
@@ -558,10 +567,13 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
     -- expansion does: met again it repeats and reports nothing more, and once
     -- refused its siblings are compared as written, closed, and hide nothing
     -- of the targets (no mask).
+    -- `nullable: false` beside a reference forbids nothing: OpenAPI 3.0 ignores
+    -- it, and 3.1 does not know it. So it does not hide what the target says.
+    let hides := (sortDedup overlay).filter fun k => k != "nullable" || nullable so || nullable sn
     let nested := (← get).filled && !overlay.isEmpty
     if nested && (chain.any fun (_, a, b) => a == o && b == n) then
       modify fun out => { out with
-        hops := out.hops.push ⟨p, x, y, sortDedup overlay, out.mayOverlap, out.inMember⟩
+        hops := out.hops.push ⟨p, x, y, hides, out.mayOverlap, out.inMember⟩
         cuts := out.cuts.push p }
       return
     let refused ← if nested then spent chain else pure false
@@ -589,7 +601,8 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
     schemaFields os ns chain p (alignLists os ns { old := eff os x so, new := eff ns y sn })
     modify fun out => { out with
       filled := outer
-      hops := out.hops.push ⟨p, x, y, sortDedup mask, out.mayOverlap, out.inMember⟩ }
+      hops := out.hops.push
+        ⟨p, x, y, if refused then [] else hides, out.mayOverlap, out.inMember⟩ }
   | some (x, so), none =>
     if n.isObj then
       if ← spent chain then
@@ -669,7 +682,9 @@ partial def goMembers (os ns : Side) (chain : List (Pointer × J × J)) (p : Poi
       inMember := st.inMember
       facts := if a.member.mayOverlap then
           (out.facts.toList.take start ++
-            (out.facts.toList.drop start).map fun f => (f.1, Ch.overlapping f.1 f.2)).toArray
+            -- What the flag told apart may be one change now (`drop_repeats`).
+            ((out.facts.toList.drop start).map fun f =>
+              (f.1, Ch.overlapping f.1 f.2)).eraseDups).toArray
         else out.facts }
 
 /-- One key present on either side (`diff_nodes`' object case). -/

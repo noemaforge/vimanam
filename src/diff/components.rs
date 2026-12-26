@@ -346,6 +346,10 @@ impl<'r, 'a> Components<'r, 'a> {
             // pair's own changes fail closed; the retarget record (first,
             // when the names differ) is not inside either entry.
             let unparsed = self.resolver.old.is_unparsed(old) || self.resolver.new.is_unparsed(new);
+            // The records of this pair whose verdict the overlap decides, by
+            // pointer. Only these can be the same change twice: found with the
+            // flag inside the component, and given it by a use.
+            let mut overlapping: HashMap<String, Vec<(usize, Vec<usize>)>> = HashMap::new();
             for (position, ((change, closed), seen)) in pair_records[index].iter().enumerate() {
                 let retarget = old != new && position == 0;
                 let fail_closed = if retarget {
@@ -381,12 +385,38 @@ impl<'r, 'a> Components<'r, 'a> {
                         if uses.is_empty() {
                             continue;
                         }
-                        let uses: Vec<SchemaUse> = uses
-                            .into_iter()
-                            .map(|from| components.uses[from].clone())
-                            .collect();
                         let mut change = change.clone();
                         change.evidence.may_overlap |= may_overlap;
+                        let named = |uses: &[usize]| -> Vec<SchemaUse> {
+                            let uses = uses.iter().map(|&from| components.uses[from].clone());
+                            uses.collect()
+                        };
+                        if change.evidence.may_overlap {
+                            let twins = overlapping.entry(change.pointer.clone()).or_default();
+                            let twin = twins.iter_mut().find(|(at, _)| {
+                                let twin: &Change = &out[*at];
+                                matches!(&twin.kind, ChangeKind::ComponentSchemaChanged {
+                                    direction: d, change: c, negated: n, fail_closed: f, ..
+                                } if (*d, *n, *f) == (direction, negated, fail_closed)
+                                    && *c == change)
+                            });
+                            if let Some((at, from)) = twin {
+                                from.extend(uses);
+                                from.sort_unstable();
+                                from.dedup();
+                                let all = named(from);
+                                let twin: &mut Change = &mut out[*at];
+                                twin.endpoint = all[0].endpoint.clone();
+                                if let ChangeKind::ComponentSchemaChanged { uses, .. } =
+                                    &mut twin.kind
+                                {
+                                    *uses = all;
+                                }
+                                continue;
+                            }
+                            twins.push((out.len(), uses.clone()));
+                        }
+                        let uses = named(&uses);
                         out.push(Change {
                             endpoint: uses[0].endpoint.clone(),
                             kind: ChangeKind::ComponentSchemaChanged {
@@ -472,14 +502,15 @@ impl Seen {
 
 /// The respelling rule that decides how `change` is reported, if it is under a
 /// root keyword one reads. Of a union that is only a member that came or went and
-/// writes `null`: every other change of a member is the same whatever the rule
+/// accepts `null`: every other change of a member is the same whatever the rule
 /// does.
 fn root_rule(change: &ValueChange) -> Option<RespelledRule> {
     let key = top_key(&change.pointer)?;
     let rule = RespelledRule::of_keyword(&key)?;
     let is_null_member = || match &change.kind {
         ValueChangeKind::Added(member) | ValueChangeKind::Removed(member) => {
-            change.pointer.matches('/').count() == 2 && writes_null(member)
+            change.pointer.matches('/').count() == 2
+                && (writes_null(member) || change.evidence.accepts_null)
         }
         ValueChangeKind::Changed { .. } => false,
     };

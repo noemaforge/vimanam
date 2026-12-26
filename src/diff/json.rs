@@ -299,10 +299,22 @@ pub struct JsonSchemaChange {
     /// accepts `null` as well. Written only when true.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub null_on_both_sides: bool,
-    /// The `allOf` member that came or went declares properties. Written only when
-    /// true.
+    /// The `allOf` member that came or went declares properties, or may. Written
+    /// only when true.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub declares_properties: bool,
+    /// The union member that came accepts `null`, or may, though it does not write
+    /// so itself. Written only when true.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub accepts_null: bool,
+    /// An `unevaluatedProperties` or `unevaluatedItems` may depend on what the
+    /// `allOf` member that came or went evaluates. Written only when true.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub feeds_unevaluated: bool,
+    /// The `allOf` member that came or went refers to a schema that accepts
+    /// everything. Written only when true.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub asserts_nothing: bool,
 }
 
 /// Schema-grammar classification of a canonical JSON pointer.
@@ -880,6 +892,9 @@ pub(crate) fn json_schema_change(change: &ValueChange) -> JsonSchemaChange {
         may_overlap: change.evidence.may_overlap,
         null_on_both_sides: change.evidence.null_on_both_sides,
         declares_properties: change.evidence.declares_properties,
+        accepts_null: change.evidence.accepts_null,
+        feeds_unevaluated: change.evidence.feeds_unevaluated,
+        asserts_nothing: change.evidence.asserts_nothing,
     }
 }
 

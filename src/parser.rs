@@ -165,11 +165,7 @@ pub(crate) fn parse_openapi_bytes_observed(
         pointer_targets,
         examples,
         declared_services,
-        source: if keep_source {
-            SourceText::new(content, syntax)
-        } else {
-            SourceText::default()
-        },
+        source: SourceText::new(content, syntax, keep_source),
     })
 }
 

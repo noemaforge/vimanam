@@ -77,7 +77,8 @@ def main() -> int:
         if op == "rate" and s is not None and ptr in s["pointer"]:
             c["severity"] = os.environ["SEV"]
         if op == "evidence-strip" and s is not None and ptr in s["pointer"]:
-            for key in ("may_overlap", "null_on_both_sides", "declares_properties"):
+            for key in ("may_overlap", "null_on_both_sides", "declares_properties", "accepts_null",
+                        "feeds_unevaluated", "asserts_nothing"):
                 s.pop(key, None)
         if op == "move" and s is not None and ptr in s["pointer"]:
             s["pointer"] = to

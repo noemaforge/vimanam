@@ -105,6 +105,9 @@ structure Side where
   pointers : List (String × J) := []
   /-- The same targets, as deserialised. -/
   rawPointers : List (String × J) := []
+  /-- The `unevaluated*` keywords the document writes anywhere
+  (`models::Unevaluated`). -/
+  unevaluated : List String := []
 
 /-- A component's or pointer target's canonical value (components first: only
 a component name containing a `/` can shadow a pointer key). -/
@@ -228,6 +231,8 @@ def side (doc : J) : Side :=
     | none => acc) []
   ⟨all.map fun (k, v) => (k, canon v), all,
     (defs.filter fun (_, v) => !parsesAsSchema v).map (·.1),
-    ptrs.map fun (p, t) => (p, canon t), ptrs.map fun (p, t) => (p, schemaNorm t)⟩
+    ptrs.map fun (p, t) => (p, canon t), ptrs.map fun (p, t) => (p, schemaNorm t),
+    ["unevaluatedProperties", "unevaluatedItems"].filter fun k =>
+      (doc.render.splitOn k).length > 1⟩
 
 end Vimanam.RefDiff

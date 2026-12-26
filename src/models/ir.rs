@@ -521,13 +521,60 @@ pub struct UnparsedSchema {
     pub error: String,
 }
 
+/// Which `unevaluated*` keywords (JSON Schema 2020-12 §11) an OpenAPI document
+/// writes, anywhere in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Unevaluated {
+    /// `unevaluatedProperties`.
+    pub(crate) properties: bool,
+    /// `unevaluatedItems`.
+    pub(crate) items: bool,
+}
+
+impl Unevaluated {
+    /// Of a document whose text is not known: it may write both.
+    pub(crate) const UNKNOWN: Self = Unevaluated {
+        properties: true,
+        items: true,
+    };
+
+    #[cfg(feature = "openapi")]
+    fn of(text: &str) -> Self {
+        Unevaluated {
+            properties: text.contains("unevaluatedProperties"),
+            items: text.contains("unevaluatedItems"),
+        }
+    }
+
+    /// What either of two documents writes.
+    pub(crate) fn or(self, other: Self) -> Self {
+        Unevaluated {
+            properties: self.properties || other.properties,
+            items: self.items || other.items,
+        }
+    }
+}
+
 /// The text an OpenAPI document was parsed from, which keeps the references
 /// the typed model has no field for (a multipart `encoding` block, a header's
 /// `content`). [`crate::diff::exclude_extensions`] reads it to find every type
 /// an operation uses; nothing else does. The default is a document without a
 /// source, for callers that build an [`ApiDocumentation`] themselves.
-#[derive(Clone, Default)]
-pub struct SourceText(Option<(std::sync::Arc<str>, SourceSyntax)>);
+#[derive(Clone)]
+pub struct SourceText {
+    text: Option<(std::sync::Arc<str>, SourceSyntax)>,
+    /// Found out when the document is parsed, whether or not its text is kept.
+    unevaluated: Unevaluated,
+}
+
+impl Default for SourceText {
+    fn default() -> Self {
+        SourceText {
+            text: None,
+            unevaluated: Unevaluated::UNKNOWN,
+        }
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(not(feature = "openapi"), allow(dead_code))]
@@ -538,15 +585,22 @@ pub(crate) enum SourceSyntax {
 
 impl SourceText {
     #[cfg(feature = "openapi")]
-    pub(crate) fn new(text: &str, syntax: SourceSyntax) -> Self {
-        SourceText(Some((text.into(), syntax)))
+    pub(crate) fn new(text: &str, syntax: SourceSyntax, keep: bool) -> Self {
+        SourceText {
+            text: keep.then(|| (text.into(), syntax)),
+            unevaluated: Unevaluated::of(text),
+        }
+    }
+
+    pub(crate) fn unevaluated(&self) -> Unevaluated {
+        self.unevaluated
     }
 
     /// The source as generic JSON, borrowed from the text. `None` without a source, or for a YAML
     /// document JSON cannot represent (a `null` or sequence key), in which case
     /// only the references of the typed model are known.
     pub(crate) fn read(&self) -> Option<super::SourceNode<'_>> {
-        let (text, syntax) = self.0.as_ref()?;
+        let (text, syntax) = self.text.as_ref()?;
         read_source(text, *syntax)
     }
 }
@@ -572,7 +626,7 @@ pub(crate) fn read_source(text: &str, syntax: SourceSyntax) -> Option<super::Sou
 impl std::fmt::Debug for SourceText {
     /// The size only: the text is the whole input document.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let bytes = self.0.as_ref().map(|(text, _)| text.len());
+        let bytes = self.text.as_ref().map(|(text, _)| text.len());
         f.debug_struct("SourceText").field("bytes", &bytes).finish()
     }
 }

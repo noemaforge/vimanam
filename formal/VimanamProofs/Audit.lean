@@ -430,11 +430,15 @@ import VimanamProofs
 #print axioms Vimanam.Severity.oneOf_repeated_refuses
 #print axioms Vimanam.Severity.oneOf_member_widens
 #print axioms Vimanam.Severity.oneOf_member_may_narrow
+#print axioms Vimanam.Severity.unevaluated_removed_may_narrow
 #print axioms Vimanam.Severity.mem_allEvidence
 #print axioms Vimanam.Severity.forall_of_check_evidence
 #print axioms Vimanam.Severity.requestRule_narrows_evidence
 #print axioms Vimanam.Severity.responseRule_widens_evidence
 #print axioms Vimanam.Severity.null_member_added
+#print axioms Vimanam.Severity.null_accepting_member_added
+#print axioms Vimanam.Severity.unevaluated_member
+#print axioms Vimanam.Severity.asserting_nothing
 #print axioms Vimanam.Severity.null_member_removed
 #print axioms Vimanam.Severity.member_removed
 #print axioms Vimanam.Severity.overlap_not_nonBreaking

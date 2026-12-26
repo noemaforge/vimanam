@@ -193,12 +193,22 @@ def memberPointers : List Pointer := [
 def allRetyped : List Kind :=
   [false, true].flatMap fun came => [false, true].map fun went => .retyped came went
 
+/-- What the vectors combine: all of the first three findings, and each of the
+others with the ones its row reads beside it. -/
+def evidences : List Evidence :=
+  let two := [false, true]
+  (two.flatMap fun o => two.flatMap fun n => two.map fun d => ⟨o, n, d, false, false, false⟩) ++
+    (two.flatMap fun o => two.map fun n => ⟨o, n, false, true, false, false⟩) ++
+    (two.flatMap fun o => two.map fun d => ⟨o, false, d, false, true, false⟩) ++
+    (two.flatMap fun o => two.flatMap fun d => two.map fun u => ⟨o, false, d, false, u, true⟩)
+
 def evidenceCases : List Json :=
   memberPointers.flatMap fun p =>
     (kindsAt p ++ (if locate p = .type then allRetyped else [])).flatMap fun k =>
-      [false, true].flatMap fun o => [false, true].flatMap fun n => [false, true].map fun d =>
-        let e : Evidence := ⟨o, n, d⟩
-        case (toJson #[ptrJson p, kindJsonOne p k, toJson #[o, n, d]])
+      evidences.map fun e =>
+        case (toJson #[ptrJson p, kindJsonOne p k,
+            toJson #[e.mayOverlap, e.nullOnBothSides, e.declaresProperties, e.acceptsNull,
+              e.feedsUnevaluated, e.assertsNothing]])
           (toJson #[toJson (sevName (requestSeverity p k e)),
             toJson (sevName (responseSeverity p k e)), toJson (overlapMatters p k e)])
 
@@ -405,6 +415,13 @@ def nullBranchJson (ns : NullSpec) : Json :=
     (if s.hasType then [("type", toJson "string")] else []) ++
     (if s.otherRejecting then [("allOf", toJson #[Json.mkObj []])] else []))
 
+/-- Whether the schema object accepts `null` for certain (`Side.acceptsNull`).
+`anyOf` always has a member that does, and `allOf: [{}]` accepts everything. -/
+def NullSpec.sure (ns : NullSpec) : Bool :=
+  ns.spec.nullable == some true || (!ns.spec.hasType && match ns.oneOf with
+    | none | some .open | some .aloneNull => true
+    | some .openNull | some .alone => false)
+
 def nullBranchSpecs (oneOfs : List (Option OneOf)) : List NullSpec :=
   ([none, some true, some false] : List (Option Bool)).flatMap fun nu =>
     ([none, some true, some false] : List (Option Bool)).flatMap fun ao =>
@@ -436,7 +453,7 @@ def nullBranchCases : List Json :=
     let o := { l.spec with oneOf := branchOf l.oneOf r.oneOf }
     let n := { r.spec with oneOf := branchOf r.oneOf l.oneOf }
     case (toJson #[nullBranchJson l, nullBranchJson r])
-      (ratedJson (noEvidence (NullBranch.report o n) ++ NullBranch.oneOfReport o n))
+      (ratedJson (noEvidence (NullBranch.report o n) ++ NullBranch.oneOfReport o n (l.sure, r.sure)))
 
 def seed : UInt64 := 0x5EEDD1FF
 
@@ -456,7 +473,7 @@ def vectors : Vectors :=
         "component: [direction, negated, pointer, kind, unparsed]; the pointer is relative to the component; unparsed (#188) applies failClosed; the retarget record ([\"$ref\"], changed other other), the root with every kind, then the first 100 random pairs, for each direction and negated flag.",
         "severity_on: [surface, change], where a schema change is [tag, pointer, kind]; both surfaces for the three schema variants over every fixed pointer and for every structural change, so the surface delegation and the rows that do not move are both pinned.",
         "Changed with equal values is not emitted: diff_values never produces one, and a schema-position Val is the assertion class, so the boolean-ness a keyword row would read from it is not representable. The retarget record (changed other other) is emitted explicitly.",
-        "evidence: [pointer, kind, [may_overlap, null_on_both_sides, declares_properties]]; output is [request verdict, response verdict, whether may_overlap decides one of them]. A kind [retyped, old, new] is a changed type keyword.",
+        "evidence: [pointer, kind, [may_overlap, null_on_both_sides, declares_properties, accepts_null, feeds_unevaluated, asserts_nothing]]; output is [request verdict, response verdict, whether may_overlap decides one of them]. A kind [retyped, old, new] is a changed type keyword.",
         "retype: [old, new] type keywords as the parser writes them (names joined by \" | \"); output is [request verdict, response verdict].",
         "enum_report: the enum keyword of a root schema, old and new each absent (null) or a list of distinct integers; output is [pointer, kind, request verdict, response verdict] per reported change, in order.",
         "enum_const: [old, new] schema objects holding only enum and const (EnumConst.Spec); output is [pointer, tag, request verdict, response verdict] per reported change, in order.",

@@ -222,8 +222,18 @@ structure Evidence where
   /-- A member that accepts `null` came or went, and the other side accepts
   `null` as well. -/
   nullOnBothSides : Bool := false
-  /-- The member of an `allOf` that came or went declares properties. -/
+  /-- The member of an `allOf` that came or went declares properties, or may. -/
   declaresProperties : Bool := false
+  /-- The member of a union that came accepts `null`, or may, which its own
+  keywords do not write (`Val.writesNull`): through a reference, a value, a union
+  of its own, or because it says nothing about types. -/
+  acceptsNull : Bool := false
+  /-- The member of an `allOf` that came or went evaluates properties or items,
+  or may, and a document writes the `unevaluated*` keyword that reads that. -/
+  feedsUnevaluated : Bool := false
+  /-- The member of an `allOf` that came or went refers to a schema that accepts
+  everything. -/
+  assertsNothing : Bool := false
   deriving DecidableEq, Repr
 
 instance (k : Kind) : Decidable k.Wf := by
@@ -474,21 +484,27 @@ accepted values as a whole, `none` for any other change.
 * A member of an `allOf` that has no partner is a constraint that came or went,
   and none at all when it accepts everything. One that declares properties is also
   a property that came or went, whose rows say the opposite, so the direction the
-  constraint alone would not call Breaking is Review. -/
+  constraint alone would not call Breaking is Review.
+* An `unevaluatedProperties` or `unevaluatedItems` that sees what such a member
+  evaluates accepts more with it than without, so one that went may refuse a
+  request, and one that came may let a response return more: Review. -/
 def setRows (e : Evidence) : Loc → Kind → Option (Severity × Severity)
   | .type, .retyped came went =>
     some (if went then .breaking else .nonBreaking, if came then .breaking else .nonBreaking)
   | .type, _ => some (.breaking, .breaking)
   | .alternative, .added v =>
-    some (.nonBreaking, if v.writesNull && !e.nullOnBothSides then .breaking else .review)
+    some (.nonBreaking,
+      if (v.writesNull || e.acceptsNull) && !e.nullOnBothSides then .breaking else .review)
   | .alternative, .removed v =>
     some (if v == .nullOnly && e.nullOnBothSides then .review else .breaking, .nonBreaking)
   | .conjunct, .added v =>
-    if v.assertion = .any then some (.nonBreaking, .nonBreaking)
-    else some (if e.declaresProperties then .review else .breaking, .nonBreaking)
+    if v.assertion = .any || e.assertsNothing then some (.nonBreaking, .nonBreaking)
+    else some (if e.declaresProperties then .review else .breaking,
+      if e.feedsUnevaluated then .review else .nonBreaking)
   | .conjunct, .removed v =>
-    if v.assertion = .any then some (.nonBreaking, .nonBreaking)
-    else some (if e.declaresProperties then .review else .nonBreaking, .breaking)
+    if v.assertion = .any || e.assertsNothing then some (.nonBreaking, .nonBreaking)
+    else some (if e.declaresProperties || e.feedsUnevaluated then .review else .nonBreaking,
+      .breaking)
   | _, _ => none
 
 /-- The match of `request_row`, after the class rows and the set rows. -/

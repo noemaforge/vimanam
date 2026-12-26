@@ -59,6 +59,14 @@ structure Member where
   place : MemberPlace
   mayOverlap : Bool := false
   declaresProperties : Bool := false
+  /-- A member of a union that came and accepts `null`, or may, without writing
+  so itself (`writesNull`). -/
+  acceptsNull : Bool := false
+  /-- A member that accepts `null`, of a union whose other side accepts it for
+  certain. -/
+  nullElsewhere : Bool := false
+  feedsUnevaluated : Bool := false
+  assertsNothing : Bool := false
   deriving BEq, DecidableEq, Repr, Inhabited
 
 /-- The token of the member's pointer, `none` for `whole`. -/
@@ -146,7 +154,8 @@ def scalar? : J → Option (String × Instance)
   | _ => none
 
 /-- `align::written_values`: the types of the values that `const` or `enum` write
-out, and their texts when all are scalars and there are at most `limit`. -/
+out, and their texts when all are scalars and at most `limit` are written, one
+that is written twice counting twice. -/
 def writtenValues (kvs : List (String × J)) (limit : Nat) :
     Option (List Instance × Option (List String)) :=
   let written : Option (List J) := match kvs.lookup "const", kvs.lookup "enum" with
@@ -160,7 +169,7 @@ def writtenValues (kvs : List (String × J)) (limit : Nat) :
       | none, .arr _ => [.array]
       | none, _ => allInstances
     (types.eraseDups,
-      if xs.all (fun x => (scalar? x).isSome) && texts.length ≤ limit then some texts else none)
+      if xs.all (fun x => (scalar? x).isSome) && xs.length ≤ limit then some texts else none)
 
 /-- `align::bare_reference`: the key of a reference with nothing beside it. -/
 def bareReference (kvs : List (String × J)) : Option String :=
@@ -306,7 +315,96 @@ def isolated (shapes : List Shape) : List Bool :=
     (s.values.getD []).all fun v =>
       (shapes.filter fun o => (o.values.getD []).contains v).length == 1
 
-/-! ## What an `allOf` member says about properties -/
+/-! ## What one member says (`align::says`) -/
+
+/-- What a reference stands for, whatever is beside it, when this side declares
+it. -/
+def Side.refTarget (s : Side) (kvs : List (String × J)) : Option J :=
+  match kvs.lookup "$ref" with
+  | some (.str r) => match refKey? r with
+    | some k => if s.declares k then some (s.target k.text) else none
+    | none => none
+  | _ => none
+
+/-- Both of two answers hold, `none` being an unknown one. -/
+def allOf3 (answers : List (Option Bool)) : Option Bool :=
+  if answers.contains (some false) then some false
+  else if answers.contains none then none else some true
+
+/-- One of the answers holds. A union without members is no valid schema. -/
+def anyOf3 (answers : List (Option Bool)) : Option Bool :=
+  if answers.contains (some true) then some true
+  else if answers.contains none || answers.isEmpty then none else some false
+
+/-- Exactly one holds. Where several do, `oneOf` refuses the value, but two
+members that are both nullable are written to accept `null`: unknown. -/
+def oneOf3 (answers : List (Option Bool)) : Option Bool :=
+  if answers.contains none || answers.isEmpty then none
+  else match answers.count (some true) with
+    | 0 => some false
+    | 1 => some true
+    | _ => none
+
+/-- Whether a `const` or a member of an `enum` is `null`. One that holds a
+reference may stand for any value. -/
+def valueIsNull (j : J) : Option Bool :=
+  match j with
+  | .null => some true
+  | j => if hasRef j then none else some false
+
+mutual
+
+/-- `align::accepts_null`: whether a schema accepts `null`, `none` when that is not
+known. `nullable: true` accepts it whatever else is written. What is beside a
+reference is ignored in OpenAPI 3.0 and holds as well in 3.1, so where that
+decides, the answer is not known. -/
+partial def Side.acceptsNull (s : Side) (hops : Nat) (j : J) : Option Bool :=
+  match j with
+  | .bool b => some b
+  | .obj kvs =>
+    if nullable kvs then some true
+    else
+      let own := s.keywordsAcceptNull hops kvs
+      if (kvs.lookup "$ref").isSome then
+        let target := match hops, s.refTarget kvs with
+          | hops + 1, some target => s.acceptsNull hops target
+          | _, _ => none
+        if target == some false then some false
+        else if own == some true then target else none
+      else own
+  | _ => none
+
+partial def Side.keywordsAcceptNull (s : Side) (hops : Nat) (kvs : List (String × J)) :
+    Option Bool :=
+  let members (v : J) (of : List (Option Bool) → Option Bool) : Option Bool :=
+    match hops, v with
+    | hops + 1, .arr xs => of (xs.map (s.acceptsNull hops))
+    | _, _ => none
+  allOf3 <| kvs.map fun (k, v) => match k with
+    | "type" => (typeNames? v).map (·.contains .null)
+    | "const" => valueIsNull v
+    | "enum" => match v with
+      | .arr xs => if xs.isEmpty then some false else anyOf3 (xs.map valueIsNull)
+      | _ => none
+    | "allOf" => members v allOf3
+    | "anyOf" => members v anyOf3
+    | "oneOf" => members v oneOf3
+    | "not" => match hops with
+      | 0 => none
+      | hops + 1 => (s.acceptsNull hops v).map (!·)
+    | "if" | "$dynamicRef" | "$recursiveRef" => none
+    | _ => some true
+
+end
+
+/-- `align::asserts_nothing`: whether a schema accepts everything, itself or
+through references. -/
+def Side.assertsNothing (s : Side) : Nat → J → Bool
+  | hops, j => assertionAny j || match hops, j with
+    | hops + 1, .obj kvs =>
+      (kvs.all fun (k, _) => k == "$ref" || isAssertionFree k) &&
+        (s.refTarget kvs).any (s.assertsNothing hops)
+    | _, _ => false
 
 /-- `align::Declares`. -/
 inductive Declares where
@@ -315,41 +413,103 @@ inductive Declares where
   | some
   deriving BEq, DecidableEq, Repr, Inhabited
 
-/-- `align::declares`. -/
-partial def Side.declaresProps (s : Side) (hops : Nat) (j : J) : Declares :=
+/-- `align::Says`: what an `allOf` member says about properties, and whether it
+evaluates items. -/
+structure Says where
+  properties : Declares := .nothing
+  items : Bool := false
+  deriving BEq, DecidableEq, Repr, Inhabited
+
+/-- What a member that cannot be read may say. -/
+def Says.unknown : Says := ⟨.some, true⟩
+
+/-- `align::EVALUATES_NOTHING`, beside the keywords that assert nothing: what
+these say no `unevaluated*` keyword reads. -/
+def evaluatesNothing (k : String) : Bool :=
+  isAssertionFree k || [
+    "enum", "const", "not", "multipleOf", "maximum", "exclusiveMaximum", "minimum",
+    "exclusiveMinimum", "maxLength", "minLength", "pattern", "maxItems", "minItems",
+    "uniqueItems", "maxContains", "minContains", "maxProperties", "minProperties",
+    "propertyNames", "dependentRequired", "contentEncoding", "contentMediaType",
+    "contentSchema", "$defs", "definitions", "$id", "$anchor", "$dynamicAnchor",
+    "$vocabulary", "discriminator", "xml", "externalDocs"].contains k
+
+/-- `align::says`. -/
+partial def Side.says (s : Side) (hops : Nat) (j : J) : Says :=
   match j with
   | .obj kvs =>
     if (kvs.lookup "$ref").isSome then
       match hops, s.follow kvs with
-      | hops + 1, some target => s.declaresProps hops target
-      | _, _ => .some
+      | hops + 1, some target => s.says hops target
+      | _, _ => .unknown
     else
-      let step (acc : Option (Bool × Bool)) (kv : String × J) : Option (Bool × Bool) := do
-        let (found, only) ← acc
+      let step (acc : Option (Bool × Bool × Bool)) (kv : String × J) :
+          Option (Bool × Bool × Bool) := do
+        let (found, only, items) ← acc
         let (k, v) := kv
-        if k == "properties" || k == "patternProperties" then
-          return (found || (match v with | .obj (_ :: _) => true | _ => false), only)
-        else if k == "additionalProperties" then
-          return (found || !(v == .bool false), false)
-        else if k == "type" then return (found, only && v == .str "object")
-        else if k == "nullable" then return (found, only)
-        else if k == "required" then return (found, only && v == .arr [])
-        else if isAlignedKeyword k then
+        let within (members : List J) : Option (Bool × Bool × Bool) := do
           let left ← match hops with
             | 0 => none
             | left + 1 => some left
-          let members := match v with
-            | .arr xs => xs.map (s.declaresProps left)
-            | _ => []
-          return (found || members.any (· != .nothing),
-            only && k == "allOf" && members.all (· == .onlyOptional))
-        else return (found, only && isAssertionFree k && k != "format")
-      match kvs.foldl step (some (false, true)) with
-      | none => .some
-      | some (false, _) => .nothing
-      | some (true, true) => .onlyOptional
-      | some (true, false) => .some
-  | _ => .nothing
+          let said := members.map (s.says left)
+          return (found || said.any (·.properties != .nothing),
+            only && k == "allOf" && said.all (·.properties == .onlyOptional),
+            items || said.any (·.items))
+        if k == "properties" || k == "patternProperties" then
+          return (found || (match v with | .obj (_ :: _) => true | _ => false), only, items)
+        else if k == "additionalProperties" || k == "unevaluatedProperties" then
+          return (found || !(v == .bool false), false, items)
+        else if ["prefixItems", "items", "additionalItems", "unevaluatedItems",
+            "contains"].contains k then
+          return (found, false, items || !(v == .bool false))
+        else if k == "type" then return (found, only && v == .str "object", items)
+        else if k == "nullable" then return (found, only, items)
+        else if k == "required" then return (found, only && v == .arr [], items)
+        else if isAlignedKeyword k then
+          within (match v with | .arr xs => xs | _ => [])
+        else if ["if", "then", "else"].contains k then within [v]
+        else if k == "dependentSchemas" || k == "dependencies" then
+          within (match v with | .obj named => named.map (·.2) | _ => [])
+        else if evaluatesNothing k then
+          return (found, only && isAssertionFree k && k != "format", items)
+        else none
+      match kvs.foldl step (some (false, true, false)) with
+      | none => .unknown
+      | some (found, only, items) =>
+        ⟨if !found then .nothing else if only then .onlyOptional else .some, items⟩
+  | _ => {}
+
+/-- `align::Member::feeds_unevaluated`: whether an `unevaluated*` keyword of either
+document may read what a member evaluates. Which schema holds the keyword is not
+looked for: it may be in any schema that refers to this one. -/
+def feeds (os ns : Side) (said : Says) : Bool :=
+  let written (k : String) := os.unevaluated.contains k || ns.unevaluated.contains k
+  (said.properties != .nothing && written "unevaluatedProperties") ||
+    (said.items && written "unevaluatedItems")
+
+/-- What is known of a member without a partner, `mine` being the side that
+writes it. `whole` is the two schemas that hold the lists. -/
+def memberFacts (os ns : Side) (k : String) (whole : List (String × J) × List (String × J))
+    (isOld : Bool) (x : J) (m : Member) : Member :=
+  if k == "allOf" then
+    let mine := if isOld then os else ns
+    let said := mine.says alignHops x
+    { m with
+      declaresProperties := if isOld then said.properties != .nothing
+        else said.properties == .onlyOptional
+      feedsUnevaluated := feeds os ns said
+      assertsNothing := !assertionAny x && mine.assertsNothing alignHops x }
+  else if isOld then
+    { m with nullElsewhere := isNullType x &&
+        ns.acceptsNull alignHops (.obj whole.2) == some true }
+  else
+    -- `null` that the rest of the schema refuses does not come in here.
+    let accepts := !writesNull x && ns.acceptsNull alignHops x != some false &&
+      ns.acceptsNull alignHops (.obj whole.2) != some false
+    { m with
+      acceptsNull := accepts
+      nullElsewhere := (accepts || writesNull x) &&
+        os.acceptsNull alignHops (.obj whole.1) == some true }
 
 /-! ## Pairing (`align::pairs`) -/
 
@@ -405,9 +565,15 @@ structure Marks where
   /-- The properties with one value, `""` for the member itself. -/
   tags : List (String × String)
   title : Option String
-  /-- Whether it is exactly `{"type": "null"}`. -/
+  /-- Whether it is exactly `{"type": "null"}`, itself or through references. -/
   isNull : Bool
   deriving Inhabited, Repr
+
+/-- `align::denotes_null`. -/
+def Side.denotesNull (s : Side) : Nat → J → Bool
+  | hops, j => isNullType j || match hops, j with
+    | hops + 1, .obj kvs => (s.follow kvs).any (s.denotesNull hops)
+    | _, _ => false
 
 def marksOf (s : Side) (j : J) : Marks :=
   let own := unwrapped j
@@ -423,7 +589,7 @@ def marksOf (s : Side) (j : J) : Marks :=
       | [v] => some (name, v)
       | _ => none
     title := none
-    isNull := isNullType j }
+    isNull := s.denotesNull alignHops j }
 
 /-- One pair more, unless one of the two has a partner already. -/
 def link (found : List (Nat × Nat)) (c : Nat × Nat) : List (Nat × Nat) :=
@@ -448,11 +614,12 @@ def byMark {α : Type} [BEq α] (of : Marks → List α) (old new : List Marks) 
     else none
 
 /-- The pairs that may be made, best first: the same schema; the same reference;
-one value of one property that one member of each list has; one `title` likewise;
+`null`, however it is written; one value of one property that one member of each list has; one `title` likewise;
 position. `{"type": "null"}` is not paired by position with anything else. -/
 def rules (old new : List Marks) : List (List (Nat × Nat)) :=
   [candidates old new fun a b => a.text == b.text,
    candidates old new fun a b => a.reference.isSome && a.reference == b.reference,
+   candidates old new fun a b => a.isNull && b.isNull,
    byMark (·.tags) old new,
    byMark (·.title.toList) old new,
    candidates old new fun a b => !a.isNull && !b.isNull]
@@ -463,8 +630,10 @@ def pairs (old new : List Marks) : List (Nat × Nat) := (rules old new).flatten.
 /-! ## Aligning -/
 
 /-- `align::align_list`: the members of both sides of the keyword `k`, or `none`
-when comparing index by index says the same. -/
-def alignList (os ns : Side) (k : String) (old new : List J) : Option (List Aligned) :=
+when comparing index by index says the same. `whole` is the two schemas that hold
+them. -/
+def alignList (os ns : Side) (whole : List (String × J) × List (String × J)) (k : String)
+    (old new : List J) : Option (List Aligned) :=
   let oneOf := k == "oneOf"
   let same := old == new
   if same && !oneOf then none
@@ -488,15 +657,13 @@ def alignList (os ns : Side) (k : String) (old new : List J) : Option (List Alig
         !oneOf && others.any fun y => textOf x == textOf y
       let gone := old.zipIdx.filterMap fun (x, i) =>
         if found.any (·.1 == i) || repeated x new then none else
-        some ({ member := { place := .old i, mayOverlap := !oldApart[i]!
-                            declaresProperties := k == "allOf" &&
-                              os.declaresProps alignHops x != .nothing }
+        some ({ member := memberFacts os ns k whole true x
+                  { place := .old i, mayOverlap := !oldApart[i]! }
                 old := some x, new := none } : Aligned)
       let came := new.zipIdx.filterMap fun (x, j) =>
         if found.any (·.2 == j) || repeated x old then none else
-        some ({ member := { place := .new j, mayOverlap := !newApart[j]!
-                            declaresProperties := k == "allOf" &&
-                              ns.declaresProps alignHops x == .onlyOptional }
+        some ({ member := memberFacts os ns k whole false x
+                  { place := .new j, mayOverlap := !newApart[j]! }
                 old := none, new := some x } : Aligned)
       some ((both ++ gone ++ came).mergeSort fun a b => a.member.before b.member)
 
@@ -510,10 +677,11 @@ structure Sides where
 
 /-- `align::align_lists`. -/
 def alignLists (os ns : Side) (s : Sides) : Sides :=
+  let whole := (s.old, s.new)
   ["allOf", "anyOf", "oneOf"].foldl (fun s k =>
     match s.old.lookup k, s.new.lookup k with
     | some (.arr a), some (.arr b) =>
-      match alignList os ns k a b with
+      match alignList os ns whole k a b with
       | some members =>
         { old := s.old.filter (·.1 != k), new := s.new.filter (·.1 != k),
           lists := s.lists ++ [(k, members)] }
@@ -564,11 +732,11 @@ def bestMember (ps us : Side) (whole : J) (members : List J) : Option Nat :=
   else
     let types := (ps.shape alignHops whole).types
     let accepted := members.map fun m =>
-      if isNullType m then [] else (us.shape alignHops m).types
+      if us.denotesNull alignHops m then [] else (us.shape alignHops m).types
     let same (a b : List Instance) := a.all b.contains && b.all a.contains
     accepted.findIdx? (same · types)
       <|> accepted.findIdx? (fun a => a.any types.contains)
-      <|> members.findIdx? (!isNullType ·)
+      <|> members.findIdx? (!us.denotesNull alignHops ·)
       <|> some 0
 
 /-- `align::collapse`: `old` and `new`, of which the one `unionIsOld` names is the
@@ -597,6 +765,8 @@ def collapseBy (os ns : Side) (old new : List (String × J)) (k : String) (union
     let member : Member := { mayOverlap := !apart[i]!, place :=
       if i == chosen then (if unionIsOld then .whole else .both i)
       else if unionIsOld then .old i else .new i }
+    let member := if i == chosen then member
+      else memberFacts os ns k (old, new) unionIsOld m member
     let m := if i == chosen && nullableOutside then match m with
         | .obj kvs => .obj (kvs.filter (·.1 != "nullable"))
         | m => m

@@ -405,6 +405,9 @@ fn replay(rust: &str, cases: &[Value], seen: &mut BTreeSet<&'static str>) -> Vec
                     may_overlap: holds(0),
                     null_on_both_sides: holds(1),
                     declares_properties: holds(2),
+                    accepts_null: holds(3),
+                    feeds_unevaluated: holds(4),
+                    asserts_nothing: holds(5),
                 };
                 let [request, response] = rate_schema(&change, seen);
                 json!([request, response, overlap_matters(&change)])

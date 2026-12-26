@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
 use crate::diff::align::{Known, Targets};
-use crate::models::{ApiDocumentation, Schema, UnparsedSchema};
+use crate::models::{ApiDocumentation, Schema, Unevaluated, UnparsedSchema};
 
 #[cfg(test)]
 use super::inspect::schema_json;
@@ -37,6 +37,7 @@ pub(crate) struct DocResolver<'a> {
     weights: RefCell<HashMap<String, usize>>,
     /// What the components accept, as far as pairing union members asks.
     known: Known,
+    unevaluated: Unevaluated,
 }
 
 impl Targets for DocResolver<'_> {
@@ -46,6 +47,10 @@ impl Targets for DocResolver<'_> {
 
     fn known(&self) -> &Known {
         &self.known
+    }
+
+    fn unevaluated(&self) -> Unevaluated {
+        self.unevaluated
     }
 }
 
@@ -58,6 +63,7 @@ impl<'a> DocResolver<'a> {
             components: RefCell::new(HashMap::new()),
             weights: RefCell::new(HashMap::new()),
             known: Known::default(),
+            unevaluated: Unevaluated::UNKNOWN,
         }
     }
 
@@ -67,6 +73,7 @@ impl<'a> DocResolver<'a> {
         DocResolver {
             unparsed: Some(&doc.unparsed_schemas),
             pointer_targets: Some(&doc.pointer_targets),
+            unevaluated: doc.source.unevaluated(),
             ..DocResolver::new(&doc.schemas)
         }
     }

@@ -579,7 +579,7 @@ private def oas3 (comps : List (String × J)) (resp : J) : J :=
 /-! ## Inlining within the limit (`settle`) -/
 
 private def twoSides (o n : J) : Side × Side :=
-  (⟨[("T", canon o)], [("T", o)], [], [], []⟩, ⟨[("T", canon n)], [("T", n)], [], [], []⟩)
+  (⟨[("T", canon o)], [("T", o)], [], [], [], []⟩, ⟨[("T", canon n)], [("T", n)], [], [], [], []⟩)
 private def toT (more : List (String × J) := []) : J :=
   .obj (("$ref", .str "#/components/schemas/T") :: more)
 private def said (d : String) : J := .obj [("type", .str "string"), ("description", .str d)]

@@ -37,15 +37,26 @@ pub struct Evidence {
     /// A member that accepts `null` came or went on one side, and the other side
     /// accepts `null` as well.
     pub null_on_both_sides: bool,
-    /// The member of an `allOf` that came or went declares properties, for which
-    /// the property rows and the set of accepted values disagree: one that was
+    /// The member of an `allOf` that came or went declares properties, or may, for
+    /// which the property rows and the set of accepted values disagree: one that was
     /// removed declared some, one that was added declares only optional ones.
     pub declares_properties: bool,
+    /// The member of a union that came accepts `null`, or may, though it does not
+    /// write so itself: through a reference, a value, a union of its own, or because
+    /// it says nothing about types.
+    pub accepts_null: bool,
+    /// The member of an `allOf` that came or went evaluates properties or items, or
+    /// may, and a document writes the `unevaluatedProperties` or `unevaluatedItems`
+    /// that reads that: such a keyword accepts more with the member than without.
+    pub feeds_unevaluated: bool,
+    /// The member of an `allOf` that came or went refers to a schema that accepts
+    /// everything.
+    pub asserts_nothing: bool,
 }
 
 impl Evidence {
     /// Each finding under its name in JSON output, with what it tells a reader.
-    pub(crate) fn findings(self) -> [(&'static str, &'static str, bool); 3] {
+    pub(crate) fn findings(self) -> [(&'static str, &'static str, bool); 6] {
         [
             (
                 "may_overlap",
@@ -59,8 +70,23 @@ impl Evidence {
             ),
             (
                 "declares_properties",
-                "the member declares properties",
+                "the member declares properties, or may",
                 self.declares_properties,
+            ),
+            (
+                "accepts_null",
+                "the member accepts `null`, or may",
+                self.accepts_null,
+            ),
+            (
+                "feeds_unevaluated",
+                "an `unevaluatedProperties` or `unevaluatedItems` may depend on the member",
+                self.feeds_unevaluated,
+            ),
+            (
+                "asserts_nothing",
+                "the member refers to a schema that accepts everything",
+                self.asserts_nothing,
             ),
         ]
     }
@@ -769,7 +795,7 @@ impl RespelledRule {
 /// When [`diff_values`] applies a [`Respelled`] rule at the root of this pair:
 /// what it reports there with both rules off, the keywords the rules read
 /// (`enum`, `const`, `nullable`) compared one by one, and the members of its
-/// unions that came or went and write `null`. Every other record is the same either
+/// unions that came or went and accept `null`. Every other record is the same either
 /// way. For the root of a shared component as a use sees it through an overlay
 /// ([`RespelledRule::voided_by`]). Not for a pair [`RespelledRule::Collapsed`]
 /// applied to, of which every record can differ.
@@ -780,13 +806,17 @@ pub(crate) fn plain_root_keywords(old: &Value, new: &Value) -> Option<Vec<ValueC
     };
     let respelled = Respelled::of(old, new);
     // A union keeps only what the rule decides something about: a member of one
-    // side that writes `null`.
+    // side that accepts `null`.
     let nulls = |schema: &Map<String, Value>, other: &Map<String, Value>, key: &str| {
         let list = schema.get(key)?;
         let one_sided = |name: &str| other.get(key)?.get(name).is_none().then_some(());
         let kept: Map<String, Value> = super::align::aligned(key, list)?
             .iter()
-            .filter(|(name, member)| one_sided(name).is_some() && writes_null(member))
+            .filter(|(name, member)| {
+                one_sided(name).is_some()
+                    && (writes_null(member)
+                        || Member::of(name).is_some_and(|member| member.accepts_null))
+            })
             .map(|(name, member)| (name.clone(), member.clone()))
             .collect();
         Some(Value::Object(kept))
@@ -808,7 +838,8 @@ pub(crate) fn plain_root_keywords(old: &Value, new: &Value) -> Option<Vec<ValueC
     };
     let (left, right) = (keywords(old, new), keywords(new, old));
     if respelled.value_sets.is_none()
-        && !(respelled.nullability && (any_null || old.get("nullable") != new.get("nullable")))
+        && !any_null
+        && !(respelled.nullability && old.get("nullable") != new.get("nullable"))
     {
         return None;
     }
@@ -1057,17 +1088,35 @@ fn diff_aligned(
             && !(null && respelled.null_is_settled())
         {
             let mut change = ValueChange::new(path.as_str(), kind);
-            change.evidence.declares_properties = member.declares_properties;
-            change.evidence.null_on_both_sides = UNIONS.contains(&key)
+            let elsewhere = member.null_elsewhere && respelled.reads_members;
+            let null_on_both_sides = UNIONS.contains(&key)
                 && match member.place {
-                    Place::Old(_) => null && respelled.nullability,
-                    _ => respelled.old_admits_null && new.is_some_and(writes_null),
+                    Place::Old(_) => null && (respelled.nullability || elsewhere),
+                    _ => {
+                        (respelled.old_admits_null || elsewhere)
+                            && (member.accepts_null || new.is_some_and(writes_null))
+                    }
                 };
+            change.evidence = Evidence {
+                may_overlap: false,
+                null_on_both_sides,
+                declares_properties: member.declares_properties,
+                accepts_null: member.accepts_null,
+                feeds_unevaluated: member.feeds_unevaluated,
+                asserts_nothing: member.asserts_nothing,
+            };
             out.push(change);
         }
         if member.may_overlap {
+            let mut marked = false;
             for change in &mut out[before..] {
-                change.evidence.may_overlap = overlap_matters(change);
+                let matters = overlap_matters(change);
+                marked |= matters && !change.evidence.may_overlap;
+                change.evidence.may_overlap = matters;
+            }
+            // What the flag told apart may be one change now.
+            if marked {
+                drop_repeats(out, before);
             }
         }
         path.truncate(mark);
@@ -1104,6 +1153,9 @@ struct Respelled<'a> {
     null_certain: bool,
     /// The old side admits `null`, as far as can be told.
     old_admits_null: bool,
+    /// Whether what was found of the other side when the members were paired
+    /// counts ([`Member::null_elsewhere`]): not where the rules are off.
+    reads_members: bool,
 }
 
 impl<'a> Respelled<'a> {
@@ -1125,6 +1177,7 @@ impl<'a> Respelled<'a> {
             nullability: old_admits_null && (new_certain || may_admit_null(new, old)),
             null_certain: old_certain && new_certain,
             old_admits_null,
+            reads_members: true,
         }
     }
 
@@ -1171,7 +1224,7 @@ fn admitted_values(schema: &Map<String, Value>) -> Option<Vec<&Value>> {
     Some(values)
 }
 
-fn holds_ref(value: &Value) -> bool {
+pub(super) fn holds_ref(value: &Value) -> bool {
     match value {
         Value::Object(map) => map.contains_key("$ref") || map.values().any(holds_ref),
         Value::Array(items) => items.iter().any(holds_ref),

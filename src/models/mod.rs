@@ -15,7 +15,7 @@ pub use ir::{
     OperationSurface, SchemeReference, SecurityDefinition, SecurityRequirement, Service,
     SortMethod, SourceText, TokenEstimator, UnparsedSchema, UnresolvedReason, UnresolvedReference,
 };
-pub(crate) use ir::{GRAPHQL_OPERATION_METHODS, SplitMode, is_proto_source};
+pub(crate) use ir::{GRAPHQL_OPERATION_METHODS, SplitMode, Unevaluated, is_proto_source};
 #[cfg(feature = "openapi")]
 pub(crate) use ir::{SourceSyntax, read_source};
 pub(crate) use schema::TYPE_UNION_SEPARATOR;

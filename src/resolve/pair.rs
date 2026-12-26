@@ -948,6 +948,14 @@ impl PairResolver<'_> {
             .collect();
         mask.sort();
         mask.dedup();
+        // `nullable: false` beside a reference forbids nothing: OpenAPI 3.0
+        // ignores it, and 3.1 does not know it. So only `nullable: true` hides
+        // what the target says about `null`.
+        let nullable = |map: &Map<String, Value>| map.get("nullable") == Some(&Value::Bool(true));
+        let mut hides = mask.clone();
+        if !nullable(before) && !nullable(after) {
+            hides.retain(|key| key != "nullable");
+        }
         // Beneath a pair that took a keyword from a target, two
         // overlays can hand each other's targets back for ever.
         // So there a pair counts as an expansion does: met again
@@ -964,7 +972,7 @@ impl PairResolver<'_> {
         walk.edges.push(RefEdge {
             names: (old_name.clone(), new_name.clone()),
             at,
-            mask: if refused { Vec::new() } else { mask.clone() },
+            mask: if refused { Vec::new() } else { hides },
             negated: walk.negated,
             may_overlap: walk.may_overlap,
             root: walk.root,
@@ -991,6 +999,9 @@ impl PairResolver<'_> {
                     out.insert(key.clone(), value);
                 }
             }
+            // Same on both sides, so it is never a change. It keeps the object
+            // asserting, and tells what reads it that more is said elsewhere.
+            out.insert("$ref".to_string(), Value::String(String::new()));
             out
         };
         let old_effective = effective(before, &self.old, &old_name);
@@ -1010,14 +1021,11 @@ impl PairResolver<'_> {
             walk.chain.pop();
         }
         walk.filled = outer_filled;
-        if walk.mark_refs {
-            // Same on both sides: the key keeps the object
-            // asserting without ever reporting a change. It is
-            // added after the key walk, which cannot report it.
-            let marker = Value::String(String::new());
-            if let (Value::Object(left), Value::Object(right)) = (&mut left, &mut right) {
-                left.insert("$ref".to_string(), marker.clone());
-                right.insert("$ref".to_string(), marker);
+        if !walk.mark_refs {
+            for side in [&mut left, &mut right] {
+                if let Value::Object(side) = side {
+                    side.shift_remove("$ref");
+                }
             }
         }
         (left, right)

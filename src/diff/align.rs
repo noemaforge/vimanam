@@ -24,8 +24,11 @@ use std::rc::Rc;
 use serde_json::{Map, Value};
 
 use super::value::{is_annotation, is_assertion_free, is_never_object, is_null_type};
-use crate::models::TYPE_UNION_SEPARATOR;
+use crate::models::{TYPE_UNION_SEPARATOR, Unevaluated};
 use crate::resolve::reference_name;
+
+mod says;
+use says::{Says, Unpaired, bare_reference, denotes_null};
 
 /// The union keywords, in the order they are looked for.
 pub(crate) const UNIONS: [&str; 2] = ["anyOf", "oneOf"];
@@ -54,7 +57,9 @@ pub(crate) enum Place {
     New(usize),
 }
 
-/// One key of an aligned list.
+/// One key of an aligned list: where the member is, and what a verdict reads beside
+/// its schema. All but `may_overlap` is about a member that one side writes
+/// ([`says`]); [`super::Evidence`] has what each of them means for a reader.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Member {
     pub(crate) place: Place,
@@ -62,24 +67,60 @@ pub(crate) struct Member {
     /// either side ([`isolated`]): `oneOf` refuses such a value, so accepting
     /// more here can mean accepting less there.
     pub(crate) may_overlap: bool,
-    /// A member of an `allOf` written by one side that declares properties: on
-    /// the old side any, on the new side only optional ones, and nothing else.
+    /// A member of an `allOf` that declares properties: on the old side any, on
+    /// the new side only optional ones, and nothing else.
     pub(crate) declares_properties: bool,
+    /// A member of a union that the new side has and that accepts `null`, or may,
+    /// without writing so itself ([`super::value::writes_null`]).
+    pub(crate) accepts_null: bool,
+    /// A member of a union that accepts `null`, which the other side accepts for
+    /// certain.
+    pub(crate) null_elsewhere: bool,
+    /// A member of an `allOf` that evaluates what an `unevaluated*` keyword of
+    /// either document may read.
+    pub(crate) feeds_unevaluated: bool,
+    /// A member of an `allOf` that accepts everything, through a reference.
+    pub(crate) asserts_nothing: bool,
 }
 
 impl Member {
+    /// A member of which nothing but its place is known.
+    pub(crate) fn at(place: Place) -> Self {
+        Member {
+            place,
+            may_overlap: false,
+            declares_properties: false,
+            accepts_null: false,
+            null_elsewhere: false,
+            feeds_unevaluated: false,
+            asserts_nothing: false,
+        }
+    }
+
+    /// Each finding with the letter that stands for it in the key.
+    fn findings(&mut self) -> [(char, &mut bool); 6] {
+        [
+            ('o', &mut self.may_overlap),
+            ('p', &mut self.declares_properties),
+            ('n', &mut self.accepts_null),
+            ('e', &mut self.null_elsewhere),
+            ('u', &mut self.feeds_unevaluated),
+            ('a', &mut self.asserts_nothing),
+        ]
+    }
+
     /// The key that stands for the member. No keyword or index starts with a
     /// NUL.
-    pub(crate) fn key(self) -> String {
+    pub(crate) fn key(mut self) -> String {
         let (class, index) = match self.place {
             Place::Whole => ('0', 0),
             Place::Both(index) => ('1', index),
             Place::Old(index) => ('2', index),
             Place::New(index) => ('3', index),
         };
-        let overlap = if self.may_overlap { "o" } else { "" };
-        let properties = if self.declares_properties { "p" } else { "" };
-        format!("\0{class}{index:010}{overlap}{properties}")
+        let found = self.findings().into_iter().filter(|(_, holds)| **holds);
+        let found: String = found.map(|(letter, _)| letter).collect();
+        format!("\0{class}{index:010}{found}")
     }
 
     /// The member `key` stands for.
@@ -97,18 +138,12 @@ impl Member {
             b'3' => Place::New(index),
             _ => return None,
         };
-        let (may_overlap, declares_properties) = match &rest[11..] {
-            "" => (false, false),
-            "o" => (true, false),
-            "p" => (false, true),
-            "op" => (true, true),
-            _ => return None,
-        };
-        Some(Member {
-            place,
-            may_overlap,
-            declares_properties,
-        })
+        let mut member = Member::at(place);
+        let mut letters = rest[11..].chars().peekable();
+        for (letter, holds) in member.findings() {
+            *holds = letters.next_if_eq(&letter).is_some();
+        }
+        letters.next().is_none().then_some(member)
     }
 
     /// The index in the pointer of the member's changes, `None` for
@@ -184,6 +219,8 @@ pub(crate) trait Targets {
     fn declared(&self, name: &str) -> Option<Rc<Value>>;
     /// What was already worked out.
     fn known(&self) -> &Known;
+    /// Which `unevaluated*` keywords the document writes.
+    fn unevaluated(&self) -> Unevaluated;
 }
 
 /// What is known of the components of one document, by name and by how many
@@ -191,7 +228,11 @@ pub(crate) trait Targets {
 #[derive(Default)]
 pub(crate) struct Known {
     shapes: RefCell<HashMap<(String, u8), Rc<Shape>>>,
-    declares: RefCell<HashMap<(String, u8), Declares>>,
+    /// The values one component writes out, for the properties that refer to it.
+    values: RefCell<HashMap<(String, u8), Option<Values>>>,
+    says: RefCell<HashMap<(String, u8), Says>>,
+    /// Whether one accepts `null`.
+    nulls: RefCell<HashMap<(String, u8), Option<bool>>>,
 }
 
 /// A document whose references are not known.
@@ -206,6 +247,9 @@ impl Targets for NoTargets {
     }
     fn known(&self) -> &Known {
         &self.0
+    }
+    fn unevaluated(&self) -> Unevaluated {
+        Unevaluated::UNKNOWN
     }
 }
 
@@ -249,7 +293,7 @@ pub(crate) fn types_of_keyword(value: &Value) -> Option<Types> {
     }
 }
 
-/// How many values an enumeration may have to be looked at. Longer ones count
+/// How many values an enumeration may write to be looked at. Longer ones count
 /// as any value of their types.
 const VALUES_LIMIT: usize = 256;
 /// The same for the values of one property.
@@ -303,81 +347,66 @@ impl Shape {
     }
 }
 
-/// A scalar by the hash of its text, the same for two scalars that are one value
-/// (JSON Schema: `1` is `1.0`), and its type. `None` for an object or array.
-fn scalar(value: &Value) -> Option<(u64, Types)> {
-    let (text, types) = match value {
-        Value::Null => ("null".to_owned(), NULL),
-        Value::Bool(value) => (value.to_string(), BOOLEAN),
-        Value::String(_) => (value.to_string(), STRING),
-        Value::Number(number) => {
-            // Large integers that share a text are told apart nowhere, which
-            // only makes two members look as if they overlap.
-            let number = number.as_f64()?;
-            let types = if number.fract() == 0.0 {
-                INTEGER
-            } else {
-                FRACTION
-            };
-            // `-0.0` is `0`.
-            (format!("{:?}", number + 0.0), types)
-        }
+/// The type of a scalar. `None` for an object or array.
+fn scalar_type(value: &Value) -> Option<Types> {
+    Some(match value {
+        Value::Null => NULL,
+        Value::Bool(_) => BOOLEAN,
+        Value::String(_) => STRING,
+        Value::Number(number) if number.as_f64()?.fract() == 0.0 => INTEGER,
+        Value::Number(_) => FRACTION,
         Value::Array(_) | Value::Object(_) => return None,
+    })
+}
+
+/// A scalar by the hash of its text, the same for two scalars that are one value
+/// (JSON Schema: `1` is `1.0`). `None` for an object or array.
+fn scalar(value: &Value) -> Option<u64> {
+    let text = match value {
+        // Large integers that share a text are told apart nowhere, which only
+        // makes two members look as if they overlap. `-0.0` is `0`.
+        Value::Number(number) => format!("{:?}", number.as_f64()? + 0.0),
+        Value::Array(_) | Value::Object(_) => return None,
+        _ => value.to_string(),
     };
     let mut hasher = DefaultHasher::new();
     text.hash(&mut hasher);
-    Some((hasher.finish(), types))
+    Some(hasher.finish())
 }
 
 /// [`scalar`] of `null`.
 fn null() -> u64 {
-    scalar(&Value::Null).map_or(0, |(hash, _)| hash)
+    scalar(&Value::Null).unwrap_or(0)
 }
 
-/// The values the `enum` and `const` of a schema write out: their types, and
-/// the values when all of them are scalars and there are at most `limit`.
-/// `None` when neither is written, or a value holds a reference.
-fn written_values(schema: &Map<String, Value>, limit: usize) -> Option<(Types, Option<Values>)> {
-    let written: &[Value] = match (schema.get("const"), schema.get("enum")) {
-        (Some(constant), _) => std::slice::from_ref(constant),
-        (None, Some(Value::Array(members))) => members,
-        _ => return None,
-    };
-    let (mut types, mut values) = (0, Some(Vec::new()));
-    for value in written {
-        match scalar(value) {
-            Some((hash, of)) => {
-                types |= of;
-                values.iter_mut().for_each(|values| values.push(hash));
-            }
-            None if value.is_array() => {
-                types |= ARRAY;
-                values = None;
-            }
-            // An object may be a reference, which stands for any value.
-            None => {
-                types = ALL;
-                values = None;
-            }
-        }
+/// What the `enum` and `const` of a schema write out. `None` when neither is
+/// written.
+fn written(schema: &Map<String, Value>) -> Option<&[Value]> {
+    match (schema.get("const"), schema.get("enum")) {
+        (Some(constant), _) => Some(std::slice::from_ref(constant)),
+        (None, Some(Value::Array(members))) => Some(members),
+        _ => None,
     }
-    Some((
-        types,
-        values.and_then(|values| merged([&values, &[]], limit)),
-    ))
 }
 
-/// The component `schema` refers to, when nothing but annotations is beside the
-/// reference.
-fn bare_reference(schema: &Map<String, Value>) -> Option<String> {
-    let Some(Value::String(reference)) = schema.get("$ref") else {
+/// `written`, when all of it is scalars and there are at most `limit`. How many
+/// there are is looked at first: a longer list is not read at all.
+fn written_values(written: &[Value], limit: usize) -> Option<Values> {
+    if written.len() > limit {
         return None;
-    };
-    schema
-        .keys()
-        .all(|key| key == "$ref" || is_annotation(key))
-        .then(|| reference_name(reference))
-        .flatten()
+    }
+    let values = written.iter().map(scalar).collect::<Option<Vec<u64>>>()?;
+    merged([&values, &[]], limit)
+}
+
+/// The types of the values `written`. An object may be a reference, which stands
+/// for any value.
+fn written_types(written: &[Value]) -> Types {
+    let types = written.iter().map(|value| {
+        let other = if value.is_array() { ARRAY } else { ALL };
+        scalar_type(value).unwrap_or(other)
+    });
+    types.fold(0, |all, types| all | types)
 }
 
 /// The values the schema of one property writes out, itself or through
@@ -385,12 +414,17 @@ fn bare_reference(schema: &Map<String, Value>) -> Option<String> {
 fn property_values(schema: &Value, doc: &dyn Targets, hops: u8) -> Option<Values> {
     let map = schema.as_object()?;
     if map.contains_key("$ref") {
-        let target = doc.declared(&bare_reference(map)?)?;
-        return property_values(&target, doc, hops.checked_sub(1)?);
+        let key = (bare_reference(map)?, hops.checked_sub(1)?);
+        if let Some(known) = doc.known().values.borrow().get(&key) {
+            return known.clone();
+        }
+        let found = property_values(&*doc.declared(&key.0)?, doc, key.1);
+        let mut known = doc.known().values.borrow_mut();
+        known.insert(key, found.clone());
+        return found;
     }
-    let nullable = map.get("nullable") == Some(&Value::Bool(true));
-    let values = written_values(map, TAG_VALUES_LIMIT)?.1?;
-    if nullable {
+    let values = written_values(written(map)?, TAG_VALUES_LIMIT)?;
+    if map.get("nullable") == Some(&Value::Bool(true)) {
         return merged([&values, &[null()]], usize::MAX);
     }
     Some(values)
@@ -429,9 +463,9 @@ pub(crate) fn shape(schema: &Value, doc: &dyn Targets, hops: u8) -> Rc<Shape> {
         .get("type")
         .map_or(ALL, |names| types_of_keyword(names).unwrap_or(ALL));
     let mut values = None;
-    if let Some((of, written)) = written_values(map, VALUES_LIMIT) {
-        types &= of;
-        values = written;
+    if let Some(written) = written(map) {
+        types &= written_types(written);
+        values = written_values(written, VALUES_LIMIT);
     }
     let mut tags = BTreeMap::new();
     let required: HashSet<&str> = map
@@ -641,68 +675,6 @@ fn isolated(shapes: &[Rc<Shape>]) -> Vec<bool> {
         .collect()
 }
 
-/// What an `allOf` member says about properties.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Declares {
-    /// None that is known of.
-    Nothing,
-    /// Only optional ones, and nothing else.
-    OnlyOptional,
-    /// Some, beside other constraints, or too deep to tell.
-    Some,
-}
-
-fn declares(schema: &Value, doc: &dyn Targets, hops: u8) -> Declares {
-    let Some(map) = schema.as_object() else {
-        return Declares::Nothing;
-    };
-    if map.contains_key("$ref") {
-        let target = || {
-            let key = (bare_reference(map)?, hops.checked_sub(1)?);
-            if let Some(known) = doc.known().declares.borrow().get(&key) {
-                return Some(*known);
-            }
-            let found = declares(&*doc.declared(&key.0)?, doc, key.1);
-            doc.known().declares.borrow_mut().insert(key, found);
-            Some(found)
-        };
-        return target().unwrap_or(Declares::Some);
-    }
-    let (mut some, mut only) = (false, true);
-    for (key, value) in map {
-        let holds = |value: &Value| value.as_object().is_some_and(|map| !map.is_empty());
-        match key.as_str() {
-            "properties" | "patternProperties" => some |= holds(value),
-            // Any property may be one of these. `false` only forbids some.
-            "additionalProperties" => {
-                (some, only) = (some || value != &Value::Bool(false), false);
-            }
-            "type" => only &= value == "object",
-            "nullable" => {}
-            "required" => only &= value.as_array().is_some_and(Vec::is_empty),
-            "allOf" | "anyOf" | "oneOf" => {
-                let Some(left) = hops.checked_sub(1) else {
-                    return Declares::Some;
-                };
-                for member in value.as_array().into_iter().flatten() {
-                    match declares(member, doc, left) {
-                        Declares::Nothing => only = false,
-                        Declares::OnlyOptional => some = true,
-                        Declares::Some => (some, only) = (true, false),
-                    }
-                }
-                only &= key == "allOf";
-            }
-            key => only &= is_assertion_free(key) && key != "format",
-        }
-    }
-    match (some, only) {
-        (false, _) => Declares::Nothing,
-        (true, true) => Declares::OnlyOptional,
-        (true, false) => Declares::Some,
-    }
-}
-
 // ── pairing ─────────────────────────────────────────────────────────────────
 
 /// `{"allOf": [X]}` with nothing else that asserts is `X`.
@@ -842,10 +814,13 @@ struct Marks {
     /// The properties with one value, `""` for the member itself.
     tags: Vec<(Rc<str>, u64)>,
     title: Option<String>,
+    /// `""` for `{"type": "null"}`, itself or through references.
+    null: Option<String>,
 }
 
 impl Marks {
     fn of(schema: &Value, doc: &dyn Targets) -> Self {
+        let null_type = denotes_null(schema, doc, HOPS).then(String::new);
         let schema = unwrapped(schema);
         let mut key = String::new();
         text(schema, &mut key);
@@ -877,14 +852,15 @@ impl Marks {
             reference,
             tags: own.into_iter().chain(tags).collect(),
             title,
+            null: null_type,
         }
     }
 }
 
 /// The member of `new` each member of `old` is paired with. In this order: the
-/// same schema; a reference to the same component; the same value of the same
-/// property, or the same `title`, where one member of each list has it; and then
-/// by position among the members left. `{"type": "null"}` is only paired with
+/// same schema; a reference to the same component; `null`, written there or behind a
+/// reference; the same value of the same property, or the same `title`, where one
+/// member of each list has it; and then by position among the members left. `{"type": "null"}` is only paired with
 /// another one: `null` coming or going is not a change of some other member.
 /// Linear in the size of the lists.
 fn pairs(old: &[Value], new: &[Value], docs: (&dyn Targets, &dyn Targets)) -> Vec<Option<usize>> {
@@ -917,6 +893,7 @@ fn pairs(old: &[Value], new: &[Value], docs: (&dyn Targets, &dyn Targets)) -> Ve
     };
     in_order(&mut found, &mut taken, |marks| Some(&marks.text));
     in_order(&mut found, &mut taken, |marks| marks.reference.as_ref());
+    in_order(&mut found, &mut taken, |marks| marks.null.as_ref());
     // The one member of a list with a mark, `None` when several have it.
     fn holders<'m, M: Eq + Hash>(
         marks: &'m [Marks],
@@ -957,9 +934,9 @@ fn pairs(old: &[Value], new: &[Value], docs: (&dyn Targets, &dyn Targets)) -> Ve
     by_marks(sides, tags, (&mut found, &mut taken));
     let title = |marks: &Marks| marks.title.clone().into_iter().collect();
     by_marks::<String>(sides, title, (&mut found, &mut taken));
-    let mut rest = (0..new.len()).filter(|&index| !taken[index] && !is_null_type(&new[index]));
-    for (index, member) in old.iter().enumerate() {
-        if found[index].is_none() && !is_null_type(member) {
+    let mut rest = (0..new.len()).filter(|&index| !taken[index] && right[index].null.is_none());
+    for (index, marks) in left.iter().enumerate() {
+        if found[index].is_none() && marks.null.is_none() {
             found[index] = rest.next();
         }
     }
@@ -967,11 +944,12 @@ fn pairs(old: &[Value], new: &[Value], docs: (&dyn Targets, &dyn Targets)) -> Ve
 }
 
 /// The members of both sides of the keyword `key`, or `None` when they say nothing
-/// that comparing index by index does not.
+/// that comparing index by index does not. `whole` is the two schemas that hold the
+/// lists.
 fn align_list<'v>(
     key: &str,
-    old: &'v [Value],
-    new: &'v [Value],
+    (old, new): (&'v [Value], &'v [Value]),
+    whole: (&Map<String, Value>, &Map<String, Value>),
     docs: (&dyn Targets, &dyn Targets),
 ) -> Option<Members<'v>> {
     let same = old.len() == new.len() && old.iter().zip(new).all(|(a, b)| a == b);
@@ -1005,6 +983,7 @@ fn align_list<'v>(
     {
         return None;
     }
+    let unpaired = Unpaired::new(key, whole, docs);
     let mut taken = vec![false; new.len()];
     let mut members = Members::new();
     // A member that is also written by the other side adds nothing to `anyOf` or
@@ -1033,21 +1012,18 @@ fn align_list<'v>(
             Some(partner) => {
                 taken[*partner] = true;
                 let place = Member {
-                    place: Place::Both(*partner),
                     may_overlap: !(old_apart[index] && new_apart[*partner]),
-                    declares_properties: false,
+                    ..Member::at(Place::Both(*partner))
                 };
                 members.push((place, Some(member), Some(&new[*partner])));
             }
             None if repeated(member, &new_texts) => {}
             None => {
                 let place = Member {
-                    place: Place::Old(index),
                     may_overlap: !old_apart[index],
-                    declares_properties: key == "allOf"
-                        && declares(member, docs.0, HOPS) != Declares::Nothing,
+                    ..Member::at(Place::Old(index))
                 };
-                members.push((place, Some(member), None));
+                members.push((unpaired.facts(place, member, true), Some(member), None));
             }
         }
     }
@@ -1057,12 +1033,10 @@ fn align_list<'v>(
             continue;
         }
         let place = Member {
-            place: Place::New(index),
             may_overlap: !new_apart[index],
-            declares_properties: key == "allOf"
-                && declares(member, docs.1, HOPS) == Declares::OnlyOptional,
+            ..Member::at(Place::New(index))
         };
-        members.push((place, None, Some(member)));
+        members.push((unpaired.facts(place, member, false), None, Some(member)));
     }
     members.sort_unstable_by_key(|(member, ..)| *member);
     Some(members)
@@ -1078,7 +1052,7 @@ pub(crate) fn paired_lists<'v>(
         .into_iter()
         .filter_map(|key| match (old.get(key), new.get(key)) {
             (Some(Value::Array(before)), Some(Value::Array(after))) => {
-                Some((key, align_list(key, before, after, docs)?))
+                Some((key, align_list(key, (before, after), (old, new), docs)?))
             }
             _ => None,
         })
@@ -1223,14 +1197,17 @@ fn collapse(
         (false, true) => Place::Old(index),
         (false, false) => Place::New(index),
     };
+    let unpaired = Unpaired::new(key, (old, new), docs);
     let (mut list, mut one) = (Map::new(), Map::new());
     for (index, member) in members.iter().enumerate() {
-        let name = Member {
-            place: place(index),
+        let mut name = Member {
             may_overlap: !apart[index],
-            declares_properties: false,
+            ..Member::at(place(index))
+        };
+        if index != chosen {
+            name = unpaired.facts(name, member, union_is_old);
         }
-        .key();
+        let name = name.key();
         let mut member = member.clone();
         if index == chosen {
             one.insert(name.clone(), Value::Object(inner(nullable_inside)));
@@ -1303,18 +1280,19 @@ fn best_member(
     let types = shape(whole, docs.0, HOPS).types;
     let accepted: Vec<Types> = members
         .iter()
+        .zip(&marks)
         .map(|member| {
-            if is_null_type(member) {
+            if member.1.null.is_some() {
                 0
             } else {
-                shape(member, docs.1, HOPS).types
+                shape(member.0, docs.1, HOPS).types
             }
         })
         .collect();
     let first = |fits: &dyn Fn(Types) -> bool| accepted.iter().position(|types| fits(*types));
     first(&|accepted| accepted == types)
         .or_else(|| first(&|accepted| accepted & types != 0))
-        .or_else(|| members.iter().position(|member| !is_null_type(member)))
+        .or_else(|| marks.iter().position(|marks| marks.null.is_none()))
         .or(Some(0))
 }
 
@@ -1408,13 +1386,14 @@ fn shared(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use says::{Declares, says};
     use serde_json::json;
 
     /// A document that declares `0`.
-    struct Doc(Value, Known);
+    pub(super) struct Doc(Value, Known);
 
     impl Doc {
-        fn new(schemas: Value) -> Self {
+        pub(super) fn new(schemas: Value) -> Self {
             Doc(schemas, Known::default())
         }
     }
@@ -1426,9 +1405,12 @@ mod tests {
         fn known(&self) -> &Known {
             &self.1
         }
+        fn unevaluated(&self) -> Unevaluated {
+            Unevaluated::UNKNOWN
+        }
     }
 
-    fn r(name: &str) -> Value {
+    pub(super) fn r(name: &str) -> Value {
         json!({"$ref": format!("#/components/schemas/{name}")})
     }
 
@@ -1457,16 +1439,13 @@ mod tests {
         ];
         let mut keys = Vec::new();
         for place in places {
-            for may_overlap in [false, true] {
-                for declares_properties in [false, true] {
-                    let member = Member {
-                        place,
-                        may_overlap,
-                        declares_properties,
-                    };
-                    assert_eq!(Member::of(&member.key()), Some(member));
-                    keys.push((member.key(), place));
+            for found in 0..1 << 6 {
+                let mut member = Member::at(place);
+                for (at, (_, holds)) in member.findings().into_iter().enumerate() {
+                    *holds = found & (1 << at) != 0;
                 }
+                assert_eq!(Member::of(&member.key()), Some(member));
+                keys.push((member.key(), place));
             }
         }
         // The order of the keys is the order of the members.
@@ -1481,6 +1460,9 @@ mod tests {
             "\x001",
             "\x004000000000",
             "\x00100000000z",
+            "\x001000000000z",
+            "\x001000000000oo",
+            "\x001000000000po",
         ] {
             assert_eq!(Member::of(other), None, "{other:?}");
         }
@@ -1488,12 +1470,7 @@ mod tests {
 
     #[test]
     fn only_a_list_of_members_is_an_aligned_list() {
-        let key = Member {
-            place: Place::Both(0),
-            may_overlap: false,
-            declares_properties: false,
-        }
-        .key();
+        let key = Member::at(Place::Both(0)).key();
         let mut map = Map::new();
         map.insert(key, json!({}));
         let list = Value::Object(map.clone());
@@ -1736,8 +1713,8 @@ mod tests {
                 let members = [r(&format!("C{at}")), number.clone()];
                 let expected = 12 - at < usize::from(HOPS);
                 assert_eq!(isolated_members(&members, &doc), [expected; 2], "C{at}");
-                let says = declares(&r(&format!("C{at}")), &doc, HOPS);
-                assert_eq!(says == Declares::Nothing, expected, "C{at}");
+                let said = says(&r(&format!("C{at}")), &doc, HOPS).properties;
+                assert_eq!(said == Declares::Nothing, expected, "C{at}");
             }
         }
         // A list with more values than are looked at together.
@@ -1777,7 +1754,7 @@ mod tests {
             "O": {"type": "object", "properties": {"a": {}}},
             "Loop": {"allOf": [r("Loop")]},
         }));
-        let says = |schema: Value| match declares(&schema, &doc, HOPS) {
+        let says = |schema: Value| match says(&schema, &doc, HOPS).properties {
             Declares::Nothing => "nothing",
             Declares::OnlyOptional => "only optional",
             Declares::Some => "some",
@@ -1810,6 +1787,20 @@ mod tests {
             (json!({"additionalProperties": {}}), "some"),
             (json!({"allOf": [r("O"), {"required": ["a"]}]}), "some"),
             (json!({"anyOf": [r("O")]}), "some"),
+            (json!({"if": r("O")}), "some"),
+            (json!({"then": r("O"), "if": {}}), "some"),
+            (json!({"else": r("O")}), "some"),
+            (json!({"dependentSchemas": {"a": r("O")}}), "some"),
+            (
+                json!({"dependentSchemas": {"a": {"required": ["b"]}}}),
+                "nothing",
+            ),
+            (json!({"unevaluatedProperties": {}}), "some"),
+            (json!({"unevaluatedProperties": false}), "nothing"),
+            (json!({"not": r("O")}), "nothing"),
+            (json!({"$defs": {"a": r("O")}}), "nothing"),
+            (json!({"$dynamicRef": "#x"}), "some"),
+            (json!({"somethingNew": true}), "some"),
             // Not known.
             (r("Gone"), "some"),
             (r("Loop"), "some"),
