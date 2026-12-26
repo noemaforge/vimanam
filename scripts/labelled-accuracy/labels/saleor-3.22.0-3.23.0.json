@@ -1,0 +1,1743 @@
+{
+ "pair": "saleor-3.22.0-3.23.0",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "Query.digitalContent",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "Query.digitalContents",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "Query._entities(representations:)#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The argument became non-null. An operation with a nullable variable is no longer valid. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "Query.transactions",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "WebhookEventTypeEnum.PRODUCT_VARIANT_DISCOUNTED_PRICE_UPDATED",
+   "op": "added",
+   "rule": "R12",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "WebhookEventTypeAsyncEnum.PRODUCT_VARIANT_DISCOUNTED_PRICE_UPDATED",
+   "op": "added",
+   "rule": "R12",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "App.problems",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppExtension.mount",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppExtension.target",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppExtension.options",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppExtension.mountName",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "New field or input field, the replacement for a removed one that has its own entry. No old operation selects or sends it.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppExtension.targetName",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "New field or input field, the replacement for a removed one that has its own entry. No old operation selects or sends it.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppExtension.settings",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "New field or input field, the replacement for a removed one that has its own entry. No old operation selects or sends it.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppExtensionMountEnum",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppExtensionTargetEnum",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppExtensionPossibleOptions",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppExtensionOptionsWidget",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "WidgetTargetOptions",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "HttpMethod",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppExtensionOptionsNewTab",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "NewTabTargetOptions",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "WebhookSampleEventTypeEnum.PRODUCT_VARIANT_DISCOUNTED_PRICE_UPDATED",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ShippingMethod.maximumOrderPrice#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ShippingMethod.minimumOrderPrice#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CheckoutSettings.automaticCompletionDelay",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CheckoutSettings.automaticCompletionCutOffDate",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CheckoutSettings.allowLegacyGiftCardUse",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Product.isAvailable(address:)#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Product.mediaById(id:)#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The argument became non-null. An operation that passes a nullable `ID` variable is no longer valid."
+  },
+  {
+   "coordinate": "Product.imageById(id:)#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The argument became non-null. An operation that passes a nullable `ID` variable is no longer valid."
+  },
+  {
+   "coordinate": "Attribute.name#type",
+   "op": "changed",
+   "label": "non-breaking",
+   "reason": "The output field became non-null.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "Attribute.slug#type",
+   "op": "changed",
+   "label": "non-breaking",
+   "reason": "The output field became non-null.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "Attribute.type#type",
+   "op": "changed",
+   "label": "non-breaking",
+   "reason": "The output field became non-null.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "ProductType.hasVariants#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ProductType.isDigital#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ProductVariant.digitalContent",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "ProductVariant.stocks(address:)#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ProductVariant.quantityAvailable(address:)#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DigitalContent",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DigitalContentUrl",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "Shop.automaticFulfillmentDigitalProducts",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "Shop.defaultDigitalMaxDownloads",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "Shop.defaultDigitalUrlValidDays",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "Shop.preserveAllAddressFields",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Shop.passwordLoginMode",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Shop.useLegacyShippingZoneStockAvailability",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Shop.useLegacyUpdateWebhookEmission",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "User.orders(where:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Checkout.deliveryMethod#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Checkout.delivery",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GiftCardEventsEnum.REFUNDED_IN_ORDER",
+   "op": "added",
+   "rule": "R12",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "OrderLine.digitalContentUrl",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "Payment.partial",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Field removed.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "CheckoutProblem|CheckoutProblemDeliveryMethodInvalid",
+   "op": "added",
+   "rule": "R12",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "CheckoutProblem|CheckoutProblemDeliveryMethodStale",
+   "op": "added",
+   "rule": "R12",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "CustomerEvent.orderLine",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Field removed."
+  },
+  {
+   "coordinate": "DigitalContentCountableConnection",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DigitalContentCountableEdge",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "ProductTypeFilterInput.configurable#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "ProductTypeEnum.DIGITAL#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "ProductTypeSortField.DIGITAL#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "PageSortField.RANK",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TransactionFilterInput.pspReference",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PaymentMethodTypeEnum.GIFT_CARD",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GiftCardSortField.RANK",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CheckoutSortField.RANK",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppExtensionFilterInput.mount",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppExtensionFilterInput.target",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppExtensionFilterInput.mountName",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "New field or input field, the replacement for a removed one that has its own entry. No old operation selects or sends it.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppExtensionFilterInput.targetName",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "New field or input field, the replacement for a removed one that has its own entry. No old operation selects or sends it.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "UserSortField.RANK",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Mutation.digitalContentCreate",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "Mutation.digitalContentDelete",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "Mutation.digitalContentUpdate",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "Mutation.digitalContentUrlCreate",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "Mutation.exportProducts#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Mutation.exportGiftCards#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Mutation.exportVoucherCodes#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Mutation.deliveryOptionsCalculate",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "Mutation.appProblemCreate",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Mutation.appProblemDismiss",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ShopErrorCode.PASSWORD_AUTH_RESTRICTION",
+   "op": "added",
+   "rule": "R12",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "ShopSettingsInput.automaticFulfillmentDigitalProducts",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "ShopSettingsInput.defaultDigitalMaxDownloads",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "ShopSettingsInput.defaultDigitalUrlValidDays",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "ShopSettingsInput.preserveAllAddressFields",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ShopSettingsInput.passwordLoginMode",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ShopSettingsInput.useLegacyShippingZoneStockAvailability",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "ShopSettingsInput.useLegacyUpdateWebhookEmission",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "RefundSettingsUpdate.refundSettings#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The output field became nullable. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "ProductErrorCode.VARIANT_NO_DIGITAL_CONTENT",
+   "op": "removed",
+   "label": "needs-review",
+   "reason": "Enum value removed from an output-only enum. A client may still name it in its own code."
+  },
+  {
+   "coordinate": "ProductErrorCode.INVALID_FILE_TYPE",
+   "op": "added",
+   "rule": "R12",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "ProductErrorCode.UNSUPPORTED_MIME_TYPE",
+   "op": "added",
+   "rule": "R12",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "ProductTypeInput.hasVariants#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DigitalContentCreate",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DigitalContentUploadInput",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DigitalContentDelete",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DigitalContentUpdate",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DigitalContentInput",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DigitalContentUrlCreate",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DigitalContentUrlCreateInput",
+   "op": "removed",
+   "rule": "R18",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "PaymentMethodDetailsInput.giftCard",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DraftOrderCreateInput.voucher#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DraftOrderInput.voucher#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "UploadErrorCode.INVALID_FILE_TYPE",
+   "op": "added",
+   "rule": "R12",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "UploadErrorCode.UNSUPPORTED_MIME_TYPE",
+   "op": "added",
+   "rule": "R12",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "CheckoutSettingsInput.automaticallyCompleteFullyPaidCheckouts#deprecated",
+   "op": "changed",
+   "rule": "R13",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CheckoutSettingsInput.automaticCompletion",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "CheckoutSettingsInput.allowLegacyGiftCardUse",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppInstallInput.appName#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The input field became non-null. The server always refused a missing value, but an operation that passes a nullable variable is no longer valid. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppInstallInput.manifestUrl#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The input field became non-null. The server always refused a missing value, but an operation that passes a nullable variable is no longer valid. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppManifestExtension.mount",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppManifestExtension.target",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Removed with `mount`, `target` and `options` of app extensions. The changelog lists it as breaking.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppManifestExtension.mountName",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "New field or input field, the replacement for a removed one that has its own entry. No old operation selects or sends it.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppManifestExtension.targetName",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "New field or input field, the replacement for a removed one that has its own entry. No old operation selects or sends it.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AppManifestExtension.settings",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "New field or input field, the replacement for a removed one that has its own entry. No old operation selects or sends it.",
+   "link": "https://github.com/saleor/saleor/blob/3.23.0/CHANGELOG.md"
+  },
+  {
+   "coordinate": "AccountErrorCode.DISABLED_AUTHENTICATION_METHOD",
+   "op": "added",
+   "rule": "R12",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "Subscription.productVariantDiscountedPriceUpdated",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppProblem",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppProblemDismissed",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "AppProblemDismissedByEnum",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Delivery",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CheckoutProblemDeliveryMethodStale",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CheckoutProblemDeliveryMethodInvalid",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CustomerOrderWhereInput",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PasswordLoginModeEnum",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "TransactionCountableConnection",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TransactionCountableEdge",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TransactionWhereInput",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TransactionEventFilterInput",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TransactionEventTypeEnumFilterInput",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TransactionSortingInput",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "TransactionSortField",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DeliveryOptionsCalculate",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DeliveryOptionsCalculateError",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DeliveryOptionsCalculateErrorCode",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GiftCardPaymentMethodDetailsInput",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "CheckoutAutoCompleteInput",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppProblemCreate",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppProblemCreateError",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppProblemCreateErrorCode",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppProblemCreateInput",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppProblemDismiss",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppProblemDismissError",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppProblemDismissErrorCode",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppProblemDismissInput",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppProblemDismissByAppInput",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppProblemDismissByStaffWithIdsInput",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AppProblemDismissByStaffWithKeysInput",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ProductVariantDiscountedPriceUpdated",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GiftCardPaymentMethodDetails",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking"
+  }
+ ],
+ "ids": {
+  "vc2_004d71500e66d92987aed49493cf2405c8b37776f47b623ea749643891de9e6f": {
+   "covers": [
+    "AppExtension.settings"
+   ]
+  },
+  "vc2_00ff08e42af88ca61f18c64efecb6abbf0178b7a80606a972504879df63d1039": {
+   "covers": [
+    "HttpMethod"
+   ]
+  },
+  "vc2_0249f19f3b26b5fde7aec0666ed980b6cc6e36beaef771a44a3508393f554258": {
+   "covers": [
+    "Shop.defaultDigitalUrlValidDays"
+   ]
+  },
+  "vc2_03feba44b84172b4325cd758ba8e3ca90403afb27f3b31a1d80a67f42dbd5a21": {
+   "covers": [
+    "AppExtensionTargetEnum"
+   ]
+  },
+  "vc2_04c04f7c8a9f8d2e981bc8093455438007a2557e754fd639a478c685bf829552": {
+   "covers": [
+    "DigitalContentUrl"
+   ]
+  },
+  "vc2_064b3a060ae4cfb096ffcac3396d2b61629f8a22c0bd5ea498c100e50b5253e4": {
+   "covers": [
+    "Mutation.deliveryOptionsCalculate"
+   ]
+  },
+  "vc2_07c085319bb50483e536d20b7cdcf20c76a9cdce396a7158dcc3c13b40ad897b": {
+   "covers": [
+    "Mutation.exportProducts#deprecated"
+   ]
+  },
+  "vc2_0b861b576f54af51227be86cf251eea386c388d125cc6d16c86cf58a78e174b6": {
+   "covers": [
+    "AppProblemDismissByAppInput"
+   ]
+  },
+  "vc2_0cfc93480247d86527bf35109f3d54df26fe0d6c7165bd160df4763e6ca64452": {
+   "covers": [
+    "AppProblemDismissByStaffWithKeysInput"
+   ]
+  },
+  "vc2_0d3a09e8a92edc7cab603cf868a9b55bc4e52d0f0764dcbe2ea2ee53afcd072e": {
+   "covers": [
+    "ProductType.hasVariants#deprecated"
+   ]
+  },
+  "vc2_0dd575c608172142870aacfb7b07636bf9bf92bbaaad155cc48d2c78a12bf4ed": {
+   "covers": [
+    "Payment.partial"
+   ]
+  },
+  "vc2_0e89d9635e63669ed12516512b365b4b9b61651e580f5bfe9b6e4f18b5283757": {
+   "covers": [
+    "AppManifestExtension.target"
+   ]
+  },
+  "vc2_0f2ec4fe566fa42d39f6a38282682de55d410facc52421f26de1d7340989aa08": {
+   "covers": [
+    "AppExtensionMountEnum"
+   ]
+  },
+  "vc2_10e9e2433beb68203a49da0e5c3b1bff5e024f380079aba90969c6e082e2664b": {
+   "covers": [
+    "AppExtensionFilterInput.targetName"
+   ]
+  },
+  "vc2_12e3bf27209c1abb0a7530538e09dc1d71ccbfba4354ba4f2490961baeeb27d7": {
+   "covers": [
+    "WebhookEventTypeAsyncEnum.PRODUCT_VARIANT_DISCOUNTED_PRICE_UPDATED"
+   ]
+  },
+  "vc2_14d20dc725aa75a223015fc1ca995b3004f1a29b20503ea4476e1636425d154f": {
+   "covers": [
+    "UserSortField.RANK"
+   ]
+  },
+  "vc2_176c31bfca6d9991bffadcb4e6b6d5752a4d76ecbea19f4615db2c65779664f1": {
+   "covers": [
+    "ShopErrorCode.PASSWORD_AUTH_RESTRICTION"
+   ]
+  },
+  "vc2_19cc26ecb765002e1ade8bb34704ab99013358d227896776ff71908fde3dd2ca": {
+   "covers": [
+    "ProductVariant.quantityAvailable(address:)#deprecated"
+   ]
+  },
+  "vc2_19e1a1b76da909e3ea647f59f8c0623a377347dcf4e60a7a3549b0e48f52f8a4": {
+   "covers": [
+    "TransactionSortingInput"
+   ]
+  },
+  "vc2_1a77b66835b5e9778ff364da3f71bf3a7970fb777ebce7b500e0e1ca86cd6ee6": {
+   "covers": [
+    "AppManifestExtension.mountName"
+   ]
+  },
+  "vc2_1afebd21a6ac00830309d71ddbdbddc3d63d6e8b95b3630c8dcb897b0a60bb6f": {
+   "covers": [
+    "ProductErrorCode.INVALID_FILE_TYPE"
+   ]
+  },
+  "vc2_1b01189bdff6e64ab9c828bf9934bfac5fa6769f3ae9a51b6c69a81d16b2595d": {
+   "covers": [
+    "ProductTypeInput.hasVariants#deprecated"
+   ]
+  },
+  "vc2_1f5b01e01feeee6959fa462e1ea3db5bdc8c6dbf01499a7648204a834e20c272": {
+   "covers": [
+    "Mutation.digitalContentUrlCreate"
+   ]
+  },
+  "vc2_20739482e94fcbed6341e1d7dc4140dc88629fd6d78a2de75bc893e41e48e083": {
+   "covers": [
+    "Checkout.delivery"
+   ]
+  },
+  "vc2_20b265c2189d51344b305207280ce08cb61e381cced1eb113c5bcf72f76d87ff": {
+   "covers": [
+    "ProductErrorCode.VARIANT_NO_DIGITAL_CONTENT"
+   ]
+  },
+  "vc2_251b1657276918ed6b3951d9276a5978e1c7c3d928f9143cf831a22ed7aa080e": {
+   "covers": [
+    "DigitalContentUrlCreateInput"
+   ]
+  },
+  "vc2_25c9da07bed58e3eede4e9730aedc9caf9cc45fe9a5e2d5fbfd10b0fe2480bd9": {
+   "covers": [
+    "Query.transactions"
+   ]
+  },
+  "vc2_260bac038d4fb126bc078217cd36a947c10ba9e9a53a1ef1a9e42d27375508a2": {
+   "covers": [
+    "OrderLine.digitalContentUrl"
+   ]
+  },
+  "vc2_28d081e5414f4c0146aa05324798225d4c94141f99819cc073bd9862aa3ecc75": {
+   "covers": [
+    "Mutation.digitalContentCreate"
+   ]
+  },
+  "vc2_2a1afa6d710816df5417619c7cbb861741140c8e9502e24118de278bea553002": {
+   "covers": [
+    "TransactionSortField"
+   ]
+  },
+  "vc2_2bd0c3cbd627a01ad8e81a5bc6407d55f463f9f4548d4d41bec3a7506be2ae97": {
+   "covers": [
+    "TransactionCountableConnection"
+   ]
+  },
+  "vc2_2ca82e64fe2c9bb2bab7a2696d4634259b57f84357c33676f45530561bf91e0a": {
+   "covers": [
+    "GiftCardEventsEnum.REFUNDED_IN_ORDER"
+   ]
+  },
+  "vc2_2cc637c3a4d0f341feb15bd490ff6cd22c7c6131161f2b5742805f26e374392e": {
+   "covers": [
+    "DeliveryOptionsCalculate"
+   ]
+  },
+  "vc2_2f9b854271a99b209ca2b3b2a7d9471e77fa2f69a2bcd7f189b18dd1b7853595": {
+   "covers": [
+    "AppProblemDismissErrorCode"
+   ]
+  },
+  "vc2_2fb1e136cab80c2127125da6236cbc32252c76963a70932edf684c87c7c72b84": {
+   "covers": [
+    "DigitalContent"
+   ]
+  },
+  "vc2_309ef803f1451b39601df169b31b8502bdf346791d0003a98bde4265e6f859f9": {
+   "covers": [
+    "Product.isAvailable(address:)#deprecated"
+   ]
+  },
+  "vc2_31e7b61817baa72cd627b8b6c08f4f0f45384cb9790de68c90ae3a32011fa096": {
+   "covers": [
+    "Mutation.appProblemCreate"
+   ]
+  },
+  "vc2_320edeec54340a507c7f384232d2dad29e24e5a49abc8ff8d8b64cc13449959e": {
+   "covers": [
+    "ProductVariant.stocks(address:)#deprecated"
+   ]
+  },
+  "vc2_32161e3aec64aff26c784dad0431422410c2def158255e67838521933daaf28d": {
+   "covers": [
+    "ProductTypeEnum.DIGITAL#deprecated"
+   ]
+  },
+  "vc2_329271e4e727e5aa2d87f52f3c502bfe29f654c05857009cae848a17fe59aef1": {
+   "covers": [
+    "CheckoutAutoCompleteInput"
+   ]
+  },
+  "vc2_340b9b1aabc95940c762eeb8cd2782fb0639abbcdd9a484dbdd8e2906174ec9e": {
+   "covers": [
+    "AppProblemDismissByStaffWithIdsInput"
+   ]
+  },
+  "vc2_3627b0079918ca45a8d39daa3e8178c63b88f6216264dbee9ce4b398d70d9002": {
+   "covers": [
+    "AppProblem"
+   ]
+  },
+  "vc2_3687357c3053dd79c5b1298c1128fc4e9f806fcbe40e7118b67b6b29af664615": {
+   "covers": [
+    "TransactionFilterInput.pspReference"
+   ]
+  },
+  "vc2_3ef188b8a313ae303d11451237a4068494e0ed1a1611985fd72aa8369dedc65a": {
+   "covers": [
+    "WidgetTargetOptions"
+   ]
+  },
+  "vc2_41657cd4417edb37fcae8a70f32dea2b511c4507fda45a61e4b037b1e7630f7b": {
+   "covers": [
+    "CheckoutSettings.automaticCompletionCutOffDate"
+   ]
+  },
+  "vc2_420f3fd1565371422e9bfc940553a18687f05a5865dd1548f643550fcf2d7881": {
+   "covers": [
+    "AppExtensionFilterInput.mountName"
+   ]
+  },
+  "vc2_42909017c4a5ed81d4c7d7a0574571de4313841d6c6ff1b22b3e2056f73a3544": {
+   "covers": [
+    "CheckoutProblem|CheckoutProblemDeliveryMethodStale"
+   ]
+  },
+  "vc2_42baea737a11bc5d5969c7103441d218a0b490b585aa10303ec06bb89776a6cb": {
+   "covers": [
+    "AppExtensionFilterInput.mount"
+   ]
+  },
+  "vc2_4327952e4b7cefaca6744c877687b8e46d4c455d015a3122befccf614ca021ec": {
+   "covers": [
+    "GiftCardPaymentMethodDetails"
+   ]
+  },
+  "vc2_4465fd7cc83105f544e7d0dd20debb59930e4b8079defc44acd06c5f1120c63c": {
+   "covers": [
+    "Attribute.slug#type"
+   ]
+  },
+  "vc2_45b92b442a14ebaafe0cce463c7d837026cc837f744a725abcb24a76ad9d4eba": {
+   "covers": [
+    "User.orders(where:)"
+   ]
+  },
+  "vc2_479058c5310155c133e1de435df278a6d662450d1a7e9d7bde46645c62bf16c8": {
+   "covers": [
+    "DigitalContentUrlCreate"
+   ]
+  },
+  "vc2_4874008c9ce0e9b08d97e3b3556d7019eb107a033babd4531c1011ed2253a784": {
+   "covers": [
+    "RefundSettingsUpdate.refundSettings#type"
+   ]
+  },
+  "vc2_49b26049a6fbd67a219b6db91828f077a5275a60c849547a656e7294eaef81ec": {
+   "covers": [
+    "ShippingMethod.minimumOrderPrice#deprecated"
+   ]
+  },
+  "vc2_4b81196b2b6f3a9032d7f1a0e2a0b8a8d1228cd13aaa2371c489d070449209c8": {
+   "covers": [
+    "CheckoutSettingsInput.allowLegacyGiftCardUse"
+   ]
+  },
+  "vc2_504bf4f2fee4cd598e29908bdbad3909e16d6109a02c662989c5895b3b43fb79": {
+   "covers": [
+    "AppProblemDismissInput"
+   ]
+  },
+  "vc2_510433bbc9fccaa445e6037dcc0bb6c95a4649f78d5867611e3acb6e5e4414f1": {
+   "covers": [
+    "AppInstallInput.appName#type"
+   ]
+  },
+  "vc2_510863fcc98c53ddddc5482bc55a0ce54f32b6104a395864741251c788025a89": {
+   "covers": [
+    "Product.mediaById(id:)#type"
+   ]
+  },
+  "vc2_5159a5880743edc5d023f7e70fe115c5e4e63b00445e3fda417b2d2fd555ccb9": {
+   "covers": [
+    "Query.digitalContents"
+   ]
+  },
+  "vc2_52d8ae2cfd9bfea025a0999ea1fdaaf264fe056f5e71a881e7974b3d3d77aa7d": {
+   "covers": [
+    "Query.digitalContent"
+   ]
+  },
+  "vc2_58f8219c16cb8254e2eb6be01cc2bd379a27a6416e2720de39f00339d7f3d768": {
+   "covers": [
+    "DeliveryOptionsCalculateErrorCode"
+   ]
+  },
+  "vc2_59fe663926318d27cf3b9e22e1a08499020a9323d7d0e0ee7e46b58a0b0f9947": {
+   "covers": [
+    "NewTabTargetOptions"
+   ]
+  },
+  "vc2_5bb4617dd0f8430bdaea9e7c4b0bed453c75f9f560fd20c73f5af0e89fe2852a": {
+   "covers": [
+    "ShopSettingsInput.defaultDigitalUrlValidDays"
+   ]
+  },
+  "vc2_60b7a3b27e4ad80af8158c1dbd7084d841629e48b6e821dea856154391460af4": {
+   "covers": [
+    "DigitalContentCountableEdge"
+   ]
+  },
+  "vc2_655cd54867cb658f4dbcf5cd2ef50846b19ed5bd2300913a6cf44d1a1f22aca2": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D6"
+  },
+  "vc2_65aa6652ae951edc8b8cc9c24d7a72c69fb4c42f0afb0eccaaa12a073843d5b5": {
+   "covers": [
+    "Query._entities(representations:)#type"
+   ]
+  },
+  "vc2_6672e640762b8e66c4aa5881a191970da00df8d7512f38715875bd97d8b7df50": {
+   "covers": [
+    "AppExtension.options"
+   ]
+  },
+  "vc2_67896fdd0180283868b5fb1601275552693d634a9fe4d139abfd46f9265d6309": {
+   "covers": [
+    "DigitalContentUpdate"
+   ]
+  },
+  "vc2_6803ab22ea93d6390d4b86950a1466d05ddc2ad991ad86e057a77ce0d001ff8e": {
+   "covers": [
+    "AppProblemCreateError"
+   ]
+  },
+  "vc2_698a5ed231e3e426a305ac7e009d14962beac196b4ea3a4433dd6c1d4c2e0171": {
+   "covers": [
+    "Shop.defaultDigitalMaxDownloads"
+   ]
+  },
+  "vc2_6aeb7d5fb91112af7eb9fd20d0b303cbc5a77154f76a02bd25c4bf899d2e359c": {
+   "covers": [
+    "CheckoutSettingsInput.automaticCompletion"
+   ]
+  },
+  "vc2_6b1cff1923bac4840351ab409a5ae7f2ad8640cbec10983062a965cd714567bf": {
+   "covers": [
+    "AppProblemDismissedByEnum"
+   ]
+  },
+  "vc2_6e59646f04b60abe99d09951e7e44eea2debd16cdede7cf9553ea5ed869297f0": {
+   "covers": [
+    "ShopSettingsInput.preserveAllAddressFields"
+   ]
+  },
+  "vc2_6fa64ebe0f49377abbd5e42a27037c1bf974b4bc02d504c31433953468bd971a": {
+   "covers": [
+    "DigitalContentUploadInput"
+   ]
+  },
+  "vc2_713d418c84b5b71dce51a975bdc02a3b96e446518ee824792a16d13e0bc65da2": {
+   "covers": [
+    "CheckoutSettingsInput.automaticallyCompleteFullyPaidCheckouts#deprecated"
+   ]
+  },
+  "vc2_76b65d6d2e551117485f872b4ba8955e90a9fe2e5725cabf1cf085fa418fc6a6": {
+   "covers": [
+    "ProductType.isDigital#deprecated"
+   ]
+  },
+  "vc2_782b0d798c89dcd6c99329f633cb521a16b9d356253bfedd8f2df1181878bc4b": {
+   "covers": [
+    "DraftOrderCreateInput.voucher#deprecated"
+   ]
+  },
+  "vc2_7b862b75121c50cbe81f0ad82a63e662ad603cb7ad028c4a9f4c7f01c1b0f3fe": {
+   "covers": [
+    "App.problems"
+   ]
+  },
+  "vc2_80626ea61f8c6ded0db85e6465f4730eb9e258779f7f5807d5b0c108d1124618": {
+   "covers": [
+    "DigitalContentCountableConnection"
+   ]
+  },
+  "vc2_86e58c2866a7cbff5e977cd40019c6a84cb91cbc68827327993dc5b8adfe8ea6": {
+   "covers": [
+    "AppExtension.mountName"
+   ]
+  },
+  "vc2_894c00cf063f53078efe03a50cfa85d3527fbe0ba0d2b68abef7ac5fc476a36b": {
+   "covers": [
+    "AppExtension.targetName"
+   ]
+  },
+  "vc2_9191fb1d45cdae2f71ff379c8a2231614723617f56d01c03e3bfebb323f6318b": {
+   "covers": [
+    "ShopSettingsInput.automaticFulfillmentDigitalProducts"
+   ]
+  },
+  "vc2_92dc132827811dd3e1d46788efe2e44f77af08b53bd43dc292b445208f68f290": {
+   "covers": [
+    "Product.imageById(id:)#type"
+   ]
+  },
+  "vc2_92ffc5e012bb90cade032d7845b1a6d53b36b57f6bda58b58aa7142102480e50": {
+   "covers": [
+    "AccountErrorCode.DISABLED_AUTHENTICATION_METHOD"
+   ]
+  },
+  "vc2_9336c7881649739717e1a9ebc292b720c508fdc0b10825512302a6c8992667ce": {
+   "covers": [
+    "Shop.automaticFulfillmentDigitalProducts"
+   ]
+  },
+  "vc2_934f53622da036f780123a73af6f95a39b58427bf12a9eb77aee3194173da2cc": {
+   "covers": [
+    "Subscription.productVariantDiscountedPriceUpdated"
+   ]
+  },
+  "vc2_94648ce86e1ec1ebeac7021caeb14bb1f7f7ba40bccfd83461a153935a1ed920": {
+   "covers": [
+    "CustomerOrderWhereInput"
+   ]
+  },
+  "vc2_948f7d3dd98b1646af60822c5f98a94d76efc3a9e1f5b60aead950cb84861bc7": {
+   "covers": [
+    "Delivery"
+   ]
+  },
+  "vc2_96261574a72ad5117c760902e75022195c43e92596880b083e4b6e35311db665": {
+   "covers": [
+    "AppProblemCreate"
+   ]
+  },
+  "vc2_96693e13e6cd5ad0a313c2926da6e7450eb33dbf1c6ece490fd0f867e06febba": {
+   "covers": [
+    "Shop.preserveAllAddressFields"
+   ]
+  },
+  "vc2_98305108cc63cb5cf78f45c54119571688e29d3c54bf1a2951b2d3af81c9eeaa": {
+   "covers": [
+    "AppProblemDismissError"
+   ]
+  },
+  "vc2_98b9ea26413464522ede47c71c6beb43707fe6bd04a3f089f5c9f35c85000797": {
+   "covers": [
+    "Mutation.exportGiftCards#deprecated"
+   ]
+  },
+  "vc2_9bdf1b4fa15bf13ac5abca1518002ed4aa058e4e6bc7d7c009766a0851097164": {
+   "covers": [
+    "AppExtension.mount"
+   ]
+  },
+  "vc2_9c79fe9dce3ca4f78896a625948988c23774d9f5b10a0d8fc870213484a4aa33": {
+   "covers": [
+    "AppInstallInput.manifestUrl#type"
+   ]
+  },
+  "vc2_9c98c0f5634ee7923e139fdfc8d2aff6d691647cfd621e3ca0fdfc16cb32959b": {
+   "covers": [
+    "TransactionEventTypeEnumFilterInput"
+   ]
+  },
+  "vc2_9d36f7a4258c1a5eb6c92c885c3f13d2b9fc9f83c490465f41d5bbbc2bfa811a": {
+   "covers": [
+    "Shop.useLegacyShippingZoneStockAvailability"
+   ]
+  },
+  "vc2_a0a222c80724f1cd97cf5e6456cd30ac7d729327a4550b35ca69c2406e148da2": {
+   "covers": [
+    "AppManifestExtension.settings"
+   ]
+  },
+  "vc2_a25a6aa8bd96bc7519a0264c01f32839bd886b3200d8edc185d3a897423bfdc9": {
+   "covers": [
+    "PageSortField.RANK"
+   ]
+  },
+  "vc2_a28ee2ced891eabddb1776f13c9458937be0fb785ca6af44fad558244625a576": {
+   "covers": [
+    "Mutation.appProblemDismiss"
+   ]
+  },
+  "vc2_a4afb3edff0739003d5c9b80b720d6e2725640a23aedf039940f4a9a7851ff1d": {
+   "covers": [
+    "AppProblemDismiss"
+   ]
+  },
+  "vc2_a58da3c50afabe79ac05b45f8fa803623ba8e94ca8325bb6e2065996bd7613d9": {
+   "covers": [
+    "ShopSettingsInput.useLegacyShippingZoneStockAvailability"
+   ]
+  },
+  "vc2_a800bb37aa8ae80339c8bcc5cf407af9847d37524fd2d358e95f1a54a3f1651e": {
+   "covers": [
+    "AppProblemCreateInput"
+   ]
+  },
+  "vc2_a8d2d1f87b6e2f196347f26c59db0f574924fd974ada4ed84e4b223e22f5f451": {
+   "covers": [
+    "CheckoutProblem|CheckoutProblemDeliveryMethodInvalid"
+   ]
+  },
+  "vc2_ad299763722504157a3b036a441f0cda5ee45d154fdd257ea289cbdfcdb8fa92": {
+   "covers": [
+    "CustomerEvent.orderLine"
+   ]
+  },
+  "vc2_b23b2903d6be8bb5f8e559fabadfb691f8771c1523d7d2919269769f040141e6": {
+   "covers": [
+    "CheckoutProblemDeliveryMethodInvalid"
+   ]
+  },
+  "vc2_b52b5dba5d45d687068185bed7e34cf5db98093d3d7fa3186c515c1315e07d4c": {
+   "covers": [
+    "CheckoutSettings.automaticCompletionDelay"
+   ]
+  },
+  "vc2_b5de6baab3098b66f184744ee230d798dfa5d86f24cf78748094439d76f889c9": {
+   "covers": [
+    "TransactionWhereInput"
+   ]
+  },
+  "vc2_b6394e25c11e140c9d7ed47284258c82e35085d8e62b88e76156cf902655da41": {
+   "covers": [
+    "UploadErrorCode.INVALID_FILE_TYPE"
+   ]
+  },
+  "vc2_b94429b91bd95652641d84c3589f01589bbf55e100fc41093c0b02f6ed55c324": {
+   "covers": [
+    "GiftCardSortField.RANK"
+   ]
+  },
+  "vc2_bdd831e7ea156133c0fad2a6d1ec9482637fca557a0b52235add5eca634713c0": {
+   "covers": [
+    "Attribute.name#type"
+   ]
+  },
+  "vc2_c07602aa60327071989926e3922b020f57d5eae25533b92d1b0d02cbd0ee92c8": {
+   "covers": [
+    "DeliveryOptionsCalculateError"
+   ]
+  },
+  "vc2_c0b7e1dc6c0ebe7517ecaaa11148a464cc88c82614c8f675ed876fe2d81ba85e": {
+   "covers": [
+    "Mutation.exportVoucherCodes#deprecated"
+   ]
+  },
+  "vc2_c0df9a02a03f4d69c634081b45fff5500a4cf02bbb83be927582563a89187aed": {
+   "covers": [
+    "WebhookEventTypeEnum.PRODUCT_VARIANT_DISCOUNTED_PRICE_UPDATED"
+   ]
+  },
+  "vc2_c0e0e886cca6d7d9f347ac8c45c3b595312505b34b165b3b0fdf931aeadd1dee": {
+   "covers": [
+    "CheckoutSettings.allowLegacyGiftCardUse"
+   ]
+  },
+  "vc2_c2615b40cbefc2e4c30972dc8226b21f8d864d261106b11e096a28be413e0cd7": {
+   "covers": [
+    "AppExtensionOptionsNewTab"
+   ]
+  },
+  "vc2_c437a8dbf8afbcb01582e06742968aeb181f5c489f72965895e5bf477d7385ea": {
+   "covers": [
+    "DigitalContentInput"
+   ]
+  },
+  "vc2_c5ec6141602cfa70bb38075dcc588bf4b1cf565ad7a1a2cf9f85177e1fb33c8e": {
+   "covers": [
+    "PaymentMethodTypeEnum.GIFT_CARD"
+   ]
+  },
+  "vc2_c663d08a2ff96dc1b8d2bc1d05b1920669120d554ad200fdb2cf1d92805d6c36": {
+   "covers": [
+    "DigitalContentCreate"
+   ]
+  },
+  "vc2_cb5694da8944d38d20f98023710ef67288d53953c307c000997c207fd02a395f": {
+   "covers": [
+    "ProductVariant.digitalContent"
+   ]
+  },
+  "vc2_cd410d4e09b5af2e888f62478716fc4f86e9f1182912e6a888d28f1b33a91798": {
+   "covers": [
+    "GiftCardPaymentMethodDetailsInput"
+   ]
+  },
+  "vc2_d037184887e272d5e2924a7a062ed7865c3883169bf0c56d6fd1ea5511c382b0": {
+   "covers": [
+    "ShopSettingsInput.useLegacyUpdateWebhookEmission"
+   ]
+  },
+  "vc2_d07858acfbae5c975587355cbaa95c96cbefaab7237d13032c1c4e7c37f2a277": {
+   "covers": [
+    "Attribute.type#type"
+   ]
+  },
+  "vc2_d28034f23bfed0c2df0a99b97bd46ab60f372c0671c05141a173f12c8209dd8f": {
+   "covers": [
+    "ShopSettingsInput.defaultDigitalMaxDownloads"
+   ]
+  },
+  "vc2_d2cbb73720b72b9eabd70c18f03aa86a96641bd465f205ebc3ed2a8811c7915b": {
+   "covers": [
+    "ProductVariantDiscountedPriceUpdated"
+   ]
+  },
+  "vc2_d301afd1c76a0a9313959a6506ce41e1d45979ae6283e5255e8d05f389fc459e": {
+   "covers": [
+    "ProductTypeSortField.DIGITAL#deprecated"
+   ]
+  },
+  "vc2_d5967fecefbd791741e6088089261556f308061b0a707113dc68a31867c9e938": {
+   "covers": [
+    "DigitalContentDelete"
+   ]
+  },
+  "vc2_d5afe3e55932daf9549be363196f35624fb240bac9ac8fc1149876d65871292b": {
+   "covers": [
+    "AppManifestExtension.mount"
+   ]
+  },
+  "vc2_d73398e11ca30cce169a1fa895837212e0d7159474ca161534d0034fded2ef45": {
+   "covers": [
+    "AppProblemDismissed"
+   ]
+  },
+  "vc2_d7bab7ae2af487dac3c6417a49537a5cd2ed02af260e5881e0071d04d253d8d7": {
+   "covers": [
+    "TransactionCountableEdge"
+   ]
+  },
+  "vc2_dc657b4258a36961c66a38e576fed69001ad072671bd751d5c68f06a40a8cd93": {
+   "covers": [
+    "AppManifestExtension.targetName"
+   ]
+  },
+  "vc2_de333013440aa237799f2ab1a92339f8bc8776915661833d5d9a55089457c6f4": {
+   "covers": [
+    "Mutation.digitalContentDelete"
+   ]
+  },
+  "vc2_de6a4b592f3f1b76360d4da284bb399aab5459fdf0449cb1339031bc97d8f97b": {
+   "covers": [
+    "ShopSettingsInput.passwordLoginMode"
+   ]
+  },
+  "vc2_dfed761a583f407fb39feda3b317758cff81c90716b86b420f1f17e0fdef7e3a": {
+   "covers": [
+    "AppExtension.target"
+   ]
+  },
+  "vc2_e2138b3c83a5641893a306f008150fbf6fc11527c291fecfeb57c01407a9d32b": {
+   "covers": [
+    "ProductErrorCode.UNSUPPORTED_MIME_TYPE"
+   ]
+  },
+  "vc2_e216f3c9cf144bec2049f34ad707f30352847612af1f10e08548b46fe7be57d3": {
+   "covers": [
+    "AppExtensionOptionsWidget"
+   ]
+  },
+  "vc2_eab99e163cdd8fc594c026f70c8bf71f18dd524e2f0fe1ba2fa4bfda320875e0": {
+   "covers": [
+    "CheckoutProblemDeliveryMethodStale"
+   ]
+  },
+  "vc2_ed45705f8a1f1a9bded95fa93460627e526abc76a9373d223d23b91ffbd5192c": {
+   "covers": [
+    "Mutation.digitalContentUpdate"
+   ]
+  },
+  "vc2_f0d0be153645fd798c817565a6ee7b244d3e92d2b078f3ac48fc8df51c988f8f": {
+   "covers": [
+    "PasswordLoginModeEnum"
+   ]
+  },
+  "vc2_f27e7a888eeffe342db2329a69d9936d75db3935698ba50099ee947f9378ee47": {
+   "covers": [
+    "AppProblemCreateErrorCode"
+   ]
+  },
+  "vc2_f3ca1eb6a7971d8405468e975ffc58b18193adac3d5f973a850584c4044ec352": {
+   "covers": [
+    "Shop.useLegacyUpdateWebhookEmission"
+   ]
+  },
+  "vc2_f53a321110a53b6ac8a06a1f8ba1d01fa077eff5e5d6226d5ae55c4438566cc7": {
+   "covers": [
+    "DraftOrderInput.voucher#deprecated"
+   ]
+  },
+  "vc2_fa9e9815ddd7eb1f6029e783d0f72dab21e1795a60a96755da5827188d50fd63": {
+   "covers": [
+    "TransactionEventFilterInput"
+   ]
+  },
+  "vc2_fb6e8e03cfa0b10fd0247c7005ba58fd237c9d10a18d35c1442e5df60d3116f7": {
+   "covers": [
+    "ShippingMethod.maximumOrderPrice#deprecated"
+   ]
+  },
+  "vc2_fb97950a3c3e7e2b6fa4419cf36adb33210b1684b8024b2965775e1de68f4294": {
+   "covers": [
+    "CheckoutSortField.RANK"
+   ]
+  },
+  "vc2_fbb3f47d312ed13009c5b2418455160fc2eea640d43362d2637e05a32ca3c626": {
+   "covers": [
+    "Shop.passwordLoginMode"
+   ]
+  },
+  "vc2_fc48c1cee128f4e24c0ae6b8dcec84d024f7a3fbc569763e03a9f38036759dc4": {
+   "covers": [
+    "PaymentMethodDetailsInput.giftCard"
+   ]
+  },
+  "vc2_fccfe27abedb0a58bc255aa1245ecf5ff565f3dc076c5beadb01e682d2d7e8e7": {
+   "covers": [
+    "AppExtensionPossibleOptions"
+   ]
+  },
+  "vc2_fe7a6d96eeb78cbc2b11516ba6775f61e5bda3f31fd71a27e4171f87aa6f2c2e": {
+   "covers": [
+    "WebhookSampleEventTypeEnum.PRODUCT_VARIANT_DISCOUNTED_PRICE_UPDATED"
+   ]
+  },
+  "vc2_fe7f5b4faaef78ae33bc39073dc8a8b8001614ba60e146be564fd985e0bec5ef": {
+   "covers": [
+    "AppExtensionFilterInput.target"
+   ]
+  },
+  "vc2_fef3f72483ae0737f361d67d517eb59abbc3204bc0bade362df1f14e90dd631d": {
+   "covers": [
+    "ProductTypeFilterInput.configurable#deprecated"
+   ]
+  },
+  "vc2_ffc6c0b0668530398d3ca344eedeafd7cf237bf27d68fd8e945c4de237c39e95": {
+   "covers": [
+    "UploadErrorCode.UNSUPPORTED_MIME_TYPE"
+   ]
+  },
+  "vc2_ffc71325d52b8316ff5f183927fe721d9f27200ae7aa109328452b37a98a4b81": {
+   "covers": [
+    "Checkout.deliveryMethod#deprecated"
+   ]
+  }
+ }
+}

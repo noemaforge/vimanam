@@ -1,0 +1,93 @@
+{
+ "pair": "otel-1.4.0-1.5.0",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "opentelemetry.proto.logs.v1.LogRecord#12",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#18",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Field removed. `attributes` duplicated `attribute_indices`.",
+   "impacts": [
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#22",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Label",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Message removed. Nothing in the files used it, but code generated from it is gone.",
+   "impacts": [
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  }
+ ],
+ "ids": {
+  "vc2_0f495f7f12acbc637e0141e287f298ebe788466cd766fa10c98f38fd50492a9f": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#18"
+   ]
+  },
+  "vc2_1f257ee8a014e9e2250bef3386404fdffc8d310f5b504e138492c75db6a9d2e2": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Label"
+   ]
+  },
+  "vc2_32ef00aa6766c2a539a49a88e3e9e7e8678b5c2a3a01096c8e0ba73ce9a54a35": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Label"
+   ]
+  },
+  "vc2_45d29d542187f07d0ebcc6536e13ef7cf0207d1296223362b20201a5cb5f3a0a": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#22"
+   ]
+  },
+  "vc2_56c9175ecc352586cc9047f5ca7cd1a4cbf4a979560efcc44844b3721921044c": {
+   "covers": [
+    "opentelemetry.proto.logs.v1.LogRecord#12"
+   ]
+  },
+  "vc2_b4c9848471038a3c343b0bcde66f1c40072d9b63be19e791586c8aeff9360f43": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Label"
+   ]
+  },
+  "vc2_c90a92c08d60a5c29e8516568d311f250c190b9d85542c72cd0c67e458804f3a": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Label"
+   ]
+  },
+  "vc2_cf22f1b46ad6ba1bad63ddafbdbd0eb679424323cf5440377e06ebfb6daf5b7a": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#18"
+   ]
+  },
+  "vc2_d67146ceaa93578d9a42b54e600c12c6377ef639bab77956f690a46b89e382f0": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Label"
+   ]
+  }
+ }
+}

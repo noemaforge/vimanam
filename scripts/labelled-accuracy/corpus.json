@@ -1,0 +1,1567 @@
+{
+ "schema_version": 1,
+ "selected_on": "2026-12-26",
+ "selection_rule": "RUBRIC.md, 'Which version pairs are in'",
+ "corrections_before_the_first_run": [
+  "memos-0.21.0-0.22.0: the old side was first pinned to server/route/api/v2/apidocs.swagger.yaml. The pair that issue #171 refers to starts from server/route/api/v1/swagger.yaml.",
+  "moby: first pinned as 1.55 to 1.56. Rule S3 asks for the two newest, which are 1.56 and 1.57."
+ ],
+ "corrections_after_scoring": [
+  "stripe-6a1ea0a-fbd0091: added. Issue #171 names it, so rule S1 selects it. The first version of this file neither included nor excluded it.",
+  "gitea-1.27.2-1.27.3: added in place of the exclusion of 1.26.3 to 1.26.4. That pair wasn't the newest patch release on the selection date.",
+  "gitea-28.4.0-28.5.0 and dagger-0.21.0-1.0.0: recorded as excluded. Both are what rule S3 selects, and neither was mentioned.",
+  "Rule S3: the sentence about a stand-in for a pair with more than 400 changes was added then. It describes what had been done for Dagger and Moby 1.57.",
+  "linear-93.0.0-93.0.1: recorded as excluded. It is the maintenance pair of Linear. The first version said that there was none.",
+  "s3_projects: added. It names the feature and the maintenance pair of every project of rule S3, worked out from the project's tags. A test checks that each is included or excluded."
+ ],
+ "exclusion_reasons": {
+  "a": "not publicly readable, or no exact versions to pin",
+  "b": "made-up demonstration contract",
+  "c": "both sides byte-identical",
+  "d": "more than 400 raw changes"
+ },
+ "s3_projects": {
+  "qdrant/qdrant": {
+   "feature": "qdrant-1.20.0-1.21.0",
+   "maintenance": "qdrant-1.20.3-1.20.4"
+  },
+  "apache/airflow": {
+   "feature": "airflow-3.3.0-3.4.0",
+   "maintenance": "airflow-3.4.0-3.4.1"
+  },
+  "go-gitea/gitea": {
+   "feature": "gitea-28.4.0-28.5.0",
+   "maintenance": "gitea-1.27.2-1.27.3"
+  },
+  "moby/moby": {
+   "feature": "moby-1.56-1.57",
+   "maintenance": "moby-1.57.0-1.57.1"
+  },
+  "substrait-io/substrait": {
+   "feature": "substrait-0.109.0-0.110.0",
+   "maintenance": "substrait-0.109.0-0.109.1"
+  },
+  "bufbuild/protovalidate": {
+   "feature": "protovalidate-1.2.0-1.3.0",
+   "maintenance": "protovalidate-1.2.1-1.2.2"
+  },
+  "container-storage-interface/spec": {
+   "feature": "csi-1.13.0-1.14.0",
+   "maintenance": "csi-maintenance"
+  },
+  "saleor/saleor": {
+   "feature": "saleor-3.22.0-3.23.0",
+   "maintenance": "saleor-3.23.55-3.23.56"
+  },
+  "dagger/dagger": {
+   "feature": "dagger-0.21.0-1.0.0",
+   "maintenance": "dagger-0.21.11-0.21.12"
+  },
+  "linear/linear": {
+   "feature": "linear-104.2.0-104.3.0",
+   "maintenance": "linear-93.0.0-93.0.1"
+  }
+ },
+ "pairs": [
+  {
+   "id": "immich-1.116.2-1.117.0",
+   "format": "openapi",
+   "spec": "3.0",
+   "rule": "S1",
+   "kind": "feature",
+   "verdicts_published_before": true,
+   "repo": "immich-app/immich",
+   "licence": "AGPL-3.0",
+   "old": {
+    "ref": "v1.116.2",
+    "commit": "8bbcd5c31e4a227f92864ae2977c4033bc0c50b7",
+    "files": [
+     {
+      "path": "open-api/immich-openapi-specs.json",
+      "sha256": "ff2d4e2a7c35cbcf0ef0b8ca50158bf7711bc200a80f4cdcf0a51208403631c5",
+      "bytes": 286273
+     }
+    ]
+   },
+   "new": {
+    "ref": "v1.117.0",
+    "commit": "6b8462402ba2fa48d4ddbce924b5e3e0987155eb",
+    "files": [
+     {
+      "path": "open-api/immich-openapi-specs.json",
+      "sha256": "a5c98c5cf35f9b42a412a3aaee7c1e1f597279cc7c8a88cc090d7a7e21aedd26",
+      "bytes": 287724
+     }
+    ]
+   }
+  },
+  {
+   "id": "immich-1.117.0-1.118.0",
+   "format": "openapi",
+   "spec": "3.0",
+   "rule": "S1",
+   "kind": "feature",
+   "verdicts_published_before": true,
+   "repo": "immich-app/immich",
+   "licence": "AGPL-3.0",
+   "old": {
+    "ref": "v1.117.0",
+    "commit": "6b8462402ba2fa48d4ddbce924b5e3e0987155eb",
+    "files": [
+     {
+      "path": "open-api/immich-openapi-specs.json",
+      "sha256": "a5c98c5cf35f9b42a412a3aaee7c1e1f597279cc7c8a88cc090d7a7e21aedd26",
+      "bytes": 287724
+     }
+    ]
+   },
+   "new": {
+    "ref": "v1.118.0",
+    "commit": "8f69d9d0ece02d74e53bc34a9c430458d4fb87ad",
+    "files": [
+     {
+      "path": "open-api/immich-openapi-specs.json",
+      "sha256": "d9c26a1e4df3aa9b5fbe0570c50b1d97163ce0a3feb7c12bad4841e8e4be4f7b",
+      "bytes": 286575
+     }
+    ]
+   }
+  },
+  {
+   "id": "immich-3.0.0-3.0.1",
+   "format": "openapi",
+   "spec": "3.0",
+   "rule": "S1",
+   "kind": "maintenance",
+   "verdicts_published_before": true,
+   "repo": "immich-app/immich",
+   "licence": "AGPL-3.0",
+   "old": {
+    "ref": "v3.0.0",
+    "commit": "05d838b560d5e9316e6512af2af692975a82bb45",
+    "files": [
+     {
+      "path": "open-api/immich-openapi-specs.json",
+      "sha256": "e25aac88a66b29d1210c54d0f91d5df824f09a02cf46ff875b70afd6d1b9db7b",
+      "bytes": 777446
+     }
+    ]
+   },
+   "new": {
+    "ref": "v3.0.1",
+    "commit": "f77c8a4699aec043ec4a1b404559a7a291d592dc",
+    "files": [
+     {
+      "path": "open-api/immich-openapi-specs.json",
+      "sha256": "e0c6de1ef6375dc10a278ae9ac3541727d84e8dc8ba02cb568c6c91bc3699ca0",
+      "bytes": 778257
+     }
+    ]
+   }
+  },
+  {
+   "id": "immich-3.0.1-3.1.0",
+   "format": "openapi",
+   "spec": "3.0",
+   "rule": "S1",
+   "kind": "feature",
+   "verdicts_published_before": true,
+   "repo": "immich-app/immich",
+   "licence": "AGPL-3.0",
+   "old": {
+    "ref": "v3.0.1",
+    "commit": "f77c8a4699aec043ec4a1b404559a7a291d592dc",
+    "files": [
+     {
+      "path": "open-api/immich-openapi-specs.json",
+      "sha256": "e0c6de1ef6375dc10a278ae9ac3541727d84e8dc8ba02cb568c6c91bc3699ca0",
+      "bytes": 778257
+     }
+    ]
+   },
+   "new": {
+    "ref": "v3.1.0",
+    "commit": "8aa95c67470a02a8ddedf03c2e52963af33065ff",
+    "files": [
+     {
+      "path": "open-api/immich-openapi-specs.json",
+      "sha256": "bc6712603e980faef3277d2417b123a5787ed445b077f084b3b181b098f856da",
+      "bytes": 779847
+     }
+    ]
+   }
+  },
+  {
+   "id": "authentik-2026.8.1-2026.8.2",
+   "format": "openapi",
+   "spec": "3.0",
+   "rule": "S1",
+   "kind": "maintenance",
+   "verdicts_published_before": true,
+   "repo": "goauthentik/authentik",
+   "licence": "MIT (schema.yml is outside the enterprise directory)",
+   "old": {
+    "ref": "version/2026.8.1",
+    "commit": "b4de7336e903ef51febf42c0ff3b57c484866cdc",
+    "files": [
+     {
+      "path": "schema.yml",
+      "sha256": "67e8bbc516b3a7862b233d997c53e80bd075f9edf735d86b8c5a9a1d2d1b168f",
+      "bytes": 1802999
+     }
+    ]
+   },
+   "new": {
+    "ref": "version/2026.8.2",
+    "commit": "dce85a5b64a429206199e9ffddc602060643f17a",
+    "files": [
+     {
+      "path": "schema.yml",
+      "sha256": "4129823698ae38cdffcc624681289c405f4dfd02f3b060642c99dc7790f4a782",
+      "bytes": 1802783
+     }
+    ]
+   }
+  },
+  {
+   "id": "stripe-6a1ea0a-fbd0091",
+   "format": "openapi",
+   "spec": "3.0",
+   "rule": "S1",
+   "kind": "feature",
+   "verdicts_published_before": true,
+   "repo": "stripe/openapi",
+   "licence": "MIT",
+   "old": {
+    "ref": "6a1ea0a",
+    "commit": "6a1ea0ab2edca83b9fdeeac76355231745788cb4",
+    "files": [
+     {
+      "path": "openapi/spec3.json",
+      "sha256": "e36ef23113744a09b4a9101473bd4dc036420180a66256e84fe4670f93a3d536",
+      "bytes": 7830018
+     }
+    ]
+   },
+   "new": {
+    "ref": "fbd0091",
+    "commit": "fbd00919865b69647f714ba1c02adced187d4664",
+    "files": [
+     {
+      "path": "openapi/spec3.json",
+      "sha256": "7c7b7b0c3b02c899fb3a0301d99b8489b9e5f7bfd2ca699994b459abc09914e8",
+      "bytes": 7830636
+     }
+    ]
+   }
+  },
+  {
+   "id": "stripe-a402765-0aaf9a6",
+   "format": "openapi",
+   "spec": "3.0",
+   "rule": "S1",
+   "kind": "feature",
+   "verdicts_published_before": true,
+   "repo": "stripe/openapi",
+   "licence": "MIT",
+   "old": {
+    "ref": "a402765",
+    "commit": "a402765c987f40ac7474547700da71a218428805",
+    "files": [
+     {
+      "path": "openapi/spec3.json",
+      "sha256": "cf859d5a7d248c94d34528ffd5a21c9988e64dcf5ec4e52a2deae0a9dabc4868",
+      "bytes": 7566006
+     }
+    ]
+   },
+   "new": {
+    "ref": "0aaf9a6",
+    "commit": "0aaf9a65e5d411caa259ea00c9277d60ff2b0d81",
+    "files": [
+     {
+      "path": "openapi/spec3.json",
+      "sha256": "6ba364ae8245e6c2654173ee152f31242e38024105061e9f7cc27e2375c8ed95",
+      "bytes": 7595096
+     }
+    ]
+   }
+  },
+  {
+   "id": "stripe-2bab976-bcfd59f",
+   "format": "openapi",
+   "spec": "3.0",
+   "rule": "S2",
+   "kind": "feature",
+   "verdicts_published_before": true,
+   "repo": "stripe/openapi",
+   "licence": "MIT",
+   "old": {
+    "ref": "2bab976",
+    "commit": "2bab97685e29abae0c241680c2257153e259e50f",
+    "files": [
+     {
+      "path": "openapi/spec3.json",
+      "sha256": "8b5c2f03d4cd67f51b719b48963b9d47927296fc17eecb49005fc7228f1c077d",
+      "bytes": 8316935
+     }
+    ]
+   },
+   "new": {
+    "ref": "bcfd59f",
+    "commit": "bcfd59f49dcac84a84d63d304c62793dff6e5916",
+    "files": [
+     {
+      "path": "openapi/spec3.json",
+      "sha256": "7cff4cc46d0654101a36a3302f7544640f5f73e4f3cad6f264f0e23c19fa1776",
+      "bytes": 8317513
+     }
+    ]
+   }
+  },
+  {
+   "id": "qdrant-1.20.0-1.21.0",
+   "format": "openapi",
+   "spec": "3.0",
+   "rule": "S3",
+   "kind": "feature",
+   "verdicts_published_before": false,
+   "repo": "qdrant/qdrant",
+   "licence": "Apache-2.0",
+   "old": {
+    "ref": "v1.20.0",
+    "commit": "222b2e44ab1c3f17e8246396ead6558e45041df7",
+    "files": [
+     {
+      "path": "docs/redoc/master/openapi.json",
+      "sha256": "a8dab6917779c13ef6babcf4834a968fb65b95d34979a7479d1f607bffe84ed8",
+      "bytes": 534509
+     }
+    ]
+   },
+   "new": {
+    "ref": "v1.21.0",
+    "commit": "59dc45d1027ff33546093a6448b28a53d719544b",
+    "files": [
+     {
+      "path": "docs/redoc/master/openapi.json",
+      "sha256": "7051dca4d44fa2895d97cf34211fc32948d6cb0bf487f278ec0b798da09a84cd",
+      "bytes": 558354
+     }
+    ]
+   }
+  },
+  {
+   "id": "openai-a01e367-373f26a",
+   "format": "openapi",
+   "spec": "3.1",
+   "rule": "S1",
+   "kind": "feature",
+   "verdicts_published_before": true,
+   "repo": "openai/openai-openapi",
+   "licence": "MIT",
+   "old": {
+    "ref": "a01e367",
+    "commit": "a01e36728330937352bd0ce1375fb2e6f05e40d1",
+    "files": [
+     {
+      "path": "openapi.json",
+      "sha256": "8024f1140137790c10c32eabad048a599adcdf36af7e0b99f280347b0b184c00",
+      "bytes": 5138860
+     }
+    ]
+   },
+   "new": {
+    "ref": "373f26a",
+    "commit": "373f26a9aec3608e3158f2a0d4b8ae49d13162a4",
+    "files": [
+     {
+      "path": "openapi.json",
+      "sha256": "2db71547da048ecaf7a9484d1dc77621bf675a328eaa937a932e8e5f7892bb85",
+      "bytes": 5138366
+     }
+    ]
+   }
+  },
+  {
+   "id": "airflow-3.3.0-3.4.0",
+   "format": "openapi",
+   "spec": "3.1",
+   "rule": "S3",
+   "kind": "feature",
+   "verdicts_published_before": false,
+   "repo": "apache/airflow",
+   "licence": "Apache-2.0",
+   "old": {
+    "ref": "3.3.0",
+    "commit": "1438ea3587031417cc85d74323235cf087a058fb",
+    "files": [
+     {
+      "path": "airflow-core/src/airflow/api_fastapi/core_api/openapi/v2-rest-api-generated.yaml",
+      "sha256": "590df5ddf7655b91b854188b7a3773dd129b46202480d690ca113c631a5bf8ed",
+      "bytes": 523336
+     }
+    ]
+   },
+   "new": {
+    "ref": "3.4.0",
+    "commit": "619a787ac81e8b7c8a9102fc78e3f0b00625d04e",
+    "files": [
+     {
+      "path": "airflow-core/src/airflow/api_fastapi/core_api/openapi/v2-rest-api-generated.yaml",
+      "sha256": "f738b072239d7ec60dc6a88fff8049ed5c01908400390a8b606e95b816454b0f",
+      "bytes": 548009
+     }
+    ]
+   }
+  },
+  {
+   "id": "airflow-3.4.0-3.4.1",
+   "format": "openapi",
+   "spec": "3.1",
+   "rule": "S3",
+   "kind": "maintenance",
+   "verdicts_published_before": false,
+   "repo": "apache/airflow",
+   "licence": "Apache-2.0",
+   "old": {
+    "ref": "3.4.0",
+    "commit": "619a787ac81e8b7c8a9102fc78e3f0b00625d04e",
+    "files": [
+     {
+      "path": "airflow-core/src/airflow/api_fastapi/core_api/openapi/v2-rest-api-generated.yaml",
+      "sha256": "f738b072239d7ec60dc6a88fff8049ed5c01908400390a8b606e95b816454b0f",
+      "bytes": 548009
+     }
+    ]
+   },
+   "new": {
+    "ref": "3.4.1",
+    "commit": "d598b0dce41b5718769a4162c76da183246ab84b",
+    "files": [
+     {
+      "path": "airflow-core/src/airflow/api_fastapi/core_api/openapi/v2-rest-api-generated.yaml",
+      "sha256": "afbb63bf061e154f0097b7f98d76c5473d5a5f537a30b4c2c0096f4295d6443f",
+      "bytes": 552557
+     }
+    ]
+   }
+  },
+  {
+   "id": "gitea-1.23.8-1.24.0",
+   "format": "openapi",
+   "spec": "2.0",
+   "rule": "S1",
+   "kind": "feature",
+   "verdicts_published_before": true,
+   "repo": "go-gitea/gitea",
+   "licence": "MIT",
+   "note": "The file is a Go template. Its two placeholders sit inside JSON strings, so it parses as it is.",
+   "old": {
+    "ref": "v1.23.8",
+    "commit": "cccd54999a6c3b9f2573d2ba20d83d7c4cac77c3",
+    "files": [
+     {
+      "path": "templates/swagger/v1_json.tmpl",
+      "sha256": "6c7f5fe9696bed2583e1ecac263bc19a63ba00bfb43dcec6f9bc030f0a286396",
+      "bytes": 690837
+     }
+    ]
+   },
+   "new": {
+    "ref": "v1.24.0",
+    "commit": "7ed1e8987eb5da50b3ad5e3e863903cce45565b6",
+    "files": [
+     {
+      "path": "templates/swagger/v1_json.tmpl",
+      "sha256": "569c1c05537eeb1fbcd040146f5e99268692c8826b28b517dc2208b721e39707",
+      "bytes": 738968
+     }
+    ]
+   }
+  },
+  {
+   "id": "gitea-1.27.2-1.27.3",
+   "format": "openapi",
+   "spec": "2.0",
+   "rule": "S3",
+   "kind": "maintenance",
+   "verdicts_published_before": false,
+   "repo": "go-gitea/gitea",
+   "licence": "MIT",
+   "note": "The file is a Go template. Its two placeholders sit inside JSON strings, so it parses as it is.",
+   "old": {
+    "ref": "v1.27.2",
+    "commit": "1dac1bb2f8593d4319125fa6bca9283000a2ddc2",
+    "files": [
+     {
+      "path": "templates/swagger/v1_json.tmpl",
+      "sha256": "b9991e6bf9ec7e459cbec9cf4312079f241eb49f682cf6e10688708a7f42b716",
+      "bytes": 870691
+     }
+    ]
+   },
+   "new": {
+    "ref": "v1.27.3",
+    "commit": "146cc3eec57174711eac0e0a0c7b38670c6e3922",
+    "files": [
+     {
+      "path": "templates/swagger/v1_json.tmpl",
+      "sha256": "5a95a50cf527825dfb251071f1dea4634d1ec28adca93f408d1cbc2380779215",
+      "bytes": 870731
+     }
+    ]
+   }
+  },
+  {
+   "id": "moby-1.56-1.57",
+   "format": "openapi",
+   "spec": "2.0",
+   "rule": "S3",
+   "kind": "feature",
+   "verdicts_published_before": false,
+   "repo": "moby/moby",
+   "licence": "Apache-2.0",
+   "note": "The new side is the Swagger 2.0 rendering that Moby generates for existing tooling. See the exclusion moby-1.56-1.57-openapi32 for the other rendering of the same version.",
+   "old": {
+    "ref": "api/v1.57.1",
+    "commit": "715acecd6f7e80c326035557d7047f2e27cb5db4",
+    "files": [
+     {
+      "path": "api/docs/v1.56.yaml",
+      "sha256": "5154e4ef695bdd51a5c3cccc34c633a94dd26b47784f4a128c86629a2355d626",
+      "bytes": 476140
+     }
+    ]
+   },
+   "new": {
+    "ref": "api/v1.57.1",
+    "commit": "715acecd6f7e80c326035557d7047f2e27cb5db4",
+    "files": [
+     {
+      "path": "api/docs/v1.57-swagger.yaml",
+      "sha256": "14263c8a9287f14a961ae361d51711a769f5f7066452fad00d58f04af2ccee4b",
+      "bytes": 474920
+     }
+    ]
+   }
+  },
+  {
+   "id": "moby-1.57.0-1.57.1",
+   "format": "openapi",
+   "spec": "2.0",
+   "rule": "S3",
+   "kind": "maintenance",
+   "verdicts_published_before": false,
+   "repo": "moby/moby",
+   "licence": "Apache-2.0",
+   "old": {
+    "ref": "api/v1.57.0",
+    "commit": "28396bf4817db0f6619d6656cded0877aae11293",
+    "files": [
+     {
+      "path": "api/swagger.yaml",
+      "sha256": "2287d976b270d44517fdfca79e4f9ec18a2cd33917b0415ba4e65885348d9811",
+      "bytes": 474129
+     }
+    ]
+   },
+   "new": {
+    "ref": "api/v1.57.1",
+    "commit": "715acecd6f7e80c326035557d7047f2e27cb5db4",
+    "files": [
+     {
+      "path": "api/swagger.yaml",
+      "sha256": "14263c8a9287f14a961ae361d51711a769f5f7066452fad00d58f04af2ccee4b",
+      "bytes": 474920
+     }
+    ]
+   }
+  },
+  {
+   "id": "memos-0.21.0-0.22.0",
+   "format": "openapi",
+   "spec": "2.0",
+   "rule": "S1",
+   "kind": "feature",
+   "verdicts_published_before": true,
+   "repo": "usememos/memos",
+   "licence": "MIT",
+   "note": "The project replaced a hand-annotated document with one generated from protobuf, at another path. Both are the published description of its HTTP API.",
+   "old": {
+    "ref": "v0.21.0",
+    "commit": "58ae3217ffcb2a9404c41e684aabee31c93bd779",
+    "files": [
+     {
+      "path": "server/route/api/v1/swagger.yaml",
+      "sha256": "97b078284ddfefdd997046b54025ef269531fe3cb3c167d3bf8370546a2b7076",
+      "bytes": 60440
+     }
+    ]
+   },
+   "new": {
+    "ref": "v0.22.0",
+    "commit": "c25c57ab6194c7f70c0efada290247c741aa5b0d",
+    "files": [
+     {
+      "path": "docs/apidocs.swagger.yaml",
+      "sha256": "d232533d890ef7953cb3492566447223a8ab9bd2286424e4a90b8a72f6480756",
+      "bytes": 84781
+     }
+    ]
+   }
+  },
+  {
+   "id": "otel-1.4.0-1.5.0",
+   "format": "protobuf",
+   "spec": "proto3",
+   "rule": "S2",
+   "kind": "feature",
+   "verdicts_published_before": true,
+   "repo": "open-telemetry/opentelemetry-proto",
+   "licence": "Apache-2.0",
+   "old": {
+    "ref": "v1.4.0",
+    "commit": "0adf6aac004578b28267394514b2e55ee9cc012f",
+    "files": [
+     {
+      "path": "opentelemetry/proto/collector/logs/v1/logs_service.proto",
+      "sha256": "9f562fbabf00e0460bfe2004be9f9fd3ed02119bb92b82b5ec835ff983f86898",
+      "bytes": 3517
+     },
+     {
+      "path": "opentelemetry/proto/collector/metrics/v1/metrics_service.proto",
+      "sha256": "df560ad452c3c48c62c67590c4a0d968d4fddd0f404c3d9c189bafd1fc6bb724",
+      "bytes": 3504
+     },
+     {
+      "path": "opentelemetry/proto/collector/profiles/v1development/profiles_service.proto",
+      "sha256": "c1a0be745a06f09afd0bbaf0cad5d49e7e126fbca32fed0d9ab1ac7309b2854c",
+      "bytes": 3580
+     },
+     {
+      "path": "opentelemetry/proto/collector/trace/v1/trace_service.proto",
+      "sha256": "8b76d311c75f6eaee985dac358dd50ea98f77ec06a8022e299dcdb5c8c517a7a",
+      "bytes": 3523
+     },
+     {
+      "path": "opentelemetry/proto/common/v1/common.proto",
+      "sha256": "6a75b9ff79bb37e502a16fd739294a29a4a6608eb07416f2187d05d7f3745e8e",
+      "bytes": 3142
+     },
+     {
+      "path": "opentelemetry/proto/logs/v1/logs.proto",
+      "sha256": "20a2b1e6fdd80c7cf2746af451530b20aa9b4673d6440bc333284a2e66ef3d07",
+      "bytes": 8852
+     },
+     {
+      "path": "opentelemetry/proto/metrics/v1/metrics.proto",
+      "sha256": "25911faec30e7bdc8af9c2bd0bd627d380ecc21f96ace768c761d61e8c693fd1",
+      "bytes": 30410
+     },
+     {
+      "path": "opentelemetry/proto/profiles/v1development/profiles.proto",
+      "sha256": "e36b4ac292a1a8cd58444d79e53861a49b22f28e1f1de37d30dd4e339c40178a",
+      "bytes": 22586
+     },
+     {
+      "path": "opentelemetry/proto/resource/v1/resource.proto",
+      "sha256": "eaaed42d4912ead1405d6bc16314e2b20f031f401e7fec70199c52f9311a3d86",
+      "bytes": 1424
+     },
+     {
+      "path": "opentelemetry/proto/trace/v1/trace.proto",
+      "sha256": "582b792c0711e574d6dbb1638580c064ae3c558ea3a67db77a9caf6d42c9d45a",
+      "bytes": 15721
+     }
+    ]
+   },
+   "new": {
+    "ref": "v1.5.0",
+    "commit": "2bd940b2b77c1ab57c27166af21384906da7bb2b",
+    "files": [
+     {
+      "path": "opentelemetry/proto/collector/logs/v1/logs_service.proto",
+      "sha256": "9f562fbabf00e0460bfe2004be9f9fd3ed02119bb92b82b5ec835ff983f86898",
+      "bytes": 3517
+     },
+     {
+      "path": "opentelemetry/proto/collector/metrics/v1/metrics_service.proto",
+      "sha256": "df560ad452c3c48c62c67590c4a0d968d4fddd0f404c3d9c189bafd1fc6bb724",
+      "bytes": 3504
+     },
+     {
+      "path": "opentelemetry/proto/collector/profiles/v1development/profiles_service.proto",
+      "sha256": "c1a0be745a06f09afd0bbaf0cad5d49e7e126fbca32fed0d9ab1ac7309b2854c",
+      "bytes": 3580
+     },
+     {
+      "path": "opentelemetry/proto/collector/trace/v1/trace_service.proto",
+      "sha256": "8b76d311c75f6eaee985dac358dd50ea98f77ec06a8022e299dcdb5c8c517a7a",
+      "bytes": 3523
+     },
+     {
+      "path": "opentelemetry/proto/common/v1/common.proto",
+      "sha256": "6a75b9ff79bb37e502a16fd739294a29a4a6608eb07416f2187d05d7f3745e8e",
+      "bytes": 3142
+     },
+     {
+      "path": "opentelemetry/proto/logs/v1/logs.proto",
+      "sha256": "adc000b21c60354e053a3262a378e808988dd0eccd07e534f95c10282ba62060",
+      "bytes": 9534
+     },
+     {
+      "path": "opentelemetry/proto/metrics/v1/metrics.proto",
+      "sha256": "51ece9232d9701882a659daf6cf955507776a7fd1629b8d1a6aba92634237252",
+      "bytes": 30637
+     },
+     {
+      "path": "opentelemetry/proto/profiles/v1development/profiles.proto",
+      "sha256": "f791608efd6a186845b0d0f66b2860bc4b782e84b10b39f26aa3258d938b6a85",
+      "bytes": 22038
+     },
+     {
+      "path": "opentelemetry/proto/resource/v1/resource.proto",
+      "sha256": "eaaed42d4912ead1405d6bc16314e2b20f031f401e7fec70199c52f9311a3d86",
+      "bytes": 1424
+     },
+     {
+      "path": "opentelemetry/proto/trace/v1/trace.proto",
+      "sha256": "94b0201460115874b71a0316ea7f9329f222a1afec9f811251f3a98c25bb5b45",
+      "bytes": 15963
+     }
+    ]
+   }
+  },
+  {
+   "id": "otel-1.7.0-1.8.0",
+   "format": "protobuf",
+   "spec": "proto3",
+   "rule": "S2",
+   "kind": "feature",
+   "verdicts_published_before": true,
+   "repo": "open-telemetry/opentelemetry-proto",
+   "licence": "Apache-2.0",
+   "old": {
+    "ref": "v1.7.0",
+    "commit": "8654ab7a5a43ca25fe8046e59dcd6935c3f76de0",
+    "files": [
+     {
+      "path": "opentelemetry/proto/collector/logs/v1/logs_service.proto",
+      "sha256": "0252687fc8f59d139ced709d383e83678e9bd4957bdbe76077242f1c32363fa5",
+      "bytes": 3401
+     },
+     {
+      "path": "opentelemetry/proto/collector/metrics/v1/metrics_service.proto",
+      "sha256": "2bb3c6adee5f7609c8a32c5e4b1ec57057320015e298e9cf136699a42abc24d7",
+      "bytes": 3388
+     },
+     {
+      "path": "opentelemetry/proto/collector/profiles/v1development/profiles_service.proto",
+      "sha256": "934161a0a59b8031cf96b3d2950f0c28ef72f064c3d505fab9aa52969bc6512c",
+      "bytes": 3640
+     },
+     {
+      "path": "opentelemetry/proto/collector/trace/v1/trace_service.proto",
+      "sha256": "03c8cc4e3e101087d884392d6eda32152ad5cd696e6344f50deaa59804a75c7a",
+      "bytes": 3407
+     },
+     {
+      "path": "opentelemetry/proto/common/v1/common.proto",
+      "sha256": "f9eba928880a84964aedf178c34d0ac6245eb4a520d7cab383f932b4bcbca4ad",
+      "bytes": 4692
+     },
+     {
+      "path": "opentelemetry/proto/logs/v1/logs.proto",
+      "sha256": "91e42ca14a09f7de338a7870583319445fcf5b9d9e7090effa4a52958f603ca8",
+      "bytes": 9502
+     },
+     {
+      "path": "opentelemetry/proto/metrics/v1/metrics.proto",
+      "sha256": "f54b7bdc4effc6c8cc9b01dff316e3aca19341479bec42cb72adc53e23e3663a",
+      "bytes": 30882
+     },
+     {
+      "path": "opentelemetry/proto/profiles/v1development/profiles.proto",
+      "sha256": "cf37da7b79c1ed1ac50855465e0821f21d2c1bcd4f723517c3019272e75242e1",
+      "bytes": 22696
+     },
+     {
+      "path": "opentelemetry/proto/resource/v1/resource.proto",
+      "sha256": "be315021ab29992f38555a42fd4e0b15a761b13359c5f8d54c918eec55586715",
+      "bytes": 1662
+     },
+     {
+      "path": "opentelemetry/proto/trace/v1/trace.proto",
+      "sha256": "94b0201460115874b71a0316ea7f9329f222a1afec9f811251f3a98c25bb5b45",
+      "bytes": 15963
+     }
+    ]
+   },
+   "new": {
+    "ref": "v1.8.0",
+    "commit": "c0a98a1847d3124ac5f9ecd02d0e2d2732bbb590",
+    "files": [
+     {
+      "path": "opentelemetry/proto/collector/logs/v1/logs_service.proto",
+      "sha256": "0252687fc8f59d139ced709d383e83678e9bd4957bdbe76077242f1c32363fa5",
+      "bytes": 3401
+     },
+     {
+      "path": "opentelemetry/proto/collector/metrics/v1/metrics_service.proto",
+      "sha256": "2bb3c6adee5f7609c8a32c5e4b1ec57057320015e298e9cf136699a42abc24d7",
+      "bytes": 3388
+     },
+     {
+      "path": "opentelemetry/proto/collector/profiles/v1development/profiles_service.proto",
+      "sha256": "934161a0a59b8031cf96b3d2950f0c28ef72f064c3d505fab9aa52969bc6512c",
+      "bytes": 3640
+     },
+     {
+      "path": "opentelemetry/proto/collector/trace/v1/trace_service.proto",
+      "sha256": "03c8cc4e3e101087d884392d6eda32152ad5cd696e6344f50deaa59804a75c7a",
+      "bytes": 3407
+     },
+     {
+      "path": "opentelemetry/proto/common/v1/common.proto",
+      "sha256": "f9eba928880a84964aedf178c34d0ac6245eb4a520d7cab383f932b4bcbca4ad",
+      "bytes": 4692
+     },
+     {
+      "path": "opentelemetry/proto/logs/v1/logs.proto",
+      "sha256": "91e42ca14a09f7de338a7870583319445fcf5b9d9e7090effa4a52958f603ca8",
+      "bytes": 9502
+     },
+     {
+      "path": "opentelemetry/proto/metrics/v1/metrics.proto",
+      "sha256": "a85af48c114554504e7df1524821bb1a3a9bd341b9fc9b3743663998cb2b6318",
+      "bytes": 33578
+     },
+     {
+      "path": "opentelemetry/proto/profiles/v1development/profiles.proto",
+      "sha256": "fe90b2a4038e8521fe2d253f81ad8ab9b63c347ca7de34d6ca1439fb13d6aa9c",
+      "bytes": 24022
+     },
+     {
+      "path": "opentelemetry/proto/resource/v1/resource.proto",
+      "sha256": "db731e855e7af150259639f3a1288ebd74c7e621f4a0f13e4d11734d7ce6ca58",
+      "bytes": 2336
+     },
+     {
+      "path": "opentelemetry/proto/trace/v1/trace.proto",
+      "sha256": "be3014cf9a3aedc61d045621106a1643f2c9df5d4d13e2ba8c274ccc9d59ee36",
+      "bytes": 17823
+     }
+    ]
+   }
+  },
+  {
+   "id": "otel-1.11.0-1.11.1",
+   "format": "protobuf",
+   "spec": "proto3",
+   "rule": "S2",
+   "kind": "maintenance",
+   "verdicts_published_before": true,
+   "repo": "open-telemetry/opentelemetry-proto",
+   "licence": "Apache-2.0",
+   "old": {
+    "ref": "v1.11.0",
+    "commit": "790608c4d51e6ffc12210b541e8514cbed9e91a4",
+    "files": [
+     {
+      "path": "opentelemetry/proto/collector/logs/v1/logs_service.proto",
+      "sha256": "0252687fc8f59d139ced709d383e83678e9bd4957bdbe76077242f1c32363fa5",
+      "bytes": 3401
+     },
+     {
+      "path": "opentelemetry/proto/collector/metrics/v1/metrics_service.proto",
+      "sha256": "2bb3c6adee5f7609c8a32c5e4b1ec57057320015e298e9cf136699a42abc24d7",
+      "bytes": 3388
+     },
+     {
+      "path": "opentelemetry/proto/collector/profiles/v1development/profiles_service.proto",
+      "sha256": "df5a0c46eac3c83721154ebb439e4895451b27f448029bd1346c55b89dfe8f27",
+      "bytes": 3697
+     },
+     {
+      "path": "opentelemetry/proto/collector/trace/v1/trace_service.proto",
+      "sha256": "03c8cc4e3e101087d884392d6eda32152ad5cd696e6344f50deaa59804a75c7a",
+      "bytes": 3407
+     },
+     {
+      "path": "opentelemetry/proto/common/v1/common.proto",
+      "sha256": "620560f3ad4c45d606f8a9c455f2b98089f0d511c5859c3eadd3ee630ae0d4d8",
+      "bytes": 6542
+     },
+     {
+      "path": "opentelemetry/proto/logs/v1/logs.proto",
+      "sha256": "6b2e1eba0c01ae2da47927c63eabfaf3f151ee7ad846f2cdf3b2b71fb61004fe",
+      "bytes": 9561
+     },
+     {
+      "path": "opentelemetry/proto/metrics/v1/metrics.proto",
+      "sha256": "68cf07fe34bc5111d7873b5547ca41f0312dc8976d2635d81fac553d5ba98757",
+      "bytes": 31912
+     },
+     {
+      "path": "opentelemetry/proto/processcontext/v1development/process_context.proto",
+      "sha256": "4dc1d76c7b514bfb691938f480103be940ff7b2e0dfdaab70b2c1c6a2728de30",
+      "bytes": 2466
+     },
+     {
+      "path": "opentelemetry/proto/profiles/v1development/profiles.proto",
+      "sha256": "1f2c025f32883c00eff7394554c7040a9538ac745b8b6ab5e0bcf90da9915512",
+      "bytes": 24533
+     },
+     {
+      "path": "opentelemetry/proto/resource/v1/resource.proto",
+      "sha256": "e0a7cdc0ffcfeffaa2606e8611839735ebffaa2d6acdf33e9356f2c48ae692d3",
+      "bytes": 1716
+     },
+     {
+      "path": "opentelemetry/proto/trace/v1/trace.proto",
+      "sha256": "c3fb1385c90b8bc08a2a462e28b5d0c422c7b524a839f75f75e3cd9f64f36956",
+      "bytes": 15798
+     }
+    ]
+   },
+   "new": {
+    "ref": "v1.11.1",
+    "commit": "b3f75588eb23c5fca62264edd05d382de49beb1a",
+    "files": [
+     {
+      "path": "opentelemetry/proto/collector/logs/v1/logs_service.proto",
+      "sha256": "0252687fc8f59d139ced709d383e83678e9bd4957bdbe76077242f1c32363fa5",
+      "bytes": 3401
+     },
+     {
+      "path": "opentelemetry/proto/collector/metrics/v1/metrics_service.proto",
+      "sha256": "2bb3c6adee5f7609c8a32c5e4b1ec57057320015e298e9cf136699a42abc24d7",
+      "bytes": 3388
+     },
+     {
+      "path": "opentelemetry/proto/collector/profiles/v1development/profiles_service.proto",
+      "sha256": "5d2d5e2994fa72130474faaff0eee284857687efb339730451e3f22dc5cbf2eb",
+      "bytes": 3806
+     },
+     {
+      "path": "opentelemetry/proto/collector/trace/v1/trace_service.proto",
+      "sha256": "03c8cc4e3e101087d884392d6eda32152ad5cd696e6344f50deaa59804a75c7a",
+      "bytes": 3407
+     },
+     {
+      "path": "opentelemetry/proto/common/v1/common.proto",
+      "sha256": "0429795169e29089cc53490b541a0ae89fa7c80492ac58ed2b3c4171cce4ecee",
+      "bytes": 6619
+     },
+     {
+      "path": "opentelemetry/proto/logs/v1/logs.proto",
+      "sha256": "0c9d0c45eea723d38ef28ee13135ff61c037387f41cacc476ccac3485d6c138a",
+      "bytes": 9586
+     },
+     {
+      "path": "opentelemetry/proto/metrics/v1/metrics.proto",
+      "sha256": "9663b2670f980041e73a71a7c09fdf4fe0bc64056be762f2fcbd2642c4d112a3",
+      "bytes": 31935
+     },
+     {
+      "path": "opentelemetry/proto/processcontext/v1development/process_context.proto",
+      "sha256": "e755272f6761620f26e983d520ad9d0256d1e1bd37ff23775a72212332cda4cd",
+      "bytes": 2488
+     },
+     {
+      "path": "opentelemetry/proto/profiles/v1development/profiles.proto",
+      "sha256": "8a9097b458c71098803fe1caa10045ef0023117b28c5ce1bd08cde70eee6881e",
+      "bytes": 26211
+     },
+     {
+      "path": "opentelemetry/proto/resource/v1/resource.proto",
+      "sha256": "34fe1c26b8959f09d97656348ae03b105d15a5f07ada0f8f1614ef5dff7d1569",
+      "bytes": 1741
+     },
+     {
+      "path": "opentelemetry/proto/trace/v1/trace.proto",
+      "sha256": "45a33961142210add67d583cc525702fb985afdbae181e6daf2143929bad0613",
+      "bytes": 15928
+     }
+    ]
+   }
+  },
+  {
+   "id": "substrait-0.109.0-0.110.0",
+   "format": "protobuf",
+   "spec": "proto3",
+   "rule": "S3",
+   "kind": "feature",
+   "verdicts_published_before": false,
+   "repo": "substrait-io/substrait",
+   "licence": "Apache-2.0",
+   "proto_root": "proto",
+   "old": {
+    "ref": "v0.109.0",
+    "commit": "c7b8e0383eab2bce9c09ea5d0fe2e3cf72384391",
+    "files": [
+     {
+      "path": "proto/substrait/algebra.proto",
+      "sha256": "b42cbdc15239215f940325b8b4f66e08743248804bf995393c24b457fea9cc73",
+      "bytes": 72989
+     },
+     {
+      "path": "proto/substrait/extended_expression.proto",
+      "sha256": "e58c92a5cf51e152f91d72173f63c4dae0ea08e6968e5620883e8fccce2e2b25",
+      "bytes": 2477
+     },
+     {
+      "path": "proto/substrait/extensions/extensions.proto",
+      "sha256": "0eea193ab1a0afcd008fa636fbd325b43d3faf068e9c646533d4a468dc8537f2",
+      "bytes": 2945
+     },
+     {
+      "path": "proto/substrait/plan.proto",
+      "sha256": "19a62221a66ab31243eb7d5b86c5904b984ce20b9e6b1cb2d82bd024ddf5432e",
+      "bytes": 6695
+     },
+     {
+      "path": "proto/substrait/type.proto",
+      "sha256": "e947854475631d08ff711e6416a3bed7d7c378575539163d0bea5f768873179e",
+      "bytes": 8579
+     }
+    ]
+   },
+   "new": {
+    "ref": "v0.110.0",
+    "commit": "b1fb698a3e4e7fd612918c75587e496ea1164e4c",
+    "files": [
+     {
+      "path": "proto/substrait/algebra.proto",
+      "sha256": "6f955046a3df8edc34de5d85e088512793f685dee6e631c90c978ce4277ca619",
+      "bytes": 73254
+     },
+     {
+      "path": "proto/substrait/extended_expression.proto",
+      "sha256": "e58c92a5cf51e152f91d72173f63c4dae0ea08e6968e5620883e8fccce2e2b25",
+      "bytes": 2477
+     },
+     {
+      "path": "proto/substrait/extensions/extensions.proto",
+      "sha256": "0eea193ab1a0afcd008fa636fbd325b43d3faf068e9c646533d4a468dc8537f2",
+      "bytes": 2945
+     },
+     {
+      "path": "proto/substrait/plan.proto",
+      "sha256": "19a62221a66ab31243eb7d5b86c5904b984ce20b9e6b1cb2d82bd024ddf5432e",
+      "bytes": 6695
+     },
+     {
+      "path": "proto/substrait/type.proto",
+      "sha256": "e947854475631d08ff711e6416a3bed7d7c378575539163d0bea5f768873179e",
+      "bytes": 8579
+     }
+    ]
+   }
+  },
+  {
+   "id": "protovalidate-1.2.0-1.3.0",
+   "format": "protobuf",
+   "spec": "proto2",
+   "rule": "S3",
+   "kind": "feature",
+   "verdicts_published_before": false,
+   "repo": "bufbuild/protovalidate",
+   "licence": "Apache-2.0",
+   "proto_root": "proto/protovalidate",
+   "old": {
+    "ref": "v1.2.0",
+    "commit": "db025da6a327e2860b48cee1d03911d7ad6f9578",
+    "files": [
+     {
+      "path": "proto/protovalidate/buf/validate/validate.proto",
+      "sha256": "817951eab518442950f1982be24b2c3154b214b40e42f49b915cbf5181e6ee80",
+      "bytes": 203589
+     }
+    ]
+   },
+   "new": {
+    "ref": "v1.3.0",
+    "commit": "48b1d1ffb6b30431d68a67ce165016dc715c6ac7",
+    "files": [
+     {
+      "path": "proto/protovalidate/buf/validate/validate.proto",
+      "sha256": "27e32fd4f04c45c6f7d7f5b4fc2d8a480d2023558258a6b569bd3e687808c02a",
+      "bytes": 204181
+     }
+    ]
+   }
+  },
+  {
+   "id": "protovalidate-0.14.2-1.0.0",
+   "format": "protobuf",
+   "spec": "proto2",
+   "rule": "S4",
+   "kind": "major",
+   "verdicts_published_before": false,
+   "repo": "bufbuild/protovalidate",
+   "licence": "Apache-2.0",
+   "proto_root": "proto/protovalidate",
+   "old": {
+    "ref": "v0.14.2",
+    "commit": "d7233046d01b1e89510fa40af4bbbdd75b830d16",
+    "files": [
+     {
+      "path": "proto/protovalidate/buf/validate/validate.proto",
+      "sha256": "0e49cb19783bac5082ea2f46f3a26d7564736fedda32a6bb2f11d54a28e59e29",
+      "bytes": 203798
+     }
+    ]
+   },
+   "new": {
+    "ref": "v1.0.0",
+    "commit": "7b740a4656581654c9f577c7001e8c6e768f8456",
+    "files": [
+     {
+      "path": "proto/protovalidate/buf/validate/validate.proto",
+      "sha256": "780f450e5e1b773cb6c52d32b93655ec915187d2c777aa9ddc0119b573c1e1d2",
+      "bytes": 204106
+     }
+    ]
+   }
+  },
+  {
+   "id": "csi-1.13.0-1.14.0",
+   "format": "protobuf",
+   "spec": "proto3",
+   "rule": "S3",
+   "kind": "feature",
+   "verdicts_published_before": false,
+   "repo": "container-storage-interface/spec",
+   "licence": "Apache-2.0",
+   "old": {
+    "ref": "v1.13.0",
+    "commit": "b516e92e3d6c0d27e6c8ffd0a956e3918b50f619",
+    "files": [
+     {
+      "path": "csi.proto",
+      "sha256": "8c5604cb76fefff19c01cf88ebd229e4f8c88c419898b07e4914318d25d84af3",
+      "bytes": 96482
+     }
+    ]
+   },
+   "new": {
+    "ref": "v1.14.0",
+    "commit": "fd2dbb3af215c4faeba7df1cfc9400d16be5d98e",
+    "files": [
+     {
+      "path": "csi.proto",
+      "sha256": "19d8675ab70b496b47ef6f38b1aff8a2eaa33b2212c3f821766f9d332b291eb5",
+      "bytes": 102399
+     }
+    ]
+   }
+  },
+  {
+   "id": "csi-0.3.0-1.0.0",
+   "format": "protobuf",
+   "spec": "proto3",
+   "rule": "S4",
+   "kind": "major",
+   "verdicts_published_before": false,
+   "repo": "container-storage-interface/spec",
+   "licence": "Apache-2.0",
+   "note": "The project's only crossing of a major version.",
+   "old": {
+    "ref": "v0.3.0",
+    "commit": "2178fdeea87f1150a17a63252eee28d4d8141f72",
+    "files": [
+     {
+      "path": "csi.proto",
+      "sha256": "b612dfa06a3f0c46246c7b804f0b8dee4078d41b964e639078cb8e25c6d3955f",
+      "bytes": 43082
+     }
+    ]
+   },
+   "new": {
+    "ref": "v1.0.0",
+    "commit": "ed0bb0e1557548aa028307f48728767cfe8f6345",
+    "files": [
+     {
+      "path": "csi.proto",
+      "sha256": "4ffb7bde77738917e409c37cb21011b5cd90471fc3203492857d80523841142a",
+      "bytes": 48168
+     }
+    ]
+   }
+  },
+  {
+   "id": "octokit-b64979a-4b94ff4",
+   "format": "graphql",
+   "spec": "introspection",
+   "rule": "S2",
+   "kind": "feature",
+   "verdicts_published_before": true,
+   "repo": "octokit/graphql-schema",
+   "licence": "MIT",
+   "old": {
+    "ref": "b64979a",
+    "commit": "b64979a8d3e3e306cec4bafa0954a88cf4d02192",
+    "files": [
+     {
+      "path": "schema.json",
+      "sha256": "8ec45d797c57f45376c372327e26872763c871f4de0e220dfc50b3169461bedb",
+      "bytes": 4911620
+     }
+    ]
+   },
+   "new": {
+    "ref": "4b94ff4",
+    "commit": "4b94ff47036a5663e162a1c8adfaa45c0d5404ea",
+    "files": [
+     {
+      "path": "schema.json",
+      "sha256": "0e9b21a4579202971b8e7ab185cd08196d2093f1752d32fc244887b58bb0adc2",
+      "bytes": 4935406
+     }
+    ]
+   }
+  },
+  {
+   "id": "octokit-8d8d6f1-ee111b5",
+   "format": "graphql",
+   "spec": "introspection",
+   "rule": "S1",
+   "kind": "feature",
+   "verdicts_published_before": true,
+   "repo": "octokit/graphql-schema",
+   "licence": "MIT",
+   "old": {
+    "ref": "8d8d6f1",
+    "commit": "8d8d6f117a093161a3a47e9bcf469a483f7d2ada",
+    "files": [
+     {
+      "path": "schema.json",
+      "sha256": "4be12d15b67443e2957b85ac8a4f1579e1d3fe9acf9e7e7fe3167467d0ae5e75",
+      "bytes": 4965658
+     }
+    ]
+   },
+   "new": {
+    "ref": "ee111b5",
+    "commit": "ee111b56a689ed1d5f13bd65353c43d907401ea0",
+    "files": [
+     {
+      "path": "schema.json",
+      "sha256": "b28d0a03636eed8b8f03f8d267ff678a0672cbf9404150cccd645b182decc165",
+      "bytes": 4963957
+     }
+    ]
+   }
+  },
+  {
+   "id": "octokit-503d8f1-597478f",
+   "format": "graphql",
+   "spec": "introspection",
+   "rule": "S2",
+   "kind": "feature",
+   "verdicts_published_before": true,
+   "repo": "octokit/graphql-schema",
+   "licence": "MIT",
+   "old": {
+    "ref": "503d8f1",
+    "commit": "503d8f18a265230ec224669241c2f1957811faf8",
+    "files": [
+     {
+      "path": "schema.json",
+      "sha256": "f0852ac6e5334c28e9546e7fa38113672630445f36e0e3c049d4bd270afdd5b4",
+      "bytes": 4967369
+     }
+    ]
+   },
+   "new": {
+    "ref": "597478f",
+    "commit": "597478f99cfd3d425e9fcac757d97e851ed48720",
+    "files": [
+     {
+      "path": "schema.json",
+      "sha256": "bbdb03f4006f4e34964d67d55385f1c8c47c4cacd507ccdc38af2544247ecddd",
+      "bytes": 4970156
+     }
+    ]
+   }
+  },
+  {
+   "id": "saleor-3.22.0-3.23.0",
+   "format": "graphql",
+   "spec": "sdl",
+   "rule": "S3",
+   "kind": "feature",
+   "verdicts_published_before": false,
+   "repo": "saleor/saleor",
+   "licence": "BSD-3-Clause",
+   "old": {
+    "ref": "3.22.0",
+    "commit": "6cfb77430ddbc53f48dfd3462fbefaad4e8c3d45",
+    "files": [
+     {
+      "path": "saleor/graphql/schema.graphql",
+      "sha256": "328f599c6a90be4f1b1cd366b48e470f2f26cb2304f00a9d577109d61976f71a",
+      "bytes": 958152
+     }
+    ]
+   },
+   "new": {
+    "ref": "3.23.0",
+    "commit": "e11a5557eff29fbb2eed36e6ff3cd0af08ab9e10",
+    "files": [
+     {
+      "path": "saleor/graphql/schema.graphql",
+      "sha256": "d5651559d0e2350b0cab4414ebdb4da7b02b1e70ba78b4ba8e86b8e45de8858b",
+      "bytes": 997657
+     }
+    ]
+   }
+  },
+  {
+   "id": "saleor-3.23.55-3.23.56",
+   "format": "graphql",
+   "spec": "sdl",
+   "rule": "S3",
+   "kind": "maintenance",
+   "verdicts_published_before": false,
+   "repo": "saleor/saleor",
+   "licence": "BSD-3-Clause",
+   "old": {
+    "ref": "3.23.55",
+    "commit": "2829ec0fc4c5ca2d0426f22f45f5825d32b4744e",
+    "files": [
+     {
+      "path": "saleor/graphql/schema.graphql",
+      "sha256": "fe55aaf96481fd280c8eda0b4826f14469b2a2becff1c47ffe1e4ca5ff0c9824",
+      "bytes": 1103882
+     }
+    ]
+   },
+   "new": {
+    "ref": "3.23.56",
+    "commit": "db84d73a152c7e6f6a38af9ca80217ed0d3b63a4",
+    "files": [
+     {
+      "path": "saleor/graphql/schema.graphql",
+      "sha256": "eccbe3cb0bfe73ffa9885f3291f8ebe533366d39fc8050d0c9e6a45d6a981772",
+      "bytes": 1105557
+     }
+    ]
+   }
+  },
+  {
+   "id": "dagger-0.20.0-0.21.0",
+   "format": "graphql",
+   "spec": "sdl",
+   "rule": "S3",
+   "kind": "feature",
+   "verdicts_published_before": false,
+   "repo": "dagger/dagger",
+   "licence": "Apache-2.0",
+   "old": {
+    "ref": "v0.20.0",
+    "commit": "388e470ff059c898039f99a9ce88df32c603a8d6",
+    "files": [
+     {
+      "path": "docs/docs-graphql/schema.graphqls",
+      "sha256": "9bb79c9377a6a683138e8ab04d519bc2b855414dfdb62ca145363555377afee9",
+      "bytes": 150552
+     }
+    ]
+   },
+   "new": {
+    "ref": "v0.21.0",
+    "commit": "1be1867fd879109586a39d8a8d999eaf44604fee",
+    "files": [
+     {
+      "path": "docs/docs-graphql/schema.graphqls",
+      "sha256": "142db55669977f3999f55fbc27b7359d00eb91bb9dc1f43419c328d3057198fb",
+      "bytes": 163908
+     }
+    ]
+   }
+  },
+  {
+   "id": "linear-103.0.0-104.0.0",
+   "format": "graphql",
+   "spec": "sdl",
+   "rule": "S4",
+   "kind": "major",
+   "verdicts_published_before": false,
+   "repo": "linear/linear",
+   "licence": "MIT",
+   "old": {
+    "ref": "@linear/sdk@103.0.0",
+    "commit": "2ca00918e3ae699a0aa1a6b07330b433397cd201",
+    "files": [
+     {
+      "path": "packages/sdk/src/schema.graphql",
+      "sha256": "e1320809eee99cfb76a0d12811d82b96a02381a30d7cef1845a1f92fddbd2658",
+      "bytes": 1590549
+     }
+    ]
+   },
+   "new": {
+    "ref": "@linear/sdk@104.0.0",
+    "commit": "31f4dd9db7020b6c6a472b7cdf58be900115a02d",
+    "files": [
+     {
+      "path": "packages/sdk/src/schema.graphql",
+      "sha256": "ee3d23e0c68f31f5297f752e86003592e6c7c7c440559a979a785516298fbc2a",
+      "bytes": 1597034
+     }
+    ]
+   }
+  },
+  {
+   "id": "linear-104.2.0-104.3.0",
+   "format": "graphql",
+   "spec": "sdl",
+   "rule": "S3",
+   "kind": "feature",
+   "verdicts_published_before": false,
+   "repo": "linear/linear",
+   "licence": "MIT",
+   "old": {
+    "ref": "@linear/sdk@104.2.0",
+    "commit": "c63e12e087dbdb34deb75bda112d2afbea0e94fe",
+    "files": [
+     {
+      "path": "packages/sdk/src/schema.graphql",
+      "sha256": "4dc7750383f906a7b772af021101c6a43b8976204b2c508361388f83441e0694",
+      "bytes": 1633303
+     }
+    ]
+   },
+   "new": {
+    "ref": "@linear/sdk@104.3.0",
+    "commit": "aacef3137086c3c57fd854227919e997e58f62dc",
+    "files": [
+     {
+      "path": "packages/sdk/src/schema.graphql",
+      "sha256": "c9392e267aef8f743afbbcf6113001612f877e436b7917149c9381c61cba481c",
+      "bytes": 1637466
+     }
+    ]
+   }
+  }
+ ],
+ "excluded": [
+  {
+   "id": "qdrant-1.20.3-1.20.4",
+   "format": "openapi",
+   "repo": "qdrant/qdrant",
+   "rule": "S3",
+   "reason": "c",
+   "why": "Both sides are byte-identical.",
+   "old": "0e7061a7ad2e0660ca7507ad154eb2e95e6f51c6",
+   "new": "f3b7a4fba9f7876d436d11018c106e1f2f14e926",
+   "path": "docs/redoc/master/openapi.json"
+  },
+  {
+   "id": "gitea-28.4.0-28.5.0",
+   "format": "openapi",
+   "repo": "go-gitea/gitea",
+   "rule": "S3",
+   "reason": "c",
+   "why": "The feature pair of Gitea. Both sides are byte-identical.",
+   "old": "0b5dfdeeeaadf6350314246c5936b53cce38170c",
+   "new": "e8593fc0200c32cf9a6511de73fe87d93f8fceb2",
+   "path": "templates/swagger/v1-swagger.generated.json"
+  },
+  {
+   "id": "substrait-0.109.0-0.109.1",
+   "format": "protobuf",
+   "repo": "substrait-io/substrait",
+   "rule": "S3",
+   "reason": "c",
+   "why": "Both sides are byte-identical.",
+   "old": "c7b8e0383eab2bce9c09ea5d0fe2e3cf72384391",
+   "new": "9e7fe5683e9ef13dc551cdde4016f664482a96d5",
+   "path": "proto"
+  },
+  {
+   "id": "protovalidate-1.2.1-1.2.2",
+   "format": "protobuf",
+   "repo": "bufbuild/protovalidate",
+   "rule": "S3",
+   "reason": "c",
+   "why": "Both sides are byte-identical.",
+   "old": "7606bccb78aa02943439facf61190ee167799ba6",
+   "new": "4baed765070e580226a0a30bf2a357cc027dc1f7",
+   "path": "proto/protovalidate/buf/validate/validate.proto"
+  },
+  {
+   "id": "dagger-0.21.11-0.21.12",
+   "format": "graphql",
+   "repo": "dagger/dagger",
+   "rule": "S3",
+   "reason": "c",
+   "why": "Both sides are byte-identical.",
+   "old": "631cdb609aaddc0037c2ba713e7642cadf645ff4",
+   "new": "6ccf00943c1b4f065dea791b6d6ee956573fdabe",
+   "path": "docs/docs-graphql/schema.graphqls"
+  },
+  {
+   "id": "dagger-0.21.0-1.0.0",
+   "format": "graphql",
+   "repo": "dagger/dagger",
+   "rule": "S3 and S4",
+   "reason": "d",
+   "why": "Dagger's newest feature pair and its only crossing of a major version. The raw comparison lists 769 changes. The feature pair before it, 0.20.0 to 0.21.0, stands in.",
+   "old": "1be1867fd879109586a39d8a8d999eaf44604fee",
+   "new": "fdc58037bbb4d5e647b2b3ef180355209be00e0e",
+   "path": "docs/docs-graphql/schema.graphqls"
+  },
+  {
+   "id": "linear-93.0.0-93.0.1",
+   "format": "graphql",
+   "repo": "linear/linear",
+   "rule": "S3",
+   "reason": "c",
+   "why": "The newest patch release of @linear/sdk. Both sides are byte-identical.",
+   "old": "7ba414474ddb26e389d6c6f05f25a0428be42f1d",
+   "new": "c57cbba2f151f08beb47ec9841d74930d10bb846",
+   "path": "packages/sdk/src/schema.graphql"
+  },
+  {
+   "id": "moby-1.56-1.57-openapi32",
+   "format": "openapi",
+   "repo": "moby/moby",
+   "rule": "S3",
+   "reason": "d",
+   "why": "Version 1.57 is also published as OpenAPI 3.2 (api/docs/v1.57.yaml). Against the Swagger 2.0 document of 1.56 the raw comparison lists 761 changes, nearly all from the change of document format. The corpus covers Swagger 2.0, 3.0 and 3.1, so the Swagger 2.0 rendering stands in for it."
+  },
+  {
+   "id": "forgejo",
+   "format": "openapi",
+   "rule": "S1",
+   "reason": "a",
+   "why": "The issue mentions Forgejo, a Gitea fork, without exact versions, so there is no pair to pin. Gitea covers the same document."
+  },
+  {
+   "id": "doyle-patients",
+   "format": "openapi",
+   "rule": "S1",
+   "reason": "b",
+   "why": "A demonstration contract written for a sample project."
+  },
+  {
+   "id": "stripe-charges-to-paymentintents",
+   "format": "openapi",
+   "rule": "S1",
+   "reason": "b",
+   "why": "A made-up pair for a sample migration, not two published versions."
+  },
+  {
+   "id": "csi-maintenance",
+   "format": "protobuf",
+   "repo": "container-storage-interface/spec",
+   "rule": "S3",
+   "reason": "a",
+   "why": "No maintenance pair exists: no 1.x release has a patch release."
+  }
+ ]
+}

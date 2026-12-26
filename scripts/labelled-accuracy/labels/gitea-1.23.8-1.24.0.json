@@ -1,0 +1,794 @@
+{
+ "pair": "gitea-1.23.8-1.24.0",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "GET /admin/actions/runners",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /admin/actions/runners/registration-token",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /admin/actions/runners/{runner_id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /admin/actions/runners/{runner_id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /orgs/{org}/actions/runners",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /orgs/{org}/actions/runners/registration-token",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /orgs/{org}/actions/runners/{runner_id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /orgs/{org}/actions/runners/{runner_id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /orgs/{org}/rename",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /packages/{owner}/{type}/{name}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /packages/{owner}/{type}/{name}/-/latest",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /packages/{owner}/{type}/{name}/-/link/{repo_name}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /packages/{owner}/{type}/{name}/-/unlink",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /repos/{owner}/{repo}/actions/artifacts",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /repos/{owner}/{repo}/actions/artifacts/{artifact_id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/zip",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /repos/{owner}/{repo}/actions/runners",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /repos/{owner}/{repo}/actions/runners/registration-token",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /repos/{owner}/{repo}/actions/runners/{runner_id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DELETE /repos/{owner}/{repo}/actions/runners/{runner_id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /repos/{owner}/{repo}/actions/runs/{run}/artifacts",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /repos/{owner}/{repo}/actions/workflows",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PUT /repos/{owner}/{repo}/actions/workflows/{workflow_id}/disable",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PUT /repos/{owner}/{repo}/actions/workflows/{workflow_id}/enable",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /repos/{owner}/{repo}/file-contents",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /repos/{owner}/{repo}/file-contents",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PUT /repos/{owner}/{repo}/issues/{index}/lock",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /repos/{owner}/{repo}/issues/{index}/lock",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /user/actions/runners",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /user/actions/runners/registration-token",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /user/actions/runners/{runner_id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /user/actions/runners/{runner_id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /admin/hooks ?query:type",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /repos/{owner}/{repo}/pulls ?query:sort/enum/recentclose",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /repos/{owner}/{repo}/pulls ?query:base_branch",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /repos/{owner}/{repo}/stargazers <403",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Sent only when an administrator turns stars off with the new `DISABLE_STARS` setting, which is off by default."
+  },
+  {
+   "coordinate": "GET /user/starred <403",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Sent only when an administrator turns stars off with the new `DISABLE_STARS` setting, which is off by default."
+  },
+  {
+   "coordinate": "GET /user/starred/{owner}/{repo} <403",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Sent only when an administrator turns stars off with the new `DISABLE_STARS` setting, which is off by default."
+  },
+  {
+   "coordinate": "DELETE /user/starred/{owner}/{repo} <403",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Sent only when an administrator turns stars off with the new `DISABLE_STARS` setting, which is off by default."
+  },
+  {
+   "coordinate": "GET /users/{username}/starred <403",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking",
+   "checked": true,
+   "note": "Sent only when an administrator turns stars off with the new `DISABLE_STARS` setting, which is off by default."
+  },
+  {
+   "coordinate": "PublicKey@response/properties/last_used_at",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Secret@response/properties/description",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CreateOrUpdateSecretOption@request/properties/description",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "ActionVariable@response/properties/description",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "UpdateVariableOption@request/properties/description",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CreateVariableOption@request/properties/description",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "PackageFile@response/properties/Size",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "The Go field had no JSON tag in 1.23.8, so the server sent `Size`. Version 1.24.0 adds the tag `size`, and `Size` disappears from the response.",
+   "link": "https://github.com/go-gitea/gitea/blob/v1.23.8/modules/structs/package.go"
+  },
+  {
+   "coordinate": "PackageFile@response/properties/size",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "MigrateRepoOptions@request/properties/service/enum/codecommit",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "ContentsResponse@response/properties/last_author_date",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ContentsResponse@response/properties/last_committer_date",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GeneralAPISettings@response/properties/default_max_response_size",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "AccessToken@response/properties/created_at",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "AccessToken@response/properties/last_used_at",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  }
+ ],
+ "ids": {
+  "vc2_010c04be8b73a702b41f2b35726ab233bc8d55eebcab142277ad85c0b26ca19f": {
+   "covers": [
+    "ContentsResponse@response/properties/last_committer_date"
+   ]
+  },
+  "vc2_061d35c90710a1baf0a9419d518b4e183cc8802aa7c439e268230b83f771beb1": {
+   "covers": [
+    "GET /packages/{owner}/{type}/{name}/-/latest"
+   ]
+  },
+  "vc2_0eb15f3c6f724bd70c10d9ea41680df1a0254ab866d8aef20e36240f61688611": {
+   "covers": [
+    "PackageFile@response/properties/Size"
+   ]
+  },
+  "vc2_0f036751f6c18cb5fb483af8dedb96d89b0649adb13407a7b096fb6367f16de7": {
+   "covers": [
+    "MigrateRepoOptions@request/properties/service/enum/codecommit"
+   ]
+  },
+  "vc2_11b374c3bc8d30fceeb729fb6e25ed2be486e4766479fd12264419bb18b8bcd7": {
+   "covers": [
+    "DELETE /repos/{owner}/{repo}/issues/{index}/lock"
+   ]
+  },
+  "vc2_17122f831977fdc5095d765b54e98e11bb0be303ea3a0a8ea57b5c5d16876363": {
+   "covers": [
+    "GET /repos/{owner}/{repo}/stargazers <403"
+   ]
+  },
+  "vc2_24d24a255cba8adb182aeb4f09e935f941af1cd27825f17809aec34acdcbfb91": {
+   "covers": [
+    "MigrateRepoOptions@request/properties/service/enum/codecommit"
+   ]
+  },
+  "vc2_2623642b8ee663056e0f0244250bc40e06d067007b182390f2a1e2f4c0d1401b": {
+   "covers": [
+    "GET /user/starred/{owner}/{repo} <403"
+   ]
+  },
+  "vc2_2c4da0de5118bed0b4dbd8050ca6b7370246aca2a09770b0d59ab7cfac3db5a9": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_327cc297b890437acf83da14fe670de545bab3ca9a3e7ddee700d05e6623464d": {
+   "covers": [
+    "GET /user/actions/runners/{runner_id}"
+   ]
+  },
+  "vc2_36b6f7412fcd20252a7ccbcbd7df2ea33d70273c11d79e0b6d7a92b2cc6c075a": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_38458699a0cf0ca400792e7f38315708275d106250c3539a5ea4d1272c67389e": {
+   "covers": [
+    "AccessToken@response/properties/created_at"
+   ]
+  },
+  "vc2_3c906a7a517cab82febf9ae7bb4f8cba3ff6a4227faa3ffafd43cefbb29af766": {
+   "covers": [
+    "GET /repos/{owner}/{repo}/actions/runners/{runner_id}"
+   ]
+  },
+  "vc2_42e633102b87faaed21dfc3543954bf6d0a55a413b3bd48d3ec422fdc5ec5916": {
+   "covers": [
+    "GET /users/{username}/starred <403"
+   ]
+  },
+  "vc2_5238b952c3af5381cd41e37e46a30aab33bc9765b34d4c8956551bdcccb322b8": {
+   "covers": [
+    "GET /user/starred <403"
+   ]
+  },
+  "vc2_5274bf7d5498646960a3c19881292da5af1cb29d9269cc0653d8dc05e88f1ef8": {
+   "covers": [
+    "GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}"
+   ]
+  },
+  "vc2_5a33fba34b4bc5448f6241b1d79fb9bef822b82ba586ca5dde57e37fbab019c5": {
+   "covers": [
+    "DELETE /repos/{owner}/{repo}/actions/artifacts/{artifact_id}"
+   ]
+  },
+  "vc2_5acdfb061e31d279fbaff0fb44628f7828d90df26e4172c33773b5ec76f8090b": {
+   "covers": [
+    "CreateVariableOption@request/properties/description"
+   ]
+  },
+  "vc2_5bca429e6b5ac077bd458738460c2c9c6daee90514246ae1a93a03e0f777fec3": {
+   "covers": [
+    "UpdateVariableOption@request/properties/description"
+   ]
+  },
+  "vc2_5f0428fceaa22263e1a9ff9fba6d1c52c16992d786336c224cdfb34b6a53a807": {
+   "covers": [
+    "CreateOrUpdateSecretOption@request/properties/description"
+   ]
+  },
+  "vc2_6276e3f0054e186c84dbc9379d41cd1bfe770a363123585f9da89a02b1fa9cc0": {
+   "covers": [
+    "ActionVariable@response/properties/description"
+   ]
+  },
+  "vc2_672d3ba80b8ebc8b20f0e4e1a1c8863f04fb9ede3c2be03cef6d79703fb387cf": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_676f1aeab58ddead4405e5e9ec8847b34aa9685fb610f1dcb489a9830aa98263": {
+   "covers": [
+    "PublicKey@response/properties/last_used_at"
+   ]
+  },
+  "vc2_680ab43c247d21c40297b8557fdec4041a4b31ea099efd5a567498be97653150": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_68e2d46edd249a80a874f33bdf36d3e0bb6302318b47a264f2a212c56fde4423": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_69853ca74a62442cef27a68437fd374a890dcd07d5d5e3b610eb488b5557376c": {
+   "covers": [
+    "DELETE /repos/{owner}/{repo}/actions/runners/{runner_id}"
+   ]
+  },
+  "vc2_69d5d5ab150a6f5d04f9f7587c3e80292a64d98e52f69c206061a0f48d47151a": {
+   "covers": [
+    "PUT /repos/{owner}/{repo}/actions/workflows/{workflow_id}/disable"
+   ]
+  },
+  "vc2_6a1912f5288a0882117edd64d84550ca052cbf2aa68f85cd70eedbb5ac482c98": {
+   "covers": [
+    "GET /repos/{owner}/{repo}/actions/workflows"
+   ]
+  },
+  "vc2_6e941f11a2701e72096f520d5d789c9513b46f78badb533be9ad128d3f6b5046": {
+   "covers": [
+    "UpdateVariableOption@request/properties/description"
+   ]
+  },
+  "vc2_7095e683eeea6c2f880a5964dedc958164ea39ff58776071c551cd19989e4140": {
+   "covers": [
+    "AccessToken@response/properties/last_used_at"
+   ]
+  },
+  "vc2_7442544cbf007bab7baa1c6489842ea9c2d216f3b854b65bdbe411c4b9ca56e4": {
+   "covers": [
+    "ContentsResponse@response/properties/last_author_date"
+   ]
+  },
+  "vc2_794a5fecfba7fe4bfc8f65053e8880de529b8e0567c19651b48e78908ebc3e3d": {
+   "covers": [
+    "POST /orgs/{org}/actions/runners/registration-token"
+   ]
+  },
+  "vc2_79b87e8de8bab2004358b14abd85f02ab2f943431cc3f5e5acd58b641b65a343": {
+   "covers": [
+    "GeneralAPISettings@response/properties/default_max_response_size"
+   ]
+  },
+  "vc2_7a38de64d1c69065312782789b83b5397e0d1889ef79a3f131ab3738a4240bd7": {
+   "covers": [
+    "CreateVariableOption@request/properties/description"
+   ]
+  },
+  "vc2_802635de4bd70f14ae94f88f27c9a5b6ba06d24c302a149dadf304459d64f4ae": {
+   "covers": [
+    "GET /packages/{owner}/{type}/{name}"
+   ]
+  },
+  "vc2_80c326c696d3d29c5b71d2790ca1a03c90109dee8327127d1346cea3adb33087": {
+   "covers": [
+    "POST /admin/actions/runners/registration-token"
+   ]
+  },
+  "vc2_828f1abfeb0c781d3e8ecfa4ef4b40380eba51e6549309345d3d321bcb722de0": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_8499401954c982d26822bf029fc799b39ccad75219d97982661b771395d49216": {
+   "covers": [
+    "POST /repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches"
+   ]
+  },
+  "vc2_854c61bfd084ea011d49006855aa44b7754b55103c0e3223f25d82b055c223ac": {
+   "covers": [
+    "GET /repos/{owner}/{repo}/actions/runs/{run}/artifacts"
+   ]
+  },
+  "vc2_887c41288d2bd7d5bac08d0c645e9d55816603104fca03a8b2b63f554fee4af2": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_88a44e90a6a0bf57ec595111f0177d0451e7698f7d5c83c3ba4869efd6153022": {
+   "covers": [
+    "GET /admin/hooks ?query:type"
+   ]
+  },
+  "vc2_8b72ee574f5887e78e49ed5dbae081d2ddc28d25e88c4837418a45b9c37ab52b": {
+   "covers": [
+    "POST /repos/{owner}/{repo}/actions/runners/registration-token"
+   ]
+  },
+  "vc2_8f73d99c75f8fef3b94f55cd1a3084626092de62571ad3af11889c4b3f1f9e7c": {
+   "covers": [
+    "GET /repos/{owner}/{repo}/file-contents"
+   ]
+  },
+  "vc2_90b67a77822aefd21daa6dcc78e2aca8a3fc13bdea789c2559a7416f891b2cf9": {
+   "covers": [
+    "GET /repos/{owner}/{repo}/actions/runners"
+   ]
+  },
+  "vc2_92dbbbae9a016ca4c6c92ec206b33fabcb9f1f914b4a61729c239b772ba8e3a2": {
+   "covers": [
+    "DELETE /user/starred/{owner}/{repo} <403"
+   ]
+  },
+  "vc2_947be557834677ba3c2755b7b6badc37af5a02a936b57b256bf74a899d070888": {
+   "covers": [
+    "GET /admin/actions/runners/{runner_id}"
+   ]
+  },
+  "vc2_959bcf5da3a4fa0a063efc5b41114e26b338c6eb28b3cdca520c986bb72760a5": {
+   "covers": [
+    "GET /orgs/{org}/actions/runners"
+   ]
+  },
+  "vc2_9a45cfd18a3a89e4ed1ef5ac36652a52563e79f386422570a5dd282df3baa79b": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_9fe30d29d4b4868f35c1eefcc812bf6f60bb747c224463adc8ec7d5beed4f31b": {
+   "covers": [
+    "GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs"
+   ]
+  },
+  "vc2_a0719ac628c59f58edce3bc66f45c0377ae76013e3a39fc78f79a719ce8d4943": {
+   "covers": [
+    "AccessToken@response/properties/last_used_at"
+   ]
+  },
+  "vc2_a153ad12a65689357126ed52a7a4fc59bfc5a4d9b84b17faad1b6addc8443697": {
+   "covers": [
+    "PublicKey@response/properties/last_used_at"
+   ]
+  },
+  "vc2_a2640a5fc0785b9f2d2fc099095eece9d238e0fadf588fa0a92f653657a6d818": {
+   "covers": [
+    "GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}"
+   ]
+  },
+  "vc2_b21acfbb62bcf5cb1a36b09b0ffce941aa11dcb0a3fff6b7b07ec9604ede4afe": {
+   "covers": [
+    "PackageFile@response/properties/Size"
+   ]
+  },
+  "vc2_b29bf8ef2873c68869ca5ebebfdd54db51bf5982fdfc51eb5254bcd217292710": {
+   "covers": [
+    "DELETE /user/actions/runners/{runner_id}"
+   ]
+  },
+  "vc2_b8086d2414afc5012fd4c5dd90a903d3fea53d78cab2d6137051160813ca59f1": {
+   "covers": [
+    "ContentsResponse@response/properties/last_committer_date"
+   ]
+  },
+  "vc2_bdaa4d60a7977d274f746116626d009f3125595ab10acdef2d042f3d49af0f86": {
+   "covers": [
+    "GET /repos/{owner}/{repo}/pulls ?query:sort/enum/recentclose"
+   ]
+  },
+  "vc2_c000237ef0db360acacc66f5038d63d9041ddbd9b227f644f61d2164a1e6f35c": {
+   "covers": [
+    "POST /packages/{owner}/{type}/{name}/-/link/{repo_name}"
+   ]
+  },
+  "vc2_c10a4fa00c89ec9fad0b1c7dc6bf067543103317e2083af73ddd928e538a9842": {
+   "covers": [
+    "ActionVariable@response/properties/description"
+   ]
+  },
+  "vc2_c1c31853d2bb5f12700cb3605605fbe69cc6b3fcd513946ea7726736b36c589b": {
+   "covers": [
+    "DELETE /orgs/{org}/actions/runners/{runner_id}"
+   ]
+  },
+  "vc2_c5db08a80f06a6321169d25f7a25061106515b10e3001e65236f5837450e3a3c": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_ca3195d98e1442750bd3e008bb6d77dca5b81db71211129f133151727f53107d": {
+   "covers": [
+    "PackageFile@response/properties/size"
+   ]
+  },
+  "vc2_ca46a58e5ec2d9f59b75be59b5ff64296d5184d4628dd4fa2d69a96ea299cadf": {
+   "covers": [
+    "GET /admin/actions/runners"
+   ]
+  },
+  "vc2_cd2227314c1f04ad11e50b2689b88ff3248d6d000ca5f07408de892aa5526be5": {
+   "covers": [
+    "GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/zip"
+   ]
+  },
+  "vc2_cfce55e7435221dc20082f29ea6da2c20b7a72989b4aa9975f768be78db5e69d": {
+   "covers": [
+    "POST /orgs/{org}/rename"
+   ]
+  },
+  "vc2_d09097decb7cf3f3c77ba88a084408014e03cbee403bb73f9e8f7f835ca17442": {
+   "covers": [
+    "GET /repos/{owner}/{repo}/pulls ?query:base_branch"
+   ]
+  },
+  "vc2_d4e414cf9056e87e6146b75f9c98dbab7f92281f0e5b02e5f4d99af58f256c48": {
+   "covers": [
+    "GeneralAPISettings@response/properties/default_max_response_size"
+   ]
+  },
+  "vc2_d63dd3e2a3596f677cec53dcb5cc165b623a96f6461cdaa80f9bb53bd20ab1c5": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_d80c8bf1f5eabe14556aa8973b67ccb62f8aeef3fe5b6bee254fd19ce53929f0": {
+   "covers": [
+    "PUT /repos/{owner}/{repo}/actions/workflows/{workflow_id}/enable"
+   ]
+  },
+  "vc2_dcbb508c85a6ef718052ff8a8f408544756063cd7372225d032d2a1eadfceaa3": {
+   "covers": [
+    "DELETE /admin/actions/runners/{runner_id}"
+   ]
+  },
+  "vc2_dd11ab2ad5a70261e83ca57f4a7f9e28eace0b352d980485a3e41564e720c814": {
+   "covers": [
+    "CreateOrUpdateSecretOption@request/properties/description"
+   ]
+  },
+  "vc2_dfac774048f9683d4ed32e1848bae64a85dfbc1a7cbbac8d46c82052d098d858": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_e0aabaf7c7598af2df7a707b1d238be05d8ba072521de17da1fd5fe5239451f2": {
+   "covers": [
+    "POST /user/actions/runners/registration-token"
+   ]
+  },
+  "vc2_e56884515d6c3c95ede085a1ebaeb58fd8b5f79fbc99faa948845446e1675f2b": {
+   "covers": [
+    "AccessToken@response/properties/created_at"
+   ]
+  },
+  "vc2_e66ffc17ea01ebf1acd260e0699d8b8fb89aabb11d942fbf542307b45dbdb834": {
+   "covers": [
+    "POST /packages/{owner}/{type}/{name}/-/unlink"
+   ]
+  },
+  "vc2_e8f70d7870a60fd93d9bf3319c33c764230a3847821d054422a54011121eda02": {
+   "covers": [
+    "PackageFile@response/properties/size"
+   ]
+  },
+  "vc2_eb44d2e822760391f24513e6dc05623bd3add93dee99924b4914a6aade49a54d": {
+   "covers": [
+    "GET /user/actions/runners"
+   ]
+  },
+  "vc2_ed64b5d27d309a3d0d73be4c0c5cd58e943efd4f94498faf97cb165d40ef0994": {
+   "covers": [
+    "PUT /repos/{owner}/{repo}/issues/{index}/lock"
+   ]
+  },
+  "vc2_ee475d78321f3bed66d5bb2fbbb0b04c1205d01c21fef94ce67d08874ae164a2": {
+   "covers": [
+    "ContentsResponse@response/properties/last_author_date"
+   ]
+  },
+  "vc2_f0e3275642f782f06772bb0e4b50664e87a40c4177e051208e2c8911507a7952": {
+   "covers": [
+    "GET /orgs/{org}/actions/runners/{runner_id}"
+   ]
+  },
+  "vc2_f417f9222addcd9973bf4d56bec6733811a25ad37f584c2f890e1961efb847af": {
+   "covers": [
+    "Secret@response/properties/description"
+   ]
+  },
+  "vc2_f7454ebc20de8e550a4cbf0e1e59af021d7f33200c29600596c54425f2195e62": {
+   "covers": [
+    "Secret@response/properties/description"
+   ]
+  },
+  "vc2_f7e27d037b98347b34e61af06b09b98df4ddfdc41bf677cbc039e89d40925fa5": {
+   "covers": [
+    "POST /repos/{owner}/{repo}/file-contents"
+   ]
+  },
+  "vc2_fc018f134c2a428bdf10b4b4dcd5fa8d64347778149df755a03bedc6a7d77eda": {
+   "covers": [
+    "GET /repos/{owner}/{repo}/actions/artifacts"
+   ]
+  }
+ }
+}

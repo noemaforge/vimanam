@@ -1,0 +1,427 @@
+{
+ "pair": "immich-1.116.2-1.117.0",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "GET /server/version-history",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /search/random <200/$ref",
+   "op": "inlined",
+   "label": "non-breaking",
+   "reason": "The response stopped naming a component. The change of shape is recorded at /type."
+  },
+  {
+   "coordinate": "POST /search/random <200/type",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The response was an object with `albums` and `assets`. It is now a bare array of assets.",
+   "link": "https://github.com/immich-app/immich/blob/v1.117.0/open-api/immich-openapi-specs.json"
+  },
+  {
+   "coordinate": "RandomSearchDto@request/properties/page",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "`page` is gone from the request, so an old client that asks for page 2 no longer gets it.",
+   "link": "https://github.com/immich-app/immich/pull/13040"
+  },
+  {
+   "coordinate": "ServerAboutResponseDto@response/properties/thirdPartyBugFeatureUrl",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ServerAboutResponseDto@response/properties/thirdPartyDocumentationUrl",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ServerAboutResponseDto@response/properties/thirdPartySourceUrl",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "ServerAboutResponseDto@response/properties/thirdPartySupportUrl",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "SystemConfigImageDto@response/properties/previewFormat",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Required response property removed. Its value moved into the new `preview` and `thumbnail` objects.",
+   "link": "https://github.com/immich-app/immich/releases/tag/v1.117.0"
+  },
+  {
+   "coordinate": "SystemConfigImageDto@response/properties/previewSize",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Required response property removed. Its value moved into the new `preview` and `thumbnail` objects.",
+   "link": "https://github.com/immich-app/immich/releases/tag/v1.117.0"
+  },
+  {
+   "coordinate": "SystemConfigImageDto@response/properties/quality",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Required response property removed. Its value moved into the new `preview` and `thumbnail` objects.",
+   "link": "https://github.com/immich-app/immich/releases/tag/v1.117.0"
+  },
+  {
+   "coordinate": "SystemConfigImageDto@response/properties/thumbnailFormat",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Required response property removed. Its value moved into the new `preview` and `thumbnail` objects.",
+   "link": "https://github.com/immich-app/immich/releases/tag/v1.117.0"
+  },
+  {
+   "coordinate": "SystemConfigImageDto@response/properties/thumbnailSize",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Required response property removed. Its value moved into the new `preview` and `thumbnail` objects.",
+   "link": "https://github.com/immich-app/immich/releases/tag/v1.117.0"
+  },
+  {
+   "coordinate": "SystemConfigImageDto@response/properties/preview",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "SystemConfigImageDto@response/properties/thumbnail",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "SystemConfigImageDto@request/properties/previewFormat",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Request property removed. The setting is now sent inside `preview` or `thumbnail`.",
+   "link": "https://github.com/immich-app/immich/releases/tag/v1.117.0"
+  },
+  {
+   "coordinate": "SystemConfigImageDto@request/properties/previewSize",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Request property removed. The setting is now sent inside `preview` or `thumbnail`.",
+   "link": "https://github.com/immich-app/immich/releases/tag/v1.117.0"
+  },
+  {
+   "coordinate": "SystemConfigImageDto@request/properties/quality",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Request property removed. The setting is now sent inside `preview` or `thumbnail`.",
+   "link": "https://github.com/immich-app/immich/releases/tag/v1.117.0"
+  },
+  {
+   "coordinate": "SystemConfigImageDto@request/properties/thumbnailFormat",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Request property removed. The setting is now sent inside `preview` or `thumbnail`.",
+   "link": "https://github.com/immich-app/immich/releases/tag/v1.117.0"
+  },
+  {
+   "coordinate": "SystemConfigImageDto@request/properties/thumbnailSize",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Request property removed. The setting is now sent inside `preview` or `thumbnail`.",
+   "link": "https://github.com/immich-app/immich/releases/tag/v1.117.0"
+  },
+  {
+   "coordinate": "SystemConfigImageDto@request/properties/preview",
+   "op": "added",
+   "label": "breaking",
+   "reason": "New required request property. An old request that lacks it is invalid."
+  },
+  {
+   "coordinate": "SystemConfigImageDto@request/properties/thumbnail",
+   "op": "added",
+   "label": "breaking",
+   "reason": "New required request property. An old request that lacks it is invalid."
+  }
+ ],
+ "ids": {
+  "vc2_0330616b11ee6ba72c0c3f1b6856ad8962ec3b6055a9813baf0ade07c344bc37": {
+   "covers": [
+    "SystemConfigImageDto@request/properties/preview"
+   ]
+  },
+  "vc2_06422ab434763e5ff77f18c9b65f9828a03da302ec4c64183ab080e22db160e3": {
+   "covers": [
+    "SystemConfigImageDto@response/properties/previewFormat"
+   ]
+  },
+  "vc2_0803f066caa4d9491967a7780f5871d1c8a9d9fbf831ec3b79f32887107d672c": {
+   "covers": [
+    "SystemConfigImageDto@request/properties/quality",
+    "SystemConfigImageDto@response/properties/quality"
+   ]
+  },
+  "vc2_0c0cd36dc8369c1371358246a47529f9cb9e1ad6a4b49e2e263f2e7ac34ce027": {
+   "covers": [
+    "SystemConfigImageDto@request/properties/preview"
+   ]
+  },
+  "vc2_13b3c5f05cbc9b301e787bfbc2d07850f41b846190ef1b9807a585aaca7c95da": {
+   "covers": [
+    "GET /server/version-history"
+   ]
+  },
+  "vc2_170867b9a9538bdb3f0b0b5f2f301a5077f286748d57b6b2f3be20cff28076b1": {
+   "covers": [
+    "SystemConfigImageDto@request/properties/thumbnail"
+   ]
+  },
+  "vc2_1b9f5f60fd7317ca0029e3c6a963fe4f2c6fc59b326383ba13ad1877798af686": {
+   "covers": [
+    "SystemConfigImageDto@request/properties/preview"
+   ]
+  },
+  "vc2_1c0944e1ccbbc2377d2a79aec6f171b8962732eec01d915a02ddba7e7e0c873a": {
+   "covers": [
+    "SystemConfigImageDto@request/properties/quality",
+    "SystemConfigImageDto@response/properties/quality"
+   ]
+  },
+  "vc2_32572d468987e0e4ca4d04aa64a9fc9de77fc10229d734f77d97923fee762270": {
+   "covers": [
+    "SystemConfigImageDto@request/properties/thumbnailSize",
+    "SystemConfigImageDto@response/properties/thumbnailSize"
+   ]
+  },
+  "vc2_333c0df1eb6cbd72ea8cec636872490156b57efb6668f339360774aad07de5a3": {
+   "covers": [
+    "SystemConfigImageDto@request/properties/thumbnail"
+   ]
+  },
+  "vc2_335284547f8dfabb15b40c2a3d7967ca2c3c24091462326fb3da24f0f650e5bc": {
+   "covers": [
+    "POST /search/random <200/type"
+   ]
+  },
+  "vc2_345aa8d0b288c7e634f3331f0e84bb77fda1f5e5e29294b37b9551211b369f12": {
+   "covers": [
+    "SystemConfigImageDto@request/properties/thumbnail"
+   ]
+  },
+  "vc2_36d3760a262167d0844a0891829d918dbd5d240a1b0fe69eb8346a5aa2b32a33": {
+   "covers": [
+    "SystemConfigImageDto@request/properties/previewFormat",
+    "SystemConfigImageDto@request/properties/previewSize",
+    "SystemConfigImageDto@request/properties/quality",
+    "SystemConfigImageDto@request/properties/thumbnailFormat",
+    "SystemConfigImageDto@request/properties/thumbnailSize",
+    "SystemConfigImageDto@request/properties/preview",
+    "SystemConfigImageDto@request/properties/thumbnail",
+    "SystemConfigImageDto@response/properties/previewFormat",
+    "SystemConfigImageDto@response/properties/previewSize",
+    "SystemConfigImageDto@response/properties/quality",
+    "SystemConfigImageDto@response/properties/thumbnailFormat",
+    "SystemConfigImageDto@response/properties/thumbnailSize"
+   ]
+  },
+  "vc2_428f4a4545c7b18eb6be1c33ebdddb5177d4e00e0e46c42d29a10b5b0dac946e": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_45fce75dedc0967e28915b01d4c7a2c4811c33304db1e6cc972283dc4a24fc8c": {
+   "covers": [
+    "ServerAboutResponseDto@response/properties/thirdPartySourceUrl"
+   ]
+  },
+  "vc2_5460fbae1a03b9a6f05c5dc3bf89b84ab0ae3f8b3ed8cd97d85ec91bce842bbf": {
+   "covers": [
+    "SystemConfigImageDto@response/properties/preview"
+   ]
+  },
+  "vc2_59fafd24392e718a785bda04e1ff299eede9080fc35a374c668aa11731aa7af1": {
+   "covers": [
+    "SystemConfigImageDto@request/properties/previewFormat",
+    "SystemConfigImageDto@response/properties/previewFormat"
+   ]
+  },
+  "vc2_5abc241287ee500904e347d9e17c1a33e3feac0ba4da36ba81aa0e636a254b3d": {
+   "covers": [
+    "ServerAboutResponseDto@response/properties/thirdPartyDocumentationUrl"
+   ]
+  },
+  "vc2_5b0e39ba1128dcbd30d812a28f5bbac9da420e2fbd5a11d912f539e40ec9c54b": {
+   "covers": [
+    "SystemConfigImageDto@request/properties/thumbnailFormat",
+    "SystemConfigImageDto@response/properties/thumbnailFormat"
+   ]
+  },
+  "vc2_6718302bdb27939a7cf968c69235164d1e798b18ebf815cb9e98aa52f94fe2a1": {
+   "covers": [
+    "SystemConfigImageDto@request/properties/previewSize",
+    "SystemConfigImageDto@response/properties/previewSize"
+   ]
+  },
+  "vc2_67886642334168fecf2ab1ea00c6e2e7c1c01bf16e8d177f88c17cf28cf652b6": {
+   "covers": [
+    "ServerAboutResponseDto@response/properties/thirdPartyDocumentationUrl"
+   ]
+  },
+  "vc2_68a608afee2a9c561edb9aeafe01ffc672b65378322a390ba09113d961d89997": {
+   "covers": [
+    "SystemConfigImageDto@request/properties/thumbnailFormat"
+   ]
+  },
+  "vc2_6d51f9488a113ae0a4af9231a8013ff54a659e8585c7ff7301737510fa05ac8a": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_74453dd7ddcc485c3af8ee538efcea8536c367a52cea3fac076b0beb2df29e1b": {
+   "covers": [
+    "SystemConfigImageDto@request/properties/previewFormat"
+   ]
+  },
+  "vc2_78a73404a35779f6fc4e0a254620eb282ab2926f582ec390e5d9a66219d4b19e": {
+   "covers": [
+    "SystemConfigImageDto@request/properties/thumbnailSize"
+   ]
+  },
+  "vc2_79fb2fda3faaa51f0aa208485fadffbdec481e0d1541113ab47ddeff65dff245": {
+   "covers": [
+    "RandomSearchDto@request/properties/page"
+   ]
+  },
+  "vc2_807fb7ab13189583db89b092d9810eb6877bc87179d57ade1aba35d25966d3b3": {
+   "covers": [
+    "SystemConfigImageDto@response/properties/thumbnail"
+   ]
+  },
+  "vc2_81c5c2b151fac7896d6290e6ea6c298e7f120fab9c09e46bbe5cf758ef085c7c": {
+   "covers": [
+    "ServerAboutResponseDto@response/properties/thirdPartyBugFeatureUrl"
+   ]
+  },
+  "vc2_9099009ea914e0b16bc7459b49e2af7cdb478f6df796abb7fa801dc39a28452b": {
+   "covers": [
+    "SystemConfigImageDto@response/properties/thumbnailFormat"
+   ]
+  },
+  "vc2_92410f5f67561ea38eefdc41e1c29a0579f3e66794fd06de9565f5eba7f69c7d": {
+   "covers": [
+    "SystemConfigImageDto@request/properties/thumbnailFormat",
+    "SystemConfigImageDto@response/properties/thumbnailFormat"
+   ]
+  },
+  "vc2_9ab7db788a4c05e6a9c4cb6e6d533dcb4631f304bf5fa71ef299f766fe226ec1": {
+   "covers": [
+    "ServerAboutResponseDto@response/properties/thirdPartySupportUrl"
+   ]
+  },
+  "vc2_9d0a653a99bc5d2404b21ef2bb3812cdff1b8c055faff910424677064addbba6": {
+   "covers": [
+    "SystemConfigImageDto@request/properties/previewSize",
+    "SystemConfigImageDto@response/properties/previewSize"
+   ]
+  },
+  "vc2_a3fd32af1c762c02d651692a5e79ed47afb51cf416ac0fa42ccf225b938fae58": {
+   "covers": [
+    "SystemConfigImageDto@request/properties/thumbnail"
+   ]
+  },
+  "vc2_a7fddd3f928e36ae8f018da07c16121675171d8cf1c211b9f9dc116a0b02e24c": {
+   "covers": [
+    "ServerAboutResponseDto@response/properties/thirdPartyBugFeatureUrl"
+   ]
+  },
+  "vc2_b1f3c4733920e984cef3c893039ae068b8a76c02a46c4f319aa2dd08b7d9cda1": {
+   "covers": [
+    "POST /search/random <200/type"
+   ]
+  },
+  "vc2_b77044cc60f5a266e4f2fd5d3838e68e9164a4f5512b9c130a01d45a87ab7b93": {
+   "covers": [
+    "POST /search/random <200/type"
+   ]
+  },
+  "vc2_c148ca7691242671e288845845843689cd23f937984891c2799d4807172bcbc0": {
+   "covers": [
+    "SystemConfigImageDto@request/properties/previewFormat",
+    "SystemConfigImageDto@response/properties/previewFormat"
+   ]
+  },
+  "vc2_c18b4e308d2f0b9decc1665ac2062d4f1e8be241c5c3a48a479f71351190c2b3": {
+   "covers": [
+    "SystemConfigImageDto@response/properties/previewSize"
+   ]
+  },
+  "vc2_c91fcf28f31f193931e59485825332361285e6cf3237902d6c87107dcde33198": {
+   "covers": [
+    "SystemConfigImageDto@response/properties/preview"
+   ]
+  },
+  "vc2_d2edf4e299c0522c14592c0a9865dd46c971cbfcd6d422c3d1f47e7838a75a85": {
+   "covers": [
+    "ServerAboutResponseDto@response/properties/thirdPartySourceUrl"
+   ]
+  },
+  "vc2_d3a81d39a1f0f2d42f2c716a0fb5c0b4a13326d842057f29e45163e4ef879bf9": {
+   "covers": [
+    "SystemConfigImageDto@response/properties/quality"
+   ]
+  },
+  "vc2_d45f633ff6e2660d3f1e3d3bb397ff2e10624d7740d1ebbfe2e5a24d518b93ee": {
+   "covers": [
+    "RandomSearchDto@request/properties/page"
+   ]
+  },
+  "vc2_d4ae9f11db3529634c73272e0b4cfdf34d8102c253ff0a0c7cad57a007d3ae43": {
+   "covers": [
+    "SystemConfigImageDto@request/properties/preview"
+   ]
+  },
+  "vc2_d8d785c45f343194959d9e75278445755303a17b8d2fd77fdb3e26e766bc7b63": {
+   "covers": [
+    "SystemConfigImageDto@request/properties/quality"
+   ]
+  },
+  "vc2_e3f236df0ceed883977ca89a3e13494c776e8b40edbdb324622c65ea8f22f247": {
+   "covers": [
+    "ServerAboutResponseDto@response/properties/thirdPartySupportUrl"
+   ]
+  },
+  "vc2_e71fc8f719e9c524ca37c7466911a0d1d0a1728f38b9eb3ab175a5b0cfe7ed89": {
+   "covers": [
+    "SystemConfigImageDto@response/properties/thumbnail"
+   ]
+  },
+  "vc2_ec4808e4e3e8442507c11dbd60f5820c589f71c793a3b4502bb14b8b250dedcb": {
+   "covers": [
+    "SystemConfigImageDto@response/properties/thumbnailSize"
+   ]
+  },
+  "vc2_f0dd39b60a5ef6da10eafd07135de79f22c771f4647a73cf04d09b33c70f3516": {
+   "covers": [
+    "SystemConfigImageDto@request/properties/thumbnailSize",
+    "SystemConfigImageDto@response/properties/thumbnailSize"
+   ]
+  },
+  "vc2_fa4ea729d203e3796c457a45d8a17a8b0a110f6c26fcfd2d4e07a6b8c4beba3c": {
+   "covers": [
+    "SystemConfigImageDto@request/properties/previewSize"
+   ]
+  },
+  "vc2_faf7239106b0250a684f85d4563dfe364f32ce34605b2095d9a94111ff5307e7": {
+   "covers": [
+    "POST /search/random <200/type"
+   ]
+  }
+ }
+}

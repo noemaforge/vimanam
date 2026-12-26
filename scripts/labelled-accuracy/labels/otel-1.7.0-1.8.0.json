@@ -1,0 +1,1034 @@
+{
+ "pair": "otel-1.7.0-1.8.0",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.ProfilesDictionary#6/type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The element type changed to a message whose field numbers carry other types.",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.ProfilesDictionary#7",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `attribute_units` (AttributeUnit) to `stack_table` (Stack).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#1/label",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "A repeated field became singular, so a reader merges several values into one.",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#3",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `location_indices` (int32) to `time_unix_nano` (fixed64).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#4",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `time_nanos` (int64) to `duration_nano` (uint64).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#5",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `duration_nanos` (int64) to `period_type` (ValueType).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#6",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `period_type` (ValueType) to `period` (int64).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#7",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `period` (int64) to `comment_strindices` (int32).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#8",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `comment_strindices` (int32) to `profile_id` (bytes).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#9",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `default_sample_type_index` (int32) to `dropped_attributes_count` (uint32).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#10",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `profile_id` (bytes) to `original_payload_format` (string).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#11",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `dropped_attributes_count` (uint32) to `original_payload` (bytes).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#12",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `original_payload_format` (string) to `attribute_indices` (int32).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#13",
+   "op": "renumbered",
+   "label": "breaking",
+   "reason": "`original_payload` moved to number 11.",
+   "impacts": [
+    "wire"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Profile#14",
+   "op": "renumbered",
+   "label": "breaking",
+   "reason": "`attribute_indices` moved to number 12.",
+   "impacts": [
+    "wire"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.AttributeUnit",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Message removed.",
+   "impacts": [
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Sample#1/name",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "Same number and type, new name and new meaning: an index into another table.",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Sample#2",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `locations_length` (int32) to `values` (int64).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Sample#3",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `value` (int64) to `attribute_indices` (int32).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Sample#4/name",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The number now belongs to another field.",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Sample#4/label",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "A repeated field became singular.",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Sample#5",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `link_index` (int32) to `timestamps_unix_nano` (fixed64).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Sample#6",
+   "op": "renumbered",
+   "label": "breaking",
+   "reason": "`timestamps_unix_nano` moved to number 5.",
+   "impacts": [
+    "wire"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Mapping#6",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Field `has_functions` removed.",
+   "impacts": [
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Mapping#7",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Field `has_filenames` removed.",
+   "impacts": [
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Mapping#8",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Field `has_line_numbers` removed.",
+   "impacts": [
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Mapping#9",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Field `has_inline_frames` removed.",
+   "impacts": [
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Location#1/label",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "`optional` dropped, so generated code loses the presence check.",
+   "impacts": [
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Location#4",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The number went from `is_folded` (bool) to `attribute_indices` (int32).",
+   "impacts": [
+    "wire",
+    "json",
+    "source"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Location#5",
+   "op": "renumbered",
+   "label": "breaking",
+   "reason": "`attribute_indices` moved to number 4.",
+   "impacts": [
+    "wire"
+   ],
+   "link": "https://github.com/open-telemetry/opentelemetry-proto/blob/v1.8.0/CHANGELOG.md",
+   "tags": [
+    "unstable"
+   ]
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.Stack",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "opentelemetry.proto.profiles.v1development.KeyValueAndUnit",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking",
+   "checked": true
+  }
+ ],
+ "ids": {
+  "vc2_02523c1bc8905cd42a47c9ee6d35e5155256d930e57325e33f5a4c4ff2a49700": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.KeyValueAndUnit"
+   ]
+  },
+  "vc2_0406160c73f9f007a89c540f13fd7425028079574f5d95977713036ae53e5926": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#7"
+   ]
+  },
+  "vc2_081b8e78d0b697ed8b4b1e166c86ca9915002cbaa5cefcc2cd910ef925094362": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Mapping#7"
+   ]
+  },
+  "vc2_092a602d37250b23d5d92680047303e5fcef448865f926c62ef22884dc5f791d": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#14"
+   ]
+  },
+  "vc2_0a5c7a932cf56820132e1482b5787eaf09894c44dcf6fe826c0255f51232f138": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Mapping#6"
+   ]
+  },
+  "vc2_0a8bb43becd5394d90cd64b8e601cd231b22fe3ddff39e00568ee2ebdf27d162": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.KeyValueAndUnit"
+   ]
+  },
+  "vc2_0c8613d5f0599021a48a5a4c5e79fae68a169d6ab4f82ac71359f361a9bd873d": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#10"
+   ]
+  },
+  "vc2_0ee1fe2f239a4808ac069841992f534bd4a0e693c8851fb691ae6b0e41c6ded0": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#1/label"
+   ]
+  },
+  "vc2_0f13a9d9a37c19cb823e243908503337ab26180d341f27ec94ace885b2a3fe82": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Mapping#9"
+   ]
+  },
+  "vc2_0fb74167fd16639a5a526062ad2157effefcaf15636cbd55c010791ea1cfddff": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#1/label"
+   ]
+  },
+  "vc2_1535a62ec7d73ac592c33ce5c04db5efbfcfd5a1f65027dfc356f35b5d33847b": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Sample#5"
+   ]
+  },
+  "vc2_157afb90815625554997935ae9ace7f5f10e31ca873166f8a412ce8326597f03": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#6"
+   ]
+  },
+  "vc2_15b08ce26e3dd4ca59dda8c771b1d0a6b44babc82c8440b2e778c767bce797f9": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Sample#1/name"
+   ]
+  },
+  "vc2_167c720130b7b5f37edbb9cde1a6652a23496b81209cbced2a8734a079801715": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#4"
+   ]
+  },
+  "vc2_17f7109e880e3b4385e477881bbc64deb55099b367ed56c568f8278875b18337": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#12"
+   ]
+  },
+  "vc2_1c762ff284adbaaf6f6a46ae7ca887f8cfd96758a6861c4aad9ac9465f2c9990": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#7"
+   ]
+  },
+  "vc2_23fbea8eb6ac485596983fc3e734fd79b8a19d414fd0ebb1c87939d45c9a2ed2": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Sample#3"
+   ]
+  },
+  "vc2_25571fa582960e5b39b2152b4b0dc3f19eeb1d4e8ebca9bf5c6cb824df2b1e98": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#13"
+   ]
+  },
+  "vc2_25d58bceb0a412f3a0fe7f33edbfa8d92d747d204e0d0d1a1a7684c09198704a": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#3"
+   ]
+  },
+  "vc2_26a1a82b536c86d87e7a3b3b54f871f052a353cae7c1e2700d159a335e7635ce": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#6"
+   ]
+  },
+  "vc2_2b3a6bc15ff11ec212e04644c46bf0ec28e3e805791827df6fcc503248a29e92": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#1/label"
+   ]
+  },
+  "vc2_2f4ccbec43105b5dfd03434f885000d0f02c363525307f935779373c181a608f": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#6"
+   ]
+  },
+  "vc2_30c6d48b23170f5065b46889983b59ae5b64233f8ce1aa35c5c8e58b5d81e93b": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.AttributeUnit"
+   ]
+  },
+  "vc2_344ca2008c5101e1af5ae8793e35999ead31d0cb3669d76b8d50851b75d1a563": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Mapping#9"
+   ]
+  },
+  "vc2_3600dda38c9d5256b5ab866461a54e993de18ad060a276cd430274c31c33412b": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#4"
+   ]
+  },
+  "vc2_375bb6ad0593f3295cd0a57861bd497b8db524a3d6ef4d3dffd623fc4f857ab0": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#5"
+   ]
+  },
+  "vc2_3928f0dcb6a120ca9b914aeaebcdeeded679371c470dfcc1179156e18ce2751b": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.KeyValueAndUnit"
+   ]
+  },
+  "vc2_396c41418248571291042d639160b09e2805aefa1b9c9a970af4b0d34e7ec6ff": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#3"
+   ]
+  },
+  "vc2_3b077f6b8ca10a8b8010ed071d7658f1dca250a627ed8e8ab62b58a1d5018721": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#8"
+   ]
+  },
+  "vc2_3ca8b3cc1796409ff66040cc3034f1632a8a74d1645f909d03d35560bed79aaf": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#3"
+   ]
+  },
+  "vc2_3ec9f69b928c721782de89340ee8af1f1cb701b1618788573e32b58e9761ab8e": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Sample#4/name"
+   ]
+  },
+  "vc2_3ff13a1c7a68fb68a392c7cf866eac651821888f8496e2befa92c28b43a1eb41": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Sample#5"
+   ]
+  },
+  "vc2_40816fb61eeb94ab3d1e4208ca8c8de678f97e1ed5c1beb9a77767b7fb18d833": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.AttributeUnit"
+   ]
+  },
+  "vc2_40f8f0b455810db16b7ba9013dbdc9904946fbbed99a5228fa7b63affdf2f247": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#12"
+   ]
+  },
+  "vc2_41cf1f43ff847281e6dc0f9a5e08dac6864da44050c13dc241f88a622432da8a": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Sample#4/name",
+    "opentelemetry.proto.profiles.v1development.Sample#4/label"
+   ]
+  },
+  "vc2_425e50965209e244a449698d8b194ae096b851a9b2ee046ccd9045f9ed07ac8b": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#8"
+   ]
+  },
+  "vc2_44cbc2f39aea6450c242f9ebaef1ea25b41a0e76786d825d72b73a0dfcb9fc51": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#9"
+   ]
+  },
+  "vc2_46df391040396523b69613d2ca43c3f2cf055e5a3863c151a6e883a897d8ea5c": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#12"
+   ]
+  },
+  "vc2_476df753b3455968f1348fda8c7f20e547d4ec34ad38e3bb222eaa6a64fb53d3": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Location#4"
+   ]
+  },
+  "vc2_49ff4c734e59c915b65666633158d788e15052aaf018c19b29bc9c6523bfe004": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#10"
+   ]
+  },
+  "vc2_4cb816cea07470264888552966666ef5d1b343181d8a97f8087475f2c47f2199": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Location#4"
+   ]
+  },
+  "vc2_4ec0126d1fc884209b79252aab96581a1fca9410ea2292086262190a770f8ae3": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Sample#6"
+   ]
+  },
+  "vc2_51be45f3e98e100eba7ae7249cdab9cb12cfe69cd594856800d86ec234c3b7eb": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#8"
+   ]
+  },
+  "vc2_5213d36017cb7b0534e3535032012c637418774b04e96f68bcfdbdc56f2aee2b": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#13"
+   ]
+  },
+  "vc2_53db5e6a76bdc91ac644479d7c8bc62a43daf2e778468af6c38134483a8cc539": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#14"
+   ]
+  },
+  "vc2_5931d5a98eeca16bb824f2127819e9a1f52eef2b20050a59cfbf3469a9e43cb0": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Sample#2"
+   ]
+  },
+  "vc2_5a44c87f1a1f5f6656900a771a01d9743764ccdbea1d67956058431c2cfc62fd": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#5"
+   ]
+  },
+  "vc2_5d29f996965d555dff74ac76cc7009327ea9be86531e358ca880f463cb3fbde1": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#7"
+   ]
+  },
+  "vc2_5f2fdafc41a75e4467805a1c3a9b08f5277f85cab13b77270ffd70e22fbc794f": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.AttributeUnit"
+   ]
+  },
+  "vc2_65b434d2b10d22c745b95ebc4458de099aaf40a6f4fccbe63d53c1c34be52c5d": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Sample#2"
+   ]
+  },
+  "vc2_67508f216534d41750e1a730024e8f33b6520b1fd1bb00f20e86acf9d2d1e18c": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Sample#2"
+   ]
+  },
+  "vc2_6a3fb26d2d93275de8ce74677058cd3e317e6a81ac2c83d3e9aa16ac808b176f": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#11"
+   ]
+  },
+  "vc2_6ca13d30a583d4c077166940ce15ac512a5c85273c87de975b42e5d37804cc5d": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#4"
+   ]
+  },
+  "vc2_6ef0012b2dc68ca54ae404af3e0e983459b05b365c1a77f8abc1c7caef5a59b9": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Stack"
+   ]
+  },
+  "vc2_7668264fadf977d85941821a1f4611d634b3928e441ecb2b2ca41877f4513f12": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#10"
+   ]
+  },
+  "vc2_794ce0a92b5e5f4a37e0d2ebd91751a274f4137d42c815c9cf233cbdc1d915dc": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Sample#1/name"
+   ]
+  },
+  "vc2_7ae9c2ebf8cbb83ccba1623c81995a06e52bc6ded3221c6f50cc46a091877c27": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#3"
+   ]
+  },
+  "vc2_7be16205d7fe80af49cb33abed7af761ce118b884ac55a2146e23d88c60113c6": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Sample#4/name"
+   ]
+  },
+  "vc2_7cf13526151c4e30583c37e985e6e8bcb664a3d034e50146820d4c17496202c1": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.KeyValueAndUnit"
+   ]
+  },
+  "vc2_7f156922a2114862d5ab7651d5a1d4894cfcc1097c7183441df7052ae8026f36": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#9"
+   ]
+  },
+  "vc2_7f4460d92737ac7628ffa730d74098b7ddb3f6b7cbef6c42fff0cb79bdadd20f": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#5"
+   ]
+  },
+  "vc2_857fc9c1ffa5a2280f1daf7d76e3050dd15b34bfe982c1f289b6f4e44acf0f9b": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.ProfilesDictionary#7"
+   ]
+  },
+  "vc2_93c138b68ef26b2627bfc59be3ff0a7c0ad5f1162dc9a5f6552a3fba99fd9d16": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#12"
+   ]
+  },
+  "vc2_97e23d954226495dd0af99df818768ed080da152e12013e3decabe66e7356c4e": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Sample#4/name",
+    "opentelemetry.proto.profiles.v1development.Sample#4/label"
+   ]
+  },
+  "vc2_98d07828be8becd0435f88adc7766bdbf6f55696fda808153aac715e3750b818": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Mapping#8"
+   ]
+  },
+  "vc2_9d0c6379d1ade1da03c8050793406866335e54322dcb5f9f28664f5940faa2e6": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#9"
+   ]
+  },
+  "vc2_9ed24cba4496f9792689c22c71f930afafe0cbc7522059f7401f7eabff0397a3": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#9"
+   ]
+  },
+  "vc2_a03fbc9fcb03b3f43b6a8bfc044d872bcd4de6702aa272fdc4673241bfa59c9b": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Location#4"
+   ]
+  },
+  "vc2_a50cf3eccca6bb2476c9298d0896f54be734af1978db05d4be73345490e8339e": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#8"
+   ]
+  },
+  "vc2_a823589c069d561bda21ffdabcdd86ce72661170930e242fd60417f8eb1a1520": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#11"
+   ]
+  },
+  "vc2_a85fa583a53002b3e7dd571ff0c382f99c9ba710da366c9759b2b02089993423": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Sample#3"
+   ]
+  },
+  "vc2_b10276fcce8e86e7d751b323e8c4113eab9ac1f4f0219bb222e98dc118f6d308": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#1/label"
+   ]
+  },
+  "vc2_b3a004c9876e95f4f62a97cda568800c656586529f0f7f917381353c27a5c752": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Location#5"
+   ]
+  },
+  "vc2_b7935c5280fe5d7aab86407f3bd7130f9ffb584d712ae808484a9616df092161": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#8"
+   ]
+  },
+  "vc2_b95f6132210282ba6a9c8a782194a263a7aae35cae95216cdc4169a269ef86bd": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Stack"
+   ]
+  },
+  "vc2_bb43cb4716239c279ea197b7797167e6fdadc15125398cc1af5ef50396b0bdfe": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Location#1/label"
+   ]
+  },
+  "vc2_bc41d4e10c340b68cdab3a6faaf42cbbd1afb6ae8b5d5b316e6137527cc40ee5": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Sample#5"
+   ]
+  },
+  "vc2_bdbd85cfe5cacf6f31c95e3f86f00c823a0c264f7a2794f353763eb872939e0f": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#5"
+   ]
+  },
+  "vc2_bf6ee7bb0c1af847fafb72987aa449c894232bca19ab936e5339fbd3cb89b54d": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#11"
+   ]
+  },
+  "vc2_c4dddc35ab76c309ef4c52cd915b0e957aff92b659dc50bfe43ea9f1f2fcbe39": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#12"
+   ]
+  },
+  "vc2_c58ff7da95fa797b0fde8422d77509ed04bec93b3a1a8b53d62ad0cd4da1851a": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Mapping#6"
+   ]
+  },
+  "vc2_c698d718a3e1e4eb7132f0d14d164d73b5f870b37f9634fad8fb0d1183a4ce3b": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Mapping#7"
+   ]
+  },
+  "vc2_c8c717e229d256e8420c7650486ccdb3ae03f374115cc678fb65bb43949172fa": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#6"
+   ]
+  },
+  "vc2_cca221c3ac5fa70ff703dd744b643b5e4b42a7ac8845be6de1f1867f9c0de109": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#6"
+   ]
+  },
+  "vc2_cd2e98dad0b70fa74deacf64c10ac094b8f8c56379ef6f1c495d820bc8ef223a": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Sample#6"
+   ]
+  },
+  "vc2_d36f150f571a5d925fd8fcef7300b23e2d2832605ad9c953bfa998e4806d7388": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Sample#5"
+   ]
+  },
+  "vc2_d40b805dffc99903a112d87934d13feb9c04fd9201adec7df78a2992c9a8d96a": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#8"
+   ]
+  },
+  "vc2_d4b87bc03ae63df476829c92ab5c680804ed9543b00bd4be6dcc19b6220a2211": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#7"
+   ]
+  },
+  "vc2_d572d1f185a813c41e83adbbf623c714353a3eb679fe0e9f471aaa846f2f1cbb": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#11"
+   ]
+  },
+  "vc2_d60e30c569a553514b209d30de7b1f12a425dd59873ab46f24d77f7ae50cb406": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Sample#2"
+   ]
+  },
+  "vc2_d64dfe6cd6bad31bab75d0b295f5e88636bc421d27a0ca05244742516f71c614": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#12"
+   ]
+  },
+  "vc2_d82f1a8776c435707e948961e9e0a62bae45ac2a38fcc14dec7d2f79378ad7db": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Sample#2"
+   ]
+  },
+  "vc2_da2faafab34ae00c8c178a1df55f34a0e5d74ab69777936f679e5e4f34711da8": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Location#4"
+   ]
+  },
+  "vc2_da5e3099603a2d7d910e6e5480e44a6c55429101be2cac37ed9ed929edda7217": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Sample#5"
+   ]
+  },
+  "vc2_daed742e15cef730968afb74f58a1ef45cb493a8157c1e70b869516fcef0c671": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#7"
+   ]
+  },
+  "vc2_db4a23913ecc05a9b32acece49029f80a5c0d08125844b5f7b7e48d3f6195087": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#3"
+   ]
+  },
+  "vc2_dc1e7f3dcad215660fe0f8ab2295e960f793a3051ffd353e1d0c7d96c2933312": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#11"
+   ]
+  },
+  "vc2_dd95eb6a4d8d0b7ea2ae238612073329562084ba2a26e39739edfb430276ab09": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#5"
+   ]
+  },
+  "vc2_de2e5053c88462d64f9fa964773f3eaed5e111b22d43be93b04813ffb9d6c1c0": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#5"
+   ]
+  },
+  "vc2_dfe1a135c4a7f16fedd60455d41c38de994fed66e1479dd3e27c9bfb30a237e6": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Sample#5"
+   ]
+  },
+  "vc2_e011a669e5c594bffb9f8faaf576007dc86ddfc099b700484193e91df1e68dfb": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#10"
+   ]
+  },
+  "vc2_e2b0a7feb51c2e77559b4e05d47b87adc144e8a8d121eabc216661b0d9d50ec1": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.ProfilesDictionary#7"
+   ]
+  },
+  "vc2_e42ca2a82217d3477290997f9e65d535fb914116dd6bf8468660250486d0cc3e": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Location#5"
+   ]
+  },
+  "vc2_e5d7eeac5fce474bb1d9dd8934126bf01d0990f14a10dff00c5ce238232b6222": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.ProfilesDictionary#7"
+   ]
+  },
+  "vc2_e8404918702df9cf3fbebd11e1f1834701c32862c5bad204606e98141b40981f": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.ProfilesDictionary#6/type"
+   ]
+  },
+  "vc2_ea25196df4124a86e19303a8b23df1952bc963871850fe155199a71275670eec": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Mapping#8"
+   ]
+  },
+  "vc2_eb7b0e1dbe9f3b953e1b63dae24057dfd74a03d06e082372e0a26db5861d4bab": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Sample#2"
+   ]
+  },
+  "vc2_ec74c05e95744f86d2fbbccfdbd806d559ec9c3a8161282ffdfa29bf5f2b80fd": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Location#4"
+   ]
+  },
+  "vc2_efa4b078075d7a4310eca9c07e6d21db96e7e2e3c835aea686e0330707e8c1e1": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Sample#3"
+   ]
+  },
+  "vc2_f20343f51534c2cd2e07304f661f91ab58417305c6b8131d4e90bf9c433a6067": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Location#4"
+   ]
+  },
+  "vc2_f3d5f01b98034bb12c5b170571c9e6438d784d8fd1260190fc5e842c1c21421f": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Sample#4/label"
+   ]
+  },
+  "vc2_f4c4fa9f5106e8cf745314364450cef986b95f487608c4aefc8aad356e0e97c9": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#3"
+   ]
+  },
+  "vc2_f5dc9c184a2384a6b7fe4bd67aa472bd05f2fcc05b819b8390e49619893faf33": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Sample#5"
+   ]
+  },
+  "vc2_fc29792b773953f62f39641580c3956f07d85892c3d0d8dd32c51dbd6ce4ccbc": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#7"
+   ]
+  },
+  "vc2_fd993206e4671c66ef7f3b793a3c2ac32491791b31ab04ed18b5e8cd602a1549": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#4"
+   ]
+  },
+  "vc2_ffbba8bae065b8195c2cf53218f0f173f81337ad7acf6512dd5336add8b55a2c": {
+   "covers": [
+    "opentelemetry.proto.profiles.v1development.Profile#6"
+   ]
+  }
+ }
+}

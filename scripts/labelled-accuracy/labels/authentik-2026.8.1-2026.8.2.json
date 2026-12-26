@@ -1,0 +1,361 @@
+{
+ "pair": "authentik-2026.8.1-2026.8.2",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "MicrosoftEntraProviderRequest@request/properties/client_secret/writeOnly",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "`writeOnly` was added to a request-only component. What a request may send is unchanged."
+  },
+  {
+   "coordinate": "MicrosoftEntraProvider@response/properties/client_secret",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "A stored secret is no longer returned. A client that read it back now finds nothing. This is a security fix, and it still changes what consumers get.",
+   "link": "https://github.com/goauthentik/authentik/compare/version/2026.8.1...version/2026.8.2"
+  },
+  {
+   "coordinate": "PatchedMicrosoftEntraProviderRequest@request/properties/client_secret/writeOnly",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "`writeOnly` was added to a request-only component. What a request may send is unchanged."
+  },
+  {
+   "coordinate": "SCIMProviderRequest@request/properties/token/writeOnly",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "`writeOnly` was added to a request-only component. What a request may send is unchanged."
+  },
+  {
+   "coordinate": "SCIMProvider@response/properties/token",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "A stored secret is no longer returned. A client that read it back now finds nothing. This is a security fix, and it still changes what consumers get.",
+   "link": "https://github.com/goauthentik/authentik/compare/version/2026.8.1...version/2026.8.2"
+  },
+  {
+   "coordinate": "PatchedSCIMProviderRequest@request/properties/token/writeOnly",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "`writeOnly` was added to a request-only component. What a request may send is unchanged."
+  },
+  {
+   "coordinate": "KerberosSourceRequest@request/properties/sync_ccache/writeOnly",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "`writeOnly` was added to a request-only component. What a request may send is unchanged."
+  },
+  {
+   "coordinate": "KerberosSourceRequest@request/properties/spnego_ccache/writeOnly",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "`writeOnly` was added to a request-only component. What a request may send is unchanged."
+  },
+  {
+   "coordinate": "KerberosSource@response/properties/sync_ccache",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "A stored secret is no longer returned. A client that read it back now finds nothing. This is a security fix, and it still changes what consumers get.",
+   "link": "https://github.com/goauthentik/authentik/compare/version/2026.8.1...version/2026.8.2"
+  },
+  {
+   "coordinate": "KerberosSource@response/properties/spnego_ccache",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "A stored secret is no longer returned. A client that read it back now finds nothing. This is a security fix, and it still changes what consumers get.",
+   "link": "https://github.com/goauthentik/authentik/compare/version/2026.8.1...version/2026.8.2"
+  },
+  {
+   "coordinate": "PatchedKerberosSourceRequest@request/properties/sync_ccache/writeOnly",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "`writeOnly` was added to a request-only component. What a request may send is unchanged."
+  },
+  {
+   "coordinate": "PatchedKerberosSourceRequest@request/properties/spnego_ccache/writeOnly",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "`writeOnly` was added to a request-only component. What a request may send is unchanged."
+  },
+  {
+   "coordinate": "AuthenticatorEmailStageRequest@request/properties/password/writeOnly",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "`writeOnly` was added to a request-only component. What a request may send is unchanged."
+  },
+  {
+   "coordinate": "AuthenticatorEmailStage@response/properties/password",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "A stored secret is no longer returned. A client that read it back now finds nothing. This is a security fix, and it still changes what consumers get.",
+   "link": "https://github.com/goauthentik/authentik/compare/version/2026.8.1...version/2026.8.2"
+  },
+  {
+   "coordinate": "PatchedAuthenticatorEmailStageRequest@request/properties/password/writeOnly",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "`writeOnly` was added to a request-only component. What a request may send is unchanged."
+  },
+  {
+   "coordinate": "AuthenticatorSMSStageRequest@request/properties/auth/writeOnly",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "`writeOnly` was added to a request-only component. What a request may send is unchanged."
+  },
+  {
+   "coordinate": "AuthenticatorSMSStageRequest@request/properties/auth_password/writeOnly",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "`writeOnly` was added to a request-only component. What a request may send is unchanged."
+  },
+  {
+   "coordinate": "AuthenticatorSMSStage@response/properties/auth",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "A stored secret is no longer returned. A client that read it back now finds nothing. This is a security fix, and it still changes what consumers get.",
+   "link": "https://github.com/goauthentik/authentik/compare/version/2026.8.1...version/2026.8.2"
+  },
+  {
+   "coordinate": "AuthenticatorSMSStage@response/properties/auth_password",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "A stored secret is no longer returned. A client that read it back now finds nothing. This is a security fix, and it still changes what consumers get.",
+   "link": "https://github.com/goauthentik/authentik/compare/version/2026.8.1...version/2026.8.2"
+  },
+  {
+   "coordinate": "PatchedAuthenticatorSMSStageRequest@request/properties/auth/writeOnly",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "`writeOnly` was added to a request-only component. What a request may send is unchanged."
+  },
+  {
+   "coordinate": "PatchedAuthenticatorSMSStageRequest@request/properties/auth_password/writeOnly",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "`writeOnly` was added to a request-only component. What a request may send is unchanged."
+  }
+ ],
+ "ids": {
+  "vc2_056a6f81def0eb345bf5e37aa23cb4ed705c524e49e864477b068d416f6187bd": {
+   "covers": [
+    "MicrosoftEntraProviderRequest@request/properties/client_secret/writeOnly"
+   ]
+  },
+  "vc2_06fb0648db2cc9162eed95562c19bbe08e918a0484ef531a443c71fb99d578a8": {
+   "covers": [
+    "KerberosSource@response/properties/spnego_ccache"
+   ]
+  },
+  "vc2_1191d318a35c9d9be595f432468e4834da3be0a300680625ff9d585489769cae": {
+   "covers": [
+    "KerberosSourceRequest@request/properties/spnego_ccache/writeOnly"
+   ]
+  },
+  "vc2_167b8739c87346cc81a8a7c4ce35e3ad1c4b4c9abc611e2d42717c32fa11bfda": {
+   "covers": [
+    "PatchedAuthenticatorSMSStageRequest@request/properties/auth/writeOnly"
+   ]
+  },
+  "vc2_1b43935b47d8061bbdc17326b199aebc0493eb9a5b7d82723260471ff279624d": {
+   "covers": [
+    "AuthenticatorEmailStageRequest@request/properties/password/writeOnly"
+   ]
+  },
+  "vc2_1fc0e4c94d82d1271e8cfe40cd44e73b62ce112c7d8bf0942e74fc00e6f78dce": {
+   "covers": [
+    "KerberosSource@response/properties/sync_ccache"
+   ]
+  },
+  "vc2_249a71cdc25bb29cfad872334f7aea5b7d8e7a4b3acc00737ce392eb1f80cb62": {
+   "covers": [
+    "AuthenticatorSMSStage@response/properties/auth"
+   ]
+  },
+  "vc2_259bacf17d2c7d41372574f2f99243e4ee171752685f728524c85806b5472d4a": {
+   "covers": [
+    "PatchedSCIMProviderRequest@request/properties/token/writeOnly"
+   ]
+  },
+  "vc2_2752142dde8dbff1be89eb8adc6a86c054a19907f753affabf4e80d000244df3": {
+   "covers": [
+    "PatchedMicrosoftEntraProviderRequest@request/properties/client_secret/writeOnly"
+   ]
+  },
+  "vc2_27ef246c2b0d0fd07d61e24cec291236c9f1ddff17e40b2f9d23a203657ee2e3": {
+   "covers": [
+    "PatchedAuthenticatorSMSStageRequest@request/properties/auth_password/writeOnly"
+   ]
+  },
+  "vc2_3a79826c0de4e35663e207e4f82c7305058f7116f31481c2d065899d9776680d": {
+   "covers": [
+    "SCIMProviderRequest@request/properties/token/writeOnly"
+   ]
+  },
+  "vc2_45f9648a29a06281a0e1d625a77c4f849b7a0ff6d5c9c4410a4063499c7557d1": {
+   "covers": [
+    "AuthenticatorSMSStageRequest@request/properties/auth_password/writeOnly"
+   ]
+  },
+  "vc2_468c46886714212dc3d6fea929c646793e4a2b05e45a236762445ca78d83fd1c": {
+   "covers": [
+    "MicrosoftEntraProvider@response/properties/client_secret"
+   ]
+  },
+  "vc2_47402c2bc268a42065623f28b263fa2236dbeff6712280664e13d0595d478614": {
+   "covers": [
+    "AuthenticatorEmailStage@response/properties/password"
+   ]
+  },
+  "vc2_4de199c11909d2d256bbed380e54038874485be80af57cbd238c2f3c9d4ccb7a": {
+   "covers": [
+    "SCIMProvider@response/properties/token"
+   ]
+  },
+  "vc2_51c4bb3264d2fa53e667ee0f5370736e176749da99cadcbc21bd843b3386bc9a": {
+   "covers": [
+    "PatchedKerberosSourceRequest@request/properties/sync_ccache/writeOnly"
+   ]
+  },
+  "vc2_52e0c54961362b66fe323250a5e22638c9af5a59426a0665fabb64b545aba463": {
+   "covers": [
+    "KerberosSourceRequest@request/properties/sync_ccache/writeOnly"
+   ]
+  },
+  "vc2_5448b9523c6db34df51c98617cfd54a5e63201a9657bad3c4f0c80ccbff7442b": {
+   "covers": [
+    "AuthenticatorSMSStageRequest@request/properties/auth_password/writeOnly"
+   ]
+  },
+  "vc2_55cae86a5217a92d5d065e2d31f77619f01d951eac605b3f0d60437482fbd94c": {
+   "covers": [
+    "PatchedMicrosoftEntraProviderRequest@request/properties/client_secret/writeOnly"
+   ]
+  },
+  "vc2_5b9e8cd7281b714df710d0bc235192e824344381439da1f6829891f75ac28058": {
+   "covers": [
+    "SCIMProvider@response/properties/token"
+   ]
+  },
+  "vc2_5c27f3dae7bcec4d7f413c5c08ace2480061050b292a70fd06831e5be63c3715": {
+   "covers": [
+    "AuthenticatorSMSStage@response/properties/auth"
+   ]
+  },
+  "vc2_6163241f5e2f5c059ea4a9e444f7eca3537ce35e1adaf646456253a828efb6e0": {
+   "covers": [
+    "KerberosSourceRequest@request/properties/spnego_ccache/writeOnly"
+   ]
+  },
+  "vc2_65144a6052d8e51e57c8c43c31cf774f63fd726ad9f446a0c9eabfd0ffc93332": {
+   "covers": [
+    "PatchedKerberosSourceRequest@request/properties/sync_ccache/writeOnly"
+   ]
+  },
+  "vc2_69495a23bacad9c4ef911ec2fe23890cd54337f5804dabf5d623ccad906ba37c": {
+   "covers": [
+    "PatchedAuthenticatorEmailStageRequest@request/properties/password/writeOnly"
+   ]
+  },
+  "vc2_721aeb5cac27465acb2fd681152b1bf97df9590a1ed6c43ef3792926686c0cd1": {
+   "covers": [
+    "KerberosSource@response/properties/spnego_ccache"
+   ]
+  },
+  "vc2_77bd520b38ef56754e774c36f1061441274881d3cd0bc1aa68609cfeb0c69fbd": {
+   "covers": [
+    "AuthenticatorSMSStageRequest@request/properties/auth/writeOnly"
+   ]
+  },
+  "vc2_7947b3e3622ec377a11e2671d347c994ca90d3d7f19dbe60adf06275dd18a336": {
+   "covers": [
+    "AuthenticatorEmailStageRequest@request/properties/password/writeOnly"
+   ]
+  },
+  "vc2_7b553fec93078c5608af25a3e679eddb0c84e0c863e56953dad50b0c64278a2b": {
+   "covers": [
+    "SCIMProviderRequest@request/properties/token/writeOnly"
+   ]
+  },
+  "vc2_833b2ea8ca1422b3d97f547588e34d5a399d5054b6badf308eb179ee8c0d5f64": {
+   "covers": [
+    "PatchedAuthenticatorSMSStageRequest@request/properties/auth_password/writeOnly"
+   ]
+  },
+  "vc2_877ded78492b4b9ee6e605da259b684d5cbaac6c8a042d401dc83e5a8d87d35f": {
+   "covers": [
+    "AuthenticatorSMSStage@response/properties/auth_password"
+   ]
+  },
+  "vc2_8d429f374a211f736ea026f361b0988a8738dfb9a70d558b21ae12b803522333": {
+   "covers": [
+    "KerberosSource@response/properties/sync_ccache"
+   ]
+  },
+  "vc2_9285c18e1e057104a0f966e10259a7f87a156a0673e338ff3ab4cda0cb4afb18": {
+   "covers": [
+    "AuthenticatorSMSStage@response/properties/auth"
+   ]
+  },
+  "vc2_97446f3de3074e12f31aeff43b82fd37eeb2e487046b5ad92d993d2874aa04d8": {
+   "covers": [
+    "AuthenticatorSMSStage@response/properties/auth_password"
+   ]
+  },
+  "vc2_a5d1431fabf4a5615be487c445d6666c6266ea00354a3ddb81767cc6ea5c288b": {
+   "covers": [
+    "MicrosoftEntraProvider@response/properties/client_secret"
+   ]
+  },
+  "vc2_a9de533c3668539555cc484804e5b2e6775167d928b5498f07050adb4f29340a": {
+   "covers": [
+    "KerberosSourceRequest@request/properties/sync_ccache/writeOnly"
+   ]
+  },
+  "vc2_af7b9f0cbbe37eeef2e527a989da433543e44c7490016c71d05c7f6b068acef7": {
+   "covers": [
+    "PatchedAuthenticatorEmailStageRequest@request/properties/password/writeOnly"
+   ]
+  },
+  "vc2_c2062ecaac6bdcae499dad701e812f156caf418de86cd4c696c569b70aa479f3": {
+   "covers": [
+    "AuthenticatorEmailStage@response/properties/password"
+   ]
+  },
+  "vc2_c206b637ea6e348803ab916e90a3b4f76cc3c4bd9063215eeb86881e3d457e5f": {
+   "covers": [
+    "PatchedKerberosSourceRequest@request/properties/spnego_ccache/writeOnly"
+   ]
+  },
+  "vc2_ce6dfda601fbf6be129eb7a31a862d221240692a9c79581ed661d0057f86bd25": {
+   "covers": [
+    "PatchedKerberosSourceRequest@request/properties/spnego_ccache/writeOnly"
+   ]
+  },
+  "vc2_d9af6290e6dbefa2d6f63deb981adc2e456c64644e9f837826d161deae668ddf": {
+   "covers": [
+    "PatchedSCIMProviderRequest@request/properties/token/writeOnly"
+   ]
+  },
+  "vc2_dcebd3d7f3262f7c255d7511ed04c44b9c21997febd068eb7b81af693f836b1d": {
+   "covers": [
+    "MicrosoftEntraProviderRequest@request/properties/client_secret/writeOnly"
+   ]
+  },
+  "vc2_f03ff5953d3cad328f22e8da5a8fe36a0bd07b2bd8bf31b1ee909cef83ba99f5": {
+   "covers": [
+    "AuthenticatorSMSStageRequest@request/properties/auth/writeOnly"
+   ]
+  },
+  "vc2_f84d3445232c9268599339de5a59435336ccca4b6d601f41ee96c56fbfa3cc58": {
+   "covers": [
+    "PatchedAuthenticatorSMSStageRequest@request/properties/auth/writeOnly"
+   ]
+  },
+  "vc2_fbafb94c2255cfe6396c47f578d574b9a2664710d3f259c5c49d9902204a60cf": {
+   "covers": [
+    "MicrosoftEntraProvider@response/properties/client_secret"
+   ]
+  }
+ }
+}

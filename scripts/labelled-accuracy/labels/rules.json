@@ -1,0 +1,106 @@
+{
+ "rules": {
+  "R1": {
+   "label": "non-breaking",
+   "text": "OpenAPI operation present only in the new document. No old consumer calls it."
+  },
+  "R2": {
+   "label": "non-breaking",
+   "text": "OpenAPI optional parameter or optional request property present only in the new document. An old request stays valid without it."
+  },
+  "R3": {
+   "label": "non-breaking",
+   "text": "OpenAPI response property present only in the new document, required or not. Consumers ignore fields they don't know."
+  },
+  "R4": {
+   "label": "non-breaking",
+   "text": "OpenAPI request enum value or union branch present only in the new document. Every old request value is still accepted."
+  },
+  "R5": {
+   "label": "needs-review",
+   "text": "OpenAPI response enum value or union branch present only in the new document. It breaks a consumer with a closed list and no other."
+  },
+  "R6": {
+   "label": "non-breaking",
+   "text": "OpenAPI error status (4xx, 5xx, default) documented only in the new document. RFC 9110 has clients treat an unknown code as x00."
+  },
+  "R7": {
+   "label": "non-breaking",
+   "text": "The same single value spelled `enum: [v]` before and `const: v` after, or a union of one member spelled as that member."
+  },
+  "R8": {
+   "label": "non-breaking",
+   "text": "OpenAPI response or request media type listed only in the new document, with the old ones kept."
+  },
+  "R9": {
+   "label": "non-breaking",
+   "text": "GraphQL type present only in the new schema."
+  },
+  "R10": {
+   "label": "non-breaking",
+   "text": "GraphQL field, optional argument, optional input field or input-only enum value present only in the new schema."
+  },
+  "R11": {
+   "label": "non-breaking",
+   "text": "Protobuf message, enum, field, enum value, method or service present only in the new files, with an unused number."
+  },
+  "R12": {
+   "label": "needs-review",
+   "text": "GraphQL enum value or union member that a client can read, present only in the new schema."
+  },
+  "R13": {
+   "label": "non-breaking",
+   "text": "Element newly marked deprecated. It still works."
+  },
+  "R14": {
+   "label": "needs-review",
+   "text": "`operationId` or tag changed on an operation whose method and path stay. Nothing changes on the wire, but generated names do."
+  },
+  "R15": {
+   "label": "needs-review",
+   "text": "Documented error status no longer listed. Neither document says whether the server stopped sending it."
+  },
+  "R16": {
+   "label": "breaking",
+   "text": "Memos operation of the old hand-written API v1 that 0.22.0 no longer serves. The release notes list the API v1 change as breaking."
+  },
+  "R17": {
+   "label": "needs-review",
+   "text": "`$ref` now names another component whose schema has the same shape. Nothing changes on the wire, but generated type names do."
+  },
+  "R18": {
+   "label": "breaking",
+   "text": "Saleor type, field, mutation or input that belongs to the removed digital content API."
+  }
+ },
+ "derived": {
+  "D1": {
+   "label": "non-breaking",
+   "text": "The record says a named OpenAPI type is new. No old consumer refers to it."
+  },
+  "D2": {
+   "label": "needs-review",
+   "text": "The record says a named OpenAPI type is gone. Each place that used it is labelled on its own. What is left is the name, which only generated code sees."
+  },
+  "D3": {
+   "label": "non-breaking",
+   "text": "The record says an OpenAPI tag is new."
+  },
+  "D4": {
+   "label": "needs-review",
+   "text": "The record says an OpenAPI tag is gone. Tags name classes in some generated clients and nothing on the wire."
+  },
+  "D5": {
+   "label": "needs-review",
+   "text": "The record says that the references of an OpenAPI type changed, and no labelled edit is inside that type."
+  },
+  "D6": {
+   "label": "non-breaking",
+   "text": "The record says that the text of a GraphQL deprecation reason changed."
+  },
+  "D7": {
+   "label": "non-breaking",
+   "text": "The record lists an element of a renamed protobuf package as new. The rename itself is labelled, and so is every element that really is new."
+  }
+ }
+}

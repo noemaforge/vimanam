@@ -1,0 +1,2934 @@
+{
+ "pair": "memos-0.21.0-0.22.0",
+ "labelled_by": "AI agent, no human review",
+ "outside_the_documents": [
+  {
+   "what": "The new list of memos, `GET /api/v1/memos`, returns 10 items unless the request sets `pageSize`. The old list, `GET /api/v1/memo`, returned all. The new document has the parameter and doesn't give the default. The old operation is labelled as removed.",
+   "label": "out-of-scope",
+   "link": "https://github.com/usememos/memos/blob/v0.22.0/server/router/api/v1/memo_service.go"
+  }
+ ],
+ "entries": [
+  {
+   "coordinate": "GET /api/v1/idp",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/idp",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v1/idp/{idpId}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DELETE /api/v1/idp/{idpId}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "PATCH /api/v1/idp/{idpId}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v1/memo",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/memo",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v1/memo/{memoId}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DELETE /api/v1/memo/{memoId}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "PATCH /api/v1/memo/{memoId}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/memo/{memoId}/organizer",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v1/memo/{memoId}/relation",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/memo/{memoId}/relation",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DELETE /api/v1/memo/{memoId}/relation/{relatedMemoId}/type/{relationType}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v1/memo/all",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v1/memo/stats",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v1/ping",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v1/resource",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/resource",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DELETE /api/v1/resource/{resourceId}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "PATCH /api/v1/resource/{resourceId}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/resource/blob",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v1/status",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v1/storage",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/storage",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DELETE /api/v1/storage/{storageId}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "PATCH /api/v1/storage/{storageId}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v1/system/setting",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/system/setting",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/system/vacuum",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v1/tag",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/tag",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/tag/delete",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v1/tag/suggestion",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v1/user",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/user",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v1/user/{id}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DELETE /api/v1/user/{id}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "PATCH /api/v1/user/{id}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v1/user/me",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v1/user/name/{username}",
+   "op": "removed",
+   "rule": "R16",
+   "label": "breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /o/get/GetImage",
+   "op": "removed",
+   "label": "non-breaking",
+   "reason": "0.21.0 never served this path. The document misspelled it: the route was `/o/get/image`, which the document doesn't name. Nobody who followed the document loses anything.",
+   "link": "https://github.com/usememos/memos/blob/58ae3217ffcb2a9404c41e684aabee31c93bd779/server/route/api/v1/http_getter.go",
+   "face_value": "breaking",
+   "tags": [
+    "spec-correction"
+   ]
+  },
+  {
+   "coordinate": "GET /api/v1/activities/{id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/status",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/identityProviders",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/identityProviders",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/inboxes",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/markdown/link:metadata",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/markdown/parse",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/markdown:restore",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/memos",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/memos",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/memos/stats",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/memos:export",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/memos:search",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DELETE /api/v1/reactions/{reactionId}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/resources",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/resources",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/resources:search",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/users",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/users",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/users:search",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/webhooks",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/webhooks",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v1/webhooks/{id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v1/webhooks/{id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v1/webhooks/{webhook.id}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/workspace/profile",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/workspace/{name}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v1/workspace/{setting.name}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v1/{identityProvider.name}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v1/{inbox.name}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v1/{memo.name}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/{name_1}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DELETE /api/v1/{name_1}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/{name_2}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v1/{name_2}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/{name_3}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v1/{name_3}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v1/{name_4}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/{name}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v1/{name}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/{name}/access_tokens",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/{name}/access_tokens",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v1/{name}/access_tokens/{accessToken}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/{name}/comments",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/{name}/comments",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /api/v1/{name}/reactions",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/{name}/reactions",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/{name}/relations",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v1/{name}/relations",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/{name}/resources",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v1/{name}/resources",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/{name}/setting",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/{name}:rebuild",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /api/v1/{parent}/tags",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /api/v1/{parent}/tags/{tag}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "PATCH /api/v1/{parent}/tags:rename",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v1/{resource.name}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v1/{setting.name}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "PATCH /api/v1/{user.name}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /file/{name}",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /file/{name}/avatar",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin#operationId",
+   "op": "changed",
+   "rule": "R14",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin#tags",
+   "op": "changed",
+   "rule": "R14",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin ?query:username",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin ?query:password",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin ?query:neverExpire",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin >body",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "The request body is gone. The credentials are now read from query parameters.",
+   "link": "https://github.com/usememos/memos/releases/tag/v0.22.0"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin <200/$ref",
+   "op": "retargeted",
+   "names": [
+    "store.User",
+    "v1User"
+   ],
+   "label": "needs-review",
+   "reason": "The response names another component. The differences in shape are recorded on that component."
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin <400",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin <401",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin <403",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin <500",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin <default",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking",
+   "checked": true,
+   "note": "The gateway's catch-all error. The handler that replaced the old one documents no single statuses."
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin/sso#operationId",
+   "op": "changed",
+   "rule": "R14",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin/sso#tags",
+   "op": "changed",
+   "rule": "R14",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin/sso ?query:idpId",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin/sso ?query:code",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin/sso ?query:redirectUri",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin/sso >body",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "The request body is gone. The credentials are now read from query parameters.",
+   "link": "https://github.com/usememos/memos/releases/tag/v0.22.0"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin/sso <200/$ref",
+   "op": "retargeted",
+   "names": [
+    "store.User",
+    "v1User"
+   ],
+   "label": "needs-review",
+   "reason": "The response names another component. The differences in shape are recorded on that component."
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin/sso <400",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin/sso <401",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin/sso <403",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin/sso <404",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin/sso <500",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signin/sso <default",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking",
+   "checked": true,
+   "note": "The gateway's catch-all error. The handler that replaced the old one documents no single statuses."
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signout#operationId",
+   "op": "changed",
+   "rule": "R14",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signout#tags",
+   "op": "changed",
+   "rule": "R14",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signout <200/type",
+   "op": "replaced",
+   "label": "breaking",
+   "reason": "The response was a boolean and is now an object.",
+   "link": "https://github.com/usememos/memos/blob/v0.21.0/server/route/api/v1/auth.go"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signout <default",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking",
+   "checked": true,
+   "note": "The gateway's catch-all error. The handler that replaced the old one documents no single statuses."
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signup#operationId",
+   "op": "changed",
+   "rule": "R14",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signup#tags",
+   "op": "changed",
+   "rule": "R14",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signup ?query:username",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signup ?query:password",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signup >body",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "The request body is gone. The credentials are now read from query parameters.",
+   "link": "https://github.com/usememos/memos/releases/tag/v0.22.0"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signup <200/$ref",
+   "op": "retargeted",
+   "names": [
+    "store.User",
+    "v1User"
+   ],
+   "label": "needs-review",
+   "reason": "The response names another component. The differences in shape are recorded on that component."
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signup <400",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signup <401",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signup <403",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signup <404",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signup <500",
+   "op": "removed",
+   "rule": "R15",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /api/v1/auth/signup <default",
+   "op": "added",
+   "rule": "R6",
+   "label": "non-breaking",
+   "checked": true,
+   "note": "The gateway's catch-all error. The handler that replaced the old one documents no single statuses."
+  },
+  {
+   "coordinate": "v1User@response/properties/avatarURL",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Response property removed.",
+   "link": "https://github.com/usememos/memos/releases/tag/v0.22.0"
+  },
+  {
+   "coordinate": "v1User@response/properties/createdTs",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Response property removed.",
+   "link": "https://github.com/usememos/memos/releases/tag/v0.22.0"
+  },
+  {
+   "coordinate": "v1User@response/properties/id/format",
+   "op": "added",
+   "label": "needs-review",
+   "reason": "`format: int32` added in a response. It changes generated types only."
+  },
+  {
+   "coordinate": "v1User@response/properties/passwordHash",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Response property removed.",
+   "link": "https://github.com/usememos/memos/releases/tag/v0.22.0"
+  },
+  {
+   "coordinate": "v1User@response/properties/role/$ref",
+   "op": "retargeted",
+   "names": [
+    "store.Role",
+    "UserRole"
+   ],
+   "label": "needs-review",
+   "reason": "The property names another component. The differences in values are recorded on that component."
+  },
+  {
+   "coordinate": "v1User@response/properties/rowStatus/$ref",
+   "op": "retargeted",
+   "names": [
+    "store.RowStatus",
+    "v1RowStatus"
+   ],
+   "label": "needs-review",
+   "reason": "The property names another component. The differences in values are recorded on that component."
+  },
+  {
+   "coordinate": "v1User@response/properties/updatedTs",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Response property removed.",
+   "link": "https://github.com/usememos/memos/releases/tag/v0.22.0"
+  },
+  {
+   "coordinate": "v1User@response/properties/name",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "v1User@response/properties/avatarUrl",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "v1User@response/properties/description",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "v1User@response/properties/password",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "v1User@response/properties/createTime",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "v1User@response/properties/updateTime",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "UserRole@response/enum/ROLE_UNSPECIFIED",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "UserRole@response/default",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "Default added in a response."
+  },
+  {
+   "coordinate": "v1RowStatus@response/enum/ACTIVE",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "v1RowStatus@response/enum/NORMAL",
+   "op": "removed",
+   "label": "non-breaking",
+   "reason": "The value is no longer sent. Its replacement `ACTIVE` has its own entry."
+  },
+  {
+   "coordinate": "v1RowStatus@response/enum/ROW_STATUS_UNSPECIFIED",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "v1RowStatus@response/default",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "Default added in a response."
+  }
+ ],
+ "ids": {
+  "vc2_0048bc7ca7983ea3e510005a5f16a848404fe94108cde6dedd8e5feea586d9cf": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_00e38bc8f7ae15b520d05eddaf7cba4633f82fc53e903ba3785b898c979037c0": {
+   "covers": [
+    "v1User@response/properties/createTime"
+   ]
+  },
+  "vc2_025c84b8d064b84a1f65edb96c779733c4a9a89af676e7b7c9af56df99f57e17": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_02d3d803e38c7c3fe5db6a006d13d10f3ac250fab1708ce2bc86affb8d63c85c": {
+   "covers": [
+    "POST /api/v1/memo/{memoId}/organizer"
+   ]
+  },
+  "vc2_04116d486f507c5f41b15e77230d8b10517c8323414aee3d4fcc87812a689140": {
+   "covers": [
+    "v1User@response/properties/name"
+   ]
+  },
+  "vc2_05bb8394861e06d9598a13169b2d7de01c16c97b022d9f40e8bbabb155cdbd6c": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_065d241bb9bb837ff3ca17e0f389ce872249156d72f574b7e9a6fde8172aa93c": {
+   "covers": [
+    "GET /api/v1/storage"
+   ]
+  },
+  "vc2_06c4e52a3795b42eb1af1a2c9a503c242ea0efc8dca15138059103d847f109b5": {
+   "covers": [
+    "GET /api/v1/memo/stats"
+   ]
+  },
+  "vc2_08753ccebab56072b7943db6bef5046f2ab6ba2b71a9bbc2132b205bbfef4d36": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D3"
+  },
+  "vc2_08aa7b4ae4a63c3f1ae36d7cc7886a7eec2a5ce8cd0884b9912d9db3ba3d124a": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_08cc504f4175c2280b7fadc24289f4cea785a345f30fe476f46c9030ba5d499a": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_0930c7d3e1f919bb49bbffa1183e442c6f0ee3f660e06c8f7b5e9d5443ccafdc": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_0a2fc3bb8f8529f67c9ae39dd6b11de41a1a11610313de67845f3488350cd6fa": {
+   "covers": [
+    "POST /api/v1/markdown/parse"
+   ]
+  },
+  "vc2_0ad08f2690912f7c6cba0d130f5fa0ec9aab4a0adba26d344a40af26f2c53132": {
+   "covers": [
+    "DELETE /api/v1/webhooks/{id}"
+   ]
+  },
+  "vc2_0aed0bdf1ecdf235f2c3ba406812455ee9a1d180c64552f734b1e0d06c47f9d3": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_0b911e1460b105b00b9375f979f9433ee5b698be6c4a51de07c863c53688fdca": {
+   "covers": [
+    "GET /api/v1/webhooks"
+   ]
+  },
+  "vc2_0c9929d9c8a564e191bb0bb424a25664418553e5512a61b32afa560b4e761d30": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D4"
+  },
+  "vc2_0d41fc7186db82b51e548858d68cd849b9f872b278dfbc15dee2172d101c032d": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_0e8e55070d9d7cc1dbcba6c336317df5862a6e9565547bcd9f2a1e101a9a0865": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_0f0ae47afb925bd598fb4413748e1470300fe1adc9d095c66989a1b2877524b7": {
+   "covers": [
+    "POST /api/v1/auth/signup <500"
+   ]
+  },
+  "vc2_125f621ab3bd608040461f125a0855cd8aacd72496dc6a0eac4461c95818251f": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_12ab020b9a50c89fb927c828e29ecd85354719530cbe4f470cc5d82ec149d683": {
+   "covers": [
+    "PATCH /api/v1/{parent}/tags:rename"
+   ]
+  },
+  "vc2_12f3007eece4229fc4b250eb3b2344d7e81570e3c2ed422ec9d88ba26e927d62": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_13cad90556d9fa256368973a9c28dee612cc0c869256d0536e09e5df9520c094": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_141297a669a48573c77fd1e7bf85e78de2593b756a7e2dffa4f3280d1d165c94": {
+   "covers": [
+    "GET /api/v1/{name_3}"
+   ]
+  },
+  "vc2_141606a87d808331e4bfccb04a235227db63303dc296e46f8b5da642904e9c1c": {
+   "covers": [
+    "POST /api/v1/resource/blob"
+   ]
+  },
+  "vc2_143c95b4f069759772c116b149469cdf0bd8b883133e95329b1395588db0da1f": {
+   "covers": [
+    "POST /api/v1/memos"
+   ]
+  },
+  "vc2_14e38218d30e8de11d91fdfe6ba9b4e4d9aa2ffd9677e34e95013a20c6130300": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_159469d4ded2322a3f8d7aacba0df6b78b3be70f9aa660505f8bfeae4dcff04a": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_15c45e65522d94f859fe3e78838854c3cdca97e35e552d92568b97fd53bed8cc": {
+   "covers": [
+    "GET /api/v1/{name_2}"
+   ]
+  },
+  "vc2_16132de37ef2951df0bc4f88c10141a21fa0857299528edba2b691765891ba4a": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D4"
+  },
+  "vc2_162c03005aaf1f3e145f0a98b6e122d24a4a4edc6d7fe6a0a1b37b10c79158a6": {
+   "covers": [
+    "GET /api/v1/user"
+   ]
+  },
+  "vc2_183610db07281d4363b66fa1a63fa9c7c46a8f35ff0acc7644d2a36e84577a16": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_18a16eda18743adb0f3e2564606338bf6fe003c5b30675f72554f7b429b3ee4c": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_18c2b98f1f006c841ffdb1d1b83d5f68ed1f61bd1d3512ba074d19d4f1159827": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_191609c4c11db182fdc21a7cb03bf2dd1c92cfec6b85d3af1164cd454274546f": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_196a8b504683f1e8dd610370eb635afef826a2990ca96cb829aad4ea6dc109e0": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_199d73e2b0ec439fd4952a5ed6f9ce0f0dfcaf8eac51f45f6258783bf836f83d": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_1acc3218dc0a7485b618ea3b4e8c7fcd015066f6c402a61a26df290a1dfdce04": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_1b2aa13d4b8254518d4352f3c2d9f9feb3063cc3c1441563401b21f71f44d5d9": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_1be2d959f6cfdca684d49baab1d852c9e1c8505fe95a632f6d09417625a3ff49": {
+   "covers": [
+    "GET /api/v1/{parent}/tags"
+   ]
+  },
+  "vc2_1d810f3804b589452e1a82a03fac3dc522da804a8ea5fa281943436d91ed0cd4": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_1db4d9a9f7b558f317e63427bd67835ef4cea9eb020287ba055f93d787d5420c": {
+   "covers": [
+    "POST /api/v1/{name}/reactions"
+   ]
+  },
+  "vc2_1f5f74c004e782a69110705d34c38f1cb949f6cde0dbb04f3e9bb7e7ebd81eba": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_1ff10ca1a359cfe5579887f53c7dadd60b7b8c2b08a685aa69d897406dbe3b7a": {
+   "covers": [
+    "GET /api/v1/memos:search"
+   ]
+  },
+  "vc2_20e50662b980297e76b747ebb7032b928e8c0ed91ad73c5c7abffd2f25ace3c2": {
+   "covers": [
+    "POST /api/v1/auth/signin <default"
+   ]
+  },
+  "vc2_2179580d3496689a76f8be12e8eea68c19f3f545791bbda61b792fa73f92c3cb": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_21ebbae9f10749e0e31297f74a4a531b296e40cc76a9dae10eaf06d0262bbbe8": {
+   "covers": [
+    "DELETE /api/v1/memo/{memoId}"
+   ]
+  },
+  "vc2_226c7df431604799aadc450b0940548d3ceab6270b9faa3d72c615ccf3b9db05": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_2281018b5ee91c476fe3ed20700d1400b0f604838f1ac49576b30047c83a529d": {
+   "covers": [
+    "PATCH /api/v1/resource/{resourceId}"
+   ]
+  },
+  "vc2_23ecec71ea922c8ceb041e538bfbbd400e4d2972cefbd3059bfcbaab7edc9e67": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_244c12b92882ef9266fe4180067610029896b18a8142402464c8333ee544ff93": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D3"
+  },
+  "vc2_24549cabe986aa3f58a8749ec69e78b0ff070a426031c704eb806a3d1011ef95": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_25aec716dffbb03cba7cd1a934d03c0b42f9ea467eed426a2708cb07e07df011": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_26a9075dcccf3080a711f7c0b993291146bd9967e03692fb791382abd18d75b9": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_27788275032b7cf7a4fa9afc01524d8dee83fbfacf6ea48722e6b97360dace03": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D4"
+  },
+  "vc2_28103b09bcbf154f1d1487649df4257bb142338090cfe2c1f1cbb703efa73548": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_28c9edda628db5a4d578e96f05fcde12cd3c516a9313799b79426a047826c729": {
+   "covers": [
+    "POST /api/v1/auth/signup ?query:password"
+   ]
+  },
+  "vc2_28d5f37d01d48fd2d7cae39b50b368c2aa4346393d2b7396a12f6d64c8067111": {
+   "covers": [
+    "POST /api/v1/auth/signin#operationId"
+   ]
+  },
+  "vc2_2967604d1dddb5a95b8b822e5c5c1a4df1a3f1547907e1f002e1a93b935d91ec": {
+   "covers": [
+    "POST /api/v1/memo/{memoId}/relation"
+   ]
+  },
+  "vc2_29f0ac7a9fb9d6e3420e2bd64e636da73475b6e4ef2994c0b1f65c440dc3aaac": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D4"
+  },
+  "vc2_2a1b27f4835dd20b1ec05c0a5f95a953f4d4e09037772366a72586b3276dab36": {
+   "covers": [
+    "GET /api/v1/{name}/comments"
+   ]
+  },
+  "vc2_2a9ab6dba13dcb042cd98d6a24126bdf2551246ad7bc7f6764eb15dcb4b0987d": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_2ab3df922bd53fb8f0f277855855c7e63c5fd60ff3692a885a4793641017386f": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_2b265bb38ee2b0b590ce17202136d9209e70524521809e3cc06e814e5393f195": {
+   "covers": [
+    "v1User@response/properties/rowStatus/$ref"
+   ]
+  },
+  "vc2_2b7784ee33fa3b104f2ad8b4de6968c15e2a004fb8042e3a6b026d9c2c7ac5e5": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_2b9554887bc5a4094c3597591e0b8a7ed23be496aa670fe64be7b432bd184241": {
+   "covers": [
+    "v1User@response/properties/passwordHash"
+   ]
+  },
+  "vc2_2c4780828aeece2c63e55fd3a1e67c7e6cda964c9427c4c4497619ec5b7edfbd": {
+   "covers": [
+    "DELETE /api/v1/user/{id}"
+   ]
+  },
+  "vc2_2d3726e2856b51c8d332aaf09ae4e48a22072af8f71aa4471ec8883aa58cf9ae": {
+   "covers": [
+    "POST /api/v1/auth/signin/sso >body"
+   ]
+  },
+  "vc2_2dc12bc428ff2c51cf524b735a1c4e813df3b2c598dd03472ccd8daefec18a19": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_2e45a699064fc5648fc4a084293f18aba78f6cd6e2adea45d6cdd15a239cb2d5": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_2e5c8ed64c7f3ed1bda1b3c51e86918312bc20c62abe918b4b7f04c08307412f": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_2ea8a3c2a204a2d2180431a6e42a21e89eb7d2598ab48556dc8558e0eae38378": {
+   "covers": [
+    "POST /api/v1/auth/signout <default"
+   ]
+  },
+  "vc2_2f6f52aea964a8daaa9a36f6900b511fba36c8861140df89d473d1c38db6a7ad": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_30d4a6c5ee598d43274751d742e0d4841a1576f6fef245aed6fe977a608346e9": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_31d390913f5b1c7ca510cb643ac01732c7d24ec6e80c0a86ee5549b7227783f8": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_3305988cbc0b97d92d77ef97f8f6430d762a4249ae5e4b96cf454bd90cab910f": {
+   "covers": [
+    "POST /api/v1/auth/signin/sso <400"
+   ]
+  },
+  "vc2_341a1e1044b99d27c98069ad33f1d31baa9bee19b2c373c1fe712d02d9244f9c": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_34c0c5c1fb5bde83a25122a10164ae209b03cbc8da7b0bd0547d71a7e8fb11df": {
+   "covers": [
+    "POST /api/v1/auth/signup <401"
+   ]
+  },
+  "vc2_35f7db3d7ea55155d0025abc273e28187ca506d29bd017955b516f9fc252ec86": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_36b2eb695f59cdef34af30ed764612ad29d88f49e4c0638acccf44f06d05cf8d": {
+   "covers": [
+    "PATCH /api/v1/{inbox.name}"
+   ]
+  },
+  "vc2_39bdf329570bec0494546b465bc9f64d2a8d784912e445ca06145165305976d3": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_39faffdec9e26be8cb73d8f87663c21c0e62aacd552d111131c122ce79764bdf": {
+   "covers": [
+    "GET /api/v1/{name}/resources"
+   ]
+  },
+  "vc2_3a87c7d05454bc8ccbd678e5e830956e4406a889d3c91e35cc110001a1ec20f5": {
+   "covers": [
+    "PATCH /api/v1/{user.name}"
+   ]
+  },
+  "vc2_3b29245d67be2ef5b677e7c483f515c01997c2000060d553f01645f9b9dfed75": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_3b8bd54583004e007fba52108989c1120a6c3fc96fc467e5d1332b359bc8be11": {
+   "covers": [
+    "GET /api/v1/ping"
+   ]
+  },
+  "vc2_3c7b8c0b2ebb44cd3ffcd64dfbab81cffe133e89142beb786f2d628a0bb9bf86": {
+   "covers": [
+    "DELETE /api/v1/{name_4}"
+   ]
+  },
+  "vc2_3c9393415495e99bfca0eae9b424879fe80d7af6a41010ed87e4cb298585cf7d": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_3cf520733b76b0cccc80bd02ebdc4a406ad50fb7866a7e3516c5cf3f15a838af": {
+   "covers": [
+    "v1User@response/properties/description"
+   ]
+  },
+  "vc2_400a0279b1062bfd33277f1cd469f10889fb02be871b4178337afc75a7a9299e": {
+   "covers": [
+    "UserRole@response/enum/ROLE_UNSPECIFIED"
+   ]
+  },
+  "vc2_405f1f8db6b6e038ebb2dfc9f1fac5b535fd9bb6d1197741f6b4b4552aaccee0": {
+   "covers": [
+    "PATCH /api/v1/{identityProvider.name}"
+   ]
+  },
+  "vc2_41bf86bc4c25674f0677d770da2022f5dc0327dcc29b9c8cfe2c308a9e725842": {
+   "covers": [
+    "GET /api/v1/status"
+   ]
+  },
+  "vc2_4227781a8c564b7f38d24a6a953ac857e81f6919669f7c61464b7d5a0a5f1909": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_42578a98d24cf267a0812330cba6d32c9c36cb046e488bd4bb12227a9ac0f48b": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_429922d37467c3126fa4469ec2ff7c6fafc47f85f87b825cec228fd21081751b": {
+   "covers": [
+    "GET /api/v1/identityProviders"
+   ]
+  },
+  "vc2_42d12144aab12426da6f4f2e331cb355f38943559309b4a5984d6dd3a55d21ae": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_4319006744efc6bedfedec932accf960da78c65c15ab117a78755f436f08edb6": {
+   "covers": [
+    "PATCH /api/v1/{setting.name}"
+   ]
+  },
+  "vc2_433fe855cd1a29e6a148a1611189dbd2a6c975b49f3160d9e03c6430ffcd9cdd": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_4475c6d1cfb0340ccee68ee111126e761cba36af82e7ae26ea0e30db2381ed55": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D4"
+  },
+  "vc2_4493598e7b2c2619136f992fd342478332511d56637d850b54255d1cfbd9e91c": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_44dc3f76f25c6cf9f654ef376b2cc4fa462b4e76446a6abff2859bb8f3f741c1": {
+   "covers": [
+    "GET /api/v1/{name}/access_tokens"
+   ]
+  },
+  "vc2_45f66f1819cb717ea35fc32bedeb9af9468c7a196f8cde9b26095397eae16be3": {
+   "covers": [
+    "POST /api/v1/idp"
+   ]
+  },
+  "vc2_46b645ec24b87a06995f8d7bf1dfcc50b72383c65dd4bd7b5b3dd9353e493608": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_4716df9dfd125ba1cc502c6a78e57ff423b114a02289dcb0d0c8b0a5f9ad9e54": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D4"
+  },
+  "vc2_489324ae1da43750663b68fdd4aed7169a20e2113dc16008bc147bb0f00b3491": {
+   "covers": [
+    "GET /api/v1/markdown/link:metadata"
+   ]
+  },
+  "vc2_48943c99b1670559c641b4a061e6d55e96709b274c765733bb4f8e8409b25c60": {
+   "covers": [
+    "PATCH /api/v1/memo/{memoId}"
+   ]
+  },
+  "vc2_489d7293366551456a8fe4fbfbdb55bea85ff63d8dd15d9135a8714b46f26abd": {
+   "covers": [
+    "DELETE /api/v1/resource/{resourceId}"
+   ]
+  },
+  "vc2_48fb4389990e1d16da863ce9a2625ee8cacd6d6ea7f6c1fe7f904faaa410d433": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_4944ff9cd421acacaf1adc39c7abd1a6375c4efe21cf3ea519304c57d7b70515": {
+   "covers": [
+    "POST /api/v1/{name}/access_tokens"
+   ]
+  },
+  "vc2_49f59079a77d542ac88d84b7679036cda850d2bfd32235028066b41ec16e5b8a": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_4a178ecb4ee61a800d7a54c24ab661cec97df86f782f6114241ed95f29661d21": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_4a3f63b8fc21d5de73a10ecaff307e2d7158cf51e0bb2957696e3b882aa21e19": {
+   "covers": [
+    "GET /api/v1/workspace/profile"
+   ]
+  },
+  "vc2_4a4547c367221eff499c85d8b5ddec410fd536a2afdfdbb6f69a65f09f096583": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_4a79c50670e6195c816dc63137733e8a06e267773d30db934da1da38aaeb031e": {
+   "covers": [
+    "v1User@response/properties/createdTs"
+   ]
+  },
+  "vc2_4c35ac128c4158ff61b98e729e44f74a76d18b03e2ce9dd2feb59b1cba76c3d3": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_4c9402858faed05e32c625fcc10d6f4f379ec6c0b01eea8c351b8a0df33ba76a": {
+   "covers": [
+    "GET /api/v1/{name}/relations"
+   ]
+  },
+  "vc2_4cabd7653e4fdc9a373cf6f10b2b154b045ea3ca5799599965c0d282e92d4820": {
+   "covers": [
+    "POST /api/v1/auth/signout <200/type"
+   ]
+  },
+  "vc2_4cbf44f131c523c3059d1533facf262e98a40f4ec0d6c6ba832aa374a80fa5f1": {
+   "covers": [
+    "POST /api/v1/system/vacuum"
+   ]
+  },
+  "vc2_4d5305cdadd7f0ea265fdb73f343700877506e79d6ada178658fd7b5e66b2844": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D4"
+  },
+  "vc2_4d70bb2de85f952db3b24f1573f0c9aa1b84e1988957afbd191baf010ff32b5d": {
+   "covers": [
+    "v1User@response/properties/avatarUrl"
+   ]
+  },
+  "vc2_4efa6efcd1c0ab55d071d9062ad70481f34a17e3bc79fc8dd32b0c54833210aa": {
+   "covers": [
+    "GET /api/v1/user/me"
+   ]
+  },
+  "vc2_4f68bc99094aabdbe0525b7cb23527d0ef6f0acfeeb50e98b45f0f12c2e08a14": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D3"
+  },
+  "vc2_5037ff09b4a04c2a8286f9d9cfaef0fd62368702957a0da542ca2b1c2365e5a9": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_506bcadf90feb582b250b44bbf808b221e8259257b91f2bfc17d235ca8814d0a": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_51864f4b4d18b91fbee57cda040de65fb53005318abb6be09752cce26a89efd5": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_5281aa88128efe924f3d65432564474a38aae8a0803013aab02733d51d3cd450": {
+   "covers": [
+    "GET /api/v1/users"
+   ]
+  },
+  "vc2_5496405920cf9866cb6502b3a8086ddf61d4e2d506f4b268790da773170655cd": {
+   "covers": [
+    "PATCH /api/v1/idp/{idpId}"
+   ]
+  },
+  "vc2_55d6537585efd3283b8c1f313cfe92fac2193a34d3a1a2ff6022d0f9af97dcf8": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_565659d6011969356c7abef0c552376b4fc6208486a0a98b0be7497169e35ad5": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_574e8ce7f4243d55732a33bef1e1a1b74132955f82bf76164088a1cea45b3f33": {
+   "covers": [
+    "POST /api/v1/auth/signin <400"
+   ]
+  },
+  "vc2_579c8851abcd9b577fef8201e5ee4914d799d280db468820dc41bf40ebaa1265": {
+   "covers": [
+    "PATCH /api/v1/{name}/relations"
+   ]
+  },
+  "vc2_5833355c1be14f8fe6bb71ef08f8bbaf05a072670144648c4b361f0e6d337f16": {
+   "covers": [
+    "POST /api/v1/auth/signin/sso#tags"
+   ]
+  },
+  "vc2_585b1634946dab61958273b5eda1fc3c33eeb006f83b4371be725c23a26e6539": {
+   "covers": [
+    "v1User@response/properties/password"
+   ]
+  },
+  "vc2_599b75df320c2be1903529ddc008231e6ccbacd21f9ee9dd8a56fa8fe0bbe319": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_5b0604b1f722b180ad6d45da0eb9c9a441f5056b353c829625180212e0c1a13c": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_5c5c2c5425a9bdc77d86b339ee46a14a806c62c844ff60c7d20f51b2f8df73c9": {
+   "covers": [
+    "POST /api/v1/markdown:restore"
+   ]
+  },
+  "vc2_5c73c434983bf0ef6253d284f329ee1c2b3a67d88e5bdb0d6f307f2ef6aced76": {
+   "covers": [
+    "GET /api/v1/resources:search"
+   ]
+  },
+  "vc2_5d3cebadbc3882c332f87ff9c5f280572210a8be6687a6b798bf837907c87f4e": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_5d5942ae26c4dc686d05b55aab06d10f938464529a213603c3f50e8f42273dfb": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_5e307e810072c7eb407f39581f024e14898d166a3bb7289908621c3d7485dc40": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_5ebad66ca6ef44347360a231605440f280ae173e6a808ca97a261d4e10812a70": {
+   "covers": [
+    "POST /api/v1/auth/signin/sso <403"
+   ]
+  },
+  "vc2_5f467d6b38eaf992a4d7202523ef40c1eb730dd0aacea9541d2499f61e8f253c": {
+   "covers": [
+    "DELETE /api/v1/{name}"
+   ]
+  },
+  "vc2_5f90e26f79865543d40a0fcd0c8134332a893a6d0d80e11f06b115f6d879bc3a": {
+   "covers": [
+    "GET /api/v1/activities/{id}"
+   ]
+  },
+  "vc2_5fdea0ccb0866a6d057dac69aa1af1c8f53aaebf3e7e771dd67e36bd86ca9dc8": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_6004b8e65177ce8a2b1a11c020a3aacdd598a6aedc5cb496a95f3f9259064441": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_6087a2253d1e6663bdfa66c8e1146256728bd3a06f84038dfdd2c75456d616cd": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_616238e78f451757c49456ca5fe05c513cbf4baac340c19ef0f2dc4cd8c7e06c": {
+   "covers": [
+    "POST /api/v1/auth/signup <404"
+   ]
+  },
+  "vc2_61a966a0c599a3c829d61c787beb12d0d91035eaee40cb687ad2a8ba04fb7b66": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D3"
+  },
+  "vc2_61e037cfa7fa9cbaca9429c086e66ee9035cd84e71aca27434392b5cb7583aa2": {
+   "covers": [
+    "UserRole@response/default"
+   ]
+  },
+  "vc2_640bf900979c425d887cb6b8e4e5c1b2b704ea7c64fd7872dd821ba65e09fd62": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_64eca16a8cd26b5291fcbfb83f84cf9212324042cc94da8112cc9672b234f75c": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_650503ae7aea164052ab57e10e61bde65326e81897629046511d67248f71cc66": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_66b47f05ae84d9ec23633040c64863935a30d196f1d87b9815efa7ad70803b1d": {
+   "covers": [
+    "POST /api/v1/auth/signin/sso#operationId"
+   ]
+  },
+  "vc2_6707b62f7000087103d13b50790d9a55646c32e12c90a4a79474f7d04abe8f79": {
+   "covers": [
+    "POST /api/v1/auth/signin/sso ?query:code"
+   ]
+  },
+  "vc2_67ea5590e470c63806bc84e1d5c683109f40d4685b362f2f0b83fdeef093ed1b": {
+   "covers": [
+    "GET /api/v1/{name}"
+   ]
+  },
+  "vc2_689ac4416e68ce2477ac7c232952f8e946457fe483f758088b3782c212e1d80e": {
+   "covers": [
+    "POST /api/v1/users"
+   ]
+  },
+  "vc2_6a2c51fc7e5f871627f00089970f6bbd7c84ecf9c1057f804fd7876b560f4ef4": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_6b393da355da1070f2719e8dc7c0fd25f5897e1e786237e34ef74b4769f733a5": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_6c116a63bb3d854cd3e79fc2f7c204dea9562651df71f54a48958ea8deb543b3": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_6cce126d6026fac8daddf36120eab605a2de62897d2b9d65b0e5bc1721b40e5f": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_6d65e1a49fbe292b28ff517cd129df1a51887d7b37c3f702f2e4ea037595da23": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_6dbb656b44c458bee6ff4c28910cf4f8fdbfd5fe2c3d941e4f662bbd524f889e": {
+   "covers": [
+    "POST /api/v1/{name}:rebuild"
+   ]
+  },
+  "vc2_6e5ca5953fe0aa37ad5f52369cb68a182ca01ce82c6b259b584a4e5e50f310b1": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_6e7caa176a746a166d9ff061e082faa6caaefe8f5134a9c3824a73ce3661ff14": {
+   "covers": [
+    "v1User@response/properties/rowStatus/$ref"
+   ]
+  },
+  "vc2_7092d3163710b9ff7b7d4101465270d2a9df9221a34c99eb4d49914969fa9a1f": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_71fbb92919b72eb7819656f7bcdceb6969ef6de061fbbe2ec63824065abf2014": {
+   "covers": [
+    "POST /api/v1/resource"
+   ]
+  },
+  "vc2_7243751e23b3586c36f97b264243f5067d7095087efab218402b5738e861a202": {
+   "covers": [
+    "DELETE /api/v1/{name}/access_tokens/{accessToken}"
+   ]
+  },
+  "vc2_7471b466417488a6ee4e590dfe64b0338b6ff75c11cc8cf6e71732fa4ea7d3de": {
+   "covers": [
+    "GET /api/v1/memo"
+   ]
+  },
+  "vc2_759e8f7dc17b9e598b71ccfa616db23a8a20d725cdb75f4bf7786f314c996ed8": {
+   "covers": [
+    "DELETE /api/v1/{name_2}"
+   ]
+  },
+  "vc2_75a0b0e77a938156cd023bef784f997a41cc76ba2e77b79596c597d6546c8d91": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_75d0ccc584effa24440ad5df26aa992a8635705d6be09b8dec9db100be9d6aab": {
+   "covers": [
+    "POST /api/v1/auth/signin <200/$ref",
+    "POST /api/v1/auth/signin/sso <200/$ref",
+    "POST /api/v1/auth/signup <200/$ref"
+   ]
+  },
+  "vc2_76526cef728905160f94b19992f260b1ded8bba9da93522b03510070df2aa55d": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_76ff8bd3fd9dd8734a96cce532c65b7c2607f3864a8376163b9b92b385a72e6c": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_77fa38434bb24c70e12740383ff2458413ed7d87ba5c114357545e27a2c6b194": {
+   "covers": [
+    "POST /api/v1/auth/signin <401"
+   ]
+  },
+  "vc2_781efe70d092dae90010f44d047a36df1a42d279ce4d2010971770bd882af51c": {
+   "covers": [
+    "POST /api/v1/auth/signin/sso <401"
+   ]
+  },
+  "vc2_78546f500fc04856c3662e58990d832b8152dc749db23724b3d313ea25cd9d68": {
+   "covers": [
+    "v1User@response/properties/rowStatus/$ref"
+   ]
+  },
+  "vc2_78aaff571311c03e349b1918dd34a617813c36514bf1b74c0419e33b3f302782": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_795c63677529d46d607dd00c9a688b720d18ab6036db038da56c1e96cc280339": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_79797a90bde20d408c95a1e32e461d44537d1cd6fff4fdb54ea423d7d8843ff2": {
+   "covers": [
+    "GET /api/v1/user/{id}"
+   ]
+  },
+  "vc2_7a274e285473e7f7c0f7ee6f2b146fc8add70f3176174875f2798b33e0797cae": {
+   "covers": [
+    "POST /api/v1/auth/signin#tags"
+   ]
+  },
+  "vc2_7a5305d52c05909deceef25b3e834cea395a31eb6bcb06f114e8685383feb569": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_7b2b987b32a71dc0761bdf4650a00119c22d6dc77fa2554be403da9712c041c8": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_7b9c28658de0a677bd7ebb1b270869703894c98e69907c660f3b2fd31455753a": {
+   "covers": [
+    "v1User@response/properties/role/$ref"
+   ]
+  },
+  "vc2_7bc5442777e72160f84208a636a2cc01d1c4726b4fc55963551c6aeab7d0a0d5": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_7c3dcc6dca6a3c2a5f861bc94702383c85d7339a1a6f62e634609c368dae3b36": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_7c6f32575c931d4269e81e0315b4232fffc5143affe762afe3462daf8e733037": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_7c7276610bfffd7b49f202c7efc82d07d70f9b3980d9cd95d7e3019bc626a3df": {
+   "covers": [
+    "POST /api/v1/auth/signup ?query:username"
+   ]
+  },
+  "vc2_7c909df886459f2470d67ac37f069019bbe9e02c8baf26d727d641bb6e4fd023": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_7df495cc71d2184becdab4d21514da3dc3460d1613e59f7e274dd894d95d280e": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_7e51da174a2dd3b6c4732706aad27927999ac1a8a889b8d30a4423d55c9f0ad3": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_7e8fbac7bad5cc19d9c626c4c7d5c990baa827390699244a65f49e5f8647c81a": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_7e9d73482bf55541eced577130728a14effc2e97f07ec903a3a71cb66b3c25f0": {
+   "covers": [
+    "GET /api/v1/system/setting"
+   ]
+  },
+  "vc2_7f0ceab0d6d678a17e7fca8e6702cecae9373d8cc82ae53237d1e302a4ae17d2": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_7fb4fba9071868fcf32f7497128ac97943c5e07d93ab12d716d37df7a741a973": {
+   "covers": [
+    "DELETE /api/v1/{name_1}"
+   ]
+  },
+  "vc2_7fdfd227e21cafdf2360e0c2e198e378e232f3c2b190078c6c97297e1838571d": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_7ffc1c1bb463282646ce479af895f15aac5dee4b958fc607aaca34f047de24a8": {
+   "covers": [
+    "POST /api/v1/user"
+   ]
+  },
+  "vc2_807e04c94c49e72008e7ad2b4c72260c747dc5fdb290829dda2d350ef43c3c91": {
+   "covers": [
+    "POST /api/v1/resources"
+   ]
+  },
+  "vc2_817eed2b27663757fc9f21370f1c6d803bb2cb544c5381f39bc73d910b879a27": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_837f94d61e01f2e625fe87bcf38301b3d40a3fcddf4eb54518c9bb6fe2a4a3b5": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_8380bf5b78533e6c1a9ccc98e3b604536282509b44326bf600ff1eb613b09371": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_8424061dc16eb57513ba5b194371dddcee04e5265ed382db4720c2d375b8ad9a": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_8427d1e551939854a9760f965001cb84713cf0c142d7e86b476fb39112138023": {
+   "covers": [
+    "GET /api/v1/workspace/{name}"
+   ]
+  },
+  "vc2_8482035fcacfd9f6be71247ba868659c20b622f57594778b55d9f42b25b1742a": {
+   "covers": [
+    "DELETE /api/v1/memo/{memoId}/relation/{relatedMemoId}/type/{relationType}"
+   ]
+  },
+  "vc2_861d6b2afbac874c8143f9993625b120b83e1102b37b44c7705d869b691d3247": {
+   "covers": [
+    "POST /api/v1/auth/status"
+   ]
+  },
+  "vc2_86d366927dee6c9f465e1ac849edaf986495f3ece3f5408016b0983dfc569f3e": {
+   "covers": [
+    "GET /api/v1/inboxes"
+   ]
+  },
+  "vc2_8832f12f6de9a292c88c13a16e41a74a10e9468dcba85126fe167000844037c1": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_884f85b44dc6c65e770d508173cf99b3c8e770227fca151f7113dae92d64b60c": {
+   "covers": [
+    "GET /api/v1/{name}/reactions"
+   ]
+  },
+  "vc2_887de06e0ddb45a69b0c841bcd6bb8fe75066959c491340cbcf8fa75bedb08e2": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_88e6bf5fd0f4586e0965edb6d5d6b230301ccca157b59e75f38095534d59dd3d": {
+   "covers": [
+    "POST /api/v1/system/setting"
+   ]
+  },
+  "vc2_89bc5138b490cd9601022b76e3656965aef1d080f5ec2046939cb6779a55ca06": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_89e0bc4856dd3451cd1911bd1b8d012959818b4974dc62fa16f3c66177ace2bd": {
+   "covers": [
+    "PATCH /api/v1/{resource.name}"
+   ]
+  },
+  "vc2_8add6e5eb553d870b06c9f2197ac778211e7f729746f048c9988ec88d23d5ca3": {
+   "covers": [
+    "POST /api/v1/tag"
+   ]
+  },
+  "vc2_8c0cab354100b15caac245d7663df8dfd75926dd33a0d74d0da6ab3d090ccd27": {
+   "covers": [
+    "v1User@response/properties/rowStatus/$ref"
+   ]
+  },
+  "vc2_8e6aa5fb1e92b104c01449b6ad993a69bc69e19dfd815b53fb2e7439780a602a": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_8eddaa7d3497382ecb73146c3352f63967e0a7fcf540dd4bf0901f6cb5711985": {
+   "covers": [
+    "GET /api/v1/user/name/{username}"
+   ]
+  },
+  "vc2_8f98cb9e2c5a41a680c3d74a5f6144c667e05fa0aa8ecb597117cd4eace6466a": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_8f9ac32e2f3a42b79741ad517981e921c6fede4aece1db34bcc6b45812b5ae14": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_90fea2536154130a596ad3c6c7dfaa24cf17c770ffe3c76f8fa69866c6dfddfe": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_918a7c6c82e66a5c749e6c8b9a0e97a42373ba4b91824e7a9981abb8949bbe63": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_91abc3d0041f7731a01360b7e84eae7442efc67e44a5720eb2f146a5307a7a29": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_9255383df154464bb7ac68b184cc7dbe533d1924c387502247889c554f7d6094": {
+   "covers": [
+    "POST /api/v1/identityProviders"
+   ]
+  },
+  "vc2_92a4584121c26a7cfd9137bce1eed5815b90525efdf445e26dedb1a79179733c": {
+   "covers": [
+    "GET /file/{name}/avatar"
+   ]
+  },
+  "vc2_95639a62c62cbc34ad0cb33a1cddb2939bc7f5304438e3407d5384b40a3cf5b6": {
+   "covers": [
+    "GET /api/v1/memos/stats"
+   ]
+  },
+  "vc2_961a4b619804bd69606e76cc30a526e74c7296c3150a1505e15b214b2118c779": {
+   "covers": [
+    "PATCH /api/v1/{memo.name}"
+   ]
+  },
+  "vc2_9754a6e1f62253b229d80bf0d783640d579df40a85c49eb1076c0ce238b6eb16": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D3"
+  },
+  "vc2_975b5e52c020884723c3ec3d0b9025020d41e225ad5bc7593aedffcc0124d0e1": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_977e69add9cf843daf16072d13d230739c2cf1e7121677049dd4d5c06e53a8b6": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_97a9ce0e6b85ed80adc12d372b03dec65350292debc2da9b6c0208e2500d8e2d": {
+   "covers": [
+    "GET /api/v1/memos"
+   ]
+  },
+  "vc2_97aebbd6e09a44486dc7d1566a2bcb0a10394e28e9ab0a812ec450096b80870f": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_9862974788a13d1428ec986ff36d06bef79ce91c760b3e7b17147a6dca503bcb": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_9862d1f360a8ea36ad03a04038a005b154347923ae83aadb8c6cf997112d4fdb": {
+   "covers": [
+    "POST /api/v1/memos:export"
+   ]
+  },
+  "vc2_9871220cd6eb7fb93e4d7c46f5c7352dc643bbc3bb32755610817c9021b3e136": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_98841e991c99829a5f8a0a64863e7ba1a695c9a6d65380764117263d951b714b": {
+   "covers": [
+    "DELETE /api/v1/idp/{idpId}"
+   ]
+  },
+  "vc2_9a1499d3265859fbd0a57cde75d09166860381b3b252e2115aa38e8aea809d0d": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_9aab8f9aee3961b63a33f2323ac8631e090a98768f9066446012c7366a353bd2": {
+   "covers": [
+    "GET /api/v1/idp"
+   ]
+  },
+  "vc2_9ba1291fa1ad271c647276944656ee832a33b6a3d6fa97d1f7b7da12f026871a": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_9e391628458c352102b46d33b0d81d1859ef865405f5be3d200688a99e46a379": {
+   "covers": [
+    "DELETE /api/v1/reactions/{reactionId}"
+   ]
+  },
+  "vc2_9e98ea90e1287b946fb31a15d63cd967ae61ab45afce3aa5e66f689496ad12df": {
+   "covers": [
+    "GET /api/v1/users:search"
+   ]
+  },
+  "vc2_9f471566a1e305aa0166113c885607a4dadb4c0627202d7a7ccc447b102c2b71": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_9fe03c0ebaf1c3e7ee1194d82a5bd339e3fb93397d7a1cc51f0c22073e6c349a": {
+   "covers": [
+    "GET /api/v1/tag"
+   ]
+  },
+  "vc2_a1fd83a7740853936a0be3f0b6f348d82173007898cf0e32c6c0441939f013ab": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_a26d460f6f336a4778a1ae0762a7d1f42014608e83079eb3267f12ace5cd0edd": {
+   "covers": [
+    "POST /api/v1/webhooks"
+   ]
+  },
+  "vc2_a28ef3912a550e2be3d53540d70063bcdb6e672dbe5da9f36063dcfccc11cd7a": {
+   "covers": [
+    "v1User@response/properties/id/format"
+   ]
+  },
+  "vc2_a3ecb4fb17edda516738c896f4da46d1ff05ad5bb3699be96c293cadc51908de": {
+   "covers": [
+    "PATCH /api/v1/workspace/{setting.name}"
+   ]
+  },
+  "vc2_a56cf6b78a9a497efa98f2a6e3aa8524a1dd07a7504e6f9fb92baa218ad4be7b": {
+   "covers": [
+    "POST /api/v1/auth/signin/sso ?query:idpId"
+   ]
+  },
+  "vc2_a56d717ba9814799a01eb4e53e658d4421f48b3c19a0d37933a62d8f76071a6c": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_a75caf3958756653a31631e05aa079ff9181e73d9f805339ac0e8c518f20a7cd": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_a7d7831fdce0a79532bb637a03e166d637a335c6b53ff03792ce24ac644277c0": {
+   "covers": [
+    "PATCH /api/v1/storage/{storageId}"
+   ]
+  },
+  "vc2_a86ef062487cd414d1d0326fc66d293a8307d6d75852c65e7e8501a4b1445716": {
+   "covers": [
+    "GET /file/{name}"
+   ]
+  },
+  "vc2_a89e45aa2ec87ad635d8188c4ecef2dca3021dc146f8340103d9301671295f3d": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_a8b9beb432131536fbca1eba47e9a245b8cc7d1d4324c606795de440c2224fd6": {
+   "covers": [
+    "POST /api/v1/auth/signup >body"
+   ]
+  },
+  "vc2_aacfbe5bd3099f0643a286e533951e37abec9f3f760ad410305179151f2421b0": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_ab0150e89910f42e55e70f62171ea51673f24de9a9f80d077221fe34c380c19f": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_ab646bd850acaa0a5665743c5c47f1ffd0325d48f03c0e1e08ca58b1d97ac879": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_ab84b248222a21ceb9c20ef797f1a6f67635eead789677faa752dfe20a22ccb7": {
+   "covers": [
+    "POST /api/v1/auth/signout#operationId"
+   ]
+  },
+  "vc2_ac88e92098930bb5e3cecbb9b5aced35b978c4995f1f2ac00afdaff7bf1cd99b": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_aca1414659c398bb4a1c84882895187f4f7225ec58d714372e11ee92a5543e33": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D4"
+  },
+  "vc2_acf8f158acfbdf3bf6e867cf4b1627ec3c24c9093dc1ec61eb8f059c4bc5caba": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_ad24be567b5c6db13fda22e6f9f28becdd32daf52d62c5e9479f854dca6cff70": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_ae8d5d79366dfe3abe37472ffb3aec925403430dce4c7a1df250992dd88084bb": {
+   "covers": [
+    "GET /api/v1/memo/{memoId}"
+   ]
+  },
+  "vc2_aeefbeacecf0290fc4c46223dcf22c75c9d4f05aa5f0f3c97bfc3781d332d685": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_af364666cc3aebc123fcefe4097e3ea25d72c5e36407906b1dc12f549513a453": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_b01859a16a48c0558b3b687ddf8a03d20614249637aad48f9f350cefe33362f5": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_b03fa4c4d5fcf74a0b63a012267416f9041af158a70d8634043233d66c0b0ab6": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D3"
+  },
+  "vc2_b13386d6d0e1716c928b6c082b9403379786cdd376f05bb33875066541a1f293": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_b1eeda3fa9516e6e4a449d9dbf05019ca851f9a999f8c6de11436fcafd943ba8": {
+   "covers": [
+    "GET /api/v1/webhooks/{id}"
+   ]
+  },
+  "vc2_b3242235e18350e1c043dda24f934657ed0c3505aaa757e8b8ed4cf7297b2d93": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_b43299a28ca4d193e31b3492771e015cdf67a87aeb1c568deb37ae64e2a401a2": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D4"
+  },
+  "vc2_b6e9ff719422acf27b4e57fb41c849bf87eb8795a2a156a794c0d8f14a130a7e": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_b7b4e3880ddde10e50b37058aff031407ef3cc7bc0527eab3873bc122743f537": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_b9437f24e41cb65bb2cbfc06a51ab44e9b077f27e3a3147795ab1022037bc88d": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_bac00499cb9bedc794901fd84ba212f0a2f47ba9e89626ea4505a18052879a93": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_bd686c975503bae76dfc67679b0eeebdc5ddc515a7b286745b7f0bb94a5f7454": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D4"
+  },
+  "vc2_bd7165ccb1c5458dfe3c12bfec2bb769ff4a324357d57421b8d0b275df455be6": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_bdd2fb30ffc3d109ce5a42408f3d41e6c26ab270f6351fb462d3d35f8e03d4cd": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_be3be58ee6989a722707a1d278757a999d5d0a08783b35bf4c6a5061af826a3a": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_be5bb043fcc5a762d6e9ed3e81f5a4024173d183886b8628071ef1ab5a8a2671": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_bf1ff7afbf7e35a227e080fcd8a725328cd65e72188aba81f68cbddd9167b50f": {
+   "covers": [
+    "POST /api/v1/auth/signin ?query:password"
+   ]
+  },
+  "vc2_bf98025c424927d69da58ecf34b08e41e0d1cfbc1cadaf59051534c2a9bf03fd": {
+   "covers": [
+    "POST /api/v1/auth/signup#operationId"
+   ]
+  },
+  "vc2_bfff3a11847f67b4e4454211f1d31f0ecd2ffe8d33d1fee4017a86cb94380ea1": {
+   "covers": [
+    "POST /api/v1/storage"
+   ]
+  },
+  "vc2_c0248a2bbb8c2dd2cb9cc39dc17117a27ce68d513fb1a090cfce77dcefbf8167": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_c0c9d6cbefb562115a25730d83ac47582dd61d2aef6a7d132a2f6ff27c7d3720": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_c11c5e9b8a28cd3d613f75eef8eaa3937c41d904635cded312a26b28d9d54ac2": {
+   "covers": [
+    "PATCH /api/v1/{name}/resources"
+   ]
+  },
+  "vc2_c21406e6cdf7e09bf7566c6889c6d484bcf32ea0c1523d2785d4e528932c98fa": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_c30058da09ce9266952c7ecd2dbd369be2c68a57d125a57c9c7971448ee4c8ef": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_c73fd91eb6bb14634540b3d14e5043c4ee845ccc6f374353950ef48d88214286": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_c77799fc2820709d4990f73295b1a3b73d3af11df0366d288238fa0ce482abe0": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_c7d672a6fc36334615889305546da2a393bf7f2cf9f4bb87e63954f069c35c8b": {
+   "covers": [
+    "GET /api/v1/resources"
+   ]
+  },
+  "vc2_c823325813a6b9ba5ef6101b035840bb078c792c8b96934f6737e059968853a2": {
+   "covers": [
+    "GET /api/v1/memo/{memoId}/relation"
+   ]
+  },
+  "vc2_c82e3c07a7b5abd4dc86c8fec7b6a0c1c907a81470ee33a31e1f803ca4fbd402": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_c9143c5ef566c9b8573d8c05adefc3077f060012037e75e6c4415d80ad4882fc": {
+   "covers": [
+    "GET /api/v1/tag/suggestion"
+   ]
+  },
+  "vc2_c9add103c2566dc3ee1ec28c11dbe69f7061b35254d04927e41b33227dcfd32a": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_c9c943cde4887f10b1c7a5f7d6059c87d81606f04c02843e6aa69e64db804e49": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_ca02521e40e717e6c742deb8ffa958363fd8cef2c093ffca58908cb56d1c8b96": {
+   "covers": [
+    "DELETE /api/v1/{parent}/tags/{tag}"
+   ]
+  },
+  "vc2_ca5364849e73433e572b578284c3a2aedb5c899b0e7d8be42b54e14dfdf795b8": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_ca8e6329222438f562586d8b4e042aea117604c07e2de2811cd5a3f504dd72a5": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_cb0eb530ed66426db0df5b6ad78f9988f51add22934b933017a5ac3e055e1182": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D3"
+  },
+  "vc2_cb11b3be4e56c1b1bcf1d6df787f6e5936d69a137f325e63e751b2164f48452d": {
+   "covers": [
+    "POST /api/v1/auth/signin/sso <default"
+   ]
+  },
+  "vc2_cb5fd841ef4c082081a88f61791eab9a51e7eec473b8634d4acb711785968825": {
+   "covers": [
+    "GET /api/v1/{name}/setting"
+   ]
+  },
+  "vc2_cd74cda22953ba9f930c3290d5770be9bb92317c95bf3e0a2a4f80e394b7290c": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_cd9745522a42421c48fbf023bfbf0a68516da641d5e8384270571a30b0ca4c69": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_ce078530fd4f18998f8f2ef921b03e9e34aa9d3da4171eb98cf6595e285b728f": {
+   "covers": [
+    "POST /api/v1/auth/signin/sso <500"
+   ]
+  },
+  "vc2_cea6a54f75710789cb7c836aadab95fb7a7eb04416934e7f1d8d63e6a205147d": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_cee6832f187ceddd1d9c5a8cb443cae242979ef53cf5a6957f022218bc7c6568": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_cf23db70b517d8cde465fc1ea56152b2fb3cc5f63a6d2674caca21b25d8c2117": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D3"
+  },
+  "vc2_d04b1a582c0c72f81380e24a461f6eff9014936aed911b0e2a4f7dad769d455c": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_d0bdc3dd168c22b74e5d993e23d64e9d894d6794f40c4807c40bdd032bbe091c": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_d110fc7720461abbe9113373b922a74ccdb42c7b9452cb8c10f2dca2daf8dc2b": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_d1886cb7a0fe45feca6f1e82a77b4e2b1f773f245ccecdcc9c7273340c3632b0": {
+   "covers": [
+    "GET /o/get/GetImage"
+   ]
+  },
+  "vc2_d1e41c3c5f3a0caa8ab9cdaa53f14f397c521b88bebf8dee881bf045f0ac55f5": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_d2fd42febf17c63f7fc603ae95a843e4cd51bac66d008a8ad11c998ed404367d": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_d39c8d357ff55816b0ae595c8658836f8edb56d2944d6724a93c8cac5f77b61f": {
+   "covers": [
+    "POST /api/v1/auth/signout#tags"
+   ]
+  },
+  "vc2_d4baa3658c490b17eb5a6c92771ebeaf1ecd63c142679ca78d8def7dce56e38b": {
+   "covers": [
+    "v1User@response/properties/updateTime"
+   ]
+  },
+  "vc2_d537acbdb2476a884989b618027540061dcd948f5876019d8405d2a2e5334c51": {
+   "covers": [
+    "POST /api/v1/auth/signin/sso <404"
+   ]
+  },
+  "vc2_d60c37ae135615b66e7cde102c6c75ba421f082a4552f8cb2606c03ff01055f7": {
+   "covers": [
+    "PATCH /api/v1/user/{id}"
+   ]
+  },
+  "vc2_d899ffaef6d4564319c988387a9ec0790e67b0cae1b1f01f3f8643d0856a6cb5": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D3"
+  },
+  "vc2_d8ff534b871646ba2e635136187cf8308773e31666fcbb077e544a03e0d19f4c": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D3"
+  },
+  "vc2_d941bc2bcb21e72d4f79990308b7d37223da47033829bc312e7906fa001da39e": {
+   "covers": [
+    "POST /api/v1/auth/signup <default"
+   ]
+  },
+  "vc2_db404653cc81289db8cb697dd41dc2473c9d2272c0f1b80b6694f0256f64ef66": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_de5626cfdf817078b5796f940c5d3770ff0886a65f0a72c379952ac22c52dfaf": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_deac5f3ae87ebe594d0e8c07b1db675e497731aea10a4fbd1fce556d4086052e": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_df2e0dce2d028a75ca2b0982f6da26a9bd8d7f5da546547da736915bc857cd52": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_e01cf5f7c2daa1e4b2927d2f77c0cad6e3d61de36ec580898d04759d37d67154": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_e0517279b18a8a2222bcb96b8613d396f158fe4759816623e9561df954fd0ca5": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_e07474a9c1302af6b71ddf8c634b02189c576340dafba3cbfa631c15b5492f5f": {
+   "covers": [
+    "POST /api/v1/auth/signup#tags"
+   ]
+  },
+  "vc2_e0e874a2e672140f914a8540d1c052ce01607cffcff3d70563da022884d74e6b": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_e3322812120d7c7e67c5675a6c54bb08960d5ab0e1e40794f3c9d146311593eb": {
+   "covers": [
+    "POST /api/v1/auth/signin/sso ?query:redirectUri"
+   ]
+  },
+  "vc2_e37a6d84a9ef8fbaa361e2ba129029e035f793ccd39f6c43a48f31b8fcb1d7de": {
+   "covers": [
+    "v1User@response/properties/avatarURL"
+   ]
+  },
+  "vc2_e51d2a37b49875b6d6ce503f57fd81c373978d4e0be34016fb94664d9b021fb0": {
+   "covers": [
+    "POST /api/v1/auth/signin ?query:username"
+   ]
+  },
+  "vc2_e6c17989e63dd5a632cbf6056364acd9ff25e15b220f347b40b4c14edb1cac96": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_e750f058c390f42edb0455aeeda88430fee1653e3f93e420d759f538365475d3": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D4"
+  },
+  "vc2_e76988a3ab9385691cdd633e0445e0b9eca1a808b5c115bdee2b055cc839c7ac": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D3"
+  },
+  "vc2_e778c50c5e28f47d3b5aa815d6a41c509f9a80b122216fa65a0fa6e23a0eee73": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_e790594558a921bb7501ec7bf898dab017af86cd5d15ec0e95a59a0730f45f58": {
+   "covers": [
+    "POST /api/v1/auth/signup <400"
+   ]
+  },
+  "vc2_e9314e00354abc46b3f2a0585e43259efae3727c68f76ea798cc3b8b94e45d96": {
+   "covers": [
+    "POST /api/v1/auth/signin <403"
+   ]
+  },
+  "vc2_e9f304005f124078c10f0f0668dc8c1a4a78fcee7779546562b673ebfdfaefb2": {
+   "covers": [
+    "POST /api/v1/auth/signin <500"
+   ]
+  },
+  "vc2_ea20769e63b13e79196d8a4972bf0e7ecb7b7ef9e06b7b7be67bb5bbc46da2f1": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_ea47010b2ce919af1598c7bebe40eada571c6053241623e569d79bea17e843f9": {
+   "covers": [
+    "v1User@response/properties/updatedTs"
+   ]
+  },
+  "vc2_ed3b9af626dfa23b81979ecb43c101665e11125fb6d44879ca16268a5472d2a2": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_ed63181fdd367ef9467ab43accdff6a74627f7ac8ac8e3324b61f16b4703d84e": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_eeb378059498bce9ed0460e3db1d27e4ec527d00251711dc0f0abebba97d2bed": {
+   "covers": [
+    "PATCH /api/v1/webhooks/{webhook.id}"
+   ]
+  },
+  "vc2_ef103102e3f05a5929b7c8c608a9f2c5db2c03eed0c710f40b9dc1cf7be871ae": {
+   "covers": [
+    "POST /api/v1/{name}/comments"
+   ]
+  },
+  "vc2_ef4bf4ce97c41a2144a811c76a919a6a97d17f8ae1c050b886932b93599ddf40": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_f00d1833a545a8813ea216578e63a2373c6e473a677ad9a3691deab62909d08d": {
+   "covers": [
+    "POST /api/v1/auth/signup <403"
+   ]
+  },
+  "vc2_f0cd60dd37e9e2a26a81c0d4b9dcbc364334abdb2773f3bc6304fedfd4d6007b": {
+   "covers": [
+    "POST /api/v1/auth/signin >body"
+   ]
+  },
+  "vc2_f19f17cfa9069393f215d86a01506a9664dac16d973f53701ee1b8b015600e3b": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_f1a034ca3e5be291ad4edadbaab143b7d4c8b410b888234bc764458386328f96": {
+   "covers": [
+    "DELETE /api/v1/{name_3}"
+   ]
+  },
+  "vc2_f1d135faf974a8453b0dcdd115b6b042c993a2cdabd4963bac3bb637f7876ef3": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_f2486cdc06f822e8928b2da0250a0343b7c7c3b5707e02ca50c59c6e450b9116": {
+   "covers": [
+    "GET /api/v1/resource"
+   ]
+  },
+  "vc2_f275decd4de685f93b9637585b7a60b4b99bfbe88539851b997912f2465bab52": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_f29f51470c166acfa45d816bc9118d52d17b66085f7accc060510bb5b5155ee6": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_f3d2b41fd48aeb765b77d5cbbbb4fac6886d01e30efb0c7c8247d16c1348ef07": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_f3e58d16d8fe2bdb531bd5e938e6da5b93a90ab0ea85b30a78e96aea2862e549": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_f4252e990397b48c09dc04e02eef7d52ddf03d85717adfd90d5ca6d08c05fbce": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_f49c7ae4697c915b8442fc41b375059ee145715442379876bc289ddd81019cb1": {
+   "covers": [
+    "POST /api/v1/tag/delete"
+   ]
+  },
+  "vc2_f6f736f2d8a1e4127bf704e1d769b9e1b5b5e6c8cf43400aaec75465b9705c6d": {
+   "covers": [
+    "POST /api/v1/memo"
+   ]
+  },
+  "vc2_f7141291d72a4d48e266f3e1c51040eb4d27d101889f45bbaa6cf783ffb8207c": {
+   "covers": [
+    "POST /api/v1/auth/signin ?query:neverExpire"
+   ]
+  },
+  "vc2_f9e73d39ccb913ee9192ce873121cbfbb5ba31404c28b74d8a916036654054a8": {
+   "covers": [
+    "GET /api/v1/idp/{idpId}"
+   ]
+  },
+  "vc2_faa6150f2a642cff5e04a972ac47e417b0d3979882502bcca6c1bc161d39a724": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_fb7a53e192f92313c8a6d48b0fd96469760d10b53efa543b6d7a6e7459a1b4bb": {
+   "covers": [
+    "GET /api/v1/memo/all"
+   ]
+  },
+  "vc2_fcddec53a30b95c312590f9a11eede99df9200bffa16e2a6ce5b5744b40f1d51": {
+   "covers": [
+    "GET /api/v1/{name_1}"
+   ]
+  },
+  "vc2_fd51165230b7fe6fa6d01fb74ca138eaba431aac4225274cc98d9a880153b738": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_fe2d660b3780502c5dd6bd72a7e4ddc2b549674095fad2a02e142c67c6e88ed9": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_fec414a4ee62e9401bb043f1e2da89aed631a652cb8982b88e2f974782013965": {
+   "covers": [
+    "DELETE /api/v1/storage/{storageId}"
+   ]
+  },
+  "vc2_fee84d8d1791e64b9b53a11e8475dbfdb434b31e0d23b7b4184e6e9798779ff0": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D4"
+  },
+  "vc2_fef9e1d96a652591cbbb540c96d70ca747ef592bcb4b35bc854df3d2d2187264": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_ff3bb80c684e572783e442b2c1ef91470dfdd64ef0649a9464a12c972cc3a6ce": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  }
+ }
+}

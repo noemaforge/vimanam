@@ -1,0 +1,274 @@
+{
+ "pair": "moby-1.56-1.57",
+ "labelled_by": "AI agent, no human review",
+ "outside_the_documents": [
+  {
+   "what": "`die` events gained a `restarting` attribute. The document doesn't list event attributes.",
+   "label": "out-of-scope",
+   "link": "https://github.com/moby/moby/blob/api/v1.57.1/api/docs/CHANGELOG.md"
+  }
+ ],
+ "entries": [
+  {
+   "coordinate": "#basePath",
+   "op": "changed",
+   "label": "non-breaking",
+   "reason": "The base path carries the API version. The daemon goes on serving older versions under their own prefix.",
+   "face_value": "breaking",
+   "link": "https://github.com/moby/moby/blob/api/v1.57.1/api/docs/v1.56.yaml",
+   "tags": [
+    "spec-correction"
+   ]
+  },
+  {
+   "coordinate": "GET /containers/{id}/logs <200[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /containers/{id}/logs <404[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /containers/{id}/logs <500[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /containers/{id}/export <404[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /containers/{id}/export <500[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /containers/{id}/attach <400[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /containers/{id}/attach <404[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /containers/{id}/attach <500[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /containers/{id}/archive <400[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /containers/{id}/archive <404[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /containers/{id}/archive <500[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "HEAD /containers/{id}/archive <400[text/plain]",
+   "op": "removed",
+   "label": "non-breaking",
+   "reason": "A response to HEAD never has a body (RFC 9110 section 9.3.2), so its media type can't matter."
+  },
+  {
+   "coordinate": "HEAD /containers/{id}/archive <404[text/plain]",
+   "op": "removed",
+   "label": "non-breaking",
+   "reason": "A response to HEAD never has a body (RFC 9110 section 9.3.2), so its media type can't matter."
+  },
+  {
+   "coordinate": "HEAD /containers/{id}/archive <500[text/plain]",
+   "op": "removed",
+   "label": "non-breaking",
+   "reason": "A response to HEAD never has a body (RFC 9110 section 9.3.2), so its media type can't matter."
+  },
+  {
+   "coordinate": "POST /build ?header:Content-type",
+   "op": "removed",
+   "label": "non-breaking",
+   "reason": "The Content-Type header is now described by the media type of the request body. The daemon is unchanged.",
+   "face_value": "breaking",
+   "link": "https://github.com/moby/moby/blob/api/v1.57.1/api/docs/CHANGELOG.md",
+   "tags": [
+    "spec-correction"
+   ]
+  },
+  {
+   "coordinate": "POST /build >body[application/x-tar]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /_ping <200[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /_ping <500[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "HEAD /_ping <200[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "HEAD /_ping <500[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /events <200[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /events <400[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /events <500[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /images/{name}/get <200[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /images/{name}/get <500[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /images/get <200[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "GET /images/get <500[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /exec/{id}/start <404[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /exec/{id}/start <409[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /services/{id}/logs <200[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /services/{id}/logs <404[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /services/{id}/logs <500[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /services/{id}/logs <503[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /tasks/{id}/logs <200[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /tasks/{id}/logs <404[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /tasks/{id}/logs <500[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /tasks/{id}/logs <503[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /session <400[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /session <500[application/json]",
+   "op": "added",
+   "rule": "R8",
+   "label": "non-breaking"
+  }
+ ],
+ "ids": {
+  "vc2_87a18105ef1a9d2020a977c5f3da67a97f644cd61af5510a61922d01f518241b": {
+   "covers": [
+    "POST /build ?header:Content-type"
+   ]
+  }
+ }
+}

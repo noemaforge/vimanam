@@ -1,0 +1,1283 @@
+{
+ "pair": "stripe-a402765-0aaf9a6",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "GET /v1/fabric/service/integration_config",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Operation removed. It wasn't marked deprecated."
+  },
+  {
+   "coordinate": "POST /v1/fabric/service/subscribe",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Operation removed. It wasn't marked deprecated."
+  },
+  {
+   "coordinate": "POST /v1/terminal/refunds",
+   "op": "added",
+   "rule": "R1",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /v1/customers >body/properties/tax_id_data/items/properties/type/enum/lk_vat",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/customers/{customer}/subscriptions >body/properties/payment_settings/properties/payment_method_types/anyOf/0/items/enum/pay_by_bank",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/customers/{customer}/subscriptions/{subscription_exposed_id} >body/properties/payment_settings/properties/payment_method_types/anyOf/0/items/enum/pay_by_bank",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/customers/{customer}/tax_ids >body/properties/type/enum/lk_vat",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /v1/files ?query:purpose/enum/terminal_wifi_certificate",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "GET /v1/files ?query:purpose/enum/terminal_wifi_private_key",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/files >body/properties/purpose/enum/terminal_wifi_certificate",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/files >body/properties/purpose/enum/terminal_wifi_private_key",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /v1/invoices >body/properties/payment_settings/properties/payment_method_types/anyOf/0/items/enum/pay_by_bank",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/invoices/create_preview >body/properties/customer_details/properties/tax_ids/items/properties/type/enum/lk_vat",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/invoices/{invoice} >body/properties/payment_settings/properties/payment_method_types/anyOf/0/items/enum/pay_by_bank",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/payment_intents >body/properties/payment_method_options/properties/us_bank_account/anyOf/0/properties/transaction_purpose",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/payment_intents/{intent} >body/properties/payment_method_options/properties/us_bank_account/anyOf/0/properties/transaction_purpose",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /v1/payment_intents/{intent}/confirm >body/properties/payment_method_options/properties/us_bank_account/anyOf/0/properties/transaction_purpose",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /v1/payment_links/{payment_link} >body/properties/optional_items",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DELETE /v1/subscription_items/{item} >body/properties/payment_behavior",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/subscriptions >body/properties/payment_settings/properties/payment_method_types/anyOf/0/items/enum/pay_by_bank",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/subscriptions/{subscription_exposed_id} >body/properties/payment_settings/properties/payment_method_types/anyOf/0/items/enum/pay_by_bank",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/tax/calculations >body/properties/customer_details/properties/tax_ids/items/properties/type/enum/lk_vat",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/tax/registrations >body/properties/country_options/properties/lk",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/tax_ids >body/properties/type/enum/lk_vat",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/terminal/configurations >body/properties/cellular",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/terminal/configurations/{configuration} >body/properties/cellular",
+   "op": "added",
+   "rule": "R2",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints >body/properties/api_version/enum/2026-02-25.clover",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints >body/properties/enabled_events/items/enum/billing.credit_grant.created",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints >body/properties/enabled_events/items/enum/reserve.hold.created",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints >body/properties/enabled_events/items/enum/reserve.hold.updated",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints >body/properties/enabled_events/items/enum/reserve.plan.created",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints >body/properties/enabled_events/items/enum/reserve.plan.disabled",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints >body/properties/enabled_events/items/enum/reserve.plan.expired",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints >body/properties/enabled_events/items/enum/reserve.plan.updated",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints >body/properties/enabled_events/items/enum/reserve.release.created",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints/{webhook_endpoint} >body/properties/enabled_events/items/enum/billing.credit_grant.created",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints/{webhook_endpoint} >body/properties/enabled_events/items/enum/reserve.hold.created",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints/{webhook_endpoint} >body/properties/enabled_events/items/enum/reserve.hold.updated",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints/{webhook_endpoint} >body/properties/enabled_events/items/enum/reserve.plan.created",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints/{webhook_endpoint} >body/properties/enabled_events/items/enum/reserve.plan.disabled",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints/{webhook_endpoint} >body/properties/enabled_events/items/enum/reserve.plan.expired",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints/{webhook_endpoint} >body/properties/enabled_events/items/enum/reserve.plan.updated",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "POST /v1/webhook_endpoints/{webhook_endpoint} >body/properties/enabled_events/items/enum/reserve.release.created",
+   "op": "added",
+   "rule": "R4",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "tax_id@response/properties/type/enum/lk_vat",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "file@response/properties/purpose/enum/terminal_wifi_certificate",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "file@response/properties/purpose/enum/terminal_wifi_private_key",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "terminal.configuration@response/properties/cellular",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "deleted_terminal.reader@response/properties/device_type",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "deleted_terminal.reader@response/properties/serial_number",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "subscriptions_resource_payment_settings@response/properties/payment_method_types/items/enum/pay_by_bank",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "invoices_payment_settings@response/properties/payment_method_types/items/enum/pay_by_bank",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "invoices_resource_invoice_tax_id@response/properties/type/enum/lk_vat",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "payments_primitives_payment_records_resource_payment_method_details@response/properties/affirm/$ref",
+   "op": "retargeted",
+   "names": [
+    "payment_method_details_affirm",
+    "payment_method_details_payment_record_affirm"
+   ],
+   "rule": "R17",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "payments_primitives_payment_records_resource_payment_method_details@response/properties/afterpay_clearpay/$ref",
+   "op": "retargeted",
+   "names": [
+    "payment_method_details_afterpay_clearpay",
+    "payment_method_details_payment_record_afterpay_clearpay"
+   ],
+   "rule": "R17",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "payments_primitives_payment_records_resource_payment_method_details@response/properties/bancontact/$ref",
+   "op": "retargeted",
+   "names": [
+    "payment_method_details_bancontact",
+    "payment_method_details_payment_record_bancontact"
+   ],
+   "rule": "R17",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "payments_primitives_payment_records_resource_payment_method_details@response/properties/boleto/$ref",
+   "op": "retargeted",
+   "names": [
+    "payment_method_details_boleto",
+    "payment_method_details_payment_record_boleto"
+   ],
+   "label": "needs-review",
+   "reason": "`$ref` now names another component. The two differences in shape are recorded on that component."
+  },
+  {
+   "coordinate": "payments_primitives_payment_records_resource_payment_method_details@response/properties/cashapp/$ref",
+   "op": "retargeted",
+   "names": [
+    "payment_method_details_cashapp",
+    "payment_method_details_payment_record_cashapp"
+   ],
+   "rule": "R17",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "payments_primitives_payment_records_resource_payment_method_details@response/properties/giropay/$ref",
+   "op": "retargeted",
+   "names": [
+    "payment_method_details_giropay",
+    "payment_method_details_payment_record_giropay"
+   ],
+   "rule": "R17",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "payments_primitives_payment_records_resource_payment_method_details@response/properties/kakao_pay/$ref",
+   "op": "retargeted",
+   "names": [
+    "payment_method_details_kakao_pay",
+    "payment_method_details_payment_record_kakao_pay"
+   ],
+   "rule": "R17",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "payments_primitives_payment_records_resource_payment_method_details@response/properties/multibanco/$ref",
+   "op": "retargeted",
+   "names": [
+    "payment_method_details_multibanco",
+    "payment_method_details_payment_record_multibanco"
+   ],
+   "rule": "R17",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "payments_primitives_payment_records_resource_payment_method_details@response/properties/naver_pay/$ref",
+   "op": "retargeted",
+   "names": [
+    "payment_method_details_naver_pay",
+    "payment_method_details_payment_record_naver_pay"
+   ],
+   "rule": "R17",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "payments_primitives_payment_records_resource_payment_method_details@response/properties/oxxo/$ref",
+   "op": "retargeted",
+   "names": [
+    "payment_method_details_oxxo",
+    "payment_method_details_payment_record_oxxo"
+   ],
+   "rule": "R17",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "insights_resources_payment_evaluation_insights@response/properties/card_issuer_decline",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "Response property removed."
+  },
+  {
+   "coordinate": "subscription_schedule_phase_configuration@response/properties/discounts/items/$ref",
+   "op": "retargeted",
+   "names": [
+    "discounts_resource_stackable_discount",
+    "stackable_discount_with_discount_settings_and_discount_end"
+   ],
+   "rule": "R17",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "tax_product_registrations_resource_country_options@response/properties/lk",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "payment_method_details_card_present@response/properties/location",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "payment_method_details_card_present@response/properties/reader",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "payment_method_details_interac_present@response/properties/location",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "payment_method_details_interac_present@response/properties/reader",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "payment_pages_checkout_session_tax_id@response/properties/type/enum/lk_vat",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "mandate_bacs_debit@response/properties/display_name",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "mandate_bacs_debit@response/properties/service_user_number",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "payment_method_details_payment_record_boleto@response/properties/tax_id/nullable",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "A response property that was never null may now be null."
+  },
+  {
+   "coordinate": "payment_method_details_payment_record_boleto@response/required/tax_id",
+   "op": "removed",
+   "label": "breaking",
+   "reason": "A response property that was always present may now be absent."
+  },
+  {
+   "coordinate": "payment_method_details_payment_record_us_bank_account@response/properties/expected_debit_date/nullable",
+   "op": "changed",
+   "label": "non-breaking",
+   "reason": "A nullable response property is never null any more."
+  },
+  {
+   "coordinate": "payment_intent_payment_method_options_us_bank_account@response/properties/transaction_purpose",
+   "op": "added",
+   "rule": "R3",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "subscription_schedule_add_invoice_item@response/properties/discounts/items/$ref",
+   "op": "retargeted",
+   "names": [
+    "discounts_resource_stackable_discount",
+    "discounts_resource_stackable_discount_with_discount_end"
+   ],
+   "rule": "R17",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "subscription_schedule_configuration_item@response/properties/discounts/items/$ref",
+   "op": "retargeted",
+   "names": [
+    "discounts_resource_stackable_discount",
+    "stackable_discount_with_discount_settings"
+   ],
+   "rule": "R17",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "tax_product_resource_customer_details_resource_tax_id@response/properties/type/enum/lk_vat",
+   "op": "added",
+   "rule": "R5",
+   "label": "needs-review"
+  },
+  {
+   "coordinate": "POST /v1/payment_links/{payment_link} >body[application/x-www-form-urlencoded]#encoding:optional_items",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "Says how to encode a property that is itself new, so no old request contains it."
+  },
+  {
+   "coordinate": "POST /v1/terminal/configurations >body[application/x-www-form-urlencoded]#encoding:cellular",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "Says how to encode a property that is itself new, so no old request contains it."
+  },
+  {
+   "coordinate": "POST /v1/terminal/configurations/{configuration} >body[application/x-www-form-urlencoded]#encoding:cellular",
+   "op": "added",
+   "label": "non-breaking",
+   "reason": "Says how to encode a property that is itself new, so no old request contains it."
+  }
+ ],
+ "ids": {
+  "vc2_002db977994ca1e82367f93396a0a615be657e29a5b93b0b88efe77d13a6a9d4": {
+   "covers": [
+    "subscriptions_resource_payment_settings@response/properties/payment_method_types/items/enum/pay_by_bank"
+   ]
+  },
+  "vc2_0062713a57adba4afb247540c430c50411bda4da8567be76a626e01a7a920d99": {
+   "covers": [
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/multibanco/$ref"
+   ]
+  },
+  "vc2_01a9a6a702a2a275c2939856d571b33a1806a9973e2437ecc14ecaca6806beb3": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_0a2c507855f92d2a5899dc63e85c126c7685f395b7ad5b8fef65eafdc78fd602": {
+   "covers": [
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/giropay/$ref"
+   ]
+  },
+  "vc2_0bb11c853aea52aefa75f3b43c540521fcd4afda8288cd159b717a71795ba68b": {
+   "covers": [
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/affirm/$ref",
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/afterpay_clearpay/$ref",
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/bancontact/$ref",
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/boleto/$ref",
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/cashapp/$ref",
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/giropay/$ref",
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/kakao_pay/$ref",
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/multibanco/$ref",
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/naver_pay/$ref",
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/oxxo/$ref"
+   ]
+  },
+  "vc2_0c009af386cc641b48250dfa8aee8a303a3dbb2db99b791eb8f3614a73c9d9ce": {
+   "covers": [
+    "POST /v1/webhook_endpoints/{webhook_endpoint} >body/properties/enabled_events/items/enum/reserve.hold.created"
+   ]
+  },
+  "vc2_0ef225d5c1ab0386e5876f4c08a874033c77864702d73bfef6514e7ab4d87878": {
+   "covers": [
+    "POST /v1/webhook_endpoints/{webhook_endpoint} >body/properties/enabled_events/items/enum/reserve.release.created"
+   ]
+  },
+  "vc2_1398583505aef0735c55db50a34a7fb5b0f2c9a1731eef25c4d7973e9ce3cc53": {
+   "covers": [
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/cashapp/$ref"
+   ]
+  },
+  "vc2_14c48d2ccc524b1f3cbb5cf56fe737a0fdfb0fc4cdc8cf9917522298d052ccdf": {
+   "covers": [
+    "deleted_terminal.reader@response/properties/serial_number"
+   ]
+  },
+  "vc2_1542b169cdc9da2250567a172276998aed16b38aaf62466fca2234e58c7d1581": {
+   "covers": [
+    "POST /v1/invoices/{invoice} >body/properties/payment_settings/properties/payment_method_types/anyOf/0/items/enum/pay_by_bank"
+   ]
+  },
+  "vc2_1942fdceb5b99c543a685f1dbebd6a3f703689017d7e1c1b2b7a221010d60d57": {
+   "covers": [
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/kakao_pay/$ref"
+   ]
+  },
+  "vc2_1a51685b78ecfe04bedde71bae8a37e70140908a8ad55aae4f874558967e4700": {
+   "covers": [
+    "POST /v1/webhook_endpoints >body/properties/enabled_events/items/enum/reserve.plan.created"
+   ]
+  },
+  "vc2_1cc8a2fba52a48588a6538372e0191b199bdfc2884e0f4843a62832662ac0445": {
+   "covers": [
+    "POST /v1/subscriptions/{subscription_exposed_id} >body/properties/payment_settings/properties/payment_method_types/anyOf/0/items/enum/pay_by_bank"
+   ]
+  },
+  "vc2_1e04a2c3733f9e56fdc5b9f348428746a5af42fd3479b7ba7c1fe64a3ca568be": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_232833f4229b120c376f445a36340821db632e447de38c24eec9bee7694d5fd4": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_23d12dd304ffeba526bd962330eb084844a780d00812b2d7936f376fbb4f5274": {
+   "covers": [
+    "POST /v1/tax_ids >body/properties/type/enum/lk_vat"
+   ]
+  },
+  "vc2_2acf0a1223341ac9ecde9b1f5282836da4f72fa7aef38ed20c3dd3dbf8d4ec30": {
+   "covers": [
+    "payment_method_details_payment_record_us_bank_account@response/properties/expected_debit_date/nullable"
+   ]
+  },
+  "vc2_2b03310e68968d7c4ba65e49edc3fefaf1e514233a9812afb7c56658f25ca621": {
+   "covers": [
+    "payment_method_details_payment_record_boleto@response/properties/tax_id/nullable"
+   ]
+  },
+  "vc2_2fe55bdd9af728bf4d94b5248d5d3f36fef7d3f50becfddd5f1ceda9330a359e": {
+   "covers": [
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/oxxo/$ref"
+   ]
+  },
+  "vc2_335f75cfffb2be54654a4e33615fe6d04010b76241f7b90e706579ec9e3a9572": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_33d3cb0261a018a19e394cc9fe9f14cfb42e3f8336ab06d201e6a762bd7a4cdd": {
+   "covers": [
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/bancontact/$ref"
+   ]
+  },
+  "vc2_3484a5fd198cd1102003e86bae3a4dc0191174c3683aa999bbf4e1707e68bb37": {
+   "covers": [
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/boleto/$ref"
+   ]
+  },
+  "vc2_358e5d89e6c83e89e1eff52f3a053345af778f85aa405455f87562ea5bbdf8a2": {
+   "covers": [
+    "deleted_terminal.reader@response/properties/device_type"
+   ]
+  },
+  "vc2_38615ebd9aa6116458592ae74a3927d73bb7ca30f2a47b88df9e9bff82767790": {
+   "covers": [
+    "payment_pages_checkout_session_tax_id@response/properties/type/enum/lk_vat"
+   ]
+  },
+  "vc2_3898c33b0f3bb2efd7e27ecedaf7c0508b8f8b7bbf13415d59e311773e3f4b17": {
+   "covers": [
+    "terminal.configuration@response/properties/cellular"
+   ]
+  },
+  "vc2_38efa765a4c151635e138360efc3f924e383fb7498459e166d7f1b4104a12210": {
+   "covers": [
+    "POST /v1/customers/{customer}/tax_ids >body/properties/type/enum/lk_vat"
+   ]
+  },
+  "vc2_3b8ec52876654d69c6a9777a333f483b0c962b8bd87b887ff4d956fb6fcd350e": {
+   "covers": [
+    "POST /v1/webhook_endpoints >body/properties/enabled_events/items/enum/reserve.hold.updated"
+   ]
+  },
+  "vc2_3e0702c9c66d9b99e275bb7acc4b37d6990d05f34094f040d1efb15a2e3ffdb3": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_4183de48dfc17fb69872422d08e9b6a063c5a960b2c8083f058fa0b438252446": {
+   "covers": [
+    "POST /v1/webhook_endpoints >body/properties/enabled_events/items/enum/reserve.plan.disabled"
+   ]
+  },
+  "vc2_41f89e9f110819ee787cdfa7bc04b56ae7fd077d4d8c646b6a98616b5670a3a0": {
+   "covers": [
+    "POST /v1/terminal/refunds"
+   ]
+  },
+  "vc2_4239e6caa6596c78991ac6658369f38bd6d5e690cd64450544dd237902531bc4": {
+   "covers": [
+    "subscription_schedule_add_invoice_item@response/properties/discounts/items/$ref"
+   ]
+  },
+  "vc2_45eea0da6c85282e3ceca49789bdd12a60d1a76dd78781edcb9abdc3753fd684": {
+   "covers": [
+    "invoices_payment_settings@response/properties/payment_method_types/items/enum/pay_by_bank"
+   ]
+  },
+  "vc2_467407e391fd6867dcd8c2edfc16fbabccf96dbf12a2845949c4fe90d22d8098": {
+   "covers": [
+    "payment_method_details_interac_present@response/properties/reader"
+   ]
+  },
+  "vc2_47cadfe3f77e50b19cc02d6f7107372a5f63e2178d9103bdbfd8707e0a4f8450": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_4803d5253f885f2dd5d17650a3493d999dbb86ac9a4dc121c5ebfe7fccc928e8": {
+   "covers": [
+    "file@response/properties/purpose/enum/terminal_wifi_private_key"
+   ]
+  },
+  "vc2_48215baac9054feebe06fcf978aa8c2ea62f6368c027d8aeecec2bad352ee73d": {
+   "covers": [
+    "file@response/properties/purpose/enum/terminal_wifi_private_key"
+   ]
+  },
+  "vc2_4827e16e2c49cb12524bf2777c8ef48ec3114bf56be5e9ede33c5082499b6933": {
+   "covers": [
+    "subscription_schedule_configuration_item@response/properties/discounts/items/$ref"
+   ]
+  },
+  "vc2_48dd4f2673de9951021caad4744b8f22c97acd980e7110b995d99b954e859361": {
+   "covers": [
+    "tax_product_resource_customer_details_resource_tax_id@response/properties/type/enum/lk_vat"
+   ]
+  },
+  "vc2_4aad024c71d9885580d95a2dadbc4eda52de6caedc77437340927be97348cfe6": {
+   "covers": [
+    "POST /v1/fabric/service/subscribe"
+   ]
+  },
+  "vc2_4ad7f2a0693d9af6846e234f6fe2f8f569288e97b73fcbf9f638d16175c2a3e5": {
+   "covers": [
+    "POST /v1/webhook_endpoints/{webhook_endpoint} >body/properties/enabled_events/items/enum/reserve.hold.updated"
+   ]
+  },
+  "vc2_4f2a3c6f3e8b324b276d335d6d96c490b380c779958f812333457431dd71f2ba": {
+   "covers": [
+    "POST /v1/terminal/configurations/{configuration} >body/properties/cellular"
+   ]
+  },
+  "vc2_501887a2560de635ab277ea7e865e7dcb8e0b3dad601d6c400748a4a182524f6": {
+   "covers": [
+    "mandate_bacs_debit@response/properties/service_user_number"
+   ]
+  },
+  "vc2_513fd4bca6a2c70b9d4f012897365be4d55662306619371ef0e51c6a9c2b7a12": {
+   "covers": [
+    "POST /v1/tax/calculations >body/properties/customer_details/properties/tax_ids/items/properties/type/enum/lk_vat"
+   ]
+  },
+  "vc2_5195ee4ac51212c4bcc4185232a467d6c67fde26ad99cda9206696d162976828": {
+   "covers": [
+    "deleted_terminal.reader@response/properties/serial_number"
+   ]
+  },
+  "vc2_52977fd3e3fa26fa6ae8e70ad15057bf84cd8aa1cf35c306672acb13973fb84a": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_539abb21065cb6500d98d0c410b9c07627a354f322629c1ba2791247c5cb1c3b": {
+   "covers": [
+    "mandate_bacs_debit@response/properties/service_user_number"
+   ]
+  },
+  "vc2_556566793283753a0d4468e3413591fa96ffb5552fab8a9abf78a699287a074a": {
+   "covers": [
+    "POST /v1/invoices >body/properties/payment_settings/properties/payment_method_types/anyOf/0/items/enum/pay_by_bank"
+   ]
+  },
+  "vc2_5adf3acb3b264acede0fb898cdee2daf52dbc3f147e1c957f30d9c839a57d8f8": {
+   "covers": [
+    "POST /v1/webhook_endpoints >body/properties/enabled_events/items/enum/reserve.hold.created"
+   ]
+  },
+  "vc2_5c686f6bf657efbb586bf21e6536ef171392db1fecb2c58814f86de06be854bf": {
+   "covers": [
+    "payment_method_details_interac_present@response/properties/reader"
+   ]
+  },
+  "vc2_5d145316dc70a40d6d27e50b339189b4fb70533f8531b37b397d56843c0e4b28": {
+   "covers": [
+    "file@response/properties/purpose/enum/terminal_wifi_certificate"
+   ]
+  },
+  "vc2_5e6ff9e7f6d22e5cd7fc2c83fdec66863404371e2aff7b33f3b617b960cbbc7e": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_5e98e8b11485ec3cb69c86c3f2552b78bd2b3591d21dd8d2d09e92427f497f08": {
+   "covers": [
+    "deleted_terminal.reader@response/properties/device_type"
+   ]
+  },
+  "vc2_5f89d1b243b98bfd73e25f9849211dc709e5edd1517a28934992c05618eedf86": {
+   "covers": [
+    "POST /v1/subscriptions >body/properties/payment_settings/properties/payment_method_types/anyOf/0/items/enum/pay_by_bank"
+   ]
+  },
+  "vc2_62c32df21decd5bb1f655c30c0a93f04cc54e0d31e5106b7a4999f9dc534cfbb": {
+   "covers": [
+    "mandate_bacs_debit@response/properties/display_name"
+   ]
+  },
+  "vc2_64d86b8b20abe68157dca1b9c4f0d4e759c72a33d3343aa967096719e46e62fb": {
+   "covers": [
+    "GET /v1/files ?query:purpose/enum/terminal_wifi_private_key"
+   ]
+  },
+  "vc2_6795ed25bec520c6ee8c3b00d74459932f17735eccf2237e70767b2bc95096c5": {
+   "covers": [
+    "POST /v1/terminal/configurations >body/properties/cellular"
+   ]
+  },
+  "vc2_6cc53a402df29a06494b7d80df9bca89d55ba1182c9ac038cbb49369dc0e115c": {
+   "covers": [
+    "deleted_terminal.reader@response/properties/serial_number"
+   ]
+  },
+  "vc2_6dc46412bf08db9deb51aebd1ce6d63782570540fb861e7378d00b52f5de4d95": {
+   "covers": [
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/afterpay_clearpay/$ref"
+   ]
+  },
+  "vc2_6dda77f3a9a6468cdc443543fc7fc3fbdaec5b7586690ccb920e311b587aad66": {
+   "covers": [
+    "payment_method_details_card_present@response/properties/reader"
+   ]
+  },
+  "vc2_6ff65117b914cb3b630e0ba2c027c38c1a33bf0a91b49f594b922f9a8342c10c": {
+   "covers": [
+    "mandate_bacs_debit@response/properties/display_name"
+   ]
+  },
+  "vc2_7035f2781fa84f14e72812a32f105097d6dd21ba923adbc3370854341279ca16": {
+   "covers": [
+    "POST /v1/customers/{customer}/subscriptions >body/properties/payment_settings/properties/payment_method_types/anyOf/0/items/enum/pay_by_bank"
+   ]
+  },
+  "vc2_71721e75c315399520af763ac0c0d81985059b653065932b4a07580f16bfaeb0": {
+   "covers": [
+    "POST /v1/files >body/properties/purpose/enum/terminal_wifi_private_key"
+   ]
+  },
+  "vc2_74bea2a055f6b7739ed06e3916efd203b7a3a208271cfa71ed95abcfdbd35d99": {
+   "covers": [
+    "payment_method_details_interac_present@response/properties/location"
+   ]
+  },
+  "vc2_751f14a1a44d312aeab7c47caa44ee67780589279274626cfb96660eb4f8ba1c": {
+   "covers": [
+    "payment_method_details_payment_record_us_bank_account@response/properties/expected_debit_date/nullable"
+   ]
+  },
+  "vc2_77d40382991e1dfa9438340661d9485fce24372a7598dc8f3b032f8fc272f2f9": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_7a56c24b9d455615f22da4d51b0052d6c020e77956d1f0082aeebecf65e6e446": {
+   "covers": [
+    "POST /v1/webhook_endpoints/{webhook_endpoint} >body/properties/enabled_events/items/enum/reserve.plan.updated"
+   ]
+  },
+  "vc2_7b60a0237eabd2206482358821d81100e2611555290bcf22f72097366767a8cf": {
+   "covers": [
+    "tax_product_registrations_resource_country_options@response/properties/lk"
+   ]
+  },
+  "vc2_7d3afec9a8f7b1c91b60f98ef7cbe284383709800249a7a67dc69386231f923b": {
+   "covers": [
+    "POST /v1/tax/registrations >body/properties/country_options/properties/lk"
+   ]
+  },
+  "vc2_7d71b409d238ae0e96a7e921c08ce0969db3e929ced6ca7f758b5ed305d3b031": {
+   "covers": [
+    "subscription_schedule_phase_configuration@response/properties/discounts/items/$ref"
+   ]
+  },
+  "vc2_7de7757336b776ff3b03a097c45c1474e913692114c4b706a82a529b7a01f620": {
+   "covers": [
+    "subscription_schedule_add_invoice_item@response/properties/discounts/items/$ref"
+   ]
+  },
+  "vc2_7dff74de36917f7ce943c98d5636213c30898e6309e1e10b1b19209221ba3455": {
+   "covers": [
+    "payment_method_details_interac_present@response/properties/location"
+   ]
+  },
+  "vc2_7ebcaffeeb7ed649a789d1931832cf5b0717f2468b59ba4e6341d3581e31fc81": {
+   "covers": [
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/kakao_pay/$ref"
+   ]
+  },
+  "vc2_7f0de27e7154a8593bd547b853a577dc47003d2d456c9c40e9d51468720f06a3": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_8051292e8e252efcdeff5eeec0a9fe1cee046eeb04132e9aef5af24c9b40b686": {
+   "covers": [
+    "POST /v1/webhook_endpoints >body/properties/api_version/enum/2026-02-25.clover"
+   ]
+  },
+  "vc2_80e8e442b5fd2f3945a69c419736d5701d0d6d8391875b424ab6fd4cab2d247a": {
+   "covers": [
+    "tax_id@response/properties/type/enum/lk_vat"
+   ]
+  },
+  "vc2_82704e586143c92c8418f5eb1b6868798fcfbe676340f08d72aa09a05c2a2972": {
+   "covers": [
+    "file@response/properties/purpose/enum/terminal_wifi_certificate"
+   ]
+  },
+  "vc2_85f85ae666e7b6cad046e0e467b3f099d260424668165f41fea937d34a9357fe": {
+   "covers": [
+    "POST /v1/payment_intents/{intent} >body/properties/payment_method_options/properties/us_bank_account/anyOf/0/properties/transaction_purpose"
+   ]
+  },
+  "vc2_88c5674c288d810b23cc0f206d8c6843973eb0778ec473fedc8889a60941080d": {
+   "covers": [
+    "deleted_terminal.reader@response/properties/device_type"
+   ]
+  },
+  "vc2_8a0480789ed19793e332fd62305b07f945e8b2d785fc0586fa86e5ab955c9de6": {
+   "covers": [
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/giropay/$ref"
+   ]
+  },
+  "vc2_8b555fba4a0a03881ab08d9629534d6ba0b1eddc5aa467240be0dd1a2fe5f506": {
+   "covers": [
+    "payment_method_details_card_present@response/properties/location"
+   ]
+  },
+  "vc2_8fc47facf83ba48199cc39274cb722c2df24702285fc8da63f576f956303509e": {
+   "covers": [
+    "POST /v1/webhook_endpoints/{webhook_endpoint} >body/properties/enabled_events/items/enum/billing.credit_grant.created"
+   ]
+  },
+  "vc2_911a2c2a885265c1459b3ec0a171abb49631700ac76e9f3e9f14a8c3c75c41c1": {
+   "covers": [
+    "POST /v1/webhook_endpoints >body/properties/enabled_events/items/enum/reserve.plan.updated"
+   ]
+  },
+  "vc2_9a22d379041f8ec6fd399ae36066f43ab01d6c2b02e1feb8cf2e69a4e6009e46": {
+   "covers": [
+    "POST /v1/customers/{customer}/subscriptions/{subscription_exposed_id} >body/properties/payment_settings/properties/payment_method_types/anyOf/0/items/enum/pay_by_bank"
+   ]
+  },
+  "vc2_9b58317ba5dd54b8171fa3f5aa2965de7aaee11c4dfe6980f1c5968124ca8734": {
+   "covers": [
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/afterpay_clearpay/$ref"
+   ]
+  },
+  "vc2_9c8c7bc887e7df7158ae5bd3b0a8887e063fba262d6010532bd6e78e9a3dd4ee": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_9e72f0bfcae2724f1707a15c0c19906bd8f0f4d1daf5845093763f772dc7420c": {
+   "covers": [
+    "POST /v1/payment_intents >body/properties/payment_method_options/properties/us_bank_account/anyOf/0/properties/transaction_purpose"
+   ]
+  },
+  "vc2_9eec4d83503c344e968fd3db53db9f51f26f64be389e783ab3a59127957ffc0f": {
+   "covers": [
+    "POST /v1/webhook_endpoints >body/properties/enabled_events/items/enum/billing.credit_grant.created"
+   ]
+  },
+  "vc2_9f21fb3cea305e40832224390467d2953e8460c502bbeb0558e81223c6a53832": {
+   "covers": [
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/affirm/$ref"
+   ]
+  },
+  "vc2_9fa2b4bd298294cef8365bbf3ef61fa0b194c95d69b44f109115dc6c8a0db489": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_a0ac1f7fb61bee77ab667de17c0d21f9c328c8fa90ab12c6e9cf56b362a4be44": {
+   "covers": [
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/oxxo/$ref"
+   ]
+  },
+  "vc2_a1156f361fdda4a421427844b04290f29de511a095ccc3eafe2b1a3a243ebb0d": {
+   "covers": [
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/affirm/$ref"
+   ]
+  },
+  "vc2_a3e9084ddd1eb80b97fb8980c14f7b2b8b43d8077eabe1f43af5044352cee2ed": {
+   "covers": [
+    "payment_pages_checkout_session_tax_id@response/properties/type/enum/lk_vat"
+   ]
+  },
+  "vc2_a5389ee487320ed64df1baceef1c6c4d60983038398e133f5cefbd0c731f6060": {
+   "covers": [
+    "invoices_payment_settings@response/properties/payment_method_types/items/enum/pay_by_bank"
+   ]
+  },
+  "vc2_a5e1e1c90f9a2cffc2281f493387bf9e08abdfa52c457af7bd5da60df3aca6bd": {
+   "covers": [
+    "invoices_resource_invoice_tax_id@response/properties/type/enum/lk_vat"
+   ]
+  },
+  "vc2_a821c2a3f1833a41f13f235d11ccf1527a154dd7236753e08901e2d1da29e3a6": {
+   "covers": [
+    "tax_product_registrations_resource_country_options@response/properties/lk"
+   ]
+  },
+  "vc2_a8d67b819370ff31156a94c0c2f1adffac08769833677829d545e7e2dbc61ba3": {
+   "covers": [
+    "POST /v1/webhook_endpoints/{webhook_endpoint} >body/properties/enabled_events/items/enum/reserve.plan.created"
+   ]
+  },
+  "vc2_ab7491fdc1033420beff2034b5331654ba7d6a12065f6259f87fb69d6903aa11": {
+   "covers": [
+    "subscription_schedule_configuration_item@response/properties/discounts/items/$ref"
+   ]
+  },
+  "vc2_ac08eef67398c1199520d38be6a7ba9c0fa2a3930dd1767a64c862c473af605a": {
+   "covers": [
+    "insights_resources_payment_evaluation_insights@response/properties/card_issuer_decline"
+   ]
+  },
+  "vc2_aecb4d64deb5857c8b98575a472b28832f4869c38f70703eb21c53c425ce9b0b": {
+   "covers": [
+    "subscription_schedule_add_invoice_item@response/properties/discounts/items/$ref"
+   ]
+  },
+  "vc2_af240c9322be27c8ddd7717d3b0f41229aacc52d7fa3e40d10f734934031e18f": {
+   "covers": [
+    "payment_intent_payment_method_options_us_bank_account@response/properties/transaction_purpose"
+   ]
+  },
+  "vc2_b2c4ff5e6590662f4c2d525e392d8633ccce1959c44b8e5181c165ede94918f2": {
+   "covers": [
+    "deleted_terminal.reader@response/properties/serial_number"
+   ]
+  },
+  "vc2_b6781782aa78c17e9885312d7a572138987a208679ef87780234d272f5219888": {
+   "covers": [
+    "invoices_resource_invoice_tax_id@response/properties/type/enum/lk_vat"
+   ]
+  },
+  "vc2_b9720c35a01f90cf5daa00754c75ef3302e68f494d1d648a3086a2bd21d8d5f1": {
+   "covers": [
+    "subscription_schedule_phase_configuration@response/properties/discounts/items/$ref"
+   ]
+  },
+  "vc2_b980cb7f5d6aec5f948518eff7bfa4a7bfc853b91d82d02cd3fce8a1e0e29c43": {
+   "covers": [
+    "subscription_schedule_configuration_item@response/properties/discounts/items/$ref"
+   ]
+  },
+  "vc2_ba47499b67ec52a9f87b223115bfcb00325d92c7daf5eaba2651ab0bb359d7a2": {
+   "covers": [
+    "insights_resources_payment_evaluation_insights@response/properties/card_issuer_decline"
+   ]
+  },
+  "vc2_bb52d51b26dfeeac61ceb574a863aa097a9f77f8227171189b15bd991de07c23": {
+   "covers": [
+    "insights_resources_payment_evaluation_insights@response/properties/card_issuer_decline"
+   ]
+  },
+  "vc2_bc7296aebca7779e521bffe01193ce1824878068dfffee909382010fe06305fe": {
+   "covers": [
+    "DELETE /v1/subscription_items/{item} >body/properties/payment_behavior"
+   ]
+  },
+  "vc2_be0289dce839e8dc6fc5ded86a6f356f972d20d54cd2bb1e696393157a001c5c": {
+   "covers": [
+    "payment_intent_payment_method_options_us_bank_account@response/properties/transaction_purpose"
+   ]
+  },
+  "vc2_c0cfce07a4af3db0f99f25f8eeffd7a01f34ace1565613aba795dc61d1c0e8cb": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_c276fe0c8d234a7c4a3e6d2c0fe993c8d2319f6e30321de7a17d934e92324e66": {
+   "covers": [
+    "subscriptions_resource_payment_settings@response/properties/payment_method_types/items/enum/pay_by_bank"
+   ]
+  },
+  "vc2_c3e34a9d321f83b4074f6ec6909546eae02b2b488813d7e66cbbc9d4d06d2ea3": {
+   "covers": [
+    "POST /v1/invoices/create_preview >body/properties/customer_details/properties/tax_ids/items/properties/type/enum/lk_vat"
+   ]
+  },
+  "vc2_c42109d8eb6888b8e6bf9d72acf6b9cacc7c8543d8f71ff5f8d8dda0db82927d": {
+   "covers": [
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/bancontact/$ref"
+   ]
+  },
+  "vc2_c7344d7a566c3e3df5130a3ca68de0790e3aca3686819ba1438811593ed75d79": {
+   "covers": [
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/naver_pay/$ref"
+   ]
+  },
+  "vc2_cac6175ad61771405218f0a63dc71f2256aa6bd09efb31f9ef1b93afeecc11e7": {
+   "covers": [
+    "deleted_terminal.reader@response/properties/device_type"
+   ]
+  },
+  "vc2_cdcd29958fe165313e73ce410e80b54560f9a4ecd6367524c7b96ec97d47b8b5": {
+   "covers": [
+    "POST /v1/payment_intents/{intent}/confirm >body/properties/payment_method_options/properties/us_bank_account/anyOf/0/properties/transaction_purpose"
+   ]
+  },
+  "vc2_ce8ca5fea60dd212b677496ff0265d0e84a11cfc86059b6bf1ec2c93386a496c": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_ce8f2d517df4aac8e0674969a63fb222fffc87877abbf4e165dd3135c6e2f700": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_d2de4a7ac44f78296e3664011878bccbce410e6af0086d8a4b9becd746c29c12": {
+   "covers": [
+    "POST /v1/webhook_endpoints/{webhook_endpoint} >body/properties/enabled_events/items/enum/reserve.plan.expired"
+   ]
+  },
+  "vc2_d76c20d0bcd4607e7737453e32bee925f817edbdb49b8825b1b44a4bb3a9f1d2": {
+   "covers": [
+    "GET /v1/fabric/service/integration_config"
+   ]
+  },
+  "vc2_d9ca1e14b4c5b8ffaed10a6dfe5e47428ad380a88d62b1ec21a77cf661886ae6": {
+   "covers": [
+    "tax_id@response/properties/type/enum/lk_vat"
+   ]
+  },
+  "vc2_da8d69a02c69dac399f3ded7656a5cbe90558aaf6666dcf156288d535c22ac44": {
+   "covers": [
+    "POST /v1/payment_links/{payment_link} >body/properties/optional_items"
+   ]
+  },
+  "vc2_dca4eb730d0b5b86ac6f03ae82401ec3d4649ab51c9938c074cb9e73be95aafc": {
+   "covers": [
+    "GET /v1/files ?query:purpose/enum/terminal_wifi_certificate"
+   ]
+  },
+  "vc2_e07237d1e0f34cae32b2e1f89a25811709b9b6ea832204d93131b97c93b449d5": {
+   "covers": [
+    "POST /v1/webhook_endpoints/{webhook_endpoint} >body/properties/enabled_events/items/enum/reserve.plan.disabled"
+   ]
+  },
+  "vc2_e11469d212163d37b82239392141a08cfea5f9fd13f494d684d8c9e241e83044": {
+   "covers": [
+    "payment_method_details_payment_record_boleto@response/required/tax_id"
+   ]
+  },
+  "vc2_e2f35b158d0da2746114b895c3602c16f85cb6b4d7510ebdbd7d94e259cf6c30": {
+   "covers": [
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/cashapp/$ref"
+   ]
+  },
+  "vc2_e3da68f73d32f32114b0164e6e3edc874c4e12de1896c4fce3ba6b1160e26628": {
+   "covers": [
+    "terminal.configuration@response/properties/cellular"
+   ]
+  },
+  "vc2_e3e8f3e6f95612f15437ac17a4cc7d57496df1c62ed370f2495cd1f85cf77e99": {
+   "covers": [
+    "payment_method_details_card_present@response/properties/reader"
+   ]
+  },
+  "vc2_e5c02ca94e9537bf7736112dcaa4a7720669623b11cbc426ea07e8b6f0fb27a2": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_eb6b720d9210ddca009dcfc57ae6d5af740fc42a5be5a2aa27bb14a2cc0958fc": {
+   "covers": [
+    "POST /v1/customers >body/properties/tax_id_data/items/properties/type/enum/lk_vat"
+   ]
+  },
+  "vc2_edf182968028904e7610a6bd3189985ff08877a6402050ad775ee3ca065a0c68": {
+   "covers": [
+    "terminal.configuration@response/properties/cellular"
+   ]
+  },
+  "vc2_f0fd15fa05454bd33cd34f7b7892302a09d6a206e21e0c2c7560a1b622a5c11a": {
+   "covers": [
+    "tax_product_resource_customer_details_resource_tax_id@response/properties/type/enum/lk_vat"
+   ]
+  },
+  "vc2_f13ea4cc3fb93acb76544aa8df9145f054d4e54a69abd7cbf05fb6ffaa36844b": {
+   "covers": [
+    "subscription_schedule_phase_configuration@response/properties/discounts/items/$ref"
+   ]
+  },
+  "vc2_f5c4322266330de82e29596329dd734259497663a8d9744d82d3b18d0ab43b0d": {
+   "covers": [
+    "POST /v1/webhook_endpoints >body/properties/enabled_events/items/enum/reserve.release.created"
+   ]
+  },
+  "vc2_f5dafae0c0d64ad939eb3395a06c785742ab50f49c8fdeabb8e615d36b3dcc93": {
+   "covers": [
+    "POST /v1/webhook_endpoints >body/properties/enabled_events/items/enum/reserve.plan.expired"
+   ]
+  },
+  "vc2_f7119f1cd6bb9c0f9942916a6164e94d95a14c121c1561e4e3d70632607025b1": {
+   "covers": [
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/naver_pay/$ref"
+   ]
+  },
+  "vc2_f74e3d2394cb51bca738b521dec7aaef8c9c9e6208926b0c61f26516918ed48a": {
+   "covers": [
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/boleto/$ref"
+   ]
+  },
+  "vc2_f7e0c0462667133b8b2e0f260ce34574a078bf29352201392d7a9e307f422d7a": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  },
+  "vc2_f87b4bc43250b33f223af3ae7adc21183b8526ec9412ec3d820b5ac3f07f9cc2": {
+   "covers": [
+    "POST /v1/files >body/properties/purpose/enum/terminal_wifi_certificate"
+   ]
+  },
+  "vc2_fb71c29c6e527e128936417a4ed749de0ee18987bcf3e7f7da7e9ed496aae368": {
+   "covers": [
+    "payment_method_details_card_present@response/properties/location"
+   ]
+  },
+  "vc2_fdad9d1e2084d0e828fca5ab58266f6e725b7aec7ba2ceddfa45e8089e6e567b": {
+   "covers": [],
+   "label": "needs-review",
+   "derived": "D2"
+  },
+  "vc2_ffd1f59ec4baa347f267507b50b7423aa20e010efaefdb7cbf0e500d8e4ef109": {
+   "covers": [
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/multibanco/$ref"
+   ]
+  }
+ }
+}

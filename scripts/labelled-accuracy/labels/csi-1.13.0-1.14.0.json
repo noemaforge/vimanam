@@ -1,0 +1,149 @@
+{
+ "pair": "csi-1.13.0-1.14.0",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "csi.v1.ControllerUnpublishVolumeRequest#4",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "csi.v1.NodeGetInfoRequest#1",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "csi.v1.ControllerGetNodeInfoRequest",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "csi.v1.ControllerGetNodeInfoResponse",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "csi.v1.ControllerServiceCapability.RPC.Type.GET_NODE_INFO",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "csi.v1.NodeServiceCapability.RPC.Type.NODE_INFO_FROM_CONTROLLER",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "csi.v1.ControllerUnpublishVolumeRequest.Reason",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "csi.v1.Controller/ControllerGetNodeInfo",
+   "op": "added",
+   "rule": "R11",
+   "label": "non-breaking",
+   "checked": true
+  }
+ ],
+ "ids": {
+  "vc2_1b169ce2ade58f28c726db70830653a9c0ef5c260433c3b75b6900befe41ee04": {
+   "covers": [
+    "csi.v1.Controller/ControllerGetNodeInfo"
+   ]
+  },
+  "vc2_2a63d24545f4f3caf6eee5723de460aae079c308ccbebe83bccf0d7c82b6856f": {
+   "covers": [
+    "csi.v1.NodeGetInfoRequest#1"
+   ]
+  },
+  "vc2_323f0b59aa075ac3d12943fd5128c31569a4fedbc73239f51991322c0ffc27c7": {
+   "covers": [
+    "csi.v1.ControllerUnpublishVolumeRequest.Reason"
+   ]
+  },
+  "vc2_3618d4aa1e1345121f3071f8ba823560be55ee5c27b64536ffa27ea34cb48bd1": {
+   "covers": [
+    "csi.v1.ControllerServiceCapability.RPC.Type.GET_NODE_INFO"
+   ]
+  },
+  "vc2_3889597fa42a413c28f37662348b9b343fca2c450803d2f3dd2ef3fbfab6101f": {
+   "covers": [
+    "csi.v1.ControllerUnpublishVolumeRequest.Reason"
+   ]
+  },
+  "vc2_5ca5db08ba5f23bf8f49d921e233a4df3669eac0690b62cf5a309727f460be08": {
+   "covers": [
+    "csi.v1.ControllerGetNodeInfoRequest"
+   ]
+  },
+  "vc2_629a3135b9cb3b68a70be564e3a0f46af4c850c3eb19e639a1652ba7548d017c": {
+   "covers": [
+    "csi.v1.ControllerUnpublishVolumeRequest.Reason"
+   ]
+  },
+  "vc2_6350ef1da8d9ebb9f66420d372397996b2611c00ed8955514ddbc6cb442b148f": {
+   "covers": [
+    "csi.v1.ControllerGetNodeInfoResponse"
+   ]
+  },
+  "vc2_646c131a41c7aebe45bde5c5a69157477f954d518ca3bd0b860021403b225bcb": {
+   "covers": [
+    "csi.v1.ControllerGetNodeInfoResponse"
+   ]
+  },
+  "vc2_a7989c79f077a3332fa795300ebd7c071bdc2ff92a72553f423a189f8713c1c9": {
+   "covers": [
+    "csi.v1.ControllerUnpublishVolumeRequest.Reason"
+   ]
+  },
+  "vc2_bb53d7f143ba3f6bc504c410d66b0398e6a53940e845077052dc6be5b350151a": {
+   "covers": [
+    "csi.v1.ControllerUnpublishVolumeRequest#4"
+   ]
+  },
+  "vc2_c4127a7e94963e4fdb34ca70de4de97a0f18c358ba8881e97f1fa39fae95e84b": {
+   "covers": [
+    "csi.v1.ControllerUnpublishVolumeRequest.Reason"
+   ]
+  },
+  "vc2_d4df22c32eb5b6d3ea75db62c736c40e2e7253c8b2e09f25deea82f34c5fc615": {
+   "covers": [
+    "csi.v1.ControllerGetNodeInfoRequest"
+   ]
+  },
+  "vc2_eea89d24f208f8f71d68c3f6c4ab740348b53d6219d32156102630f20930833f": {
+   "covers": [
+    "csi.v1.ControllerGetNodeInfoResponse"
+   ]
+  },
+  "vc2_f2b23fef0f86818ff0cb9aa860f092876018a6ff9e0a234e86c72228bf95d4cc": {
+   "covers": [
+    "csi.v1.ControllerGetNodeInfoResponse"
+   ]
+  },
+  "vc2_f31330023ce312129d08d35573d1a5d666d18416574f744d9ddc02e3106e6967": {
+   "covers": [
+    "csi.v1.NodeServiceCapability.RPC.Type.NODE_INFO_FROM_CONTROLLER"
+   ]
+  },
+  "vc2_f723894f27284df6c25c379137dbfd9a8db01da6cc1ab9eefcbfa5fd1b1e54dd": {
+   "covers": [
+    "csi.v1.ControllerGetNodeInfoResponse"
+   ]
+  },
+  "vc2_f993611d4c9e7538be571d4afcefcae1a59a486dfbc895326075ed0cef92d969": {
+   "covers": [
+    "csi.v1.ControllerGetNodeInfoResponse"
+   ]
+  }
+ }
+}

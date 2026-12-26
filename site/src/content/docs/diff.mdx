@@ -269,6 +269,8 @@ See [the CI guide](../ci-and-library/#show-findings-in-your-ci-system) for a wor
   Changes classified as `review` — such as OpenAPI pagination changes, default-value changes, or GraphQL output enum additions — appear in the report and JSON output but never trigger exit code `3`.
 </Aside>
 
+How far you can trust the gate depends on the format. On a [labelled set of real releases](../benchmarks/v2-9-labelled-accuracy/), GraphQL and Protocol Buffers had no false alarms, in 66 and 57 findings. With so few, the real share could still be about 6%. OpenAPI 3 is less certain: 52 of 63 breaking findings were right (82.5%), and about 1 real break in 6 was only under "Needs review". Most of that section is harmless: 10 of its 119 changes were real breaks. For Swagger 2, 50 of 52 breaking findings were right, but nearly all come from one release.
+
 ## Next steps
 
 - See [Neutral JSON contract v2](../json-contracts/) for the machine-readable JSON schema and `vc2_` change IDs.

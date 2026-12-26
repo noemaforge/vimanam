@@ -1,0 +1,224 @@
+{
+ "pair": "linear-104.2.0-104.3.0",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "Document.sharedWith",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DocumentFilter.sharedWith",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DocumentSearchResult.sharedWith",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "IssueCollectionFilter.triagedFromTeam",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "IssueFilter.triagedFromTeam",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "NullableDocumentFilter.sharedWith",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "NullableIssueFilter.triagedFromTeam",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "OtherNotificationType.pullRequestReminder",
+   "op": "added",
+   "rule": "R12",
+   "label": "needs-review",
+   "checked": true
+  },
+  {
+   "coordinate": "Subscription.documentArchived(filter:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Subscription.documentContentCreated(filter:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Subscription.documentContentUpdated(filter:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Subscription.documentCreated(filter:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Subscription.documentUnarchived(filter:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Subscription.documentUpdated(filter:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "UserFlagType.addToChatShortcutUsed",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "UserFlagType.workbenchConnectDeviceDismissed",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DocumentContentSubscriptionFilter",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DocumentSharedUser",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "DocumentSubscriptionFilter",
+   "op": "added",
+   "rule": "R9",
+   "label": "non-breaking",
+   "checked": true
+  }
+ ],
+ "ids": {
+  "vc2_09784f966a71581b7b5b897eecf700480f3e3daf1797370e8a399910d56fc661": {
+   "covers": [
+    "Subscription.documentArchived(filter:)"
+   ]
+  },
+  "vc2_0d39dd9668a0396efa37fc5e7bf426b97c9c30f37a9da7b626e8021d0d55b7cc": {
+   "covers": [
+    "Subscription.documentUnarchived(filter:)"
+   ]
+  },
+  "vc2_28507a149fb88d59e187d37d930e84190c7e76bd9575659b9156ef98ecf20d3f": {
+   "covers": [
+    "IssueCollectionFilter.triagedFromTeam"
+   ]
+  },
+  "vc2_2f34113f9a8fedd81549b504b8a80880502c9af939818bc6c8deb4ba1bd69acb": {
+   "covers": [
+    "UserFlagType.addToChatShortcutUsed"
+   ]
+  },
+  "vc2_2fec8a5093f7e3a91247e30d70057914afb5d3794debf62aff4c1b1b071107e4": {
+   "covers": [
+    "NullableIssueFilter.triagedFromTeam"
+   ]
+  },
+  "vc2_37dc6eb9a408ef1bc49b26c71b5c48518652d878f57a965af78286c25f516ad3": {
+   "covers": [
+    "DocumentContentSubscriptionFilter"
+   ]
+  },
+  "vc2_3a39464f9b0308c6934c348c346bf28c001e3f25937d532d2189d67825302fe8": {
+   "covers": [
+    "Subscription.documentUpdated(filter:)"
+   ]
+  },
+  "vc2_3c15c280f8c7160094a1e2babb2ea4c2170a4c0734b6b2443e9cf346df158713": {
+   "covers": [
+    "Subscription.documentContentUpdated(filter:)"
+   ]
+  },
+  "vc2_5b6ae7a652be2d2390ffde769f39f90f73d1ebea64bd43c8360a1bcaad1841f4": {
+   "covers": [
+    "Subscription.documentCreated(filter:)"
+   ]
+  },
+  "vc2_60a391064837b27ff7b14bc149f35d68223add0af1032ddb43f44c6b79a45a5e": {
+   "covers": [
+    "UserFlagType.workbenchConnectDeviceDismissed"
+   ]
+  },
+  "vc2_78781428ea0ab33c3ce1b4bb50b038c8f845cbdb6404ba945906dd669f82582f": {
+   "covers": [
+    "DocumentSubscriptionFilter"
+   ]
+  },
+  "vc2_aafa773f6e518cc5686e208c97c9c27c71c682ff3a73b07c84ff264d3364cefa": {
+   "covers": [
+    "NullableDocumentFilter.sharedWith"
+   ]
+  },
+  "vc2_aee8d1755cf5fb85268c41e2812d32b2afa6841b431902ac6e53464bf116bd04": {
+   "covers": [
+    "DocumentSearchResult.sharedWith"
+   ]
+  },
+  "vc2_c1734c664e37322d3b9426b57c14f11ef632350ae99480c8c77f9e04d754360b": {
+   "covers": [
+    "DocumentFilter.sharedWith"
+   ]
+  },
+  "vc2_d22cbbdf2a903dd5d76a8892ff823a3271e562301f00ae5125a30a256b40b0ff": {
+   "covers": [
+    "Subscription.documentContentCreated(filter:)"
+   ]
+  },
+  "vc2_e5b7aef890ec773551c29b822573576c78bb307027fb7439c9124483d9b8e716": {
+   "covers": [
+    "Document.sharedWith"
+   ]
+  },
+  "vc2_ed2b67bbe52f0498a295715165a2ab5897842e7bceb9bddd8bab3a4c6ef67b85": {
+   "covers": [
+    "IssueFilter.triagedFromTeam"
+   ]
+  },
+  "vc2_f59024c3e30f0cdeb459cd23342e3d8765ce883895667cea7bc79903c04137db": {
+   "covers": [
+    "DocumentSharedUser"
+   ]
+  },
+  "vc2_fe8e40ad826b2aba92c0fa41758508bf44b66cd7fdf39871c51664855bb98b8e": {
+   "covers": [
+    "OtherNotificationType.pullRequestReminder"
+   ]
+  }
+ }
+}

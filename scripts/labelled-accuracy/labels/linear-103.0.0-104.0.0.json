@@ -1,0 +1,353 @@
+{
+ "pair": "linear-103.0.0-104.0.0",
+ "labelled_by": "AI agent, no human review",
+ "entries": [
+  {
+   "coordinate": "AgentActivity.sourceMetadata#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The scalar changed from `JSON` to `JSONObject`, so generated types and scalar settings no longer match. The value sent may well be the same.",
+   "tags": [
+    "scalar-name"
+   ]
+  },
+  {
+   "coordinate": "AgentSession.context#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The scalar changed from `JSON` to `JSONObject`, so generated types and scalar settings no longer match. The value sent may well be the same.",
+   "tags": [
+    "scalar-name"
+   ]
+  },
+  {
+   "coordinate": "AgentSession.plan#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The scalar changed from `JSON` to `JSONObject`, so generated types and scalar settings no longer match. The value sent may well be the same.",
+   "tags": [
+    "scalar-name"
+   ]
+  },
+  {
+   "coordinate": "AgentSession.sourceMetadata#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The scalar changed from `JSON` to `JSONObject`, so generated types and scalar settings no longer match. The value sent may well be the same.",
+   "tags": [
+    "scalar-name"
+   ]
+  },
+  {
+   "coordinate": "CustomView.filterTimezone",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "CustomViewNotificationSubscription.customView#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The output field became nullable."
+  },
+  {
+   "coordinate": "CustomerNotificationSubscription.customer#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The output field became nullable."
+  },
+  {
+   "coordinate": "CycleNotificationSubscription.cycle#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The output field became nullable."
+  },
+  {
+   "coordinate": "DateComparator.timezone",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DateComparator.today",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Document.generalAccess",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Document.personalUser",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DocumentCreateInput.personalUserId",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DocumentSearchResult.generalAccess",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DocumentSearchResult.personalUser",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "DocumentUpdateInput.personalUserId",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "InitiativeNotificationSubscription.initiative#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The output field became nullable."
+  },
+  {
+   "coordinate": "LabelNotificationSubscription.label#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The output field became nullable."
+  },
+  {
+   "coordinate": "Mutation.integrationGithubConnect(addLinkingInstallation:)",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "Mutation.documentShare",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "Mutation.documentUnshare",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  },
+  {
+   "coordinate": "Mutation.documentUpdateGeneralAccess",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "NullableDateComparator.timezone",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "NullableDateComparator.today",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "NullableTimelessDateComparator.timezone",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "NullableTimelessDateComparator.today",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking"
+  },
+  {
+   "coordinate": "ProjectNotificationSubscription.project#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The output field became nullable."
+  },
+  {
+   "coordinate": "TeamNotificationSubscription.team#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The output field became nullable."
+  },
+  {
+   "coordinate": "UserNotificationSubscription.user#type",
+   "op": "changed",
+   "label": "breaking",
+   "reason": "The output field became nullable."
+  },
+  {
+   "coordinate": "ViewPreferencesValues.reviewFieldRisk",
+   "op": "added",
+   "rule": "R10",
+   "label": "non-breaking",
+   "checked": true
+  }
+ ],
+ "ids": {
+  "vc2_0b3e91a98579046696e287def37440f96a82b38e13ce51f47e5b5f9ce2e8b454": {
+   "covers": [
+    "DocumentSearchResult.personalUser"
+   ]
+  },
+  "vc2_0bcfc9c0af8fe91730bce7ece822e6c314dcc89c0fcb5c305951fac12dad620c": {
+   "covers": [
+    "Mutation.documentUpdateGeneralAccess"
+   ]
+  },
+  "vc2_1ac9fa645fea97a70b2780dc7cdae27330c6a0cfbb2ae7af1d8323411cdf7617": {
+   "covers": [
+    "ProjectNotificationSubscription.project#type"
+   ]
+  },
+  "vc2_205b4499d4983215cbcfa274ad52c8410d219547e12b68eca48d9980f7507013": {
+   "covers": [
+    "DocumentCreateInput.personalUserId"
+   ]
+  },
+  "vc2_2985ecaa6999fc5ffb50d5b699505523ea39bf1b94073900a91d5e9d278aaf17": {
+   "covers": [
+    "NullableDateComparator.timezone"
+   ]
+  },
+  "vc2_3036ad8cd1d004a5818a3446182770644e16538bc08da3ade649fc74109cf166": {
+   "covers": [
+    "CustomViewNotificationSubscription.customView#type"
+   ]
+  },
+  "vc2_412030a4e6e0efc9d869429dcec0ea8b49a2d256135545ed6c725c090cb7c769": {
+   "covers": [
+    "DateComparator.today"
+   ]
+  },
+  "vc2_447c665e0600d658554c982da86e24863210dc36984fdc1760427383278635e3": {
+   "covers": [
+    "Mutation.documentShare"
+   ]
+  },
+  "vc2_536bd91d008de71a23a7bafc3fb985b77d7266dd8fc8247ebb43b613bf7c9a6a": {
+   "covers": [
+    "LabelNotificationSubscription.label#type"
+   ]
+  },
+  "vc2_666b8959973ae1c030a0c7284d3c2efee4c91ae2a573c619eed4b6bcbfddada8": {
+   "covers": [
+    "DateComparator.timezone"
+   ]
+  },
+  "vc2_7037a293a036ad451407d7d1e7796a63d8589cf419bca820ea3b8cc552c294dd": {
+   "covers": [
+    "DocumentSearchResult.generalAccess"
+   ]
+  },
+  "vc2_7095574a1bd30883fb2b28a15609a625cf93ceac1f913c442b105c3cc62bea96": {
+   "covers": [
+    "NullableDateComparator.today"
+   ]
+  },
+  "vc2_90d9f785d795585161a1c962d49150c3ff01eb277b7be3c1f3ccd8cbbe2125e8": {
+   "covers": [
+    "InitiativeNotificationSubscription.initiative#type"
+   ]
+  },
+  "vc2_92e05e81447be60a15dce4ed2bdde16d361529255e6b03f12beca85fb45e7c53": {
+   "covers": [
+    "NullableTimelessDateComparator.today"
+   ]
+  },
+  "vc2_956a5c3a1d26e3886eed1b3ef40d749ac90c87ef2d297910de6920be88117137": {
+   "covers": [
+    "Mutation.integrationGithubConnect(addLinkingInstallation:)"
+   ]
+  },
+  "vc2_996fde12bb9dc812807793d4d6c84537dc51f33eebd80486cee8f460ebd29c66": {
+   "covers": [
+    "NullableTimelessDateComparator.timezone"
+   ]
+  },
+  "vc2_a25f9f86ea277ea6cd0ddb41eb802b0b97d8656fcb59772327f00704c1e8a5f1": {
+   "covers": [
+    "AgentSession.sourceMetadata#type"
+   ]
+  },
+  "vc2_a8c1d2a1fb78874e73ac58b20f487b2f57661bc56558428bf9264b2bfeb23d4d": {
+   "covers": [
+    "Document.personalUser"
+   ]
+  },
+  "vc2_ae2c16d1dc3ed5d902e7c1c720a0e2ae0164bebeff9505e779b75bcc4532c25b": {
+   "covers": [
+    "CycleNotificationSubscription.cycle#type"
+   ]
+  },
+  "vc2_aed0f7800a9ebfd6f8c5ef6b0e48ff1c39f3d068028396930666abd0aff8e7dc": {
+   "covers": [
+    "Document.generalAccess"
+   ]
+  },
+  "vc2_bd4acbb75b67472151d43e372f41aa6d71d8be7bf5549584ca63a6b262776b7e": {
+   "covers": [
+    "DocumentUpdateInput.personalUserId"
+   ]
+  },
+  "vc2_c35f2d5d62be60aa9b141649261a20390154c85128381f1738748347c35a224c": {
+   "covers": [
+    "Mutation.documentUnshare"
+   ]
+  },
+  "vc2_c4411311bc53db1216da66b4f85f918709a60e4adecc87b7a144866bd526595e": {
+   "covers": [
+    "AgentActivity.sourceMetadata#type"
+   ]
+  },
+  "vc2_c5767a258f763c9954b8132edec84522ff221b35a5ae13cc25eb7459f7cc628d": {
+   "covers": [
+    "AgentSession.plan#type"
+   ]
+  },
+  "vc2_c71293539c89510a514d3a544c76f310631b407c243dc5ed0692446700daa81b": {
+   "covers": [
+    "CustomerNotificationSubscription.customer#type"
+   ]
+  },
+  "vc2_c9178f3594b0c2e909647290454cbd6eb33d46f92f0536846cd75f65d34ce167": {
+   "covers": [
+    "CustomView.filterTimezone"
+   ]
+  },
+  "vc2_d2fe8ee4a4cf12f928c4f46b23da6a50d633df0092cb764b7334f5f6e3ed5ad1": {
+   "covers": [
+    "AgentSession.context#type"
+   ]
+  },
+  "vc2_ed46609e66c776890e8130cdb64e2fe87c437fb29de1c6a7bd6fbc89ba776508": {
+   "covers": [
+    "UserNotificationSubscription.user#type"
+   ]
+  },
+  "vc2_f28210e216ffdaf7a7d1a0725cbb8d93e1c098cbb94c43a5d7445fa5bba8591f": {
+   "covers": [
+    "ViewPreferencesValues.reviewFieldRisk"
+   ]
+  },
+  "vc2_f54ead5158dd35230bbd22b76681467038399bf29f27bf67c1dda167c78d3728": {
+   "covers": [
+    "TeamNotificationSubscription.team#type"
+   ]
+  }
+ }
+}
