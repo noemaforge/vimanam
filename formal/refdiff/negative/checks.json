@@ -199,6 +199,38 @@
       "case": "n154e",
       "OP": "media-upper",
       "why": "#154 review: a media type respelled between the specs (Application/JSON -> application/json) is matched case-insensitively and named as the old side writes it."
+    },
+    {
+      "case": "u281",
+      "OP": "rate",
+      "PTR": "/oneOf/1",
+      "SEV": "non_breaking",
+      "why": "#281: a member added to a `oneOf` that may overlap another can refuse what was accepted: rating it Non-breaking in a request is caught."
+    },
+    {
+      "case": "u281",
+      "OP": "evidence-strip",
+      "PTR": "/oneOf/1",
+      "why": "#281: the verdict of that member depends on `may_overlap`, which the record must say."
+    },
+    {
+      "case": "u281",
+      "OP": "drop-any",
+      "PTR": "/oneOf/1",
+      "why": "#281: a member that came is one record; dropping it is caught."
+    },
+    {
+      "case": "u283",
+      "OP": "drop-any",
+      "PTR": "/properties/b/type",
+      "why": "#283: a change inside a member that moved is reported; reading the reorder as no change at all is caught."
+    },
+    {
+      "case": "u283",
+      "OP": "move",
+      "PTR": "/anyOf/2",
+      "TO": "/anyOf/1",
+      "why": "#283: a member that only the new document has is named by its index there."
     }
   ]
 }

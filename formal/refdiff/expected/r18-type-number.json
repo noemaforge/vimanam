@@ -1,0 +1,8 @@
+[
+{"change": {"after": "boolean | number", "before": "integer | string", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/c/type", "severity": "breaking", "use": "POST /x body"},
+{"change": {"after": "boolean | number", "before": "integer | string", "op": "changed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/c/type", "severity": "breaking", "use": "POST /x response:200"},
+{"change": {"after": "number", "before": "integer", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a/type", "severity": "non_breaking", "use": "POST /x body"},
+{"change": {"after": "number", "before": "integer", "op": "changed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/a/type", "severity": "breaking", "use": "POST /x response:200"},
+{"change": {"before": true, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/b/nullable", "severity": "breaking", "use": "POST /x body"},
+{"change": {"before": true, "op": "removed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/b/nullable", "severity": "non_breaking", "use": "POST /x response:200"}
+]

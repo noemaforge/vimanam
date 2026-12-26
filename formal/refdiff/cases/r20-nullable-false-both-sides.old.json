@@ -1,0 +1,167 @@
+{
+ "openapi": "3.0.3",
+ "info": {
+  "title": "t",
+  "version": "1"
+ },
+ "paths": {
+  "/x": {
+   "post": {
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "gone": {
+          "$ref": "#/components/schemas/X",
+          "nullable": false
+         },
+         "flip": {
+          "$ref": "#/components/schemas/X",
+          "nullable": true
+         },
+         "on": {
+          "$ref": "#/components/schemas/Plain",
+          "nullable": false
+         },
+         "retarget": {
+          "$ref": "#/components/schemas/Plain",
+          "nullable": false
+         },
+         "member": {
+          "anyOf": [
+           {
+            "$ref": "#/components/schemas/X",
+            "nullable": false
+           },
+           {
+            "type": "boolean"
+           }
+          ]
+         },
+         "if": {
+          "if": {
+           "$ref": "#/components/schemas/X",
+           "nullable": false
+          }
+         },
+         "default": {
+          "default": {
+           "$ref": "#/components/schemas/X",
+           "nullable": false
+          }
+         },
+         "gone-undeclared": {
+          "$ref": "#/components/schemas/Gone",
+          "nullable": false
+         },
+         "aliases": {
+          "$ref": "#/components/schemas/Falsy"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "gone": {
+           "$ref": "#/components/schemas/X",
+           "nullable": false
+          },
+          "flip": {
+           "$ref": "#/components/schemas/X",
+           "nullable": true
+          },
+          "on": {
+           "$ref": "#/components/schemas/Plain",
+           "nullable": false
+          },
+          "retarget": {
+           "$ref": "#/components/schemas/Plain",
+           "nullable": false
+          },
+          "member": {
+           "anyOf": [
+            {
+             "$ref": "#/components/schemas/X",
+             "nullable": false
+            },
+            {
+             "type": "boolean"
+            }
+           ]
+          },
+          "if": {
+           "if": {
+            "$ref": "#/components/schemas/X",
+            "nullable": false
+           }
+          },
+          "default": {
+           "default": {
+            "$ref": "#/components/schemas/X",
+            "nullable": false
+           }
+          },
+          "gone-undeclared": {
+           "$ref": "#/components/schemas/Gone",
+           "nullable": false
+          },
+          "aliases": {
+           "$ref": "#/components/schemas/Falsy"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "X": {
+    "type": "string",
+    "nullable": true
+   },
+   "Int": {
+    "type": "integer",
+    "nullable": true
+   },
+   "Chain": {
+    "$ref": "#/components/schemas/X"
+   },
+   "Falsy": {
+    "$ref": "#/components/schemas/X",
+    "nullable": false
+   },
+   "Both": {
+    "$ref": "#/components/schemas/Falsy",
+    "nullable": false
+   },
+   "All": {
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/X",
+      "nullable": false
+     }
+    ]
+   },
+   "Null": {
+    "type": "null"
+   },
+   "Plain": {
+    "type": "string"
+   }
+  }
+ }
+}

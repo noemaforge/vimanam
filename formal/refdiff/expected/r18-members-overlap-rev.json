@@ -1,0 +1,6 @@
+[
+{"change": {"after": "integer", "before": "number", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/b/oneOf/0/type", "severity": "breaking", "use": "POST /x body"},
+{"change": {"after": "integer", "before": "number", "op": "changed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/b/oneOf/0/type", "severity": "non_breaking", "use": "POST /x response:200"},
+{"change": {"before": {"type": "number"}, "may_overlap": true, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a/oneOf/1", "severity": "breaking", "use": "POST /x body"},
+{"change": {"before": {"type": "number"}, "may_overlap": true, "op": "removed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/a/oneOf/1", "severity": "review", "use": "POST /x response:200"}
+]

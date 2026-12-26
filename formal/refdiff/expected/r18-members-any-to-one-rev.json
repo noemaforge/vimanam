@@ -1,0 +1,6 @@
+[
+{"change": {"after": [{"type": "string"}, {"type": "integer"}], "op": "added"}, "dir": "request", "neg": false, "owner": null, "ptr": "/anyOf", "severity": "review", "use": "POST /x body"},
+{"change": {"after": [{"type": "string"}, {"type": "integer"}], "op": "added"}, "dir": "response", "neg": false, "owner": null, "ptr": "/anyOf", "severity": "review", "use": "POST /x response:200"},
+{"change": {"before": [{"type": "integer"}, {"type": "string"}], "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/oneOf", "severity": "review", "use": "POST /x body"},
+{"change": {"before": [{"type": "integer"}, {"type": "string"}], "op": "removed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/oneOf", "severity": "review", "use": "POST /x response:200"}
+]

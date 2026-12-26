@@ -1,0 +1,4 @@
+[
+{"change": {"after": "string", "before": "integer", "op": "changed"}, "dir": "request", "neg": false, "owner": {"new": "B", "old": "B"}, "ptr": "/properties/b/type", "severity": "breaking", "use": "POST /x body"},
+{"change": {"after": "string", "before": "integer", "op": "changed"}, "dir": "response", "neg": false, "owner": {"new": "B", "old": "B"}, "ptr": "/properties/b/type", "severity": "breaking", "use": "POST /x response:200"}
+]

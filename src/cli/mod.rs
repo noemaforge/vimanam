@@ -1420,13 +1420,13 @@ mod tests {
                 kind: diff::ChangeKind::ParameterSchemaChanged {
                     name: "q".into(),
                     location: "query".into(),
-                    change: diff::ValueChange {
-                        pointer: "/schema/deprecated".into(),
-                        kind: diff::ValueChangeKind::Changed {
+                    change: diff::ValueChange::new(
+                        "/schema/deprecated",
+                        diff::ValueChangeKind::Changed {
                             old: serde_json::json!(false),
                             new: serde_json::json!(true),
                         },
-                    },
+                    ),
                     fail_closed: Some(diff::FailClosed::UnparsedDefinition),
                 },
             }],

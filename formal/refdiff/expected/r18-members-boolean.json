@@ -1,0 +1,8 @@
+[
+{"change": {"before": "string", "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/c/anyOf/0/type", "severity": "breaking", "use": "POST /x body"},
+{"change": {"before": "string", "op": "removed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/c/anyOf/0/type", "severity": "breaking", "use": "POST /x response:200"},
+{"change": {"before": false, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/b/anyOf/1", "severity": "breaking", "use": "POST /x body"},
+{"change": {"before": false, "op": "removed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/b/anyOf/1", "severity": "non_breaking", "use": "POST /x response:200"},
+{"change": {"before": true, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a/anyOf/1", "severity": "breaking", "use": "POST /x body"},
+{"change": {"before": true, "op": "removed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/a/anyOf/1", "severity": "non_breaking", "use": "POST /x response:200"}
+]

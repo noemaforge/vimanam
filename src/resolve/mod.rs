@@ -36,7 +36,7 @@ mod walk;
 // `resolve` is compiled without the `openapi` feature as well, where nothing
 // reaches these re-exports (lib.rs allows the dead code for that build).
 #[cfg_attr(not(feature = "openapi"), allow(unused_imports))]
-pub(crate) use doc::DocResolver;
+pub(crate) use doc::{DocResolver, Reading};
 #[cfg_attr(not(feature = "openapi"), allow(unused_imports))]
 pub(crate) use inspect::{schema_contains_ref, schema_json, schemas_identical, weight};
 #[cfg_attr(not(feature = "openapi"), allow(unused_imports))]
@@ -44,11 +44,13 @@ pub(crate) use pair::{PairResolver, RefEdge};
 #[cfg(all(test, feature = "openapi"))]
 pub(crate) use refname::schema_key_role;
 #[cfg_attr(not(feature = "openapi"), allow(unused_imports))]
-pub(crate) use refname::{component_name, pointer_segments, pointer_text, reference_name};
+pub(crate) use refname::{
+    component_name, component_ref, is_idle, pointer_segments, pointer_text, reference_name,
+};
 #[cfg(test)]
 use walk::ONE_BUCKET;
 #[cfg_attr(not(feature = "openapi"), allow(unused_imports))]
-pub(crate) use walk::{ClosedRegions, DiffInlined};
+pub(crate) use walk::{ClosedRegions, DiffInlined, RootUnion};
 
 /// Maximum number of `$ref` expansions on one chain in
 /// [`DocResolver::resolve`]. Termination is already guaranteed by the cycle
@@ -429,6 +431,8 @@ mod tests {
                 at: None,
                 mask: vec!["type".into()],
                 negated: false,
+                may_overlap: false,
+                root: super::RootUnion::Allowed,
             }]
         );
         // A sibling on one side only compares against the other side's
@@ -870,12 +874,16 @@ mod tests {
         for n in 0..MANY {
             value[format!("k{n}")] = json!(1);
         }
-        let places = resolver.places(&value, "old", false).unwrap();
+        let places = resolver
+            .places(&value, super::Reading::Schema, "old", false)
+            .unwrap();
         assert!(places.to_string().len() < 200 * MANY);
         // Which keywords those are counts all the same.
         value["other"] = value["k0"].take();
         value.as_object_mut().unwrap().shift_remove("k0");
-        let others = resolver.places(&value, "old", false).unwrap();
+        let others = resolver
+            .places(&value, super::Reading::Schema, "old", false)
+            .unwrap();
         assert_ne!(places["properties"], others["properties"]);
     }
 }

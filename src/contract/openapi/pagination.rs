@@ -199,18 +199,24 @@ pub(super) const PAGINATION_LEVELS: usize = 5;
 /// `null` and the fact's ID changes (pinned by
 /// `evidence_2_0_0_on_one_side_with_broader_evidence_on_the_other_changes_the_id`).
 pub(super) fn pagination(e: &Endpoint, resolver: &DocResolver) -> Option<Value> {
-    pagination_with(e, &|schema| resolver.resolve_for_pagination(schema))
+    pagination_with(e, &|name| resolver.declares(name), &|schema| {
+        resolver.resolve_for_pagination(schema)
+    })
 }
 
 /// [`pagination`] with the 2xx response resolution supplied by the caller,
 /// so `pagination_reads_only_the_shallow_levels` can check that full and
 /// shallow resolution yield the same evidence.
-pub(super) fn pagination_with(e: &Endpoint, resolve: &dyn Fn(&Schema) -> Value) -> Option<Value> {
+pub(super) fn pagination_with(
+    e: &Endpoint,
+    declares: &dyn Fn(&str) -> bool,
+    resolve: &dyn Fn(&Schema) -> Value,
+) -> Option<Value> {
     let query = || e.parameters.iter().filter(|p| p.parameter_in == "query");
     let mut controls: Vec<Value> = query()
         .filter(|p| PAGINATION_CONTROLS.contains(&p.name.as_str()))
         .map(|p| {
-            json!({"name":p.name,"schema":semantic_attributes(&p.schema.as_ref().map(schema_value).unwrap_or_else(||extensions_value(&p.extensions)))})
+            json!({"name":p.name,"schema":semantic_attributes(&p.schema.as_ref().map(schema_value).unwrap_or_else(||extensions_value(&p.extensions)), declares)})
         })
         .collect();
     controls.sort_by_key(canonical_json);

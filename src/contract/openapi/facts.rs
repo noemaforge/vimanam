@@ -9,66 +9,114 @@ use super::extensions::extensions_value;
 use super::pagination::{PAGINATION_CONTROLS, SWAGGER_CONSTRAINT_SUFFIXES};
 use super::pagination::{pagination, pagination_inputs_equal, pagination_strength};
 use super::pointers::{
-    PointerKey, collect_ref_target_names, compatible_enum_presence, compatible_presence,
-    is_schema_deprecation_pointer, is_schema_keyword_pointer, pointer_key,
+    PointerKey, as_read_presence, collect_ref_target_names, compatible_enum_presence,
+    compatible_presence, is_schema_deprecation_pointer, is_schema_keyword_pointer, pointer_key,
     schema_has_deprecated_key, value_change_presence,
 };
 use super::removal::{body_argument_id, first_body_name, media_body_name};
 use super::surface::{escape, native, operation_coordinate, operation_root, schema_value};
 use super::{method_lower, verdict};
 use crate::contract::*;
+use crate::diff::align::{Targets, align_schemas};
 use crate::diff::{self, Location, ValueChange, ValueChangeKind};
 use crate::resolve::{PairResolver, RefEdge, schema_contains_ref, schema_json, schemas_identical};
 use crate::{ApiDocumentation, Endpoint};
 use serde_json::{Value, json};
 use std::borrow::Cow;
+use std::cell::OnceCell;
+use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-/// The boolean the document wrote at `pointer`, if it is one: canonicalisation
-/// turns a schema-position `true`/`false` into `{}`/`{"not": {}}` for
-/// comparison, but a fact reports the value the document wrote (#167).
-fn written_bool_at(root: &Value, pointer: &str) -> Option<bool> {
-    let mut current = root;
-    for segment in pointer.split('/').skip(1) {
-        let token = crate::utils::decode_json_pointer_token(segment);
-        current = match current {
-            Value::Object(map) => map.get(&*token)?,
-            Value::Array(items) => items.get(token.parse::<usize>().ok()?)?,
-            _ => return None,
-        };
+/// Where the documents wrote a boolean schema: canonicalisation turns a
+/// schema-position `true`/`false` into `{}`/`{"not": {}}` for comparison, but a fact
+/// reports the value the document wrote (#167). `root` has its unions paired
+/// ([`diff::align`]), where a pointer can name a member by its index in either list.
+///
+/// All of them are found in one pass, when the first is asked for: a change is
+/// looked up, never searched for.
+struct WrittenBools<'v> {
+    root: &'v Value,
+    /// The booleans by the hash of the path to them.
+    found: OnceCell<HashSet<(u64, bool)>>,
+}
+
+impl<'v> WrittenBools<'v> {
+    fn new(root: &'v Value) -> Self {
+        let found = OnceCell::new();
+        WrittenBools { root, found }
     }
-    match current {
-        Value::Bool(value) => Some(*value),
-        _ => None,
+
+    /// The hash of the path `token` below the one with the hash `parent`.
+    fn below(parent: u64, token: &str) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        (parent, token).hash(&mut hasher);
+        hasher.finish()
+    }
+
+    fn collect(value: &Value, at: u64, found: &mut HashSet<(u64, bool)>) {
+        match value {
+            Value::Bool(written) => {
+                found.insert((at, *written));
+            }
+            Value::Array(items) => {
+                for (index, item) in items.iter().enumerate() {
+                    Self::collect(item, Self::below(at, &index.to_string()), found);
+                }
+            }
+            Value::Object(map) => {
+                for (key, child) in map {
+                    let below = Self::below(at, key);
+                    if diff::align::aligned(key, child).is_none() {
+                        Self::collect(child, below, found);
+                        continue;
+                    }
+                    for (member, child) in diff::align::members(key, child) {
+                        // A schema that was a member of a union is reported at its
+                        // own pointer.
+                        let at = member
+                            .and_then(|member| member.index())
+                            .map_or(at, |index| Self::below(below, &index.to_string()));
+                        Self::collect(child, at, found);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn contains(&self, pointer: &str, written: bool) -> bool {
+        let found = self.found.get_or_init(|| {
+            let mut found = HashSet::new();
+            Self::collect(self.root, 0, &mut found);
+            found
+        });
+        let tokens = pointer.split('/').skip(1);
+        let at = tokens.fold(0, |at, token| {
+            Self::below(at, &crate::utils::decode_json_pointer_token(token))
+        });
+        found.contains(&(at, written))
     }
 }
 
 /// Restores the written boolean spelling in a presence envelope when the
 /// canonical comparison value is its assertion-equivalent object form.
-fn restore_written_bool(mut presence: Value, root: &Value, pointer: &str) -> Value {
+fn restore_written_bool(mut presence: Value, root: &WrittenBools, pointer: &str) -> Value {
     if presence["present"] != true {
         return presence;
     }
-    let maybe_boolean = match presence.get("value") {
+    let written = match presence.get("value") {
         Some(Value::Object(map)) if map.is_empty() => true,
-        Some(Value::Object(map)) if map.len() == 1 => map
-            .get("not")
-            .is_some_and(|inner| matches!(inner, Value::Object(inner) if inner.is_empty())),
-        _ => false,
+        Some(Value::Object(map))
+            if map.len() == 1
+                && matches!(map.get("not"), Some(Value::Object(inner)) if inner.is_empty()) =>
+        {
+            false
+        }
+        _ => return presence,
     };
-    if !maybe_boolean {
-        return presence;
-    }
-    let Some(written) = written_bool_at(root, pointer) else {
-        return presence;
-    };
-    let canonical = if written {
-        json!({})
-    } else {
-        json!({"not": {}})
-    };
-    if presence.get("value") == Some(&canonical) {
+    if root.contains(pointer, written) {
         presence["value"] = json!(written);
     }
     presence
@@ -454,10 +502,14 @@ pub(super) fn compare_aligned(
         }
         let old_val = resolver.old.component_value_rc(name);
         let new_val = resolver.new.component_value_rc(name);
+        let docs: (&dyn Targets, &dyn Targets) = (&resolver.old, &resolver.new);
+        let (old_aligned, new_aligned) = align_schemas(&old_val, &new_val, docs);
         let mut values = Vec::new();
+        let old_declares = |name: &str| resolver.old.declares(name);
+        let new_declares = |name: &str| resolver.new.declares(name);
         diff::diff_values(
-            &semantic_attributes(&old_val),
-            &semantic_attributes(&new_val),
+            &semantic_attributes(&old_aligned, &old_declares),
+            &semantic_attributes(&new_aligned, &new_declares),
             &mut String::new(),
             &mut values,
         );
@@ -506,10 +558,12 @@ pub(super) fn compare_aligned(
                 }
                 map
             });
+            let old_bools = WrittenBools::new(&old_aligned);
+            let new_bools = WrittenBools::new(&new_aligned);
             for value in values {
                 let (before, after) = value_change_presence(&value.kind);
-                let before = restore_written_bool(before, &old_val, &value.pointer);
-                let after = restore_written_bool(after, &new_val, &value.pointer);
+                let before = restore_written_bool(before, &old_bools, &value.pointer);
+                let after = restore_written_bool(after, &new_bools, &value.pointer);
                 let kind = if value.pointer == "/type" {
                     ChangeKind::TypeKindChanged
                 } else if is_schema_deprecation_pointer(&value.pointer) {
@@ -522,10 +576,12 @@ pub(super) fn compare_aligned(
                     .pointer
                     .strip_suffix("/enum")
                     .is_some_and(diff::is_schema_position);
-                let matches = |left: &Value, right: &Value| {
+                let matches = |left: &Value, right: &Value, declares: &dyn Fn(&str) -> bool| {
                     left == right
                         || (schema_position
-                            && compatible_presence(left) == compatible_presence(right))
+                            && compatible_presence(left, declares)
+                                == compatible_presence(right, declares))
+                        || as_read_presence(left, &value.pointer, declares) == *right
                         || (enum_keyword
                             && compatible_enum_presence(left) == compatible_enum_presence(right))
                 };
@@ -534,8 +590,8 @@ pub(super) fn compare_aligned(
                     .into_iter()
                     .flatten()
                     .filter(|entry| {
-                        matches(&entry.schema_change["before"], &before)
-                            && matches(&entry.schema_change["after"], &after)
+                        matches(&entry.schema_change["before"], &before, &old_declares)
+                            && matches(&entry.schema_change["after"], &after, &new_declares)
                     })
                     .collect();
                 let severity = named_type_severity(matched.iter().map(|entry| entry.severity));
@@ -545,11 +601,14 @@ pub(super) fn compare_aligned(
                     .collect();
                 same_edit_as.sort_unstable();
                 same_edit_as.dedup();
-                let details = json!({
+                let mut details = json!({
                     "pointer": value.pointer,
                     "before": before,
                     "after": after
                 });
+                for (key, holds) in diff::json::evidence_entries(value.evidence) {
+                    details[key] = holds;
+                }
                 let mut fact = Change {
                     id: String::new(),
                     subject: type_id.clone(),
@@ -786,9 +845,12 @@ pub(super) fn compare_aligned(
                 let (old_val, new_val) = (schema_value(old_s), schema_value(new_s));
                 let mut values = Vec::new();
                 let mut path = String::from("/schema");
+                let docs: (&dyn Targets, &dyn Targets) = (&resolver.old, &resolver.new);
+                let (old_val, new_val) = align_schemas(&old_val, &new_val, docs);
+                // Only `deprecated` is read (`use_deprecations`).
                 diff::diff_opaque_values(
-                    &semantic_attributes(&old_val),
-                    &semantic_attributes(&new_val),
+                    &semantic_attributes(&old_val, &|_| false),
+                    &semantic_attributes(&new_val, &|_| false),
                     &mut path,
                     &mut values,
                 );
@@ -864,9 +926,12 @@ pub(super) fn compare_aligned(
                     .unwrap_or_else(|| extensions_value(&new_p.extensions));
                 let mut values = Vec::new();
                 let mut path = String::from("/schema");
+                let docs: (&dyn Targets, &dyn Targets) = (&resolver.old, &resolver.new);
+                let (old_val, new_val) = align_schemas(&old_val, &new_val, docs);
+                // Only `deprecated` is read (`use_deprecations`).
                 diff::diff_opaque_values(
-                    &semantic_attributes(&old_val),
-                    &semantic_attributes(&new_val),
+                    &semantic_attributes(&old_val, &|_| false),
+                    &semantic_attributes(&new_val, &|_| false),
                     &mut path,
                     &mut values,
                 );
@@ -963,10 +1028,13 @@ pub(super) fn compare_aligned(
                 continue;
             }
             let (old_val, new_val) = (schema_value(old_s), schema_value(new_s));
+            let docs: (&dyn Targets, &dyn Targets) = (&resolver.old, &resolver.new);
+            let (old_val, new_val) = align_schemas(&old_val, &new_val, docs);
             let mut values = Vec::new();
+            // Only `deprecated` is read (`use_deprecations`).
             diff::diff_values(
-                &semantic_attributes(&old_val),
-                &semantic_attributes(&new_val),
+                &semantic_attributes(&old_val, &|_| false),
+                &semantic_attributes(&new_val, &|_| false),
                 &mut String::new(),
                 &mut values,
             );
@@ -1551,13 +1619,13 @@ mod tests {
             kind: LegacyKind::ParameterSchemaChanged {
                 name: "q".into(),
                 location: "query".into(),
-                change: ValueChange {
-                    pointer: "/properties/a/deprecated".into(),
-                    kind: ValueChangeKind::Changed {
+                change: ValueChange::new(
+                    "/properties/a/deprecated",
+                    ValueChangeKind::Changed {
                         old: json!(false),
                         new: json!(true),
                     },
-                },
+                ),
                 fail_closed: None,
             },
         }];

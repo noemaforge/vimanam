@@ -212,6 +212,9 @@ private def oas3 (comps : List (String × J)) (resp : J) : J :=
 #guard merge (.bool true) [("type", .str "string")] == .obj [("type", .str "string")]
 #guard merge (.bool false) [("description", .str "d")] == .bool false
 #guard merge (.bool false) [] == .bool false
+-- A target that is no schema stands for itself where a schema meets it (#188).
+#guard laidUnder (.str "s") [("description", .str "d")] == .str "s"
+#guard laidUnder (.bool true) [("type", .str "string")] == .obj [("type", .str "string")]
 #guard merge (.obj [("type", .str "string"), ("format", .str "date")])
     [("type", .str "integer")] == .obj [("format", .str "date"), ("type", .str "integer")]
 
@@ -394,7 +397,7 @@ private def oas3 (comps : List (String × J)) (resp : J) : J :=
     ("properties", .obj [("a", .obj [("type", .str t)])]), ("required", .str "a")]
   let doc (t : String) : J := .obj [("definitions", .obj [("Bad", bad t)])]
   ((side (doc "string")).comps.lookup "Bad").any (· == bad "string")
-    && ((pairContent (side (doc "string")) (side (doc "integer")) "Bad" "Bad").1.map (·.1))
+    && ((pairWalk (side (doc "string")) (side (doc "integer")) "Bad" "Bad").content.1.map (·.1))
       == [["properties", "a", "type"]]
 
 /-! ## Spec pairs -/
@@ -579,7 +582,7 @@ private def oas3 (comps : List (String × J)) (resp : J) : J :=
 /-! ## Inlining within the limit (`settle`) -/
 
 private def twoSides (o n : J) : Side × Side :=
-  (⟨[("T", canon o)], [("T", o)], [], [], []⟩, ⟨[("T", canon n)], [("T", n)], [], [], []⟩)
+  (⟨[("T", canon o)], [("T", o)], [], [], [], []⟩, ⟨[("T", canon n)], [("T", n)], [], [], [], []⟩)
 private def toT (more : List (String × J) := []) : J :=
   .obj (("$ref", .str "#/components/schemas/T") :: more)
 private def said (d : String) : J := .obj [("type", .str "string"), ("description", .str d)]
@@ -594,7 +597,19 @@ private def said (d : String) : J := .obj [("type", .str "string"), ("descriptio
 -- description decides what inlining gives (`{}` or `true`).
 #guard let (o, n) := twoSides (.bool true) (.bool true)
   let a := toT [("description", .str "x")]
-  !certified o n "if" a toT && !(canonKeyword "if" (o.inline [] a) == n.inline [] toT)
+  !certified o n "if" a toT && !(canonKeyword "if" (o.inline [] .schema a) == n.inline [] .schema toT)
+-- `nullable: false` beside a reference says nothing in a schema, wherever one is
+-- inlined; in data, also in the data of such a schema, it is a key like any other.
+#guard let (o, n) := twoSides (said "a") (said "a")
+  let a := toT [("nullable", .bool false)]
+  let same (k : String) (f : J → J) := match (settle o n 9 k (f a) (f toT)).1 with
+    | .compare x y => x == y
+    | .same => true
+    | .cut => false
+  schemaKeys.all (fun k => same k id && same k (obj1 "contains"))
+    && schemaMapKeys.all (same · (obj1 "x")) && schemaListKeys.all (same · fun x => .arr [x])
+    && ["default", "const", "example", "enum", "x"].all (!same · id)
+    && !same "if" (obj1 "const") && !same "default" (obj1 "not") && !same "$defs" id
 -- Without room a changed position is cut and an unchanged one is not.
 #guard let (o, n) := twoSides (said "a") (.obj [])
   (match (settle o n 0 "if" toT toT).1 with | .cut => true | _ => false)

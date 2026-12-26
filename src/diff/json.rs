@@ -290,6 +290,31 @@ pub struct JsonSchemaChange {
     pub before: JsonPresence,
     /// New schema value, distinguishing absence from JSON null.
     pub after: JsonPresence,
+    /// The change is in, or is, a member of a `oneOf` that may match a value
+    /// another member matches too, and that decides its severity. Written only
+    /// when true.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub may_overlap: bool,
+    /// A union member that accepts `null` came or went, and the other side
+    /// accepts `null` as well. Written only when true.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub null_on_both_sides: bool,
+    /// The `allOf` member that came or went declares properties, or may. Written
+    /// only when true.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub declares_properties: bool,
+    /// The union member that came accepts `null`, or may, though it does not write
+    /// so itself. Written only when true.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub accepts_null: bool,
+    /// An `unevaluatedProperties` or `unevaluatedItems` may depend on what the
+    /// `allOf` member that came or went evaluates. Written only when true.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub feeds_unevaluated: bool,
+    /// The `allOf` member that came or went refers to a schema that accepts
+    /// everything. Written only when true.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub asserts_nothing: bool,
 }
 
 /// Schema-grammar classification of a canonical JSON pointer.
@@ -864,7 +889,26 @@ pub(crate) fn json_schema_change(change: &ValueChange) -> JsonSchemaChange {
         },
         before: presence(old_side(&change.kind), at_root),
         after: presence(new_side(&change.kind), at_root),
+        may_overlap: change.evidence.may_overlap,
+        null_on_both_sides: change.evidence.null_on_both_sides,
+        declares_properties: change.evidence.declares_properties,
+        accepts_null: change.evidence.accepts_null,
+        feeds_unevaluated: change.evidence.feeds_unevaluated,
+        asserts_nothing: change.evidence.asserts_nothing,
     }
+}
+
+/// The entries for what a change's severity depends on beside its values, for a
+/// record that has no [`JsonSchemaChange`]. Written only when true, so every
+/// other record keeps its ID.
+#[cfg(feature = "openapi")]
+pub(crate) fn evidence_entries(
+    evidence: super::Evidence,
+) -> impl Iterator<Item = (&'static str, Value)> {
+    let findings = evidence.findings().into_iter();
+    findings
+        .filter(|(_, _, holds)| *holds)
+        .map(|(name, _, _)| (name, Value::Bool(true)))
 }
 
 fn old_side(kind: &ValueChangeKind) -> Option<&Value> {
@@ -920,7 +964,9 @@ fn target_and_member(pointer: &str) -> (JsonTarget, Option<String>) {
         Location::EnumElement => (JsonTarget::EnumMember, member()),
         // A whole `enum` keyword gained or lost; `other` keeps the published
         // target vocabulary unchanged.
-        Location::Enum | Location::Const => (JsonTarget::Other, None),
+        Location::Enum | Location::Const | Location::Alternative | Location::Conjunct => {
+            (JsonTarget::Other, None)
+        }
         Location::Property => (JsonTarget::Property, member()),
         Location::AdditionalProperties => (JsonTarget::AdditionalProperties, None),
         Location::Nullable => (JsonTarget::Nullable, None),
@@ -1085,10 +1131,7 @@ mod tests {
     }
 
     fn value_change(pointer: &str, kind: ValueChangeKind) -> ValueChange {
-        ValueChange {
-            pointer: pointer.to_string(),
-            kind,
-        }
+        ValueChange::new(pointer, kind)
     }
 
     // ── kind/details mapping: one test per ChangeKind variant ───────────────

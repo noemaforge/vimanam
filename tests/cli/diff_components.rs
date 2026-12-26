@@ -375,19 +375,24 @@ fn respelling_rules_are_off_at_a_component_root_seen_through_an_overlay() {
 /// not known: the `nullable` keyword is not rated, and the `oneOf` rewrite is
 /// reported for review.
 #[test]
-fn nullable_moved_into_a_one_of_branch_is_reviewed_not_breaking() {
+fn nullable_moved_into_a_one_of_branch_is_not_breaking() {
     let dir = tempfile::tempdir().unwrap();
-    let x = json!({"type": "string"});
-    let old = write_spec(
-        &dir,
-        "old.json",
-        &body_spec(json!({"nullable": true, "allOf": [r("X")]}), x.clone()),
-    );
-    let new = write_spec(
-        &dir,
-        "new.json",
-        &body_spec(json!({"oneOf": [r("X"), {"type": "null"}]}), x),
-    );
+    let spec = |name: &str, x: Value| {
+        let old = body_spec(json!({"nullable": true, "allOf": [r("X")]}), x.clone());
+        let new = body_spec(json!({"oneOf": [r("X"), {"type": "null"}]}), x);
+        (
+            write_spec(&dir, &format!("{name}-old.json"), &old),
+            write_spec(&dir, &format!("{name}-new.json"), &new),
+        )
+    };
+    // `X` is known not to accept `null`: the two say the same.
+    let (old, new) = spec("string", json!({"type": "string"}));
+    let (document, code) = json_run(&old, &new, &["--contract", "1", "--fail-on-breaking"]);
+    assert_eq!(code, 0, "{document}");
+    assert_eq!(document["changes"], json!([]), "{document}");
+    // It may accept it, and then the `oneOf` refuses it.
+    let x = json!({"minLength": 1});
+    let (old, new) = spec("open", x);
     let (document, code) = json_run(&old, &new, &["--contract", "1", "--fail-on-breaking"]);
     assert_eq!(code, 0, "{document}");
     assert_eq!(document["summary"]["breaking"], 0, "{document}");

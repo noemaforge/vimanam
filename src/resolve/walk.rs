@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 
 use crate::diff::{FailClosed, ValueChange, is_never_object, pointer_of, schema_position};
 
-use super::doc::DocResolver;
+use super::doc::{DocResolver, Reading};
 use super::pair::RefEdge;
 use super::{
     DIFF_INLINE_LIMIT, DIFF_KEPT_LIMIT, INLINE_LIMIT, INLINED_PER_EXPANSION, MAX_RESOLVE_DEPTH,
@@ -56,12 +56,13 @@ impl LocalWalk<'_> {
     /// towards the [`WALK_BUDGET`], a refusal as much as the limit.
     pub(super) fn inline<const N: usize>(
         &mut self,
+        reading: Reading,
         values: [(&DocResolver, &Value); N],
     ) -> Option<[Value; N]> {
         if self.is_spent() {
             return None;
         }
-        let (inlined, used) = inline_each(values, self.deprecations.is_some());
+        let (inlined, used) = inline_each(values, reading, self.deprecations.is_some());
         self.used += used;
         if let Some(total) = self.diff_inlined {
             total.add(used);
@@ -74,12 +75,13 @@ impl LocalWalk<'_> {
     /// does not count it, and is shown as written when that runs out.
     pub(super) fn inline_shown<const N: usize>(
         &mut self,
+        reading: Reading,
         values: [(&DocResolver, &Value); N],
     ) -> Option<[Value; N]> {
         if self.shown >= INLINE_LIMIT || self.diff_inlined.is_some_and(DiffInlined::is_spent) {
             return None;
         }
-        let (inlined, used) = inline_each(values, self.deprecations.is_some());
+        let (inlined, used) = inline_each(values, reading, self.deprecations.is_some());
         self.shown += used;
         if let Some(total) = self.diff_inlined {
             total.add(used);
@@ -119,13 +121,14 @@ impl LocalWalk<'_> {
 /// [`INLINE_LIMIT`], and what that counts as.
 fn inline_each<const N: usize>(
     values: [(&DocResolver, &Value); N],
+    reading: Reading,
     deprecations: bool,
 ) -> (Option<[Value; N]>, usize) {
     let mut used = 0;
     let mut inlined = [const { Value::Null }; N];
     for (slot, (doc, value)) in inlined.iter_mut().zip(values) {
         let mut left = INLINE_LIMIT;
-        match doc.inline(value, &mut left, deprecations) {
+        match doc.inline(value, reading, &mut left, deprecations) {
             Some(value) => *slot = value,
             None => return (None, INLINE_LIMIT),
         }
@@ -276,6 +279,21 @@ impl DiffInlined {
     }
 }
 
+/// How a walk treats the walked schema itself when it became, or was, one member
+/// of a union.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub(crate) enum RootUnion {
+    /// It is compared with that member if it is such a pair, which has not been
+    /// met.
+    #[default]
+    Allowed,
+    /// It is not: the walk is for a use that sees the schema through sibling
+    /// keywords beside the reference.
+    Refused,
+    /// It is, and was.
+    Collapsed,
+}
+
 /// The mutable state of one [`PairResolver::localize`] walk.
 pub(super) struct LocalWalk<'w> {
     /// The value pairs one-sided expansions produced on the current chain,
@@ -320,6 +338,12 @@ pub(super) struct LocalWalk<'w> {
     /// Whether the walk is beneath something canonicalisation does not reach
     /// ([`crate::utils::KeywordForm::reaches_into`]): plain data, as written.
     pub(super) as_written: bool,
+    /// Whether the walk is in a member of a `oneOf` that may overlap another
+    /// (see [`RefEdge::may_overlap`]).
+    pub(super) may_overlap: bool,
+    /// What becomes of a walked schema that is a union on one side
+    /// ([`crate::diff::align::align_collapsed`]).
+    pub(super) root: RootUnion,
     /// Whether the walk is beneath a pair of references one side of which was
     /// given a keyword of its target: what it meets there may be written nowhere
     /// at this position, so nothing in the documents bounds it.

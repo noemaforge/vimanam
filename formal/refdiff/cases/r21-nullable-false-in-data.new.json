@@ -1,0 +1,356 @@
+{
+ "openapi": "3.0.3",
+ "info": {
+  "title": "t",
+  "version": "1"
+ },
+ "paths": {
+  "/x": {
+   "post": {
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "enum-gone": {
+          "enum": [
+           {
+            "$ref": "#/components/schemas/X"
+           }
+          ]
+         },
+         "enum-both": {
+          "enum": [
+           {
+            "$ref": "#/components/schemas/X"
+           }
+          ]
+         },
+         "enum-literal": {
+          "enum": [
+           {
+            "$ref": "#/components/schemas/X",
+            "nullable": false
+           }
+          ]
+         },
+         "enum-same": {
+          "enum": [
+           {
+            "$ref": "#/components/schemas/X",
+            "nullable": false
+           }
+          ]
+         },
+         "const": {
+          "const": {
+           "$ref": "#/components/schemas/X"
+          }
+         },
+         "const-literal": {
+          "const": {
+           "$ref": "#/components/schemas/X",
+           "nullable": false
+          }
+         },
+         "const-deep": {
+          "const": {
+           "a": [
+            {
+             "$ref": "#/components/schemas/X"
+            }
+           ]
+          }
+         },
+         "default": {
+          "default": {
+           "$ref": "#/components/schemas/X"
+          }
+         },
+         "default-hop": {
+          "default": {
+           "$ref": "#/components/schemas/X"
+          }
+         },
+         "unknown": {
+          "x": {
+           "$ref": "#/components/schemas/X"
+          },
+          "foo": {
+           "$ref": "#/components/schemas/X"
+          }
+         },
+         "example": {
+          "example": {
+           "$ref": "#/components/schemas/X"
+          },
+          "examples": [
+           {
+            "$ref": "#/components/schemas/X"
+           }
+          ]
+         },
+         "if-const": {
+          "if": {
+           "const": {
+            "$ref": "#/components/schemas/X"
+           }
+          }
+         },
+         "if-enum": {
+          "if": {
+           "enum": [
+            {
+             "$ref": "#/components/schemas/X"
+            }
+           ]
+          }
+         },
+         "if-schema": {
+          "if": {
+           "properties": {
+            "a": {
+             "$ref": "#/components/schemas/X"
+            }
+           },
+           "allOf": [
+            {
+             "$ref": "#/components/schemas/X"
+            }
+           ],
+           "not": {
+            "$ref": "#/components/schemas/X"
+           }
+          }
+         },
+         "defs": {
+          "$defs": {
+           "a": {
+            "$ref": "#/components/schemas/X"
+           }
+          }
+         },
+         "defs-named": {
+          "$defs": {
+           "$ref": "#/components/schemas/X"
+          }
+         },
+         "dependent": {
+          "dependentSchemas": {
+           "a": {
+            "$ref": "#/components/schemas/X"
+           }
+          }
+         },
+         "property-named": {
+          "if": {
+           "properties": {
+            "$ref": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "if-default-in-target": {
+          "if": {
+           "$ref": "#/components/schemas/Loop",
+           "nullable": false
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "enum-gone": {
+           "enum": [
+            {
+             "$ref": "#/components/schemas/X"
+            }
+           ]
+          },
+          "enum-both": {
+           "enum": [
+            {
+             "$ref": "#/components/schemas/X"
+            }
+           ]
+          },
+          "enum-literal": {
+           "enum": [
+            {
+             "$ref": "#/components/schemas/X",
+             "nullable": false
+            }
+           ]
+          },
+          "enum-same": {
+           "enum": [
+            {
+             "$ref": "#/components/schemas/X",
+             "nullable": false
+            }
+           ]
+          },
+          "const": {
+           "const": {
+            "$ref": "#/components/schemas/X"
+           }
+          },
+          "const-literal": {
+           "const": {
+            "$ref": "#/components/schemas/X",
+            "nullable": false
+           }
+          },
+          "const-deep": {
+           "const": {
+            "a": [
+             {
+              "$ref": "#/components/schemas/X"
+             }
+            ]
+           }
+          },
+          "default": {
+           "default": {
+            "$ref": "#/components/schemas/X"
+           }
+          },
+          "default-hop": {
+           "default": {
+            "$ref": "#/components/schemas/X"
+           }
+          },
+          "unknown": {
+           "x": {
+            "$ref": "#/components/schemas/X"
+           },
+           "foo": {
+            "$ref": "#/components/schemas/X"
+           }
+          },
+          "example": {
+           "example": {
+            "$ref": "#/components/schemas/X"
+           },
+           "examples": [
+            {
+             "$ref": "#/components/schemas/X"
+            }
+           ]
+          },
+          "if-const": {
+           "if": {
+            "const": {
+             "$ref": "#/components/schemas/X"
+            }
+           }
+          },
+          "if-enum": {
+           "if": {
+            "enum": [
+             {
+              "$ref": "#/components/schemas/X"
+             }
+            ]
+           }
+          },
+          "if-schema": {
+           "if": {
+            "properties": {
+             "a": {
+              "$ref": "#/components/schemas/X"
+             }
+            },
+            "allOf": [
+             {
+              "$ref": "#/components/schemas/X"
+             }
+            ],
+            "not": {
+             "$ref": "#/components/schemas/X"
+            }
+           }
+          },
+          "defs": {
+           "$defs": {
+            "a": {
+             "$ref": "#/components/schemas/X"
+            }
+           }
+          },
+          "defs-named": {
+           "$defs": {
+            "$ref": "#/components/schemas/X"
+           }
+          },
+          "dependent": {
+           "dependentSchemas": {
+            "a": {
+             "$ref": "#/components/schemas/X"
+            }
+           }
+          },
+          "property-named": {
+           "if": {
+            "properties": {
+             "$ref": {
+              "type": "string"
+             }
+            }
+           }
+          },
+          "if-default-in-target": {
+           "if": {
+            "$ref": "#/components/schemas/Loop",
+            "nullable": false
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "X": {
+    "type": "string",
+    "nullable": true
+   },
+   "Text": {
+    "type": "string"
+   },
+   "Falsy": {
+    "$ref": "#/components/schemas/X",
+    "nullable": false
+   },
+   "Loop": {
+    "type": "object",
+    "default": {
+     "$ref": "#/components/schemas/Loop",
+     "nullable": false
+    },
+    "if": {
+     "not": {
+      "$ref": "#/components/schemas/Loop",
+      "nullable": false
+     }
+    }
+   }
+  }
+ }
+}

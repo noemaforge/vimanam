@@ -1,0 +1,95 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "t",
+  "version": "1"
+ },
+ "paths": {
+  "/x": {
+   "post": {
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "oneOf": [
+         {
+          "type": "object",
+          "properties": {
+           "kind": {
+            "const": "a"
+           },
+           "v": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "kind"
+          ]
+         },
+         {
+          "type": "object",
+          "properties": {
+           "kind": {
+            "const": "b"
+           },
+           "v": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "kind"
+          ]
+         }
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "oneOf": [
+          {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "const": "a"
+            },
+            "v": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "kind"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "const": "b"
+            },
+            "v": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "kind"
+           ]
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {}
+ }
+}

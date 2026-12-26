@@ -44,8 +44,10 @@ def becamePre184 (k : Kind) (flag : Bool) : Bool :=
     match v.bool? with
     | some was => was != flag
     | none => false
+  | .retyped _ _ => false
 
-/-- The match of `request_schema_severity` before #184 (`be2bd87`). -/
+/-- The match of `request_schema_severity` before #184 (`be2bd87`), the rows #184
+did not touch as they are now. -/
 def requestRulePre184 : Loc → Kind → Severity
   | .additionalProperties, k => if becamePre184 k false then .breaking else .review
   | .nullable, k =>
@@ -54,7 +56,7 @@ def requestRulePre184 : Loc → Kind → Severity
     else .review
   | l, k => requestRule l k
 
-/-- The match of `response_schema_severity` before #184 (`be2bd87`). -/
+/-- The match of `response_schema_severity` before #184 (`be2bd87`), likewise. -/
 def responseRulePre184 : Loc → Kind → Severity
   | .additionalProperties, _ => .review
   | .nullable, k =>

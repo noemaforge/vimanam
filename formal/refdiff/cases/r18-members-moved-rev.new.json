@@ -1,0 +1,133 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "t",
+  "version": "1"
+ },
+ "paths": {
+  "/x": {
+   "post": {
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "a": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "integer"
+           },
+           {
+            "type": "boolean"
+           }
+          ]
+         },
+         "b": {
+          "oneOf": [
+           {
+            "type": "boolean"
+           },
+           {
+            "type": "string"
+           }
+          ]
+         },
+         "c": {
+          "allOf": [
+           {
+            "type": "object",
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "a"
+            ]
+           },
+           {
+            "type": "object",
+            "properties": {
+             "b": {
+              "type": "string"
+             }
+            }
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "a": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "integer"
+            },
+            {
+             "type": "boolean"
+            }
+           ]
+          },
+          "b": {
+           "oneOf": [
+            {
+             "type": "boolean"
+            },
+            {
+             "type": "string"
+            }
+           ]
+          },
+          "c": {
+           "allOf": [
+            {
+             "type": "object",
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "a"
+             ]
+            },
+            {
+             "type": "object",
+             "properties": {
+              "b": {
+               "type": "string"
+              }
+             }
+            }
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {}
+ }
+}

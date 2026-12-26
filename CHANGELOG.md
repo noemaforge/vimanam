@@ -10,7 +10,36 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
 
 ## [Unreleased]
 
-**Change ID impact:** None.
+**Change ID impact:** all `ve2_` IDs are preserved, and so is the ID of every
+change that is still reported at the same place with the same values, also where
+its severity is new. The `vc1_` and `vc2_` IDs of these changes are gone or
+different (#281, #282, #283):
+
+- Changes at or in a member of `anyOf`, `oneOf` or `allOf` that is now compared
+  with another member than the one at its position, or with none. The new
+  changes name the member by its index in the new spec, or in the old one when
+  only that has it.
+- Changes of a schema that became one member of a union or was one, and of a
+  schema and an `allOf` around it: the added or removed keywords and the whole
+  added or removed `anyOf`, `oneOf` or `allOf`.
+- Changes whose severity depends on something that is now part of the change:
+  `may_overlap` (in a `oneOf` member that may overlap another one, or that member
+  itself), `null_on_both_sides` and `accepts_null` (a member of a union that came or
+  went and accepts `null`), and `declares_properties`, `feeds_unevaluated` and
+  `asserts_nothing` (an `allOf` member that came or went). They have a new ID also at
+  the same place.
+- Changes at a `$ref` with `nullable: false` beside it, where the reference is a
+  schema and names one the document declares: the keyword counts as not written.
+  Adding or removing it is no longer a change, and a change to or from
+  `nullable: true` there has the value of the referenced schema on the other side.
+- An empty `anyOf` or `oneOf` that gained members, or one that lost them all: one
+  change of the whole union, where there was one per member.
+- Changed descriptions of such members (`--report-descriptions`): the members are
+  paired in the same way.
+
+**Migration:** regenerate accept files and suppression lists for these changes.
+`--accept` reports entries that no longer match, and `--strict-accept` fails on
+them. An accepted ID that stays may have another severity now.
 
 ### Added
 
@@ -43,6 +72,9 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
   `Option<Arc<[SecurityRequirement]>>`, which operations with the same list
   share. `SpecDiff` has a new field `unresolved_security_schemes`,
   and both `ChangeKind` enums have a new variant, `SecurityChanged`. (#280)
+- Library API break: `diff::ValueChange` has a new public field `evidence`, of the
+  new type `diff::Evidence`. `ValueChange::new` builds one without evidence.
+  (#283)
 - Library API break: `contract::Change::details` is a `contract::Details`, which
   reads like the `serde_json::Value` that it was and shares it when it is cloned.
   Building one needs `.into()`. `diff::json::JsonDetails` holds its map in an
@@ -60,6 +92,54 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
 
 ### Fixed
 
+- `vimanam diff` and `history` no longer call an OpenAPI schema change breaking when
+  it only widens a request or narrows a response by one of these. Some builds
+  that failed under `--fail-on-breaking` now pass. The rules hold in every
+  format, `--contract 1` included, and through `$ref`.
+  - A changed `type` is compared as a set of types, with `integer` as part of
+    `number`. `integer` to `number` in a request and `number` to `integer` in a
+    response are Non-breaking. The opposite directions and unrelated types stay
+    Breaking, and so does a whole `type` keyword that is added or removed.
+    `format` is still reported on its own. (#282)
+  - The members of `anyOf`, `oneOf` and `allOf` are paired before they are
+    compared: equal ones, then the same `$ref`, then the same constant property
+    or title, then by position. Reordering them reports nothing. A member without
+    a partner is one change. In `anyOf` and `oneOf`, an added one is Non-breaking in
+    a request and needs review in a response, and a removed one is Breaking in a
+    request and Non-breaking in a response. In `allOf`, an added one is Breaking in a
+    request and Non-breaking in a response, and a removed one the reverse. An
+    `allOf` member that declares properties needs review where that rule and the
+    one for single properties disagree, and so does one whose properties or items
+    an `unevaluatedProperties` or `unevaluatedItems` may read. One that accepts
+    everything, itself or through a `$ref`, is Non-breaking either way. (#283)
+  - A schema that became one member of a union, or was one, is compared with that
+    member, and the other members were added or removed. So `T` to `anyOf: [T,
+    {"type": "null"}]`, which FastAPI writes for every optional field, is
+    Non-breaking in a request, and a union with one member is that member. `null`
+    that is newly returned, or no longer accepted, stays Breaking. A member lets
+    `null` in however it says so: through a `$ref`, `const`, `enum`, a union of its
+    own, or by not restricting types at all. (#281)
+  - `oneOf` refuses a value that matches two members. What is Non-breaking in only
+    one direction needs review in a member that may overlap another one. **Such
+    changes were Non-breaking until now**, for example an added `enum` value in a
+    request.
+- `nullable: true` with a one-member `allOf`, rewritten as `anyOf` or `oneOf` with a
+  `null` member, is no change when the other member is known not to accept `null`,
+  and for `anyOf` in any case. The rewrite used to need review. (#281)
+- `{"$ref": ..., "nullable": false}` is compared as the same reference without
+  `nullable: false`, which forbids nothing beside a `$ref` in OpenAPI 3.0 or 3.1. It
+  hid `null` that the referenced schema accepts: when that schema changed, and when
+  an inline schema became such a reference or was one. A response that can newly be
+  `null` is Breaking, so **`--fail-on-breaking` can fail where 2.9.0 passed**. In
+  data (an `enum` member, a `const`, `default` or `examples`, or a keyword Vimanam
+  does not know), and beside a `$ref` to nothing the document declares, the keyword
+  is still compared and reported like any other. (#283)
+- A `$ref` with anything beside it, a `description` or another keyword, to a
+  `definitions` entry that is no schema, such as `"s"`, is Breaking when an inline
+  schema replaces it, as a bare one is. 2.9.0 gave only the warning when the
+  inline schema said no more than what stood beside the reference, as when
+  `{"$ref": "#/definitions/B", "type": "string"}` becomes `{"type": "string"}`,
+  so **`--fail-on-breaking` can fail where 2.9.0 passed**. (#283)
 - `vimanam diff --format json` (contract v2) now lists GraphQL duplicate members
   in `warnings`, as `duplicate_graphql_member` with `spec` `old` or `new`. They
   were printed to stderr only, although the contract documents the code. Output

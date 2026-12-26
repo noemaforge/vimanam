@@ -1,0 +1,4 @@
+[
+{"change": {"after": "string", "before": "boolean", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/anyOf/0/oneOf/0/type", "severity": "breaking", "use": "POST /x body"},
+{"change": {"after": "string", "before": "boolean", "op": "changed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/anyOf/0/oneOf/0/type", "severity": "breaking", "use": "POST /x response:200"}
+]

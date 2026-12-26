@@ -3,9 +3,12 @@ fn compatibility_projection_preserves_presence_and_literals() {
     use super::*;
     let absent = json!({"present":false});
     let null = json!({"present":true,"value":null});
-    assert_ne!(compatible_presence(&absent), compatible_presence(&null));
+    assert_ne!(
+        compatible_presence(&absent, &|_| false),
+        compatible_presence(&null, &|_| false)
+    );
     let schema = json!({"present":true,"value":{"type":"object","properties":{"deprecated":{"type":"string","deprecated":true}},"default":{"description":"data"}}});
-    let projected = compatible_presence(&schema);
+    let projected = compatible_presence(&schema, &|_| false);
     assert_eq!(
         projected["value"]["properties"]["deprecated"],
         json!({"type":"string"})
@@ -27,7 +30,11 @@ fn evidence(api: &ApiDocumentation, levels: usize) -> Vec<Option<Value>> {
     let resolver = DocResolver::new(&api.schemas);
     api.endpoints
         .iter()
-        .map(|e| pagination_with(e, &|schema| resolver.resolve_shallow(schema, levels)))
+        .map(|e| {
+            pagination_with(e, &|_| false, &|schema| {
+                resolver.resolve_shallow(schema, levels)
+            })
+        })
         .collect()
 }
 
@@ -103,7 +110,11 @@ fn pagination_reads_only_the_shallow_levels() {
         let targeted: Vec<Option<Value>> = api
             .endpoints
             .iter()
-            .map(|e| pagination_with(e, &|schema| resolver.resolve_for_pagination(schema)))
+            .map(|e| {
+                pagination_with(e, &|_| false, &|schema| {
+                    resolver.resolve_for_pagination(schema)
+                })
+            })
             .collect();
         let shallow = evidence(api, PAGINATION_LEVELS);
         assert_eq!(

@@ -1,0 +1,8 @@
+[
+{"change": {"before": {"$ref": "#/components/schemas/B"}, "declares_properties": true, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a/allOf/1", "severity": "review", "use": "POST /x body"},
+{"change": {"before": {"$ref": "#/components/schemas/B"}, "declares_properties": true, "op": "removed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/a/allOf/1", "severity": "breaking", "use": "POST /x response:200"},
+{"change": {"before": {"properties": {"o": {"type": "string"}}, "type": "object"}, "declares_properties": true, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/b/allOf/1", "severity": "review", "use": "POST /x body"},
+{"change": {"before": {"properties": {"o": {"type": "string"}}, "type": "object"}, "declares_properties": true, "op": "removed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/b/allOf/1", "severity": "breaking", "use": "POST /x response:200"},
+{"change": {"before": {}, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/c/allOf/1", "severity": "non_breaking", "use": "POST /x body"},
+{"change": {"before": {}, "op": "removed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/c/allOf/1", "severity": "non_breaking", "use": "POST /x response:200"}
+]

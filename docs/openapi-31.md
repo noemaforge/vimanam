@@ -225,7 +225,14 @@ Schema's conjunction, not a claim that the two semantics are identical.
   reported as the masked key's own change at the reference. Each overlaid
   sibling is compared at the reference with its effective value (the sibling's,
   else the target's); a change in the target under an overlaid top-level key is
-  not reported for a use that reaches it only through that overlay. Annotation
+  not reported for a use that reaches it only through that overlay.
+  `nullable: false` is the exception: beside a schema `$ref` to something the
+  document declares, it is read as if it were not written. OpenAPI 3.0 ignores it and
+  3.1 does not know the keyword, so it does not forbid the `null` that the target
+  accepts; `nullable: true` does override. In data, such as an `enum` member, a
+  `const` or a `default`, an object with a `$ref` is a value, and there
+  `nullable: false` is compared like any other key.
+  Annotation
   siblings (`description`, `title`, `example`, `deprecated`, `x-*`; `$schema`
   is also ignored) are stripped before the walk and produce no fact by default.
   With `--report-descriptions`, description sibling/overlay changes (for example
@@ -638,14 +645,20 @@ equivalent and both integers. **`nullable` does not occur anywhere in OAS
 - **RENDER** — Every member is user-visible (`string | null`). Collapsing the
   union is Vimanam's internal normalisation, not a spec construct; the renderer
   still shows nullability. [I]
-- **DIFF** — A `type` change is Breaking on both sides, which is conservative
-  rather than unsafe: it never silently accepts a widening, at the cost of a
-  Breaking verdict on a response narrowing. Adding `"null"` is **not** a `type`
+- **DIFF** — A changed `type` is compared as a set of types, with `integer`
+  counted as part of `number` (#282). A wider set is Non-breaking in requests and
+  Breaking in responses, a narrower one the reverse, one that is neither is
+  Breaking in both, and the same set written another way (`["integer",
+  "number"]` → `"number"`) is Non-breaking in both. A name that is not one of
+  the seven JSON Schema types (Swagger 2.0's `file`) is Breaking in both. A
+  `type` keyword added or removed as a whole keeps its older rule, Breaking on
+  both sides, although an absent `type` accepts every type: `{"type":
+  "string"}` → `{}` in a request is a false alarm the rule accepts on purpose.
+  Adding `"null"` is **not** a `type`
   change and is never rated by that row: the parser folds the member into
   `nullable: true` (see PARSE), so `type: "string"` → `type: ["string", "null"]`
   is a `nullable` change — Non-breaking in the request column, Breaking in the
-  response column. Reading it as a `type` change would report the opposite
-  verdict on both sides. [D]
+  response column, which is what the set rule says of it too. [D]
 
 ## `const`
 
@@ -1016,7 +1029,11 @@ in a row falls through to Review.
 
 | Construct / change | Request | Response | `Loc` |
 | --- | --- | --- | --- |
-| `type` changed (any direction) | Breaking | Breaking | `type` |
+| `type` changed to a wider set of types (`integer` is part of `number`) | Non-breaking | Breaking | `type` |
+| `type` changed to a narrower set | Breaking | Non-breaking | `type` |
+| `type` changed to a set that is neither, or to or from a name that is no type | Breaking | Breaking | `type` |
+| `type` changed to the same set, written another way | Non-breaking | Non-breaking | `type` |
+| whole `type` keyword added or removed | Breaking | Breaking | `type` |
 | `type` array gained `"null"` | Non-breaking | Breaking | `nullable` (the member is folded) |
 | `required` member added | Breaking | Non-breaking | `required_element` |
 | `required` member removed | Non-breaking | Breaking | `required_element` |
@@ -1039,6 +1056,13 @@ in a row falls through to Review.
 | `const` added | Breaking | Non-breaking | `const` |
 | `const` removed | Non-breaking | Review | `const` |
 | `const` value changed | Breaking | Review | `const` |
+| `anyOf` / `oneOf` member added | Non-breaking | Review; Breaking if it accepts `null`, or may, and the old schema did not | `alternative` |
+| `anyOf` / `oneOf` member removed | Breaking; Review for a `null` member while the new schema may accept `null` another way | Non-breaking | `alternative` |
+| `allOf` member added | Breaking; Review if all it does is declare optional properties | Non-breaking; Review if an `unevaluated*` keyword may read what it evaluates | `conjunct` |
+| `allOf` member removed | Non-breaking; Review if it declares properties, or if an `unevaluated*` keyword may read what it evaluates | Breaking | `conjunct` |
+| `allOf` member added or removed that constrains nothing, itself or through a `$ref` | Non-breaking | Non-breaking | `conjunct` |
+| in or being a `oneOf` member that may overlap another member: a row above or below that is Non-breaking in this column and not in the other | Review | Review | any |
+| whole `allOf` / `anyOf` / `oneOf` written or dropped where no member can stand for the schema, or a union that became or was empty | Review | Review | `other` |
 | schema position: *any* respelled as *any* with equal canonical forms (`true` ↔ `{}`, `{"description": …}` → `{}`) | no default fact; with `--report-descriptions`, a removed/changed description on paired schema nodes emits opt-in description facts | same | schema position |
 | schema position: *never* respelled as *never* (`false` ↔ `{"not": {}}` ↔ `{"not": true}`) | no fact | no fact | schema position |
 | schema position: became *never* (from *any* or from a constraint) | Breaking | Review | schema position |
@@ -1058,6 +1082,8 @@ in a row falls through to Review.
 
 Rows that need their reasoning restated:
 
+- **Members of a composition are paired before they are compared (#283).** See
+  [Unions and other compositions](#unions-and-other-compositions).
 - **`patternProperties` is the one place the convention and validation semantics
   disagree.** Adding a pattern narrows what validates, yet it is rated like a
   property addition. The row is kept for consistency with the member-add/remove
@@ -1068,8 +1094,10 @@ Rows that need their reasoning restated:
   property is Breaking by a *separate* convention — clients rely on documented
   fields — not by variance.
 - **A response widening is never Non-breaking.** It is Breaking for `type`, a
-  removed property, a removed `required` member, and `nullable` becoming `true`;
-  it is Review for an added `enum` member, a removed whole `enum`, `const`, a
+  removed property, a removed `required` member, a removed `allOf` member, an
+  added union member that accepts `null`, and `nullable` becoming `true`;
+  it is Review for an added `enum` member, another added union member, a removed
+  whole `enum`, `const`, a
   relaxed `additionalProperties`, and a class widening at a schema position
   (*never* → a value that is not *never*). A move between *any* and a
   constraint is the constraint's own rows, so a removed `type` is Breaking here
@@ -1077,9 +1105,11 @@ Rows that need their reasoning restated:
   `additionalProperties` at *any* is not a widening: the keyword's absent value
   is the same assertion, so that one-sided row is a no-op rated Non-breaking in
   both columns.
-- **`type` has no direction in the model.** A `type` change is Breaking on both
-  sides, which is conservative. Adding `"null"` is not a `type` change at all
-  (the parser folds it into `nullable`), so that row never fires for it.
+- **`type` is compared as a set.** `Severity.retype` in the model; theorems in
+  `Alignment.lean` hold the rows to what the two sets accept. Only the changed
+  keyword has a direction: written or dropped as a whole it is Breaking on both
+  sides. Adding `"null"` is not a `type` change at all (the parser folds it into
+  `nullable`), so that row never fires for it.
 - **`const` is read with `enum` as one value set (2.7.1, #261).** When the two
   sides spell the set with different keywords, or a side writes both, the sets
   are compared as an `enum` and reported per member; `const: X` ↔ `enum: [X]`
@@ -1099,7 +1129,7 @@ Rows that need their reasoning restated:
   common edits in real documents, and turning it into a new Breaking class is
   exactly the failure mode #169 records.
 - **The class rows are about *never*, and everything else is a keyword row.**
-  `type` stays Breaking in both columns whatever direction it moves:
+  `type` stays Breaking in both columns when the whole keyword comes or goes:
   `{"type": "string"}` → `{}` removes `type` and is Breaking in requests, which
   is why a class verdict for "constraint → any" would be a missed gate rather
   than a simplification. "Became *never*" and "left *never*" are the two rows a
@@ -1151,6 +1181,101 @@ Rows that need their reasoning restated:
   rated Review: a `true → false` there is Review rather than Breaking. That is a
   stated limit, not a claim that the value is not a schema; widening the walk is
   a change to the comparison model, not to this table. [D]
+
+## Unions and other compositions
+
+`allOf`, `anyOf` and `oneOf` hold sets: the order of their members means nothing.
+The specification does not say which member of one version a member of another
+version corresponds to, so all of this is policy. [D]
+
+**Pairing (#283).** Members are paired in this order, each step among the members
+that are left, and in the order they are written:
+
+1. the same schema, but for annotations, the order of keys and of nested members,
+   and an `allOf` around a single member;
+2. a reference to the same component; then `{"type": "null"}`, written there or
+   behind a `$ref`;
+3. the same discriminating value, a `const` or an `enum` with one value, of the
+   same property (or of the member itself), when one member of each list has it;
+   then the same `title`, on the same condition;
+4. by position among what is left. `{"type": "null"}` is left out of this step: it
+   is paired with another one or with nothing.
+
+A pair is compared keyword by keyword. A member without a partner is one change,
+unless it repeats a member of the other side in `anyOf` or `allOf`, where a
+duplicate changes nothing. Reordering reports nothing. `prefixItems` is a tuple and
+keeps comparing by position.
+
+**A schema and a member of a union (#281).** When one side is a union and the other
+is not, the plain side is compared with one member and the other members were
+added or removed. The member is the one that step 1, 2 or 3 finds; else the first
+that accepts the same types, else the first with a type in common, else the first
+that is not `null`. A union with one member is therefore that member, and so is an
+`allOf` with one member. Beside the union only `nullable`, `discriminator` and
+keywords that assert nothing may be written; those are compared on their own.
+With any other keyword beside it (`type`, `properties`, `maxLength`, ...) the two
+are compared keyword by keyword, and the union that appeared or went is Review.
+The same holds for `anyOf` that became `oneOf`, for a schema without constraints
+that became a union, and for a component that a `$ref` with constraining siblings
+uses.
+
+**`null`.** An added member lets `null` into a response however it says so: with
+`type`, `nullable: true`, `const: null` or a `null` in `enum`, in a union or an
+`allOf` of its own, behind any number of `$ref`s, or because it says nothing about
+types (`{}`, `true`, `{"minLength": 1}`). Every part of an `allOf` must accept it,
+and so must the schema around the union: beside `type: object` no member lets it
+in. Where that is not known (a `$ref` to nothing, `if`, a constraint beside a
+`$ref`, more than 6 references or nested unions), the member counts as accepting
+`null`. A change whose member does not write `null` itself says `accepts_null: true`.
+`null` that the old schema certainly accepted is not new: Review. `{"type": "null"}`
+is paired with a `$ref` to it.
+
+**Pointers.** A change names a member by its index in the **new** list. A member
+that only the old side has is named by its index in the **old** list. When a union
+was reduced to one of its members, changes inside that member are at the pointer of
+the schema itself, since the new side has no union there. So one report can have
+two changes at `/anyOf/1`, one that says `removed` and one that does not.
+
+**`oneOf`.** A value that matches two members is refused, so a member that accepts
+more can make the union accept less. A member is taken to overlap another one
+unless it can be shown not to: the two accept different types (`integer` and
+`number` overlap, a missing `type` is every type), are written out as different
+values (`enum`, `const`), or are objects, and every member that accepts objects
+requires one property and gives it different values. That is read through `$ref`,
+`allOf` and nested unions. A row that is Non-breaking in one column only is Review for a member that may overlap, and
+the change says `may_overlap: true` in its details, so that no change ID stands for
+two verdicts. `discriminator` is not evidence: it names a property, and what tells
+the members apart are the values they give it.
+
+**Limits.** Past 6 references or nested unions, 256 values of an `enum`, 64 values
+of one property, 32 such properties of one schema or 2^18 written values in one
+list, a member is taken to overlap every other one. An `enum` that is too long is
+not read, and what a component writes out is worked out once, however many members
+and properties refer to it. Pairing takes time about linear in the size of the two
+lists.
+
+**`allOf` and properties.** Two rows keep an older convention where it disagrees
+with validation. A member that only declares optional properties narrows a
+request, but adding an optional property is Non-breaking elsewhere: it is Review.
+Dropping a member widens a request, but removing a property is Breaking
+elsewhere: it is Review when the member declares any, or may: in `if`, `then`,
+`else` or `dependentSchemas`, or by a keyword Vimanam does not know. Those changes
+say `declares_properties: true`.
+
+**`allOf` and `unevaluated*`.** `unevaluatedProperties` and `unevaluatedItems` leave
+alone what the members of an `allOf` evaluate ([N] JSCORE §11), so with a member
+less they can refuse a request that was valid, and with one more a response can
+return more. Both are Review, and the change says `feeds_unevaluated: true`, when
+the member evaluates properties or items (`properties`, `patternProperties`,
+`additionalProperties`, `prefixItems`, `items`, `contains`, in any in-place
+applicator, or by a keyword Vimanam does not know) and either document writes the
+keyword that reads them. The keyword is looked for in the whole document, not only
+beside the `allOf`: any schema that refers to this one may hold it. [D]
+
+`formal/VimanamProofs/RefDiffAlign.lean` is the model of the pairing, and
+`Alignment.lean` has the theorems about the verdicts. `RefDiffAlignProofs.lean` proves
+that two members told apart share no value, given that what is read from each one
+is an upper bound of what it accepts. That last step is tested, not proved.
 
 ## Components, references and fail-closed
 
@@ -1225,7 +1350,7 @@ the bytes of every existing fact are unchanged.
 existing record kinds (`endpoint_added`, `request_schema_changed`, …) and the
 identity string in `endpoint.path`; v1 gains **no** webhook entity, no webhook
 coordinate and no new details key. A document with no webhooks **and none of the
-four inputs below** produces byte-identical v1 output before and after this
+four inputs below** produced byte-identical v1 output before and after this
 support. No `vc1_` ID is constructed differently, and no surviving fact's ID
 changes.
 
@@ -1261,6 +1386,12 @@ do reach documents that have none of those keys, through `additionalProperties`'
 object spellings; that is the third row above, and it is the only one of the
 four that a 2.x document can hit without using a 3.1-only keyword.
 
+**Later fixes to the shared comparison reach v1 too.** The value-set and
+nullability rules of 2.7.1 (#261, #266) and the type sets, pairing and unions of
+#281, #282 and #283 change which records exist and how they are rated, in both
+contracts. A record that still says the same thing at the same pointer keeps its
+`vc1_` ID, as `CHANGELOG.md` states for each release.
+
 **Version-specific coordinates are not created.** There is one coordinate space
 per format; a document's `openapi` value never enters an ID, so re-releasing a
 3.0 document as 3.1 does not renumber anything.
@@ -1276,9 +1407,9 @@ is not read as a guarantee:
 | --- | --- | --- |
 | `exclusiveMinimum: true` + `minimum: 5` | `exclusiveMinimum: 5` | a shape change at `/exclusiveMinimum` (Review). The effective bound is not computed, because the old form's meaning depends on the sibling `minimum`. |
 | `nullable: true` | `type: ["T", "null"]` | **unified**: the parser folds a `"null"` member into `nullable: true`, so the two spellings compare equal and the `nullable` rows apply. This is the one translation Vimanam performs, and it is why nullability verdicts are stable across versions. |
-| `nullable: true` + `allOf: [T]` | `anyOf: [T, {"type": "null"}]` | the `nullable` keyword is **not** reported when both sides of the schema object positively admit `null` (#266): a side does when it writes `nullable: true`, or when it writes an `anyOf` with a branch that is exactly `{"type": "null"}` and no keyword beside it that could still reject `null` (`type`, `enum`, `const`, `allOf`, `oneOf`, `not`, `$ref`, `if`). The `allOf` → `anyOf` rewrite itself is still reported (Review): the branches are not compared across keywords. A `oneOf` branch is a weaker witness, because `oneOf` rejects `null` when another branch admits it too: when only one side writes the `oneOf` and nothing else beside it could reject `null`, the `nullable` keyword is not rated either way and the `oneOf` keyword, reported whole, is the Review verdict. Otherwise the `nullable` rows apply as before. Both rules, and the `enum`/`const` one, describe the object in force: at the root of a component reached through a `$ref` with sibling keywords, a sibling `enum` or `const` voids the `enum`/`const` rule for that use, and a sibling that decides or can reject `null` (`nullable`, `anyOf`, `type`, `enum`, `const`, `allOf`, `oneOf`, `not`, `if`) voids the nullable rules; that use then sees the component's own `enum`, `const` or `nullable` compared keyword by keyword. The `oneOf` rule does not evaluate the other branches, so it leaves to review even a rewrite whose other branch visibly admits `null`. This follows the reading Vimanam's `nullable` rows have always used (`nullable: true` makes the schema nullable). OAS 3.0.3 is stricter: `nullable` only adds `null` to a `type` in the same Schema Object, so the 3.0 wrapper admits `null` only if `T` does; under that reading the migration can be a widening, which the `allOf`/`anyOf` Review rows still surface. `formal/VimanamProofs/NullBranch.lean` proves both statements. |
+| `nullable: true` + `allOf: [T]` | `anyOf: [T, {"type": "null"}]` | the `nullable` keyword is **not** reported when both sides of the schema object positively admit `null` (#266): a side does when it writes `nullable: true`, or when it writes an `anyOf` with a branch that is exactly `{"type": "null"}` and no keyword beside it that could still reject `null` (`type`, `enum`, `const`, `allOf`, `oneOf`, `not`, `$ref`, `if`). The rewrite of `allOf: [T]` to `anyOf: [T, null]` is not reported either: both are `T` (see [Unions and other compositions](#unions-and-other-compositions)). A `oneOf` branch is as good a witness when no other branch can admit `null`, and a weaker one otherwise, because `oneOf` rejects `null` when another branch admits it too: then, when only one side has the branch and nothing else beside the `oneOf` could reject `null`, the `nullable` keyword is not rated either way and the branch that came or went is the Review verdict, with `null_on_both_sides: true` in its details. Otherwise the `nullable` rows apply as before. Both rules, and the `enum`/`const` one, describe the object in force: at the root of a component reached through a `$ref` with sibling keywords, a sibling `enum` or `const` voids the `enum`/`const` rule for that use, and a sibling that decides or can reject `null` (`nullable`, `anyOf`, `type`, `enum`, `const`, `allOf`, `oneOf`, `not`, `if`) voids the nullable rules; that use then sees the component's own `enum`, `const` or `nullable` compared keyword by keyword. This follows the reading Vimanam's `nullable` rows have always used (`nullable: true` makes the schema nullable). OAS 3.0.3 is stricter: `nullable` only adds `null` to a `type` in the same Schema Object, so the 3.0 wrapper admits `null` only if `T` does; under that reading the migration can be a widening, which is not reported. `formal/VimanamProofs/NullBranch.lean` proves both statements. |
 | `example: X` | `examples: [X]` | `example` is an annotation and `examples` is compared, so the two spellings are *not* equal: a 3.0 `example` edit is silent while a 3.1 `examples` edit is Review. |
-| `$ref` is terminal | `$ref` is an applicator | siblings beside a `$ref` are always honoured, so a 3.0 document carrying an invalid sibling is read with 3.1 semantics. This is leniency, not conformance. |
+| `$ref` is terminal | `$ref` is an applicator | siblings beside a `$ref` are always honoured, but for `nullable: false` (see [Reference Objects and `$ref` siblings](#reference-objects-and-ref-siblings)), so a 3.0 document carrying an invalid sibling is read with 3.1 semantics. This is leniency, not conformance. |
 
 `items` being required for arrays in 3.0 and optional in 3.1 has no comparison
 effect: an absent `items` is an absent key on that side either way.

@@ -1,0 +1,150 @@
+{
+ "openapi": "3.0.3",
+ "info": {
+  "title": "t",
+  "version": "1"
+ },
+ "paths": {
+  "/x": {
+   "post": {
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "true": true,
+         "true-plain": true,
+         "true-items": {
+          "items": true
+         },
+         "false": false,
+         "empty": {},
+         "external": {
+          "$ref": "other.json#/X",
+          "nullable": false
+         },
+         "external-union": {
+          "$ref": "other.json#/X",
+          "nullable": false
+         },
+         "external-member": {
+          "anyOf": [
+           {
+            "$ref": "other.json#/X",
+            "nullable": false
+           },
+           {
+            "type": "string"
+           }
+          ]
+         },
+         "undeclared-allOf": {
+          "$ref": "#/components/schemas/Gone",
+          "nullable": false
+         },
+         "declared-union": {
+          "$ref": "#/components/schemas/X",
+          "nullable": false
+         },
+         "true-union": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           true
+          ]
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "true": true,
+          "true-plain": true,
+          "true-items": {
+           "items": true
+          },
+          "false": false,
+          "empty": {},
+          "external": {
+           "$ref": "other.json#/X",
+           "nullable": false
+          },
+          "external-union": {
+           "$ref": "other.json#/X",
+           "nullable": false
+          },
+          "external-member": {
+           "anyOf": [
+            {
+             "$ref": "other.json#/X",
+             "nullable": false
+            },
+            {
+             "type": "string"
+            }
+           ]
+          },
+          "undeclared-allOf": {
+           "$ref": "#/components/schemas/Gone",
+           "nullable": false
+          },
+          "declared-union": {
+           "$ref": "#/components/schemas/X",
+           "nullable": false
+          },
+          "true-union": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            true
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "X": {
+    "type": "string",
+    "nullable": true
+   },
+   "Text": {
+    "type": "string"
+   },
+   "Falsy": {
+    "$ref": "#/components/schemas/X",
+    "nullable": false
+   },
+   "Loop": {
+    "type": "object",
+    "default": {
+     "$ref": "#/components/schemas/Loop",
+     "nullable": false
+    },
+    "if": {
+     "not": {
+      "$ref": "#/components/schemas/Loop",
+      "nullable": false
+     }
+    }
+   }
+  }
+ }
+}

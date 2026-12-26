@@ -1,0 +1,10 @@
+[
+{"change": {"accepts_null": true, "after": {"$ref": "#/components/schemas/Nullable"}, "op": "added"}, "dir": "request", "neg": false, "owner": {"new": "V", "old": "V"}, "ptr": "/anyOf/1", "severity": "non_breaking", "use": "POST /x body"},
+{"change": {"accepts_null": true, "after": {"$ref": "#/components/schemas/Nullable"}, "op": "added"}, "dir": "response", "neg": false, "owner": {"new": "V", "old": "V"}, "ptr": "/anyOf/1", "severity": "breaking", "use": "POST /x response:200"},
+{"change": {"after": "boolean", "before": "boolean | string", "op": "changed"}, "dir": "request", "neg": false, "owner": {"new": "X", "old": "X"}, "ptr": "/type", "severity": "breaking", "use": "POST /x body"},
+{"change": {"after": "boolean", "before": "boolean | string", "op": "changed"}, "dir": "response", "neg": false, "owner": {"new": "X", "old": "X"}, "ptr": "/type", "severity": "non_breaking", "use": "POST /x response:200"},
+{"change": {"after": true, "op": "added"}, "dir": "request", "neg": false, "owner": {"new": "X", "old": "X"}, "ptr": "/nullable", "severity": "non_breaking", "use": "POST /x body"},
+{"change": {"after": true, "op": "added"}, "dir": "request", "neg": false, "owner": {"new": "Y", "old": "Y"}, "ptr": "/nullable", "severity": "non_breaking", "use": "POST /x body"},
+{"change": {"after": true, "op": "added"}, "dir": "response", "neg": false, "owner": {"new": "X", "old": "X"}, "ptr": "/nullable", "severity": "breaking", "use": "POST /x response:200"},
+{"change": {"after": true, "op": "added"}, "dir": "response", "neg": false, "owner": {"new": "Y", "old": "Y"}, "ptr": "/nullable", "severity": "breaking", "use": "POST /x response:200"}
+]

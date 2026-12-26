@@ -1,0 +1,238 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "t",
+  "version": "1"
+ },
+ "paths": {
+  "/x": {
+   "post": {
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "else": {
+          "anyOf": [
+           {
+            "minLength": 2
+           },
+           {
+            "else": {
+             "$ref": "#/components/schemas/X",
+             "nullable": false
+            }
+           }
+          ]
+         },
+         "then-deep": {
+          "anyOf": [
+           {
+            "minLength": 2
+           },
+           {
+            "then": {
+             "properties": {
+              "a": {
+               "$ref": "#/components/schemas/X",
+               "nullable": false
+              }
+             }
+            }
+           }
+          ]
+         },
+         "dependent": {
+          "anyOf": [
+           {
+            "minLength": 2
+           },
+           {
+            "dependentSchemas": {
+             "a": {
+              "$ref": "#/components/schemas/X",
+              "nullable": false
+             }
+            }
+           }
+          ]
+         },
+         "default": {
+          "anyOf": [
+           {
+            "minLength": 2
+           },
+           {
+            "default": {
+             "$ref": "#/components/schemas/X",
+             "nullable": false
+            }
+           }
+          ]
+         },
+         "else-const": {
+          "anyOf": [
+           {
+            "minLength": 2
+           },
+           {
+            "else": {
+             "const": {
+              "$ref": "#/components/schemas/X",
+              "nullable": false
+             }
+            }
+           }
+          ]
+         },
+         "not-followed": {
+          "anyOf": [
+           {
+            "minLength": 2
+           },
+           {
+            "else": {
+             "$ref": "other.json#/X",
+             "nullable": false
+            }
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "else": {
+           "anyOf": [
+            {
+             "minLength": 2
+            },
+            {
+             "else": {
+              "$ref": "#/components/schemas/X",
+              "nullable": false
+             }
+            }
+           ]
+          },
+          "then-deep": {
+           "anyOf": [
+            {
+             "minLength": 2
+            },
+            {
+             "then": {
+              "properties": {
+               "a": {
+                "$ref": "#/components/schemas/X",
+                "nullable": false
+               }
+              }
+             }
+            }
+           ]
+          },
+          "dependent": {
+           "anyOf": [
+            {
+             "minLength": 2
+            },
+            {
+             "dependentSchemas": {
+              "a": {
+               "$ref": "#/components/schemas/X",
+               "nullable": false
+              }
+             }
+            }
+           ]
+          },
+          "default": {
+           "anyOf": [
+            {
+             "minLength": 2
+            },
+            {
+             "default": {
+              "$ref": "#/components/schemas/X",
+              "nullable": false
+             }
+            }
+           ]
+          },
+          "else-const": {
+           "anyOf": [
+            {
+             "minLength": 2
+            },
+            {
+             "else": {
+              "const": {
+               "$ref": "#/components/schemas/X",
+               "nullable": false
+              }
+             }
+            }
+           ]
+          },
+          "not-followed": {
+           "anyOf": [
+            {
+             "minLength": 2
+            },
+            {
+             "else": {
+              "$ref": "other.json#/X",
+              "nullable": false
+             }
+            }
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "X": {
+    "type": "string",
+    "nullable": true
+   },
+   "Text": {
+    "type": "string"
+   },
+   "Falsy": {
+    "$ref": "#/components/schemas/X",
+    "nullable": false
+   },
+   "Loop": {
+    "type": "object",
+    "default": {
+     "$ref": "#/components/schemas/Loop",
+     "nullable": false
+    },
+    "if": {
+     "not": {
+      "$ref": "#/components/schemas/Loop",
+      "nullable": false
+     }
+    }
+   }
+  }
+ }
+}

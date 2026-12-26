@@ -1,0 +1,90 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "t",
+  "version": "1"
+ },
+ "paths": {
+  "/x": {
+   "post": {
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "f": {
+          "$ref": "#/components/schemas/X",
+          "nullable": false
+         },
+         "t": {
+          "$ref": "#/components/schemas/X",
+          "nullable": true
+         },
+         "y": {
+          "$ref": "#/components/schemas/Y",
+          "nullable": false
+         },
+         "z": {
+          "$ref": "#/components/schemas/V",
+          "nullable": false
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "f": {
+           "$ref": "#/components/schemas/X",
+           "nullable": false
+          },
+          "t": {
+           "$ref": "#/components/schemas/X",
+           "nullable": true
+          },
+          "y": {
+           "$ref": "#/components/schemas/Y",
+           "nullable": false
+          },
+          "z": {
+           "$ref": "#/components/schemas/V",
+           "nullable": false
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "X": {
+    "type": [
+     "boolean",
+     "string"
+    ]
+   },
+   "Y": {
+    "type": "integer"
+   },
+   "V": {
+    "anyOf": [
+     {
+      "type": "string"
+     }
+    ]
+   }
+  }
+ }
+}

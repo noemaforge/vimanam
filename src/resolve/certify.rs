@@ -16,9 +16,9 @@ use serde_json::{Map, Value};
 use crate::diff::values_equal;
 use crate::utils::{ANNOTATION_KEYS, KeywordForm, canonicalize_schema_value};
 
-use super::doc::DocResolver;
+use super::doc::{DocResolver, Reading as Position};
 use super::inspect::contains_ref;
-use super::refname::reference_name;
+use super::refname::{is_idle, reference_name};
 
 /// How a reference's target is read where the reference stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -27,8 +27,19 @@ enum Reading {
     Data,
     /// Only for `deprecated`: nothing says it.
     NotDeprecated,
-    /// Only for `deprecated`: both sides say it in the same places.
-    Outline,
+    /// Only for `deprecated`: both sides say it in the same places. The inlining
+    /// reads the value as the position says.
+    Outline(Position),
+}
+
+impl Reading {
+    /// How the inlining reads something in a value read like this.
+    fn within(self, step: impl FnOnce(Position) -> Position) -> Self {
+        match self {
+            Reading::Outline(position) => Reading::Outline(step(position)),
+            reading => reading,
+        }
+    }
 }
 
 /// One target as it is read somewhere (`TargetUse.target`).
@@ -82,7 +93,7 @@ impl Certificates {
             && !has_deprecated(new)
             && self.reach_same(docs, both(Reading::NotDeprecated)))
             || (outline_at(key, old, true) == outline_at(key, new, true)
-                && self.reach_same(docs, both(Reading::Outline)))
+                && self.reach_same(docs, both(Reading::Outline(Position::of(key)))))
     }
 
     /// Whether everything `uses` reaches is the same in both documents
@@ -155,10 +166,10 @@ fn targets(docs: (&DocResolver, &DocResolver), (name, reading): &Use) -> Option<
     };
     let (same, uses) = match reading {
         Reading::NotDeprecated => (!has_deprecated(&old) && !has_deprecated(&new), every_use()),
-        Reading::Outline => (
+        Reading::Outline(position) => (
             old.is_object()
                 && new.is_object()
-                && outline_at("", &old, true) == outline_at("", &new, true),
+                && outline(&old, *position, false, true) == outline(&new, *position, false, true),
             every_use(),
         ),
         Reading::Data => (
@@ -200,11 +211,14 @@ fn own_use(map: &Map<String, Value>, reading: Reading, uses: &mut Vec<Use>) {
 fn all_uses(value: &Value, reading: Reading, uses: &mut Vec<Use>) {
     match value {
         Value::Object(map) => {
-            own_use(map, reading, uses);
-            map.values()
-                .for_each(|child| all_uses(child, reading, uses));
+            own_use(map, reading.within(Position::target), uses);
+            map.iter().for_each(|(key, child)| {
+                all_uses(child, reading.within(|position| position.entry(key)), uses);
+            });
         }
-        Value::Array(items) => items.iter().for_each(|item| all_uses(item, reading, uses)),
+        Value::Array(items) => items
+            .iter()
+            .for_each(|item| all_uses(item, reading.within(Position::item), uses)),
         _ => {}
     }
 }
@@ -225,25 +239,27 @@ pub(super) fn says_the_same(key: &str, old: &Value, new: &Value) -> bool {
 
 /// The [`outline`] of a value of the keyword `key`.
 fn outline_at(key: &str, value: &Value, refs: bool) -> Value {
-    outline(value, KeywordForm::of(key) == KeywordForm::SchemaMap, refs)
+    let named = KeywordForm::of(key) == KeywordForm::SchemaMap;
+    outline(value, Position::of(key), named, refs)
 }
 
 /// What decides where `value` says `deprecated` once inlined: that keyword and,
 /// with `refs`, the references with what stands beside them, and where they
 /// are. `Null` when it holds neither. In a map of `named` schemas, `deprecated`
-/// is a name.
-fn outline(value: &Value, named: bool, refs: bool) -> Value {
+/// is a name. `position` is how the inlining reads `value`.
+fn outline(value: &Value, position: Position, named: bool, refs: bool) -> Value {
     let mut out = Map::new();
-    let mut add = |key: String, child: &Value| {
+    let mut add = |key: String, position: Position, child: &Value| {
         let named = !named && KeywordForm::of(&key) == KeywordForm::SchemaMap;
-        let child = outline(child, named, refs);
+        let child = outline(child, position, named, refs);
         if !child.is_null() {
             out.insert(key, child);
         }
     };
     match value {
         Value::Object(map) => {
-            map.iter().for_each(|(key, child)| add(key.clone(), child));
+            map.iter()
+                .for_each(|(key, child)| add(key.clone(), position.entry(key), child));
             // Whatever it is: a quoted `"true"` can change as well.
             if let Some(said) = map.get("deprecated")
                 && !(named && said.is_object())
@@ -254,7 +270,8 @@ fn outline(value: &Value, named: bool, refs: bool) -> Value {
                 let beside = map
                     .keys()
                     .filter(|key| !ANNOTATION_KEYS.contains(&key.as_str()))
-                    .filter(|key| *key != "$ref" && !key.starts_with("x-"));
+                    .filter(|key| *key != "$ref" && !key.starts_with("x-"))
+                    .filter(|key| position != Position::Schema || !is_idle(map, key));
                 let mut beside: Vec<Value> = beside.map(|key| key.as_str().into()).collect();
                 beside.sort_by(|a, b| a.as_str().cmp(&b.as_str()));
                 beside.insert(0, reference.as_str().into());
@@ -264,7 +281,7 @@ fn outline(value: &Value, named: bool, refs: bool) -> Value {
         Value::Array(items) => items
             .iter()
             .enumerate()
-            .for_each(|(index, item)| add(index.to_string(), item)),
+            .for_each(|(index, item)| add(index.to_string(), position.item(), item)),
         _ => {}
     }
     if out.is_empty() {
@@ -323,5 +340,39 @@ fn keyword_uses(key: &str, value: &Value, uses: &mut Vec<Use>) -> bool {
         (KeywordForm::Schema, value) => schema_uses(value, uses),
         (KeywordForm::Data, value) => data_uses(value, uses),
         (_, value) => !contains_ref(value),
+    }
+}
+
+#[cfg(all(test, feature = "openapi"))]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// What a target says beside its references is read as the reference to it is:
+    /// as a schema under `if`, as data under `default`.
+    #[test]
+    fn the_deprecations_of_a_target_are_read_as_its_reference_is() {
+        let document = |beside: &str| {
+            let text = format!(
+                r##"{{"openapi": "3.1.0", "info": {{"title": "t", "version": "1"}}, "paths": {{}},
+                "components": {{"schemas": {{
+                    "X": {{"type": "string", "deprecated": true}},
+                    "T": {{"not": {{"$ref": "#/components/schemas/X"{beside}}}}}
+                }}}}}}"##
+            );
+            crate::parse_openapi_bytes(text.as_bytes(), "json", None).unwrap()
+        };
+        let [old, new] = [document(""), document(r#", "nullable": false"#)];
+        let docs = (&DocResolver::for_doc(&old), &DocResolver::for_doc(&new));
+        let target = json!({"$ref": "#/components/schemas/T"});
+        for (key, same) in [("if", true), ("default", false)] {
+            let known = Certificates::default();
+            assert_eq!(
+                known.certify_deprecations(docs, key, &target, &target),
+                same,
+                "{key}"
+            );
+        }
     }
 }

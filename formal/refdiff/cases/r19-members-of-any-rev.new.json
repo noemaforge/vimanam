@@ -1,0 +1,139 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "t",
+  "version": "1"
+ },
+ "paths": {
+  "/x": {
+   "post": {
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "p0": {
+          "allOf": [
+           {
+            "type": "string"
+           }
+          ]
+         },
+         "p1": {
+          "allOf": [
+           {
+            "type": "string"
+           }
+          ]
+         },
+         "p2": {
+          "allOf": [
+           {
+            "type": "string"
+           }
+          ]
+         },
+         "p3": {
+          "allOf": [
+           {
+            "type": "string"
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "p0": {
+           "allOf": [
+            {
+             "type": "string"
+            }
+           ]
+          },
+          "p1": {
+           "allOf": [
+            {
+             "type": "string"
+            }
+           ]
+          },
+          "p2": {
+           "allOf": [
+            {
+             "type": "string"
+            }
+           ]
+          },
+          "p3": {
+           "allOf": [
+            {
+             "type": "string"
+            }
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Null": {
+    "type": "null"
+   },
+   "Nullable": {
+    "type": "integer",
+    "nullable": true
+   },
+   "Chain": {
+    "$ref": "#/components/schemas/Null"
+   },
+   "Union": {
+    "anyOf": [
+     {
+      "type": "integer"
+     },
+     {
+      "$ref": "#/components/schemas/Chain"
+     }
+    ]
+   },
+   "Loop": {
+    "$ref": "#/components/schemas/Loop"
+   },
+   "Any": {},
+   "AnyChain": {
+    "$ref": "#/components/schemas/Any"
+   },
+   "Named": {
+    "properties": {
+     "b": {
+      "type": "string"
+     }
+    }
+   },
+   "List": {
+    "prefixItems": [
+     {
+      "type": "string"
+     }
+    ]
+   }
+  }
+ }
+}

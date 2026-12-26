@@ -1,0 +1,111 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "t",
+  "version": "1"
+ },
+ "paths": {
+  "/x": {
+   "post": {
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "a": {
+          "maxLength": 5,
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "b": {
+          "type": "object",
+          "anyOf": [
+           {
+            "type": "object",
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "a"
+            ]
+           },
+           {
+            "type": "object",
+            "properties": {
+             "b": {
+              "type": "string"
+             }
+            }
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "a": {
+           "maxLength": 5,
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "b": {
+           "type": "object",
+           "anyOf": [
+            {
+             "type": "object",
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "a"
+             ]
+            },
+            {
+             "type": "object",
+             "properties": {
+              "b": {
+               "type": "string"
+              }
+             }
+            }
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {}
+ }
+}

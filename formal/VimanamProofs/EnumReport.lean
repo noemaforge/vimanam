@@ -73,7 +73,7 @@ theorem member_added (x : Nat) :
     requestSeverity (memberPtr x) (.added .other) = .nonBreaking ∧
     responseSeverity (memberPtr x) (.added .other) = .review := by
   have hb : bodyDropped (memberPtr x) (.added .other) = false := rfl
-  simp only [requestSeverity, responseSeverity, hb, underNot_member, locate_member]
+  simp only [requestSeverity_plain, requestRow, responseSeverity_plain, responseRow, hb, underNot_member, locate_member]
   exact ⟨rfl, rfl⟩
 
 /-- A member removed: Breaking for requests, Non-breaking for responses. -/
@@ -81,7 +81,7 @@ theorem member_removed (x : Nat) :
     requestSeverity (memberPtr x) (.removed .other) = .breaking ∧
     responseSeverity (memberPtr x) (.removed .other) = .nonBreaking := by
   have hb : bodyDropped (memberPtr x) (.removed .other) = false := rfl
-  simp only [requestSeverity, responseSeverity, hb, underNot_member, locate_member]
+  simp only [requestSeverity_plain, requestRow, responseSeverity_plain, responseRow, hb, underNot_member, locate_member]
   exact ⟨rfl, rfl⟩
 
 theorem underNot_enum : underNot ["enum"] = false := rfl

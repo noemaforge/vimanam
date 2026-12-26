@@ -1,0 +1,819 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "t",
+  "version": "1"
+ },
+ "paths": {
+  "/x": {
+   "post": {
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "P0": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "if": {
+             "required": [
+              "a"
+             ]
+            },
+            "then": {
+             "properties": {
+              "b": {
+               "type": "string"
+              }
+             }
+            }
+           }
+          ],
+          "unevaluatedProperties": false
+         },
+         "P1": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "dependentSchemas": {
+             "a": {
+              "$ref": "#/components/schemas/Named"
+             }
+            }
+           }
+          ],
+          "unevaluatedProperties": false
+         },
+         "P2": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "$ref": "#/components/schemas/Named"
+           }
+          ],
+          "unevaluatedProperties": false
+         },
+         "P3": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "$dynamicRef": "#n"
+           }
+          ],
+          "unevaluatedProperties": false
+         },
+         "P4": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "unknown": 1
+           }
+          ],
+          "unevaluatedProperties": false
+         },
+         "P5": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "$ref": "#/components/schemas/Gone"
+           }
+          ],
+          "unevaluatedProperties": false
+         },
+         "P6": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "minProperties": 1
+           }
+          ],
+          "unevaluatedProperties": false
+         },
+         "P7": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "$ref": "#/components/schemas/List"
+           }
+          ],
+          "unevaluatedProperties": false
+         },
+         "P8": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "contains": {
+             "type": "string"
+            }
+           }
+          ],
+          "unevaluatedProperties": false
+         },
+         "P9": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "items": false
+           }
+          ],
+          "unevaluatedProperties": false
+         },
+         "P10": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "items": {
+             "type": "string"
+            }
+           }
+          ],
+          "unevaluatedProperties": false
+         },
+         "I0": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "if": {
+             "required": [
+              "a"
+             ]
+            },
+            "then": {
+             "properties": {
+              "b": {
+               "type": "string"
+              }
+             }
+            }
+           }
+          ],
+          "unevaluatedItems": false
+         },
+         "I1": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "dependentSchemas": {
+             "a": {
+              "$ref": "#/components/schemas/Named"
+             }
+            }
+           }
+          ],
+          "unevaluatedItems": false
+         },
+         "I2": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "$ref": "#/components/schemas/Named"
+           }
+          ],
+          "unevaluatedItems": false
+         },
+         "I3": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "$dynamicRef": "#n"
+           }
+          ],
+          "unevaluatedItems": false
+         },
+         "I4": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "unknown": 1
+           }
+          ],
+          "unevaluatedItems": false
+         },
+         "I5": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "$ref": "#/components/schemas/Gone"
+           }
+          ],
+          "unevaluatedItems": false
+         },
+         "I6": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "minProperties": 1
+           }
+          ],
+          "unevaluatedItems": false
+         },
+         "I7": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "$ref": "#/components/schemas/List"
+           }
+          ],
+          "unevaluatedItems": false
+         },
+         "I8": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "contains": {
+             "type": "string"
+            }
+           }
+          ],
+          "unevaluatedItems": false
+         },
+         "I9": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "items": false
+           }
+          ],
+          "unevaluatedItems": false
+         },
+         "I10": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           },
+           {
+            "items": {
+             "type": "string"
+            }
+           }
+          ],
+          "unevaluatedItems": false
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "P0": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "if": {
+              "required": [
+               "a"
+              ]
+             },
+             "then": {
+              "properties": {
+               "b": {
+                "type": "string"
+               }
+              }
+             }
+            }
+           ],
+           "unevaluatedProperties": false
+          },
+          "P1": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "dependentSchemas": {
+              "a": {
+               "$ref": "#/components/schemas/Named"
+              }
+             }
+            }
+           ],
+           "unevaluatedProperties": false
+          },
+          "P2": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "$ref": "#/components/schemas/Named"
+            }
+           ],
+           "unevaluatedProperties": false
+          },
+          "P3": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "$dynamicRef": "#n"
+            }
+           ],
+           "unevaluatedProperties": false
+          },
+          "P4": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "unknown": 1
+            }
+           ],
+           "unevaluatedProperties": false
+          },
+          "P5": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "$ref": "#/components/schemas/Gone"
+            }
+           ],
+           "unevaluatedProperties": false
+          },
+          "P6": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "minProperties": 1
+            }
+           ],
+           "unevaluatedProperties": false
+          },
+          "P7": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "$ref": "#/components/schemas/List"
+            }
+           ],
+           "unevaluatedProperties": false
+          },
+          "P8": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "contains": {
+              "type": "string"
+             }
+            }
+           ],
+           "unevaluatedProperties": false
+          },
+          "P9": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "items": false
+            }
+           ],
+           "unevaluatedProperties": false
+          },
+          "P10": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "items": {
+              "type": "string"
+             }
+            }
+           ],
+           "unevaluatedProperties": false
+          },
+          "I0": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "if": {
+              "required": [
+               "a"
+              ]
+             },
+             "then": {
+              "properties": {
+               "b": {
+                "type": "string"
+               }
+              }
+             }
+            }
+           ],
+           "unevaluatedItems": false
+          },
+          "I1": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "dependentSchemas": {
+              "a": {
+               "$ref": "#/components/schemas/Named"
+              }
+             }
+            }
+           ],
+           "unevaluatedItems": false
+          },
+          "I2": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "$ref": "#/components/schemas/Named"
+            }
+           ],
+           "unevaluatedItems": false
+          },
+          "I3": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "$dynamicRef": "#n"
+            }
+           ],
+           "unevaluatedItems": false
+          },
+          "I4": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "unknown": 1
+            }
+           ],
+           "unevaluatedItems": false
+          },
+          "I5": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "$ref": "#/components/schemas/Gone"
+            }
+           ],
+           "unevaluatedItems": false
+          },
+          "I6": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "minProperties": 1
+            }
+           ],
+           "unevaluatedItems": false
+          },
+          "I7": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "$ref": "#/components/schemas/List"
+            }
+           ],
+           "unevaluatedItems": false
+          },
+          "I8": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "contains": {
+              "type": "string"
+             }
+            }
+           ],
+           "unevaluatedItems": false
+          },
+          "I9": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "items": false
+            }
+           ],
+           "unevaluatedItems": false
+          },
+          "I10": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            },
+            {
+             "items": {
+              "type": "string"
+             }
+            }
+           ],
+           "unevaluatedItems": false
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Null": {
+    "type": "null"
+   },
+   "Nullable": {
+    "type": "integer",
+    "nullable": true
+   },
+   "Chain": {
+    "$ref": "#/components/schemas/Null"
+   },
+   "Union": {
+    "anyOf": [
+     {
+      "type": "integer"
+     },
+     {
+      "$ref": "#/components/schemas/Chain"
+     }
+    ]
+   },
+   "Loop": {
+    "$ref": "#/components/schemas/Loop"
+   },
+   "Any": {},
+   "AnyChain": {
+    "$ref": "#/components/schemas/Any"
+   },
+   "Named": {
+    "properties": {
+     "b": {
+      "type": "string"
+     }
+    }
+   },
+   "List": {
+    "prefixItems": [
+     {
+      "type": "string"
+     }
+    ]
+   }
+  }
+ }
+}

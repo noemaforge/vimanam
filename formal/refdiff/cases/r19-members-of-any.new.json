@@ -1,0 +1,167 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "t",
+  "version": "1"
+ },
+ "paths": {
+  "/x": {
+   "post": {
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "p0": {
+          "allOf": [
+           {
+            "type": "string"
+           },
+           {
+            "$ref": "#/components/schemas/Any"
+           }
+          ]
+         },
+         "p1": {
+          "allOf": [
+           {
+            "type": "string"
+           },
+           {
+            "$ref": "#/components/schemas/AnyChain"
+           }
+          ]
+         },
+         "p2": {
+          "allOf": [
+           {
+            "type": "string"
+           },
+           {
+            "$ref": "#/components/schemas/Any",
+            "description": "d"
+           }
+          ]
+         },
+         "p3": {
+          "allOf": [
+           {
+            "type": "string"
+           },
+           {
+            "$ref": "#/components/schemas/Any",
+            "minLength": 1
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "p0": {
+           "allOf": [
+            {
+             "type": "string"
+            },
+            {
+             "$ref": "#/components/schemas/Any"
+            }
+           ]
+          },
+          "p1": {
+           "allOf": [
+            {
+             "type": "string"
+            },
+            {
+             "$ref": "#/components/schemas/AnyChain"
+            }
+           ]
+          },
+          "p2": {
+           "allOf": [
+            {
+             "type": "string"
+            },
+            {
+             "$ref": "#/components/schemas/Any",
+             "description": "d"
+            }
+           ]
+          },
+          "p3": {
+           "allOf": [
+            {
+             "type": "string"
+            },
+            {
+             "$ref": "#/components/schemas/Any",
+             "minLength": 1
+            }
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Null": {
+    "type": "null"
+   },
+   "Nullable": {
+    "type": "integer",
+    "nullable": true
+   },
+   "Chain": {
+    "$ref": "#/components/schemas/Null"
+   },
+   "Union": {
+    "anyOf": [
+     {
+      "type": "integer"
+     },
+     {
+      "$ref": "#/components/schemas/Chain"
+     }
+    ]
+   },
+   "Loop": {
+    "$ref": "#/components/schemas/Loop"
+   },
+   "Any": {},
+   "AnyChain": {
+    "$ref": "#/components/schemas/Any"
+   },
+   "Named": {
+    "properties": {
+     "b": {
+      "type": "string"
+     }
+    }
+   },
+   "List": {
+    "prefixItems": [
+     {
+      "type": "string"
+     }
+    ]
+   }
+  }
+ }
+}

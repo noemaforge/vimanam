@@ -105,6 +105,9 @@ structure Side where
   pointers : List (String × J) := []
   /-- The same targets, as deserialised. -/
   rawPointers : List (String × J) := []
+  /-- The `unevaluated*` keywords the document writes anywhere
+  (`models::Unevaluated`). -/
+  unevaluated : List String := []
 
 /-- A component's or pointer target's canonical value (components first: only
 a component name containing a `/` can shadow a pointer key). -/
@@ -138,8 +141,22 @@ always reports a `$ref` added or removed there, and everything at and beneath
 it fails closed (`closeAt`): a cut never hides a Breaking change. -/
 def expansionBudget : Nat := 4096
 
+/-- Whether `nullable: false` is written (`refname::is_idle`). Beside a `$ref` it
+in a schema says nothing: OpenAPI 3.0 ignores what is beside one, and 3.1 does not
+know the keyword. So there it never overrides what the target says about `null`.
+In data (`Reading.data`) it is a key like any other. -/
+def idleNullable (kvs : List (String × J)) : Bool := kvs.lookup "nullable" == some (.bool false)
+
+/-- Whether the key `k` of a reference object `kvs` says something beside the
+`$ref`. -/
+def isSibling (kvs : List (String × J)) (k : String) : Bool :=
+  k != "$ref" && !(k == "nullable" && idleNullable kvs)
+
+/-- What stands beside the `$ref` of the reference object `kvs`. -/
+def siblings (kvs : List (String × J)) : List (String × J) := kvs.filter (isSibling kvs ·.1)
+
 /-- `j` as a reference to a component or pointer target this side declares:
-the key and the siblings (every key but `$ref`). An undeclared or external
+the key and the siblings (`siblings`). An undeclared or external
 reference is `none`: it stays a literal object. -/
 def Side.declRef? (s : Side) (j : J) : Option (String × List (String × J)) :=
   match j with
@@ -147,19 +164,31 @@ def Side.declRef? (s : Side) (j : J) : Option (String × List (String × J)) :=
     match kvs.lookup "$ref" with
     | some (.str r) =>
       match refKey? r with
-      | some k => if s.declares k then some (k.text, kvs.filter (·.1 != "$ref")) else none
+      | some k => if s.declares k then some (k.text, siblings kvs) else none
       | none => none
     | _ => none
   | _ => none
 
+/-- Whether the key `k` of the object `kvs` says nothing in a schema: a
+`nullable: false` beside a reference this side declares. -/
+def Side.idle (s : Side) (kvs : List (String × J)) (k : String) : Bool :=
+  k == "nullable" && idleNullable kvs && (s.declRef? (.obj kvs)).isSome
+
+/-- An object as a schema is read: without what is `idle`. -/
+def Side.asRead (s : Side) (kvs : List (String × J)) : List (String × J) :=
+  kvs.filter (!s.idle kvs ·.1)
+
 /-- The value resolution gives `key` at the top of component `name`
-(`DocResolver::resolved_key`): its own key, else, while the component is a
-`$ref` to another declared component or pointer target, that target's, hop by
-hop; `none` at a cycle, an undeclared target or after `maxResolveDepth` hops,
-where resolution leaves the reference literal. -/
+(`DocResolver::resolved_key`): its own key (one of its `siblings`, if it is a
+reference), else, while the component is a `$ref` to another declared component or
+pointer target, that target's, hop by hop; `none` at a cycle, an undeclared target
+or after `maxResolveDepth` hops, where resolution leaves the reference literal. -/
 partial def Side.resolvedKey (s : Side) (name key : String) : Option J :=
   let rec loop (seen : List String) (cur : J) : Option J :=
-    match cur.field? key with
+    let own := match s.declRef? cur with
+      | some (_, sibs) => sibs.lookup key
+      | none => cur.field? key
+    match own with
     | some v => some v
     | none =>
       match cur.field? "$ref" with
@@ -174,10 +203,11 @@ partial def Side.resolvedKey (s : Side) (name key : String) : Option J :=
   | some t => loop [name] t
   | none => none
 
-/-- An object without its `$ref` key. -/
-def dropRef : J → J
-  | .obj kvs => .obj (kvs.filter (·.1 != "$ref"))
-  | j => j
+/-- What a declared reference that leads back to itself says: its siblings. -/
+def Side.dropRef (s : Side) (j : J) : J :=
+  match s.declRef? j with
+  | some (_, sibs) => .obj sibs
+  | none => j
 
 /-- A target with siblings laid over it (siblings win, `DocResolver::merge_target`
 and `resolve_schema_reference_merged`, #167 B-4). A bare reference is its
@@ -190,6 +220,14 @@ def merge (t : J) (sibs : List (String × J)) : J :=
   | .bool false => .bool false
   | .obj tk => .obj ((tk.filter fun (k, _) => !(sibs.any (·.1 == k))) ++ sibs)
   | _ => .obj sibs
+
+/-- The target of a reference that meets an inline schema
+(`DocResolver::merge_target`): `merge`, but a target that is no schema (#188)
+stands there without the siblings, or nothing would be left that differs. -/
+def laidUnder (t : J) (sibs : List (String × J)) : J :=
+  match t with
+  | .obj _ | .bool _ => merge t sibs
+  | _ => t
 
 /-! ## A document's components -/
 
@@ -228,6 +266,8 @@ def side (doc : J) : Side :=
     | none => acc) []
   ⟨all.map fun (k, v) => (k, canon v), all,
     (defs.filter fun (_, v) => !parsesAsSchema v).map (·.1),
-    ptrs.map fun (p, t) => (p, canon t), ptrs.map fun (p, t) => (p, schemaNorm t)⟩
+    ptrs.map fun (p, t) => (p, canon t), ptrs.map fun (p, t) => (p, schemaNorm t),
+    ["unevaluatedProperties", "unevaluatedItems"].filter fun k =>
+      (doc.render.splitOn k).length > 1⟩
 
 end Vimanam.RefDiff

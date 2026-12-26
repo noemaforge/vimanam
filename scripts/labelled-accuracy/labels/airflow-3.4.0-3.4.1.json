@@ -137,11 +137,6 @@
   }
  ],
  "ids": {
-  "vc2_02f88959aaa650c18a2379b393b4504a00328558c2d3f1f882cae047d328b110": {
-   "covers": [
-    "DagBundleDetailResponse@response/properties/import_error_count/anyOf"
-   ]
-  },
   "vc2_03274111798074be80e10e468da66fd63d613ff0bb588d06a19e746f67eb65cf": {
    "covers": [
     "GET /api/v2/eventLogs ?query:cursor"
@@ -152,24 +147,19 @@
     "DagWarningType@response/enum/asset partition pending"
    ]
   },
-  "vc2_0911a17db168fab371bddbf99c4f07663cf97ace07639db11e6a6d8bc10ccecd": {
-   "covers": [
-    "DagBundleFileResponse@response/properties/import_error_count/anyOf"
-   ]
-  },
   "vc2_14256ee45c3fff69f6eba27ceb5baf5b15c4bf869ceb13279eaedb7e06a98c99": {
    "covers": [
     "EventLogCollectionResponse@response/properties/next_cursor"
    ]
   },
-  "vc2_16eebb85917cf9c6ba987e3a84dd8bb24a3fe1e93978f2b23fa48dc2844d4d96": {
-   "covers": [
-    "DagBundleResponse@response/properties/import_error_count/anyOf"
-   ]
-  },
   "vc2_18ffe9c3e628910b66d1bf7f6234cd4819a6d814013cd5507f6e5144bfe0fbc4": {
    "covers": [
     "POST /api/v2/connections/test <404"
+   ]
+  },
+  "vc2_2528dae6632822d7d86c1d8f538a5c1749f0a879be013cb6933f4474835f667a": {
+   "covers": [
+    "ConnectionTestBody@request/properties/conn_type/anyOf"
    ]
   },
   "vc2_25cccd90b22c5ab20d623fffa6542768b18897a647744376a764ea5d369133c4": {
@@ -187,19 +177,14 @@
     "AssetEventResponse@response/properties/source_region_index"
    ]
   },
+  "vc2_3afc2c386ed98b62466fa9ce2c76a811faf7322946f3a6209143d68721f06049": {
+   "covers": [
+    "DagBundleResponse@response/properties/import_error_count/anyOf"
+   ]
+  },
   "vc2_518dcce493486ca389637d22a37a2d27ad76a518c4f707b057921802cc0a57b6": {
    "covers": [
     "POST /api/v2/connections/test >body/$ref"
-   ]
-  },
-  "vc2_53301147e69c171e5723a267270a449abcf1d4540797a103b1797b8b3c3ef750": {
-   "covers": [
-    "DagBundleDetailResponse@response/properties/import_error_count/anyOf"
-   ]
-  },
-  "vc2_582fe6f6f535d92de581251c21360f8a759636f0f04d9dcf455d19fc494a40cf": {
-   "covers": [
-    "DagBundleFileResponse@response/properties/import_error_count/anyOf"
    ]
   },
   "vc2_5e63e817e7f71fd8b721e796acc1242e8aa288dd1f24665e6dd0fdecffc65275": {
@@ -207,7 +192,7 @@
     "DagWarningType@response/enum/asset partition pending"
    ]
   },
-  "vc2_6128eba3d8305e9b8482c711d5977078d4de7c17f2712051ab20297edbfcba28": {
+  "vc2_60d611e6693f8a0e876e9f3cfbe23074f3c227636693993ef26c7e7112a7b8c4": {
    "covers": [
     "DagBundleDetailResponse@response/properties/import_error_count/anyOf"
    ]
@@ -237,6 +222,11 @@
    "label": "non-breaking",
    "derived": "D1"
   },
+  "vc2_8baeddf5b06a1c901303b27b7cbc331666ba9dbc2482da95b273018948a399eb": {
+   "covers": [
+    "DagBundleDetailResponse@response/properties/import_error_count/anyOf"
+   ]
+  },
   "vc2_8e5faf3b4da000fd3229d3e43dee092e960987e244670f43c2a21f3f3e3c16ce": {
    "covers": [
     "EventLogCollectionResponse@response/properties/previous_cursor"
@@ -245,6 +235,11 @@
   "vc2_92e1c3a66fab3eea7c51256a66ff9101888f5b26c3ac676ffdb4a0c3ca95e46d": {
    "covers": [
     "ExternalViewResponse@response/properties/show_icon_with_label"
+   ]
+  },
+  "vc2_94ce9a0076da4473994f410f1463c63f712e56a4131a07a523c4a9b970e9ca2a": {
+   "covers": [
+    "DagBundleResponse@response/properties/import_error_count/anyOf"
    ]
   },
   "vc2_9b1f5761e60ea4938328c943ed746792dea1c4826c17d4eb6fa919f949671efe": {
@@ -257,9 +252,9 @@
     "AssetEventResponse@response/properties/source_region_index"
    ]
   },
-  "vc2_af75f389502bc5021753aa7efab1f4fe6aad7ad38c45095096a7228d82e612f0": {
+  "vc2_b01856d74a7c801eb5975a02d41b65df30ce2bc969bae8460beec4922e2a88cf": {
    "covers": [
-    "ConnectionTestBody@request/properties/conn_type/anyOf"
+    "DagBundleFileResponse@response/properties/import_error_count/anyOf"
    ]
   },
   "vc2_b69c0fa040e0d29913b26ae0f653ed3647e4d7cea0cb64e74080c8f19663043f": {
@@ -267,29 +262,19 @@
     "ReactAppResponse@response/properties/show_icon_with_label"
    ]
   },
-  "vc2_ba94f5f9cf1d7c7ccdc6d9af8f9424da2e25eb0f94b9a65e62c39cf5e5310729": {
-   "covers": [
-    "DagBundleResponse@response/properties/import_error_count/anyOf"
-   ]
-  },
   "vc2_bac4da988f36df86afec91b3ca10adcb727084696e1aed8516e75cc7678c4135": {
    "covers": [
     "EventLogCollectionResponse@response/properties/total_entries_limit"
    ]
   },
-  "vc2_c1a581893a266f5c988d8485be14c33bd31891ed0928e3306b312475a47f494f": {
+  "vc2_bbfba3d19ac12f388c41f2ca71e8bca6e0d3a3154338e512c78910403f5f98af": {
    "covers": [
-    "ConnectionTestBody@request/properties/conn_type/anyOf"
+    "DagBundleFileResponse@response/properties/import_error_count/anyOf"
    ]
   },
   "vc2_c3639a3dd7e3515f4dc770481fd4bb60aa9cb39e1ea8e1fe4fa2a4a58616e1fc": {
    "covers": [
     "EventLogCollectionResponse@response/properties/total_entries_limit"
-   ]
-  },
-  "vc2_cb199c8000b5a9f772f5d943d8d3d9e73a80a2506b93cfe0035950def563f103": {
-   "covers": [
-    "DagBundleDetailResponse@response/properties/import_error_count/anyOf"
    ]
   },
   "vc2_cc7189f28383811e5a5b3763f4bf5450d58e37e78dccfa10f976d37889999010": {
@@ -305,26 +290,6 @@
   "vc2_d7ee42f76c2e0fdd077812f503d502c86cacf5e77f4dee27ec9b8d46f60ef261": {
    "covers": [
     "EventLogCollectionResponse@response/properties/next_cursor"
-   ]
-  },
-  "vc2_d9feaa24bd6c9ccb19e1e57d8c9dd655ab667875b7c3b33f60fdb317a1d4f8c0": {
-   "covers": [
-    "DagBundleFileResponse@response/properties/import_error_count/anyOf"
-   ]
-  },
-  "vc2_ec4d81263af647505753781df86afb3e8aff55b30605010f3bc9ab8978d88344": {
-   "covers": [
-    "DagBundleResponse@response/properties/import_error_count/anyOf"
-   ]
-  },
-  "vc2_f61bbb07cd3d4287625527982f6b7370b1f57d5358a415e03f56c5c330063700": {
-   "covers": [
-    "DagBundleFileResponse@response/properties/import_error_count/anyOf"
-   ]
-  },
-  "vc2_feeadef13b5d30371be7aece697fcded3b4aebb0318709669ddbbf14544b6916": {
-   "covers": [
-    "DagBundleResponse@response/properties/import_error_count/anyOf"
    ]
   }
  }

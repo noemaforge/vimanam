@@ -76,7 +76,8 @@ use surface::escape;
 pub struct OpenApiAdapter;
 impl Adapter for OpenApiAdapter {
     fn normalize_attributes(&self, subject: &Entity) -> Value {
-        let mut value = semantic_attributes(&subject.attributes);
+        // Which references are declared is not known here.
+        let mut value = semantic_attributes(&subject.attributes, &|_| false);
         if subject.kind == EntityKind::Operation
             && let Some(map) = value.as_object_mut()
         {
@@ -108,10 +109,7 @@ impl Adapter for OpenApiAdapter {
             ChangeKind::DeprecatedChanged
         } else {
             schema_kind(
-                &ValueChange {
-                    pointer: pointer.into(),
-                    kind: kind.clone(),
-                },
+                &ValueChange::new(pointer, kind.clone()),
                 subject.kind == EntityKind::Argument,
             )
         }
@@ -318,6 +316,7 @@ pub(crate) fn diff_from_without_surfaces_with_extensions_with_legacy_map(
             new,
             reach,
             &mut use_ops,
+            resolver,
         ));
     }
     if !include_extensions.is_empty() {

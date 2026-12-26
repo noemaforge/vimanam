@@ -1,0 +1,204 @@
+{
+ "openapi": "3.0.3",
+ "info": {
+  "title": "t",
+  "version": "1"
+ },
+ "paths": {
+  "/x": {
+   "post": {
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "true": {
+          "$ref": "#/components/schemas/Text",
+          "nullable": false
+         },
+         "true-plain": {
+          "$ref": "#/components/schemas/Text"
+         },
+         "true-items": {
+          "items": {
+           "$ref": "#/components/schemas/X",
+           "nullable": false
+          }
+         },
+         "false": {
+          "$ref": "#/components/schemas/Text",
+          "nullable": false
+         },
+         "empty": {
+          "$ref": "#/components/schemas/Text",
+          "nullable": false
+         },
+         "external": {
+          "$ref": "other.json#/X"
+         },
+         "external-union": {
+          "anyOf": [
+           {
+            "$ref": "other.json#/X"
+           }
+          ]
+         },
+         "external-member": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "integer"
+           },
+           {
+            "$ref": "other.json#/X"
+           }
+          ]
+         },
+         "undeclared-allOf": {
+          "allOf": [
+           {
+            "$ref": "#/components/schemas/Gone"
+           }
+          ]
+         },
+         "declared-union": {
+          "anyOf": [
+           {
+            "$ref": "#/components/schemas/X"
+           }
+          ]
+         },
+         "true-union": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "$ref": "#/components/schemas/Text",
+            "nullable": false
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "true": {
+           "$ref": "#/components/schemas/Text",
+           "nullable": false
+          },
+          "true-plain": {
+           "$ref": "#/components/schemas/Text"
+          },
+          "true-items": {
+           "items": {
+            "$ref": "#/components/schemas/X",
+            "nullable": false
+           }
+          },
+          "false": {
+           "$ref": "#/components/schemas/Text",
+           "nullable": false
+          },
+          "empty": {
+           "$ref": "#/components/schemas/Text",
+           "nullable": false
+          },
+          "external": {
+           "$ref": "other.json#/X"
+          },
+          "external-union": {
+           "anyOf": [
+            {
+             "$ref": "other.json#/X"
+            }
+           ]
+          },
+          "external-member": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "integer"
+            },
+            {
+             "$ref": "other.json#/X"
+            }
+           ]
+          },
+          "undeclared-allOf": {
+           "allOf": [
+            {
+             "$ref": "#/components/schemas/Gone"
+            }
+           ]
+          },
+          "declared-union": {
+           "anyOf": [
+            {
+             "$ref": "#/components/schemas/X"
+            }
+           ]
+          },
+          "true-union": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "$ref": "#/components/schemas/Text",
+             "nullable": false
+            }
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "X": {
+    "type": "string",
+    "nullable": true
+   },
+   "Text": {
+    "type": "string"
+   },
+   "Falsy": {
+    "$ref": "#/components/schemas/X",
+    "nullable": false
+   },
+   "Loop": {
+    "type": "object",
+    "default": {
+     "$ref": "#/components/schemas/Loop",
+     "nullable": false
+    },
+    "if": {
+     "not": {
+      "$ref": "#/components/schemas/Loop",
+      "nullable": false
+     }
+    }
+   }
+  }
+ }
+}

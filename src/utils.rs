@@ -484,10 +484,15 @@ pub(crate) fn canonicalize_keyword(key: &str, value: &mut Value) {
         }
         KeywordForm::Schema => canonicalize_schema(value),
         KeywordForm::SchemaList => {
-            if let Value::Array(items) = value {
-                for item in items.iter_mut() {
-                    canonicalize_schema(item);
+            // A pairing of the members (`diff::align`) is canonicalised member
+            // by member too, and keeps its keys.
+            let aligned = crate::diff::align::aligned(key, value).is_some();
+            match value {
+                Value::Array(items) => items.iter_mut().for_each(canonicalize_schema),
+                Value::Object(members) if aligned => {
+                    members.values_mut().for_each(canonicalize_schema);
                 }
+                _ => {}
             }
         }
         KeywordForm::Type => canonicalize_type_union(value),

@@ -311,6 +311,12 @@ fn details(change: &Change, names: &HashMap<String, String>) -> Vec<String> {
         (None, Some(after)) => sentences.push(format!("After: {after}.")),
         (None, None) => {}
     }
+    let findings = diff::Evidence::default().findings();
+    for (name, note, _) in findings {
+        if source.get(name) == Some(&Value::Bool(true)) {
+            sentences.push(format!("Note: {note}."));
+        }
+    }
     let is_parameter = matches!(
         &change.native,
         NativeLocation::Openapi {
@@ -328,7 +334,8 @@ fn details(change: &Change, names: &HashMap<String, String>) -> Vec<String> {
             "name" | "location" => !is_parameter,
             "component" => !value.is_string(),
             "status" => !matches!(&change.native, NativeLocation::Openapi { .. }),
-            _ => true,
+            // Said in words above.
+            key => !findings.iter().any(|(name, _, _)| *name == key),
         })
         .map(|(key, value)| format!("{}: {}", inline(&key.replace('_', " ")), json_text(value)))
         .collect();

@@ -43,14 +43,17 @@ ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "formal" / "models.toml"
 MODELS_DIR = ROOT / "formal" / "VimanamProofs"
 # Model files that read no Rust of their own: the audit, the theorems over
-# Severity.lean and Protobuf.lean, and the history layer. A model's key is its
+# Severity.lean, Protobuf.lean and the parts of RefDiff.lean, and the history
+# layer. A model's key is its
 # path relative to MODELS_DIR, so an exempt name exempts only that file: a
 # `Sub/Audit.lean` still needs an entry.
 EXEMPT = {
+    "Alignment.lean",
     "Audit.lean",
     "Direction.lean",
     "History.lean",
     "ProtobufCompat.lean",
+    "RefDiffAlignProofs.lean",
     "RefDiffInlineProofs.lean",
     "RefDiffInlineWalk.lean",
 }

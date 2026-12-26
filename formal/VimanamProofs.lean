@@ -1,5 +1,6 @@
 import VimanamProofs.Severity
 import VimanamProofs.Direction
+import VimanamProofs.Alignment
 import VimanamProofs.EnumReport
 import VimanamProofs.EnumConst
 import VimanamProofs.NullBranch
@@ -7,6 +8,7 @@ import VimanamProofs.Security
 import VimanamProofs.History
 import VimanamProofs.RefDiff
 import VimanamProofs.RefDiffInlineProofs
+import VimanamProofs.RefDiffAlignProofs
 import VimanamProofs.RefDiffInlineWalk
 
 import VimanamProofs.Protobuf

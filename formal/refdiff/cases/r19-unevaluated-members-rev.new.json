@@ -1,0 +1,611 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "t",
+  "version": "1"
+ },
+ "paths": {
+  "/x": {
+   "post": {
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "P0": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           }
+          ],
+          "unevaluatedProperties": false
+         },
+         "P1": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           }
+          ],
+          "unevaluatedProperties": false
+         },
+         "P2": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           }
+          ],
+          "unevaluatedProperties": false
+         },
+         "P3": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           }
+          ],
+          "unevaluatedProperties": false
+         },
+         "P4": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           }
+          ],
+          "unevaluatedProperties": false
+         },
+         "P5": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           }
+          ],
+          "unevaluatedProperties": false
+         },
+         "P6": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           }
+          ],
+          "unevaluatedProperties": false
+         },
+         "P7": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           }
+          ],
+          "unevaluatedProperties": false
+         },
+         "P8": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           }
+          ],
+          "unevaluatedProperties": false
+         },
+         "P9": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           }
+          ],
+          "unevaluatedProperties": false
+         },
+         "P10": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           }
+          ],
+          "unevaluatedProperties": false
+         },
+         "I0": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           }
+          ],
+          "unevaluatedItems": false
+         },
+         "I1": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           }
+          ],
+          "unevaluatedItems": false
+         },
+         "I2": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           }
+          ],
+          "unevaluatedItems": false
+         },
+         "I3": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           }
+          ],
+          "unevaluatedItems": false
+         },
+         "I4": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           }
+          ],
+          "unevaluatedItems": false
+         },
+         "I5": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           }
+          ],
+          "unevaluatedItems": false
+         },
+         "I6": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           }
+          ],
+          "unevaluatedItems": false
+         },
+         "I7": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           }
+          ],
+          "unevaluatedItems": false
+         },
+         "I8": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           }
+          ],
+          "unevaluatedItems": false
+         },
+         "I9": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           }
+          ],
+          "unevaluatedItems": false
+         },
+         "I10": {
+          "allOf": [
+           {
+            "properties": {
+             "a": {
+              "type": "string"
+             }
+            }
+           }
+          ],
+          "unevaluatedItems": false
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "P0": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            }
+           ],
+           "unevaluatedProperties": false
+          },
+          "P1": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            }
+           ],
+           "unevaluatedProperties": false
+          },
+          "P2": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            }
+           ],
+           "unevaluatedProperties": false
+          },
+          "P3": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            }
+           ],
+           "unevaluatedProperties": false
+          },
+          "P4": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            }
+           ],
+           "unevaluatedProperties": false
+          },
+          "P5": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            }
+           ],
+           "unevaluatedProperties": false
+          },
+          "P6": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            }
+           ],
+           "unevaluatedProperties": false
+          },
+          "P7": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            }
+           ],
+           "unevaluatedProperties": false
+          },
+          "P8": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            }
+           ],
+           "unevaluatedProperties": false
+          },
+          "P9": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            }
+           ],
+           "unevaluatedProperties": false
+          },
+          "P10": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            }
+           ],
+           "unevaluatedProperties": false
+          },
+          "I0": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            }
+           ],
+           "unevaluatedItems": false
+          },
+          "I1": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            }
+           ],
+           "unevaluatedItems": false
+          },
+          "I2": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            }
+           ],
+           "unevaluatedItems": false
+          },
+          "I3": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            }
+           ],
+           "unevaluatedItems": false
+          },
+          "I4": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            }
+           ],
+           "unevaluatedItems": false
+          },
+          "I5": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            }
+           ],
+           "unevaluatedItems": false
+          },
+          "I6": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            }
+           ],
+           "unevaluatedItems": false
+          },
+          "I7": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            }
+           ],
+           "unevaluatedItems": false
+          },
+          "I8": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            }
+           ],
+           "unevaluatedItems": false
+          },
+          "I9": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            }
+           ],
+           "unevaluatedItems": false
+          },
+          "I10": {
+           "allOf": [
+            {
+             "properties": {
+              "a": {
+               "type": "string"
+              }
+             }
+            }
+           ],
+           "unevaluatedItems": false
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Null": {
+    "type": "null"
+   },
+   "Nullable": {
+    "type": "integer",
+    "nullable": true
+   },
+   "Chain": {
+    "$ref": "#/components/schemas/Null"
+   },
+   "Union": {
+    "anyOf": [
+     {
+      "type": "integer"
+     },
+     {
+      "$ref": "#/components/schemas/Chain"
+     }
+    ]
+   },
+   "Loop": {
+    "$ref": "#/components/schemas/Loop"
+   },
+   "Any": {},
+   "AnyChain": {
+    "$ref": "#/components/schemas/Any"
+   },
+   "Named": {
+    "properties": {
+     "b": {
+      "type": "string"
+     }
+    }
+   },
+   "List": {
+    "prefixItems": [
+     {
+      "type": "string"
+     }
+    ]
+   }
+  }
+ }
+}

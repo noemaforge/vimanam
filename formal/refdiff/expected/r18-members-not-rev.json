@@ -1,0 +1,4 @@
+[
+{"change": {"before": {"type": "integer"}, "op": "removed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/a/not/anyOf/1", "severity": "review", "use": "POST /x body"},
+{"change": {"before": {"type": "integer"}, "op": "removed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/a/not/anyOf/1", "severity": "review", "use": "POST /x response:200"}
+]

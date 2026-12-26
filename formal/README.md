@@ -32,6 +32,7 @@ python3 -I scripts/formal/check-model-drift.py
 | --- | --- |
 | `VimanamProofs/Severity.lean` | The table encoding only: `severity`, the request and response schema tables, `became`, and the pointer grammar (`Node`, `locate`, `under_not`). Re-reading the Rust touches this file. |
 | `VimanamProofs/Direction.lean` | The specification (`effect`, `noop`) and the direction theorems over `Severity.lean`. Reads no Rust of its own. |
+| `VimanamProofs/Alignment.lean` | Where the direction of a changed `type` and of a member of `anyOf`, `oneOf` or `allOf` comes from (#281, #282, #283), and what the evidence beside a change (`Evidence`) does to a verdict. Reads no Rust of its own. |
 | `VimanamProofs/EnumReport.lean` | What `diff_values` reports for an `enum` keyword, and the direction theorems for the verdicts it then gets. |
 | `VimanamProofs/EnumConst.lean` | `enum` and `const` of one schema object as the value set they admit together (#261): the two comparison modes, and the theorems that a respelling is silent and no real change is hidden. |
 | `VimanamProofs/NullBranch.lean` | When the `nullable` keyword is skipped because both sides positively admit `null` (#266), proved sound whatever the other keywords decide, with the first, unsound version of the rule as a finding. |
@@ -45,6 +46,8 @@ python3 -I scripts/formal/check-model-drift.py
 | `VimanamProofs/RefDiffRefs.lean` | `refKey?` (a component name, or an RFC 6901-encoded local pointer) and `pointerSegments?`, `Side`, `side` (components and the pointer targets a document references, #167), and `merge`. |
 | `VimanamProofs/RefDiffInline.lean` | Inlining outside the schema grammar within a limit: `Side.inline`, `Side.inlineWithin`, `certified` and the decision for one position, `settle`. |
 | `VimanamProofs/RefDiffInlineProofs.lean`, `VimanamProofs/RefDiffInlineWalk.lean` | The theorems over it and over how the walk carries it out: the limits lose no change, no change found below them is altered, and the work is bounded. Read no Rust of their own. |
+| `VimanamProofs/RefDiffAlign.lean` | How the members of a composition are paired, when a schema is compared with one member of a union, and which members of a `oneOf` overlap no other (#281, #283). |
+| `VimanamProofs/RefDiffAlignProofs.lean` | The theorems over the pairing. Reads no Rust of its own. |
 | `VimanamProofs/RefDiffWalk.lean` | `Ch`, `Hop`, `Out` and the three-rule comparison walk `go`, with `plain`, `setCmp`, `expand` and `suppress`. |
 | `VimanamProofs/RefDiffUses.lean` | Endpoint matching over the Paths Object and the Webhooks Object (#167), parameter pairing, bodies, responses, the direction inversion a webhook needs, and media-type matching (#154). |
 | `VimanamProofs/RefDiffViews.lean` | `Rec` and its verdict, the grouped and per-path views, the removal overlay, and `pointer_matches_inline` (the `$ref` pointer analogue of `component_matches_inline`, which is why it imports `Direction.lean`). |
@@ -71,13 +74,15 @@ change of kind `k` at location `l` narrows or widens the set of instances the
 schema admits: a `required` member added narrows; an `enum` member added
 widens; a whole `enum` keyword added narrows (an absent `enum` admits every
 value); `nullable` (default `false`) and `additionalProperties` (default
-`true`) move with their effective value. `type` and properties have no
-direction there. A table theorem then says, for example, that every change
+`true`) move with their effective value. A `type` that changed has the direction of its two
+sets of types, and a member of a composition that came or went the one its
+keyword gives it. Properties have no direction there. A table theorem then says, for example, that every change
 `effect` calls a narrowing is Breaking on the request side.
 
 `effect` gives a direction to those changes only. Every other change has
-none. The tables rate `type` changes and property additions/removals by
-convention (a `patternProperties` entry counts as a property); everything
+none. The tables rate a whole `type` keyword that came or went and property
+additions/removals by convention (a `patternProperties` entry counts as a
+property), and so an `allOf` member that declares properties; everything
 else falls through to Review (`Location::Other`, `_ => Review`), even where
 JSON Schema would call it a narrowing or a widening. For example:
 `maxLength`, `minLength`, `minimum`, `maximum`, `exclusiveMinimum`,
@@ -85,9 +90,10 @@ JSON Schema would call it a narrowing or a widening. For example:
 `maxItems`, `uniqueItems`, `minProperties`, `maxProperties`, `readOnly`,
 `writeOnly`, `prefixItems`, `contains`, `propertyNames`,
 `dependentRequired`, `if`/`then`/`else`, `unevaluated*`,
-`additionalProperties` between a boolean and a schema, `items` shape,
-`allOf`/`oneOf`/`anyOf` variants, `const`, `default`, and `type`. The parser
-normalises a 3.1 `type` array before comparison: `type: ["string"]` folds to
+`additionalProperties` between a boolean and a schema, `items` shape, a whole
+`allOf`/`oneOf`/`anyOf` that came or went where no member stands for the schema,
+and `default`. A `const` has rows of its own, which `EnumConst.lean` justifies.
+The parser normalises a 3.1 `type` array before comparison: `type: ["string"]` folds to
 `"string"` and reports nothing, while adding `"null"` folds to
 `nullable: true`, which the `nullable` rows (and `effect`) rate Non-breaking
 for a request and Breaking for a response. So "every narrowing" in a theorem
@@ -102,17 +108,17 @@ to pointers through `locate` and `under_not`; nothing uses `native_decide`.
 
 ## What is proved
 
-**390 theorems, and they are not one kind of guarantee.** A reader deciding
+**458 theorems, and they are not one kind of guarantee.** A reader deciding
 whether the model covers their concern needs to know which is which, so the
 count is always split:
 
 | Kind | Count | What it is |
 | --- | --- | --- |
-| Specification theorems | 148 | A property stated from *outside* the code: the direction guarantees over `effect` and `boolSchemaEffect` (requests are contravariant, responses covariant, no narrowing silently accepted), `EnumReport`'s reporting of an `enum` keyword, the protobuf wire and source hazards, the removal overlay, the pointer analogue of `component_matches_inline`, what a security requirement lets in (`Security.lean`), and the inlining limit of the `$ref` model (sound, exact below the limit, bounded). These can be false, and that is the point: they are written from JSON Schema or protobuf semantics, not from the table. |
-| Table pins | 20 | A `decide`-proved restatement of a row of a rule table: `removal_breaking_addition_not`, `parameter_schema_is_request`, `parameter_required_like_schema_required`, `operation_id`, the four media-type rows and their swap, `named_type_issue204`, `doc_rows`, `security_rows`, `name_rows`. A pin fails when the row moves, which is worth having, but it cannot disagree with the table, because it *is* the table. |
+| Specification theorems | 178 | A property stated from *outside* the code: the direction guarantees over `effect` and `boolSchemaEffect` (requests are contravariant, responses covariant, no narrowing silently accepted), `EnumReport`'s reporting of an `enum` keyword, the protobuf wire and source hazards, the removal overlay, the pointer analogue of `component_matches_inline`, what a security requirement lets in (`Security.lean`), what a set of types and a composition accept (`Alignment.lean`), that the pairing of members compares none twice and that members told apart share no value (`RefDiffAlignProofs.lean`), and the inlining limit of the `$ref` model (sound, exact below the limit, bounded) and what it leaves out of a schema and of data. These can be false, and that is the point: they are written from JSON Schema or protobuf semantics, not from the table. |
+| Table pins | 29 | A `decide`-proved restatement of a row of a rule table: `removal_breaking_addition_not`, `parameter_schema_is_request`, `parameter_required_like_schema_required`, `operation_id`, the four media-type rows and their swap, `named_type_issue204`, `doc_rows`, `security_rows`, `name_rows`, and nine rows for types and members in `Alignment.lean`. A pin fails when the row moves, which is worth having, but it cannot disagree with the table, because it *is* the table. |
 | Findings | 11 | `History.lean`: statements about a superseded table that the current one violates (#169, #175, #184), and the two in `NullBranch.lean` (#266: `migration_was_breaking`, and `firstRule_unsound`, the rule as first written for that fix). They are the evidence that the guarantees above are not vacuous. |
-| Proof lemmas | 211 | The machinery: membership over the finite tables (`forall_of_check`, `forall_of_check_at`), the pointer-grammar append lemmas, the class-table facts the direction theorems split on, the protobuf fragment's well-formedness, the choice behind `assignable`, and the induction behind the inlining certificate. |
-| **Total** | **390** | |
+| Proof lemmas | 240 | The machinery: membership over the finite tables (`forall_of_check`, `forall_of_check_at`), the pointer-grammar append lemmas, the class-table facts the direction theorems split on, the protobuf fragment's well-formedness, the choice behind `assignable`, and the induction behind the inlining certificate. |
+| **Total** | **458** | |
 
 `Direction.lean`, over the table in `Severity.lean` (`diff::severity`, `request_schema_severity`,
 `response_schema_severity`, `locate`, `under_not`, `schema_position`):
@@ -185,7 +191,8 @@ the unmodelled keywords decide about `null`, quantified over:
 | Theorem | Rust behaviour |
 | --- | --- |
 | `skip_sound` | When both sides positively admit `null`, both admit it whatever the other keywords decide, so the skipped record said nothing. |
-| `weak_skip_is_review` | When the keyword is skipped on the strength of a one-sided `oneOf` branch, the `oneOf` keyword is reported whole and is Review in both directions. |
+| `alone_is_positive` | A `null` branch that is known to be the only one of its `oneOf` that accepts `null` makes the side accept it, like one of an `anyOf`. |
+| `weak_skip_is_reported` | When the keyword is skipped on the strength of a one-sided `oneOf` branch that may not be the only one to accept `null`, something at the `oneOf` is reported in both directions. |
 | `null_change_reported` | If `null` could be admitted on one side and refused on the other, the keyword keeps its own row or the pair carries that Review record. |
 | `dropped_nullable_still_breaking` | `nullable: true` dropped with no `null` branch on the new side is still reported. |
 | `strict_difference_is_visible` | Under the OpenAPI 3.0.3 reading (`nullable` only lifts a `type` in the same object) a skipped pair that differs about `null` differs in which other keywords it writes, so their rows report it. |
@@ -200,7 +207,7 @@ keyword it reads
 (`RespelledRule::voided_by`; harness cases `r12-overlay-*`).
 
 Both models are replayed through the Rust (`EnumConst.report`: 576 pairs;
-`NullBranch.report`: 3,168 pairs, in `oracle/Severity.json`).
+`NullBranch.report`: 6,275 pairs, in `oracle/Severity.json`).
 
 `Security.lean`, over `src/diff/security.rs` and the definitions and requirements
 in `src/diff/security/` (#280). `Satisfies c r` says that
@@ -229,6 +236,38 @@ A Review verdict (another token URL, a scheme one side does not define, several
 schemes renamed at once, or one whose other fields changed too or whose name was
 in use on both sides) makes no
 claim: `Satisfies` does not let such a caller in, and the documents do not say.
+
+`Alignment.lean`, about the rows of `Severity.lean` for sets of types and members of
+a composition (#281, #282, #283). A member is any predicate over any type of
+values, so these say what the rows rest on, not what the Rust finds in a schema:
+
+| Theorem | Rust behaviour |
+| --- | --- |
+| `retype_lossless`, `retype_gainless` | What a changed `type` carries is exact: no loss when every value the old names accept is accepted now, no gain when none is new. |
+| `request_retype`, `response_retype` | A changed `type` is Non-breaking for a request exactly when nothing it accepted is refused now, for a response exactly when nothing new is accepted, and Breaking otherwise. |
+| `members_reordered` | The order of the members of `anyOf`, `allOf` and `oneOf` means nothing. |
+| `single_member` | A composition of one member is that member. |
+| `repeated_member`, `oneOf_repeated_refuses` | A repeated member adds nothing to `anyOf` and `allOf`, and makes `oneOf` refuse everything it accepts. |
+| `anyOf_add_widens`, `anyOf_add_only_member`, `allOf_add_narrows`, `allOf_add_any` | One more member of an `anyOf` accepts no less, and what it accepts more the member accepts; one more member of an `allOf` accepts no more. |
+| `oneOf_add_widens`, `oneOf_member_widens` | The same for `oneOf` when the member overlaps no other. |
+| `oneOf_add_may_narrow`, `oneOf_member_may_narrow` | And not otherwise, with a witness. |
+| `overlap_not_nonBreaking` | Where members may overlap and that matters, no verdict is Non-breaking. |
+| `overlap_never_milder` | Overlap never turns Breaking into something milder. |
+| `overlap_recorded_when_it_matters` | Where the Rust leaves `may_overlap` out of the record the verdict is the same with it. |
+| `requestRule_narrows_evidence`, `responseRule_widens_evidence` | No evidence makes a narrowing Non-breaking for a request, or a widening for a response, but that a member of an `allOf` accepts everything after all. |
+| `null_member_added`, `null_member_removed`, `member_removed` | A `null` that is newly returned, or may no longer be sent, is Breaking, unless the other side accepts it too (Review). |
+| `null_accepting_member_added` | It is Breaking however the added member comes to accept `null` (`acceptsNull`). |
+| `unevaluated_member`, `unevaluated_removed_may_narrow` | A member of an `allOf` that an `unevaluated*` keyword may read is never Non-breaking to remove from a request or to add to a response; the witness is why. |
+| `asserting_nothing` | A member of an `allOf` that refers to a schema that accepts everything is rated like one that says so itself. |
+
+`RefDiffAlignProofs.lean`, over the pairing of `RefDiffAlign.lean`:
+
+| Theorem | Rust behaviour |
+| --- | --- |
+| `pairs_matching` | No member is compared twice. |
+| `equal_first` | The first pairs are of equal members, and come before every other rule. |
+| `left_over` | Two members left without a partner are neither equal nor the same `$ref`, and one of them is `{"type": "null"}`. |
+| `isolated_sound`, `isolated_apart` | A `oneOf` member that the overlap test finds to be alone (`isolated`) leaves no room for a value that another member leaves room for. So, when every shape is an upper bound of what its member accepts, it is `Apart` from the others, which is what `oneOf_add_widens` and `oneOf_member_widens` suppose. **That `Side.shape` is such an upper bound is not proved**: the models do not define what a schema accepts. The harness holds the shapes to the Rust, and `align.rs` tests them row by row. |
 
 ## Findings
 
@@ -316,12 +355,22 @@ harness cases `formal/refdiff/cases/r12-*` pin them in both directions:
   (`nullable: true`, or an `anyOf` branch that is exactly `{"type": "null"}`
   with no keyword beside it that could reject `null`: `type`, `enum`, `const`,
   `allOf`, `oneOf`, `not`, `$ref`, `if`, `$dynamicRef`, `$recursiveRef`), the
-  `nullable` keyword is not walked. The composition keywords are still
-  compared, so the rewrite stays a Review change. A `oneOf` branch is a weaker
-  witness, because `oneOf` rejects `null` when another branch admits it too:
-  when only one side writes the `oneOf` (and nothing else there could reject
-  `null`), the keyword is not walked either, and the one-sided `/oneOf` record
-  is the Review verdict for it.
+  `nullable` keyword is not walked. The composition keywords are compared
+  member by member, so an `allOf: [X]` beside it rewritten as `anyOf: [X, null]`
+  is no change at all. A `oneOf` branch is a weaker
+  witness, because `oneOf` rejects `null` when another branch admits it too. When
+  the branch is known to overlap no other one, it counts like one of an `anyOf`.
+  When it is not, and only one side writes the `oneOf` (and nothing else there
+  could reject `null`), the keyword is not walked either, and the record at the
+  `oneOf` or at its `null` member is the Review verdict for it.
+- **Members (#281, #283).** `anyOf`, `oneOf` and `allOf` are rewritten before the
+  walk (`RefDiffAlign.lean`): the members are paired, and a list is an object
+  whose keys say where a member stands on each side (`Member.key`). A schema that
+  faces a union without anything beside it that constrains is compared with the
+  member that fits best, as `anyOf` or `oneOf` with that member alone. The harness
+  cases `formal/refdiff/cases/r18-*` pin these in both directions, and the
+  negative checks `u281` and `u283` that a wrong pointer, verdict or missing
+  `may_overlap` is caught.
 - **Overlays.** At the root of a component, a use that reaches it through a
   `$ref` with a sibling keyword a rule reads sees the root keywords compared
   one by one for that rule (`walkPlain`, `voidsSets`, `voidsNull`;
@@ -332,9 +381,11 @@ harness cases `formal/refdiff/cases/r12-*` pin them in both directions:
 
 `EnumConst.lean` and `NullBranch.lean` prove the two rules against the meaning
 of the keywords (see the theorem tables above); the walk transcribes them.
-`Severity.lean`'s tables are unchanged: these rules decide which records exist,
-not how a record is rated, and `EnumReport.lean`'s boundary (no `const` on
-either side) is where the first rule never applies.
+Those two decide which records exist, not how a record is rated: `Severity.lean`
+has no row for them. For members it has rows of its own (`alternative` and
+`conjunct`), which read what the walk found out about a member
+(`Evidence`); `Alignment.lean` has the theorems about them. `EnumReport.lean`'s
+boundary (no `const` on either side) is where the first rule never applies.
 
 A webhook (#167) is an operation whose identity is `webhooks/NAME` and whose
 direction is inverted: `severityOn .webhook` swaps the three schema tables and
@@ -354,9 +405,10 @@ move.
   anything else (`Val.other`); at a schema position it also sees the value's
   **assertion class** (`Assertion`: *any*, *never* or a constraint), carried
   by `Val.anySchema`/`Val.neverSchema`/`Val.other`, while `Val.tru`/`Val.fls`
-  keep their class too (`Val.assertion`). In particular `type` changes have no
-  direction in `effect`; the tables rate them Breaking by convention, while
-  the parser normalises a 3.1 `type` array before comparison (`["string"]` is
+  keep their class too (`Val.assertion`). A `type` change carries what its two sets of names have
+  that the other lacks (`Kind.retyped`); a whole `type` keyword that came or went
+  has no direction in `effect` and is rated Breaking by convention. The parser
+  normalises a 3.1 `type` array before comparison (`["string"]` is
   `"string"` and reports nothing; adding `"null"` folds to `nullable: true`,
   Non-breaking for a request and Breaking for a response).
 * Response status codes: removing one is rated Breaking by convention
@@ -401,8 +453,8 @@ move.
 
 ## Keeping the models in step with the Rust
 
-`models.toml` lists, for each model file except `Audit.lean`,
-`Direction.lean`, `ProtobufCompat.lean` and `History.lean`, the Rust items it reads (`src/diff/severity.rs#severity`, ...) and
+`models.toml` lists, for each model file except `Audit.lean`, `History.lean` and
+those that only hold theorems over another one, the Rust items it reads (`src/diff/severity.rs#severity`, ...) and
 `read_digest`, a SHA-256 over those items with comments, `#[cfg(test)]` code
 and whitespace normalised away.
 One entry per `.lean` file, recursively: a model in a subdirectory needs an
@@ -467,7 +519,9 @@ case rates it. A name listed twice is an unreachable pattern, which
 test skips with a message, except under `CI`, where it fails.
 
 Covered: every fixed pointer (keyword lookalikes, `not` at several depths)
-with every change kind in both tables, random pointers over a keyword
+with every change kind in both tables, every pair of small sets of type names,
+members of a composition with the combinations of evidence that its rows read
+together, random pointers over a keyword
 vocabulary, every structural change, `ComponentSchemaChanged` in both
 directions, negated and plain (the component root with every change kind,
 then random pairs), and every pair of a small family of `enum` keywords.
@@ -620,7 +674,7 @@ the same specification in prose.
   `unevaluatedItems`, `if`/`then`/`else`, `contains`, `propertyNames`,
   `contentSchema`) and schema lists (`allOf`/`oneOf`/`anyOf`,
   `prefixItems`); other keywords such as `dependentRequired` are left
-  untouched. `type` arrays and union strings are sets, and
+  untouched. The members of `anyOf`, `oneOf` and `allOf` are paired before that. `type` arrays and union strings are sets, and
   `required`/`enum` are compared as sets. Annotation siblings of a `$ref`
   therefore vanish before anything below: they never mask.
 
@@ -683,9 +737,26 @@ compare for paths either.
 Two schemas are compared as `diff_values` compares them (objects key by key,
 `required`/`enum` as sets reported per member, a `properties` map or
 `required` set missing on one side compared as empty, a missing `enum`
-reported whole, other arrays by index, scalars by equality; a `required`
+reported whole, `anyOf`, `oneOf` and `allOf` member by member as paired, other
+arrays by index, scalars by equality; a `required`
 member removed together with its property is not reported, within one
-comparison), with three rules at a schema position holding a `$ref`:
+comparison), with three rules at a schema position holding a `$ref`. In all of
+them a `nullable: false` beside the `$ref` of a declared component is read as if it
+were not written (`Side.idle`, `siblings`; `resolve::is_idle`): OpenAPI 3.0 ignores
+what is beside a `$ref`, 3.1 does not know the keyword, and laid over the target it
+would hide that the target accepts `null` (cases `r20-nullable-false-*`). `true`
+compared with such a reference is compared with it as read, not expanded.
+
+Outside the grammar it depends on how a value is read (`Reading`, `doc::Reading`).
+In a schema, such as the value of `if`, an entry of `$defs` or the target of a
+reference there, the keyword is left out, also where inlining stops at a recursion
+(`inline_asRead`). Everything else is data: an `enum` member, a `const`, a
+`default`, a keyword the model does not know. There it is a key like any other and
+overrides the target (`readAs_data`), so a change of it is a change of the value
+(cases `r21-nullable-false-in-data*`). Members of a composition are paired by the
+same reading (`Side.sorted`, `r21-nullable-false-in-paired-members`). Beside a
+reference to nothing declared it counts everywhere
+(`r21-nullable-false-not-followed`).
 
 1. **Hop.** Both sides reference a declared component, `X` (old) and `Y`
    (new). The `$ref` keys are not compared. The *mask* is the set of keys a
@@ -702,7 +773,8 @@ comparison), with three rules at a schema position holding a `$ref`:
    the other side is an inline object (including an undeclared `$ref`
    object): the reference is replaced by its target with its siblings merged
    over it (siblings win; a `true` target leaves the siblings without `$ref`,
-   and a `false` target stays `false`, #167 B-4), and the walk continues at
+   and a `false` target stays `false`, #167 B-4; a target that is no schema, such
+   as a `definitions` entry `"s"`, stands for itself, `laidUnder`), and the walk continues at
    the same position. Two sides can keep
    expanding against each other's inline content forever; the walk is a
    function of the value pair it compares, so where a pair produced by an
@@ -976,6 +1048,8 @@ budget:
 | `rawCmp_silent` | The comparison says nothing about equal values, so skipping them loses nothing. |
 | `certified_sound` | The certificate is never wrong. The search that proposes it is not trusted: `Stable` checks the result. |
 | `settle_fits`, `inlineWithin_eq` | With budget left and both sides within the limit, the result is that of unbounded inlining, and a position is cut only if the two are equal and not `samePlaces`: a change that is found is never replaced by a cut. |
+| `inline_asRead` | In a schema, a reference with `nullable: false` beside it is inlined as the one without it. |
+| `readAs_data` | In data nothing is left out, and everything beside a reference overrides its target. |
 | `settleOne_sound` | The same for a set member that only one side writes, inlined on its own. |
 | `inlineWithin_bounded`, `settle_built`, `settle_used`, `settleAll_bounded` | What is built, and what is counted, is bounded by the limits and not by the documents: for one value, one position, and any sequence of positions and set members that share a budget. |
 

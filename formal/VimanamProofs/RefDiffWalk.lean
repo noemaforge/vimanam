@@ -7,40 +7,61 @@ the plain comparison `plain`/`rawCmp`, the set comparison `setCmp`, the
 expansion cut `expand`, and the `required` suppression `suppress`. Split out
 of `RefDiff.lean`; the module doc there states the whole specification.
 -/
-import VimanamProofs.RefDiffInline
+import VimanamProofs.RefDiffAlign
 
 namespace Vimanam.RefDiff
 
-open Vimanam.Severity (Pointer Kind Node Loc locate Val classVerdicts)
+open Vimanam.Severity (Pointer Kind Node Loc locate Val classVerdicts Evidence retype
+  overlapMatters)
 
 /-! ## Changes and the local walk -/
 
-/-- A reported change. `retargeted` is the Review fact a reached pair of
-differently named components gets. -/
+/-- A reported change, and what the walk found out beside it (`Evidence`).
+`retargeted` is the Review fact a reached pair of differently named components
+gets. -/
 inductive Ch where
-  | added (v : J)
-  | removed (v : J)
-  | changed (a b : J)
+  | added (v : J) (e : Evidence := {})
+  | removed (v : J) (e : Evidence := {})
+  | changed (a b : J) (e : Evidence := {})
   | retargeted (old new : String)
   deriving Inhabited, Repr
 
 instance : BEq Ch where
   beq
-    | .added a, .added b => a == b
-    | .removed a, .removed b => a == b
-    | .changed a b, .changed c d => a == c && b == d
+    | .added a e, .added b f => a == b && e == f
+    | .removed a e, .removed b f => a == b && e == f
+    | .changed a b e, .changed c d f => a == c && b == d && e == f
     | .retargeted a b, .retargeted c d => a == c && b == d
     | _, _ => false
 
 /-- The severity table's view of a change at `p`. At a schema position a value
 is its assertion class, so `true` and `{}` are one value and `false` and
 `{"not": {}}` are one value (#167); at a data position it is the value itself.
-A retarget is a change of `$ref`, which no keyword names. -/
+Two `type` keywords that name known types are their sets (#282). A retarget is a change of `$ref`, which no keyword names. -/
 def Ch.kindAt (p : Pointer) : Ch → Kind
-  | .added v => .added (v.valAt p)
-  | .removed v => .removed (v.valAt p)
-  | .changed a b => .changed (a.valAt p) (b.valAt p)
+  | .added v _ => .added (v.valAt p)
+  | .removed v _ => .removed (v.valAt p)
+  | .changed a b _ =>
+    match locate p, typeNames? a, typeNames? b with
+    | .type, some old, some new => retype old new
+    | _, _, _ => .changed (a.valAt p) (b.valAt p)
   | .retargeted _ _ => .changed .other .other
+
+/-- What the walk found out beside a change. -/
+def Ch.evidence : Ch → Evidence
+  | .added _ e | .removed _ e | .changed _ _ e => e
+  | .retargeted _ _ => {}
+
+/-- The change in, or reached through, a member of a `oneOf` that may overlap
+another one. Recorded only where a verdict depends on it. -/
+def Ch.overlapping (p : Pointer) (c : Ch) : Ch :=
+  let mark (e : Evidence) : Evidence :=
+    { e with mayOverlap := overlapMatters p (c.kindAt p) e }
+  match c with
+  | .added v e => .added v (mark e)
+  | .removed v e => .removed v (mark e)
+  | .changed a b e => .changed a b (mark e)
+  | .retargeted _ _ => c
 
 /-- Whether a pair reports this change at a relative pointer. Everything but a
 retarget is: a retarget is reported at the pair's root only, because it is the
@@ -73,6 +94,11 @@ structure Hop where
   old : String
   new : String
   mask : List String
+  /-- In a member of a `oneOf` that may overlap another (`RefEdge::may_overlap`). -/
+  mayOverlap : Bool := false
+  /-- In a member of a composition, whatever `at_` says: the member a schema is
+  compared with whole is at the schema's own pointer. -/
+  inMember : Bool := false
   deriving Inhabited, Repr
 
 /-- What one local walk found. -/
@@ -101,6 +127,15 @@ structure Out where
   plainSets : Bool := false
   /-- The same for the nullability rule (`voidsNull`). -/
   plainNull : Bool := false
+  /-- The walked schema itself is not compared with one member of a union
+  (`RootUnion::Refused`). -/
+  refuseRoot : Bool := false
+  /-- It was (`RootUnion::Collapsed`). -/
+  collapsedRoot : Bool := false
+  /-- The walk is in a member of a `oneOf` that may overlap another. -/
+  mayOverlap : Bool := false
+  /-- The walk is in a member of a composition. -/
+  inMember : Bool := false
 
 abbrev W := StateM Out
 
@@ -299,38 +334,56 @@ def localConsts (os ns : Side) (p : Pointer) (ok nk : List (String × J)) :
     return (some a, some b)
   | a, b => return (a, b)
 
-/-- `value::is_null_type`: a branch that is exactly `{"type": "null"}`. -/
-def isNullType : J → Bool
-  | .obj [("type", .str "null")] => true
-  | _ => false
-
 /-- `value::NULL_REJECTING`: keywords that can reject `null` whatever else the
 object says. -/
 def nullRejecting : List String :=
   ["type", "enum", "const", "allOf", "oneOf", "not", "$ref", "if", "$dynamicRef",
    "$recursiveRef"]
 
-/-- `value::has_null_branch`. -/
-def hasNullBranch (kvs : List (String × J)) (k : String) : Bool :=
-  match kvs.lookup k with
-  | some (.arr bs) => bs.any isNullType
-  | _ => false
+/-- One side of a schema object pair: its keywords, and its members of the lists
+that were aligned (`Sides`). -/
+structure Half where
+  kvs : List (String × J)
+  lists : List (String × List (Member × J)) := []
+
+def Sides.half (s : Sides) (old : Bool) : Half :=
+  { kvs := if old then s.old else s.new
+    lists := s.lists.map fun (k, ms) => (k, ms.filterMap fun a =>
+      (if old then a.old else a.new).map (a.member, ·)) }
+
+def Half.writes (h : Half) (k : String) : Bool :=
+  (h.kvs.lookup k).isSome || (h.lists.lookup k).isSome
+
+/-- `value::has_null_branch`: whether the union `k` has a member that is exactly
+`{"type": "null"}`, and whose place in an aligned list `fits`. -/
+def hasNullBranch (h : Half) (k : String) (fits : Option Member → Bool) : Bool :=
+  (match h.kvs.lookup k with
+   | some (.arr bs) => fits none && bs.any isNullType
+   | _ => false) ||
+  ((h.lists.lookup k).getD []).any fun (m, j) => fits (some m) && isNullType j
 
 /-- `value::admits_null` (`NullBranch.positive`): the object writes
 `nullable: true`, or an `anyOf` with a branch that is exactly
-`{"type": "null"}` and no keyword that could still reject `null`. -/
-def admitsNull (kvs : List (String × J)) : Bool :=
-  (match kvs.lookup "nullable" with
-   | some (.bool true) => true
-   | _ => false) ||
-  (hasNullBranch kvs "anyOf" && !(nullRejecting.any fun k => (kvs.lookup k).isSome))
+`{"type": "null"}`, or a `oneOf` with one that no other branch overlaps, and no
+keyword that could still reject `null`. -/
+def admitsNull (h : Half) : Bool :=
+  let rejects (but : String) := nullRejecting.any fun k => k != but && h.writes k
+  let alone (m : Option Member) := m.any fun m => !m.mayOverlap
+  h.kvs.lookup "nullable" == some (.bool true) ||
+  (hasNullBranch h "anyOf" (fun _ => true) && !rejects "") ||
+  (hasNullBranch h "oneOf" alone &&
+    (!h.writes "anyOf" || hasNullBranch h "anyOf" fun _ => true) && !rejects "oneOf")
 
 /-- `value::may_admit_null` (`NullBranch.weak`): a `oneOf` branch that only
 this side writes, with nothing else that could reject `null`. -/
-def mayAdmitNull (kvs other : List (String × J)) : Bool :=
-  (other.lookup "oneOf").isNone && hasNullBranch kvs "oneOf" &&
-  ((kvs.lookup "anyOf").isNone || hasNullBranch kvs "anyOf") &&
-  !(nullRejecting.any fun k => k != "oneOf" && (kvs.lookup k).isSome)
+def mayAdmitNull (h other : Half) : Bool :=
+  let oneSided (m : Option Member) := m.any fun m => match m.place with
+    | .old _ | .new _ => true
+    | _ => false
+  ((!other.writes "oneOf" && hasNullBranch h "oneOf" fun _ => true) ||
+    hasNullBranch h "oneOf" oneSided) &&
+  (!h.writes "anyOf" || hasNullBranch h "anyOf" fun _ => true) &&
+  !(nullRejecting.any fun k => k != "oneOf" && h.writes k)
 
 /-- `RespelledRule::ValueSets.voided_by`: a sibling `enum` or `const` beside
 the `$ref` replaces the one the component's own was read with. -/
@@ -355,9 +408,26 @@ nullable wrapper) is no change, and when a side's witness is a one-sided
 structure Respelled where
   valueSets : Option (List J × List J) := none
   nullability : Bool := false
+  /-- Both sides accept `null` for certain, so a `{"type": "null"}` member of one
+  side changes nothing. -/
+  nullCertain : Bool := false
+  /-- The old side admits `null`, as far as can be told. -/
+  oldAdmitsNull : Bool := false
+  /-- Whether what was found of the other side when the members were paired
+  counts (`Member.nullElsewhere`): not where the rule is off. -/
+  readsMembers : Bool := true
+
+/-- `RespelledRule::Collapsed.voided_by`: a sibling that constrains anything is in
+force beside the whole union on one side, and replaces a keyword of the plain
+schema on the other. -/
+def voidsCollapsed (mask : List String) : Bool := mask.any (!isAssertionFree ·)
 
 /-- `value::Respelled::of`, given the two `const`s (`localConsts`). -/
-def respelled (consts : Option J × Option J) (ok nk : List (String × J)) : Respelled :=
+def respelled (consts : Option J × Option J) (s : Sides) : Respelled :=
+  let (ok, nk) := (s.old, s.new)
+  let (o, n) := (s.half true, s.half false)
+  let (oldCertain, newCertain) := (admitsNull o, admitsNull n)
+  let oldAdmits := oldCertain || mayAdmitNull o n
   let shape (m : List (String × J)) := ((m.lookup "enum").isSome, (m.lookup "const").isSome)
   { valueSets :=
       if shape ok == shape nk && shape ok != (true, true) then none
@@ -365,17 +435,58 @@ def respelled (consts : Option J × Option J) (ok nk : List (String × J)) : Res
         match admittedValues ok consts.1, admittedValues nk consts.2 with
         | some a, some b => some (a, b)
         | _, _ => none
-    nullability := (admitsNull ok || mayAdmitNull ok nk) && (admitsNull nk || mayAdmitNull nk ok) }
+    nullability := oldAdmits && (newCertain || mayAdmitNull n o)
+    nullCertain := oldCertain && newCertain
+    oldAdmitsNull := oldAdmits }
 
 /-- `value::Respelled::skips`. -/
 def Respelled.skips (r : Respelled) (k : String) : Bool :=
   ((k == "enum" || k == "const") && r.valueSets.isSome) || (k == "nullable" && r.nullability)
 
+/-- A schema without what says nothing in it. -/
+def Side.readRef (s : Side) : J → J
+  | .obj kvs => .obj (s.asRead kvs)
+  | j => j
+
 /-- The rules as they apply at `p` in this walk: at the root, a rule the
 walk was started without (`Out.plainSets`, `Out.plainNull`) is off. -/
 def Respelled.atRoot (r : Respelled) (st : Out) (p : Pointer) : Respelled :=
   { valueSets := if st.plainSets && p.isEmpty then none else r.valueSets
-    nullability := if st.plainNull && p.isEmpty then false else r.nullability }
+    nullability := if st.plainNull && p.isEmpty then false else r.nullability
+    nullCertain := if st.plainNull && p.isEmpty then false else r.nullCertain
+    oldAdmitsNull := if st.plainNull && p.isEmpty then false else r.oldAdmitsNull
+    readsMembers := !(st.plainNull && p.isEmpty) }
+
+/-- `Evidence` of a member of the list `k` that came or went, `null` being whether
+it is exactly `{"type": "null"}` (`value::diff_aligned`). -/
+def Respelled.evidence (r : Respelled) (k : String) (a : Aligned) (null : Bool) : Evidence :=
+  let elsewhere := a.member.nullElsewhere && r.readsMembers
+  { declaresProperties := a.member.declaresProperties
+    acceptsNull := a.member.acceptsNull
+    feedsUnevaluated := a.member.feedsUnevaluated
+    assertsNothing := a.member.assertsNothing
+    nullOnBothSides := unionKeys.contains k && match a.member.place with
+      | .old _ => null && (r.nullability || elsewhere)
+      | _ => (r.oldAdmitsNull || elsewhere) &&
+          (a.member.acceptsNull || a.new.any writesNull) }
+
+/-- The keywords of a schema object pair in key order (`byKey`), those with an
+aligned list among them. -/
+def Sides.keys (s : Sides) : List String :=
+  (s.old.map (·.1) ++ s.new.map (·.1) ++ s.lists.map (·.1)).eraseDups.mergeSort
+    fun a b => decide (a ≤ b)
+
+/-- Keeps one of each change from `start` on (`value::drop_repeats`): the union a
+schema is reduced to one member of and that member are both reported at the
+schema's own pointer. -/
+def dropRepeats (start : Nat) : W Unit :=
+  modify fun out =>
+    let facts := out.facts.toList
+    { out with facts := (facts.take start ++ (facts.drop start).eraseDups).toArray }
+
+/-- Whether the walk is at the walked schema itself and may not compare it with one
+member of a union. -/
+def Out.refuses (out : Out) (p : Pointer) : Bool := out.refuseRoot && p.isEmpty
 
 /-- The value sets compared as an `enum` at `p` (`value::diff_members`). -/
 def Respelled.emitSets (r : Respelled) (p : Pointer) : W Unit := do
@@ -442,6 +553,15 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
       let (a, b) ← opaquePair os ns p k o n
       rawCmp node p a b
     return
+  -- A schema and a union it became one member of, or was one of (#281). It comes
+  -- before references are followed, since the member may be the reference.
+  if node == .schema then
+    if let (.obj ok, .obj nk) := (o, n) then
+      if !(← get).refuses p then
+        if let some sides := collapse os ns ok nk then
+          if p.isEmpty then modify fun out => { out with collapsedRoot := true }
+          schemaFields os ns chain p sides
+          return
   let ro := if node == .schema then os.declRef? o else none
   let rn := if node == .schema then ns.declRef? n else none
   match ro, rn with
@@ -452,10 +572,12 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
     -- expansion does: met again it repeats and reports nothing more, and once
     -- refused its siblings are compared as written, closed, and hide nothing
     -- of the targets (no mask).
+    let hides := sortDedup overlay
     let nested := (← get).filled && !overlay.isEmpty
     if nested && (chain.any fun (_, a, b) => a == o && b == n) then
-      modify fun out => { out with hops := out.hops.push ⟨p, x, y, sortDedup overlay⟩,
-                                   cuts := out.cuts.push p }
+      modify fun out => { out with
+        hops := out.hops.push ⟨p, x, y, hides, out.mayOverlap, out.inMember⟩
+        cuts := out.cuts.push p }
       return
     let refused ← if nested then spent chain else pure false
     if refused then closeAt p
@@ -473,21 +595,17 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
     let eff (s : Side) (name : String) (sib : List (String × J)) : List (String × J) :=
       ("$ref", .str "") :: sib ++ (sortDedup mask).filterMap fun k =>
         if (sib.lookup k).isSome then none else (taken s name sib k).map (k, ·)
-    let st ← get
-    let consts ← localConsts os ns p (eff os x so) (eff ns y sn)
-    let r := (respelled consts (eff os x so) (eff ns y sn)).atRoot st p
-    r.emitSets p
     let outer := (← get).filled
     let fills := !refused && keys.any fun k =>
       ((so.lookup k).isNone && (taken os x so k).isSome) ||
       ((sn.lookup k).isNone && (taken ns y sn k).isSome)
     if fills then modify fun out => { out with filled := true }
-    for k in keys do
-      if r.skips k then pure ()
-      else if k == "const" then constCmp (p ++ [k]) consts
-      else goOpt os ns chain (node.child k) (p ++ [k]) (taken os x so k) (taken ns y sn k)
-    modify fun out => { out with filled := outer }
-    modify fun out => { out with hops := out.hops.push ⟨p, x, y, sortDedup mask⟩ }
+    -- `$ref` is the same on both sides, so it is in the objects for the rules only.
+    schemaFields os ns chain p (alignLists os ns { old := eff os x so, new := eff ns y sn })
+    modify fun out => { out with
+      filled := outer
+      hops := out.hops.push
+        ⟨p, x, y, if refused then [] else hides, out.mayOverlap, out.inMember⟩ }
   | some (x, so), none =>
     if n.isObj then
       if ← spent chain then
@@ -495,8 +613,9 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
         plain os ns chain node p o n
       else
         if os.unparsed.contains x then closeAt p
-        expand os ns chain node p (merge (os.target x) so) n
-    else plain os ns chain node p o n
+        expand os ns chain node p (laidUnder (os.target x) so) n
+    -- `true` is `{}`, but it is not compared with the target.
+    else plain os ns chain node p (if n == .bool true then os.readRef o else o) n
   | none, some (y, sn) =>
     if o.isObj then
       if ← spent chain then
@@ -504,8 +623,8 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
         plain os ns chain node p o n
       else
         if ns.unparsed.contains y then closeAt p
-        expand os ns chain node p o (merge (ns.target y) sn)
-    else plain os ns chain node p o n
+        expand os ns chain node p o (laidUnder (ns.target y) sn)
+    else plain os ns chain node p o (if o == .bool true then ns.readRef n else n)
   | none, none => plain os ns chain node p o n
 
 /-- Continues after a one-sided expansion produced `(o, n)`. A pair met
@@ -519,9 +638,57 @@ partial def expand (os ns : Side) (chain : List (Pointer × J × J)) (node : Nod
   | none => go os ns ((p, o, n) :: chain) node p o n
   | some (q, _, _) =>
     if q == p then
-      plain os ns chain node p (if (os.declRef? o).isSome then dropRef o else o)
-        (if (ns.declRef? n).isSome then dropRef n else n)
+      plain os ns chain node p (os.dropRef o) (ns.dropRef n)
     else modify fun out => { out with cuts := out.cuts.push p }
+
+/-- The keywords of a schema object pair, some of them aligned, in key order. -/
+partial def schemaFields (os ns : Side) (chain : List (Pointer × J × J)) (p : Pointer)
+    (s : Sides) : W Unit := do
+  let st ← get
+  let consts ← localConsts os ns p s.old s.new
+  let r := (respelled consts s).atRoot st p
+  r.emitSets p
+  let start := (← get).facts.size
+  -- In key order (`byKey`), as the Rust walks: see `spent`.
+  for k in s.keys do
+    if r.skips k || (k == "$ref" && s.old.lookup k == some (.str "")) then pure ()
+    else if k == "const" then constCmp (p ++ [k]) consts
+    else match s.lists.lookup k with
+      | some members => goMembers os ns chain p k r members
+      | none => goOpt os ns chain (Node.schema.child k) (p ++ [k]) (s.old.lookup k) (s.new.lookup k)
+  if s.lists.any fun (_, ms) => ms.any (·.member.place == .whole) then dropRepeats start
+
+/-- An aligned list (`value::diff_aligned`): each pair is compared, at the index
+the member has in the new list or, for a schema that is all that is left of a
+union, at `p` itself; a member of one side is one change. -/
+partial def goMembers (os ns : Side) (chain : List (Pointer × J × J)) (p : Pointer) (k : String)
+    (r : Respelled) (members : List Aligned) : W Unit := do
+  for a in members do
+    let q := match a.member.index? with
+      | some i => p ++ [k, toString i]
+      | none => p
+    let st ← get
+    let start := st.facts.size
+    modify fun out => { out with
+      mayOverlap := st.mayOverlap || a.member.mayOverlap, inMember := true }
+    match a.old, a.new with
+    | some x, some y => go os ns chain .schema q x y
+    | some x, none =>
+      let null := isNullType x && unionKeys.contains k
+      if !(null && r.nullCertain) then emit q (.removed x (r.evidence k a null))
+    | none, some y =>
+      let null := isNullType y && unionKeys.contains k
+      if !(null && r.nullCertain) then emit q (.added y (r.evidence k a null))
+    | none, none => pure ()
+    modify fun out => { out with
+      mayOverlap := st.mayOverlap
+      inMember := st.inMember
+      facts := if a.member.mayOverlap then
+          (out.facts.toList.take start ++
+            -- What the flag told apart may be one change now (`drop_repeats`).
+            ((out.facts.toList.drop start).map fun f =>
+              (f.1, Ch.overlapping f.1 f.2)).eraseDups).toArray
+        else out.facts }
 
 /-- One key present on either side (`diff_nodes`' object case). -/
 partial def goOpt (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (p : Pointer)
@@ -579,30 +746,25 @@ reach (`canonReaches`). -/
 partial def plainCore (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (p : Pointer)
     (o n : J) : W Unit := do
   let outer := (← get).asWritten
-  if (node == .propertyMap || node == .schemaList) && !canonReaches (p.getLast?.getD "") o then
+  let isList := match node with | .schemaList _ => true | _ => false
+  if (node == .propertyMap || isList) && !canonReaches (p.getLast?.getD "") o then
     modify fun out => { out with asWritten := true }
   plainNode os ns chain node p o n
   modify fun out => { out with asWritten := outer }
 
-/-- Objects key-wise, sets as sets, other arrays by index, scalars by
-equality. -/
+/-- Objects key-wise, sets as sets, unions of which one side is empty whole, other
+arrays by index, scalars by equality. -/
 partial def plainNode (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (p : Pointer)
     (o n : J) : W Unit := do
   match o, n with
   | .obj ok, .obj nk =>
-    let st ← get
-    let isSchema := node == .schema
-    let consts ← if isSchema then localConsts os ns p ok nk else pure (none, none)
-    let r := if isSchema then (respelled consts ok nk).atRoot st p else {}
-    r.emitSets p
-    -- In key order (`byKey`), as the Rust walks: see `spent`.
-    for (k, ov) in byKey ok do
-      if r.skips k then pure ()
-      else if isSchema && k == "const" then constCmp (p ++ [k]) consts
-      else goOpt os ns chain (node.child k) (p ++ [k]) (some ov) (nk.lookup k)
-    for (k, nv) in byKey nk do
-      if (ok.lookup k).isNone && !r.skips k then
-        goOpt os ns chain (node.child k) (p ++ [k]) none (some nv)
+    if node == .schema then
+      schemaFields os ns chain p (alignLists os ns { old := ok, new := nk })
+    else
+      for (k, ov) in byKey ok do
+        goOpt os ns chain (node.child k) (p ++ [k]) (some ov) (nk.lookup k)
+      for (k, nv) in byKey nk do
+        if (ok.lookup k).isNone then goOpt os ns chain (node.child k) (p ++ [k]) none (some nv)
   | .arr xs, .arr ys =>
     match node with
     | .set _ =>
@@ -611,6 +773,10 @@ partial def plainNode (os ns : Side) (chain : List (Pointer × J × J)) (node : 
       for y in ys do
         if !xs.contains y then emit (p ++ [setSegment y]) (.added y)
     | _ =>
+      -- `anyOf: []`, which is no valid schema.
+      if node == .schemaList .alternative && xs.isEmpty != ys.isEmpty then
+        emit p (.changed o n)
+        return
       let common := min xs.length ys.length
       for i in [0:common] do
         go os ns chain (node.child (toString i)) (p ++ [toString i]) xs[i]! ys[i]!
@@ -633,11 +799,11 @@ its property is not reported separately. Applied per comparison scope. -/
 def suppress (fs : List (Pointer × Ch)) : List (Pointer × Ch) :=
   let removedProps := fs.filterMap fun (p, c) =>
     match c with
-    | .removed _ => if locate p == .property then some p else none
+    | .removed _ _ => if locate p == .property then some p else none
     | _ => none
   fs.filter fun (p, c) =>
     match c with
-    | .removed _ =>
+    | .removed _ _ =>
       !(locate p == .requiredElement && removedProps.any (· == requiredMemberPointer p))
     | _ => true
 
@@ -647,7 +813,8 @@ def walk (os ns : Side) (o n : J) : Out :=
 
 /-- `walk` with the chosen respelling rules off at the root
 (`value::plain_root_keywords`, `components::Seen`). -/
-def walkPlain (os ns : Side) (o n : J) (sets null : Bool) : Out :=
-  ((go os ns [] .schema [] o n).run { plainSets := sets, plainNull := null }).2
+def walkPlain (os ns : Side) (o n : J) (sets null : Bool) (refuse : Bool := false) : Out :=
+  ((go os ns [] .schema [] o n).run
+    { plainSets := sets, plainNull := null, refuseRoot := refuse }).2
 
 end Vimanam.RefDiff

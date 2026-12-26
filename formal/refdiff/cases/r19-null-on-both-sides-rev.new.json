@@ -1,0 +1,303 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "t",
+  "version": "1"
+ },
+ "paths": {
+  "/x": {
+   "post": {
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "anyOf0": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "$ref": "#/components/schemas/Nullable"
+           }
+          ]
+         },
+         "oneOf0": {
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "$ref": "#/components/schemas/Nullable"
+           }
+          ]
+         },
+         "anyOf1": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "$ref": "#/components/schemas/Nullable"
+           }
+          ]
+         },
+         "oneOf1": {
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "$ref": "#/components/schemas/Nullable"
+           }
+          ]
+         },
+         "anyOf2": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "oneOf2": {
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "anyOf3": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "oneOf3": {
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "anyOf4": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "$ref": "#/components/schemas/Null"
+           }
+          ]
+         },
+         "oneOf4": {
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "$ref": "#/components/schemas/Null"
+           }
+          ]
+         },
+         "typed": {
+          "type": "object",
+          "anyOf": [
+           {
+            "required": [
+             "a"
+            ]
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "anyOf0": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "$ref": "#/components/schemas/Nullable"
+            }
+           ]
+          },
+          "oneOf0": {
+           "oneOf": [
+            {
+             "type": "string"
+            },
+            {
+             "$ref": "#/components/schemas/Nullable"
+            }
+           ]
+          },
+          "anyOf1": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "$ref": "#/components/schemas/Nullable"
+            }
+           ]
+          },
+          "oneOf1": {
+           "oneOf": [
+            {
+             "type": "string"
+            },
+            {
+             "$ref": "#/components/schemas/Nullable"
+            }
+           ]
+          },
+          "anyOf2": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "oneOf2": {
+           "oneOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "anyOf3": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "oneOf3": {
+           "oneOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "anyOf4": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "$ref": "#/components/schemas/Null"
+            }
+           ]
+          },
+          "oneOf4": {
+           "oneOf": [
+            {
+             "type": "string"
+            },
+            {
+             "$ref": "#/components/schemas/Null"
+            }
+           ]
+          },
+          "typed": {
+           "type": "object",
+           "anyOf": [
+            {
+             "required": [
+              "a"
+             ]
+            }
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Null": {
+    "type": "null"
+   },
+   "Nullable": {
+    "type": "integer",
+    "nullable": true
+   },
+   "Chain": {
+    "$ref": "#/components/schemas/Null"
+   },
+   "Union": {
+    "anyOf": [
+     {
+      "type": "integer"
+     },
+     {
+      "$ref": "#/components/schemas/Chain"
+     }
+    ]
+   },
+   "Loop": {
+    "$ref": "#/components/schemas/Loop"
+   },
+   "Any": {},
+   "AnyChain": {
+    "$ref": "#/components/schemas/Any"
+   },
+   "Named": {
+    "properties": {
+     "b": {
+      "type": "string"
+     }
+    }
+   },
+   "List": {
+    "prefixItems": [
+     {
+      "type": "string"
+     }
+    ]
+   }
+  }
+ }
+}

@@ -836,6 +836,21 @@ fn display_pointer(pointer: &str) -> &str {
 /// `` `/properties/pricing` added to `required` `` or
 /// `` `/type` changed `string` → `integer` ``.
 fn describe_value_change(change: &ValueChange) -> String {
+    let notes: Vec<&str> = change
+        .evidence
+        .findings()
+        .into_iter()
+        .filter_map(|(_, note, holds)| holds.then_some(note))
+        .collect();
+    let what = describe_values(change);
+    if notes.is_empty() {
+        what
+    } else {
+        format!("{what} ({})", notes.join("; "))
+    }
+}
+
+fn describe_values(change: &ValueChange) -> String {
     use ValueChangeKind::{Added, Changed, Removed};
 
     let pointer = &change.pointer;
