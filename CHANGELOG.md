@@ -131,15 +131,15 @@ them. An accepted ID that stays may have another severity now.
   hid `null` that the referenced schema accepts: when that schema changed, and when
   an inline schema became such a reference or was one. A response that can newly be
   `null` is Breaking, so **`--fail-on-breaking` can fail where 2.9.0 passed**. In
-  data (an `enum` member, a `const`, `default` or `example`, or a keyword Vimanam
+  data (an `enum` member, a `const`, `default` or `examples`, or a keyword Vimanam
   does not know), and beside a `$ref` to nothing the document declares, the keyword
   is still compared and reported like any other. (#283)
 - A `$ref` with anything beside it, a `description` or another keyword, to a
   `definitions` entry that is no schema, such as `"s"`, is Breaking when an inline
-  schema replaces it, as a bare one is. That includes an inline schema that repeats
-  what was beside the reference: `{"$ref": "#/definitions/B", "type": "string"}`
-  replaced by `{"type": "string"}`. Only the warning told of it, so
-  **`--fail-on-breaking` can fail where 2.9.0 passed**. (#283)
+  schema replaces it, as a bare one is. 2.9.0 gave only the warning when the
+  inline schema said no more than what stood beside the reference, as when
+  `{"$ref": "#/definitions/B", "type": "string"}` becomes `{"type": "string"}`,
+  so **`--fail-on-breaking` can fail where 2.9.0 passed**. (#283)
 - `vimanam diff --format json` (contract v2) now lists GraphQL duplicate members
   in `warnings`, as `duplicate_graphql_member` with `spec` `old` or `new`. They
   were printed to stderr only, although the contract documents the code. Output
