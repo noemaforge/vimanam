@@ -8,6 +8,8 @@ import hashlib
 import importlib.util
 import io
 import json
+import shutil
+import signal
 import sys
 import tempfile
 import unittest
@@ -150,6 +152,66 @@ class Compare(unittest.TestCase):
         self.assertEqual(self.proto(both % ("", ""), both % ("message B {}", "")), {"p.M.B": "added", "p.M#1/type": "changed"})
 
 
+    def test_a_reference_that_joins_an_all_of_is_not_removed(self):
+        def found(before, after, new_a=None):
+            old, new = self.spec({}), self.spec({})
+            for doc, schema in ((old, before), (new, after)):
+                doc["paths"]["/a"]["get"]["responses"]["200"]["content"]["application/json"]["schema"] = schema
+                doc["components"]["schemas"] = {"A": {"type": "object", "properties": {"x": {"type": "string"}, "y": {"type": "string"}}}, "B": {"type": "object"}}
+            new["components"]["schemas"]["A"] = new_a or new["components"]["schemas"]["A"]
+            return {r["coordinate"]: r["op"] for r in compare.openapi(old, new)}
+
+        a, b = ({"$ref": f"#/components/schemas/{n}"} for n in "AB")
+        self.assertEqual(found(a, {"allOf": [a, b]}), {"GET /a <200/allOf/1": "added"})
+        self.assertEqual(found({"allOf": [b, a]}, a), {"GET /a <200/allOf/0": "removed"})
+        # What changed inside the component is still listed, and so is a reference that is replaced.
+        self.assertEqual(found(a, {"allOf": [a, b]}, {"type": "object", "properties": {"x": {"type": "string"}}}),
+                         {"GET /a <200/allOf/1": "added", "A@response/properties/y": "removed"})
+        self.assertEqual(found(a, {"allOf": [b, {"type": "object"}]}), {"GET /a <200/allOf/0": "removed", "GET /a <200/allOf/0~2": "added", "GET /a <200/allOf/1": "added"})
+
+    def test_references_that_go_round_in_circles(self):
+        ref = lambda n: {"$ref": f"#/components/schemas/{n}"}
+        doc = {"openapi": "3.0.0", "components": {"schemas": {"A": ref("B"), "B": ref("A")}}}
+        self.assertEqual(compare.Spec(doc).resolve(ref("A")), {})
+
+        # Each side is a reference where the other is written out, for ever.
+        p = lambda schema: {"type": "object", "properties": {"p": schema}}
+        old, new = self.spec({}), self.spec({})
+        for doc, schema in ((old, p(ref("B"))), (new, p(p(ref("C"))))):
+            doc["components"]["schemas"] = {"A": schema, "B": p(p(ref("B"))), "C": p(p(ref("C")))}
+        self.assertEqual({r["op"] for r in compare.openapi(old, new)}, {"inlined", "extracted"})
+
+    def test_a_component_that_one_side_lacks(self):
+        ref = {"$ref": "#/components/schemas/B"}
+        old, new = (self.spec({"type": "object", "properties": {"p": ref}}) for _ in "on")
+        for doc in (old, new):  # The other side points at nothing.
+            both = {"A": doc["components"]["schemas"]["A"], "B": {"type": "object"}}
+            doc["components"]["schemas"] = both
+            self.assertEqual(compare.openapi(old, new), [])
+            del both["B"]
+
+    def test_graphql_one_of(self):
+        rows = compare.graphql("input I { a: Int b: Int }", "input I @oneOf { a: Int b: Int }")
+        self.assertEqual([(r["coordinate"], r["before"], r["after"]) for r in rows], [("I#oneOf", False, True)])
+
+    def test_two_files_that_extend_one_message(self):
+        def files(a, b):
+            head = 'syntax = "proto3"; package p; '
+            block = "extend google.protobuf.FieldOptions { %s }"
+            return {"a.proto": head + (block % a if a else ""), "b.proto": head + (block % b if b else "")}
+
+        def found(old, new):
+            return {r["coordinate"].removeprefix("p.[google.protobuf.FieldOptions]"): r["op"] for r in compare.protobuf(files(*old), files(*new))}
+
+        one, two = "string s = 1001;", "string t = 1002;"
+        self.assertEqual(found((one, two), (one.replace("string", "int32"), two)), {"#1001/type": "changed"})
+        self.assertEqual(found((one, two), (one, two.replace("string", "int32"))), {"#1002/type": "changed"})
+        self.assertEqual(found((one, two), (one, "")), {"#1002": "removed"})
+        self.assertEqual(found((one, ""), (one, two)), {"#1002": "added"})
+        self.assertEqual(found((one, two), ("", two + one)), {"#1001/file": "changed"})
+        self.assertEqual(compare.protobuf(files("", ""), files(one, two))[0]["info"]["file"], "a.proto, b.proto")
+
+
 class Attach(unittest.TestCase):
     def test_exact_then_around_then_inside(self):
         ix = index("A@response/properties/x", "A@response/properties/y/enum/v")
@@ -173,6 +235,13 @@ class Attach(unittest.TestCase):
 
     def test_const_and_enum_are_one_place(self):
         self.assertEqual(index("A@request/properties/t/enum").attach("A@request", "/properties/t/const"), ["A@request/properties/t/enum"])
+
+
+    def test_the_union_member_that_moved_is_named_only_when_there_is_one(self):
+        first, second = (entry(f"A@response/properties/{n}/anyOf/1", op="added") for n in "xy")
+        self.assertEqual(index(first, entry("A@request/anyOf/1", op="added")).moved_union("response"), [first["coordinate"]])
+        self.assertEqual(index(first, second).moved_union("response"), [])
+        self.assertEqual(index({**first, "op": "changed"}).moved_union("response"), [])
 
 
 class Vimanam(unittest.TestCase):
@@ -413,6 +482,7 @@ def table(pair="p", rows=(), fails=False, fmt="openapi", spec="3.0", published=F
     return {"pair": pair, "format": fmt, "spec": spec, "kind": "feature", "verdicts_published_before": published, "package_renamed": renamed,
             "build_should_fail": any(r[1] == "breaking" for r in rows), "build_fails": {"vimanam": fails, **tools},
             "changes": [{"coordinate": c, "op": "removed", "label": label, **(more[0] if more else {}), "verdicts": {"vimanam": v} if v else {}} for c, label, v, *more in rows],
+            "_wire_records": [], "_wrong_ids": False,
             "_records": [{"covers": [], "label": "non-breaking", "verdict": "non-breaking", "rule": "r", "by": "D1", "what": "w", "restates": True, **f} for f in records]}
 
 
@@ -541,7 +611,7 @@ class Harness(unittest.TestCase):
         pairs = [{"id": i, "format": "openapi", "spec": "3.0", "kind": "feature", "verdicts_published_before": False} for i in ("p", "q", "r")]
         change = {**component("A", "/properties/x"), "severity": "breaking"}
 
-        def labels(pair):
+        def labels(pair, ids_too=True):
             if pair["id"] == "q":
                 raise bench.Problem("q has no labels file")
             return {"entries": [entry("a"), entry("b")], "ids": {"vc2_1": {"covers": ["a"]}}}
@@ -554,6 +624,29 @@ class Harness(unittest.TestCase):
         self.assertRegex(problems[1], "1 change IDs without a label.*1 labelled IDs")
         # An unlabelled record that is breaking fails the build all the same.
         self.assertTrue(tables[0]["build_fails"]["vimanam"])
+
+    def test_a_new_change_and_a_gone_one_are_problems_on_their_own(self):
+        rows = lambda *names: [{"coordinate": n} for n in names]
+        changes = lambda *ids: [{**component("A", "/properties/x"), "id": i} for i in ids]
+        data = {"entries": [entry("a"), entry("b")], "ids": {"vc2_1": {}, "vc2_2": {}}}
+        for problems, want in ((bench.check_coordinates(self.pair, data, rows("a", "b")), None),
+                               (bench.check_coordinates(self.pair, data, rows("a", "b", "c")), r"1 unlabelled changes \['c'\], 0 orphaned"),
+                               (bench.check_coordinates(self.pair, data, rows("a")), r"0 unlabelled.*1 orphaned labels \['b'\]"),
+                               (bench.check_ids(self.pair, data, changes("vc2_1", "vc2_2")), None),
+                               (bench.check_ids(self.pair, data, changes("vc2_1", "vc2_2", "vc2_3")), "1 change IDs without a label.*0 labelled IDs"),
+                               (bench.check_ids(self.pair, data, changes("vc2_1")), r"0 change IDs without a label.*1 labelled IDs that are no longer reported \['vc2_2'\]")):
+            self.assertEqual(len(problems), 1 if want else 0, want)
+            self.assertRegex("".join(problems), want or "^$")
+
+    def test_a_tool_that_goes_over_a_cap_is_killed(self):
+        code = "import sys, time; sys.stdout.write('x' * 100); sys.stdout.flush(); time.sleep(20)"
+        popen = bench.subprocess.Popen
+        for cap, value, why in (("TIME_LIMIT", 0, "time limit"), ("MEMORY_CAP", 0, "memory cap"), ("OUTPUT_CAP", 10, "output cap")):
+            started = []  # the tool, then `ps` for each look at its memory
+            with mock.patch.object(bench, cap, value), mock.patch.object(bench.subprocess, "Popen", side_effect=lambda *a, **k: started.append(popen(*a, **k)) or started[-1]):
+                with self.assertRaisesRegex(SystemExit, why):
+                    bench.capped([sys.executable, "-I", "-c", code], (0,))
+            self.assertEqual(started[0].returncode, -signal.SIGKILL, why)
 
     def test_the_wire_build_decision_needs_a_wire_impact(self):
         pair = {"id": "p", "format": "protobuf", "spec": "proto3", "kind": "feature", "verdicts_published_before": False}
@@ -593,6 +686,19 @@ class Harness(unittest.TestCase):
         self.assertIn("p vc2_C", out.getvalue())
         self.assertIn("1 change IDs need a label", out.getvalue())
 
+    def test_bind_keeps_a_record_tied_by_hand_while_its_changes_are_labelled(self):
+        pair, change = {"id": "p", "format": "openapi"}, {**component("Other", "/properties/x"), "id": "vc2_1"}
+        tied = {"covers": ["A@response/properties/x"]}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(bench, "DATA", Path(tmp)), mock.patch.object(bench, "vimanam_changes", return_value=[change]):
+            (Path(tmp) / "labels").mkdir()
+            (Path(tmp) / "labels" / "rules.json").write_text('{"rules": {}}')
+            path = Path(tmp) / "labels" / "p.json"
+            for coordinate, want in (("A@response/properties/x", {"vc2_1": tied}), ("A@response/properties/y", {})):
+                path.write_text(json.dumps({"entries": [entry(coordinate)], "ids": {"vc2_1": tied}}))
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual([bench.bind([pair], Path("/x"), "v") for _ in range(2)], [0 if want else 1] * 2)
+                self.assertEqual(json.loads(path.read_text())["ids"], want)
+
     def test_a_changed_input_is_refused(self):
         pair = {"id": "p", "repo": "r/r", "old": {"commit": "0" * 40, "files": [{"path": "a.json", "sha256": "0" * 64}]}, "new": {"commit": "0" * 40, "files": []}}
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(bench, "download", return_value=b"{}"):
@@ -631,18 +737,15 @@ class Harness(unittest.TestCase):
                 for f in pair[side]["files"]:
                     self.assertRegex(f["sha256"], r"^[0-9a-f]{64}$")
 
-    def test_the_published_results_follow_from_the_labels_and_the_stored_verdicts(self):
-        results = bench.load_json(bench.RESULTS)
-        self.assertEqual(bench.check_results(results), [])
-        for spoil, want in ((lambda r: r["pairs"][0]["changes"][0]["verdicts"].update(vimanam=B), "tools"),
-                            (lambda r: r["pairs"][0]["changes"][0].update(label="out-of-scope"), "other labels"),
-                            (lambda r: r["pairs"][0].update(build_should_fail=False), "build_should_fail"),
-                            (lambda r: r["label_counts"]["openapi"].update(breaking=0), "label_counts"),
-                            (lambda r: r["vimanam_records"]["openapi"]["all"].update(precision=match.ratio(1, 2)), "vimanam_records"),
-                            (lambda r: r["pairs"].pop(), "different pairs")):
-            changed = copy.deepcopy(results)
-            spoil(changed)
-            self.assertIn(want, " ".join(bench.check_results(changed)))
+    def test_both_pairs_of_every_s3_project_are_in_or_excluded(self):
+        data = bench.load_json(bench.DATA / "corpus.json")
+        known = {p["id"]: p for p in [*data["pairs"], *data["excluded"]]}
+        self.assertEqual(set(data["s3_projects"]), {p["repo"] for p in known.values() if "S3" in p["rule"]})
+        for repo, kinds in data["s3_projects"].items():
+            self.assertEqual(set(kinds), {"feature", "maintenance"}, repo)
+            for i in kinds.values():
+                self.assertEqual(known[i]["repo"], repo)
+                self.assertTrue("files" in known[i].get("old", ()) or known[i]["reason"] in data["exclusion_reasons"] and known[i]["why"], i)
 
     def test_the_expected_verdicts_match_the_labels(self):
         expected = bench.load_json(bench.EXPECTED)["pairs"]
@@ -651,6 +754,131 @@ class Harness(unittest.TestCase):
         for pair in pairs:
             want = {e["coordinate"]: e["label"] for e in bench.load_labels(pair)["entries"]}
             self.assertEqual({c: label for c, (label, _) in expected[pair["id"]]["changes"].items()}, want, "run `update-expected`")
+
+
+class Published(unittest.TestCase):
+    """The published results of a release change when a label was wrong, and never because Vimanam changed later."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.data = Path(tmp.name)
+        shutil.copytree(bench.DATA, self.data, dirs_exist_ok=True)
+        for name, value in (("DATA", self.data), ("EXPECTED", self.data / "expected.json")):
+            patch = mock.patch.object(bench, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.results = bench.load_json(bench.published()[-1])
+
+    def edit(self, name, change):
+        value = bench.load_json(self.data / name)
+        change(value)
+        bench.write_json(self.data / name, value)
+        return bench.check_results(self.results) + bench.check_labels_of_results(self.results)
+
+    FIRST = "labels/immich-1.116.2-1.117.0.json"
+
+    def test_every_published_file_agrees_with_itself_and_the_newest_with_the_labels(self):
+        for path in bench.published():
+            self.assertEqual(bench.check_results(bench.load_json(path)), [], path.name)
+        self.assertEqual(bench.check_labels_of_results(self.results), [])
+
+    def test_the_newest_release_is_last(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, version in (("v210", "2.10.0"), ("v29", "2.9.0"), ("v30", "3.0.0")):
+                (Path(tmp) / f"benchmark-labelled-accuracy-{name}-results.json").write_text(json.dumps({"vimanam": f"vimanam {version}"}))
+            self.assertEqual([p.name.split("-")[3] for p in bench.published(Path(tmp))], ["v29", "v210", "v30"])
+
+    def test_figures_that_dont_follow_are_found(self):
+        for spoil, want in ((lambda r: r["pairs"][0]["changes"][0]["verdicts"].update(vimanam="needs-review"), "tools"),
+                            (lambda r: r["pairs"][0].update(build_should_fail=False), "build_should_fail"),
+                            (lambda r: r["label_counts"]["openapi"].update(breaking=0), "label_counts"),
+                            (lambda r: r["vimanam_records"]["openapi"]["all"].update(precision=match.ratio(1, 2)), "vimanam_records"),
+                            (lambda r: r["pairs"].pop(), "tools")):
+            changed = copy.deepcopy(self.results)
+            spoil(changed)
+            self.assertIn(want, " ".join(bench.check_results(changed)))
+
+    def test_a_new_kind_of_record_changes_nothing(self):
+        self.assertEqual(self.edit(self.FIRST, lambda d: d["ids"].update({"vc2_new": {"covers": [], "label": N, "reason": "made up"}})), [])
+
+    def test_a_record_that_is_gone_changes_nothing(self):
+        self.assertEqual(self.edit(self.FIRST, lambda d: d["ids"].pop(next(iter(d["ids"])))), [])
+        self.assertEqual(self.edit(self.FIRST, lambda d: d["ids"].clear()), [])
+
+    def test_a_changed_verdict_changes_nothing(self):
+        def spoil(expected):
+            for pair in expected["pairs"].values():
+                pair["build"] = "passes"
+                for row in pair["changes"].values():
+                    row[1] = "not reported"
+        self.assertEqual(self.edit("expected.json", spoil), [])
+
+    def test_a_corrected_label_does(self):
+        for change in (lambda e: e.update(label=N, reason="made up"), lambda e: e.update(face_value=N), lambda e: e.update(coordinate="GET /other")):
+            self.setUp()
+            (problem,) = self.edit(self.FIRST, lambda d: change(next(e for e in d["entries"] if e["label"] == B and "rule" not in e and "face_value" not in e)))
+            self.assertIn("a label was corrected", problem)
+
+    def test_how_a_label_was_made_is_a_note_not_a_score(self):
+        self.assertEqual(self.edit(self.FIRST, lambda d: d["entries"][0].update(checked=True, note="looked at again")), [])
+
+    def test_a_pair_that_came_later_says_since_when(self):
+        def add(since):
+            def change(corpus):
+                corpus["pairs"].append({**corpus["pairs"][0], "id": "later", **since})
+            return change
+        self.assertIn("'later'", "".join(self.edit("corpus.json", add({}))))
+        self.setUp()
+        self.assertEqual(self.edit("corpus.json", add({"since": "99.0.0"})), [])
+        self.assertEqual([p["id"] for p in bench.corpus_of("vimanam 99.0.0", bench.corpus())][-1], "later")
+        self.setUp()
+        self.assertEqual(len(self.edit("corpus.json", lambda c: c["pairs"].pop())), 1)
+
+
+class ScoreAgain(unittest.TestCase):
+    """`run` can score a release again after the change IDs in the labels files moved on."""
+    pair = {"id": "p", "format": "openapi", "spec": "3.0", "kind": "feature", "verdicts_published_before": False}
+    change = {**component("A", "/properties/x"), "id": "vc2_then", "severity": "breaking"}
+    at = "A@response/properties/x"
+
+    def collect(self, entries, ids=None, change=None, oasdiff=(), **more):
+        baseline = mock.Mock(return_value=[{"covers": [self.at], "verdict": v, "rule": "r", "what": "w"} for v in oasdiff], side_effect=None if oasdiff else AssertionError("ran a tool"))
+        with mock.patch.object(bench, "load_labels", return_value={"entries": entries, "ids": ids or {"vc2_now": {"covers": [self.at]}}}), \
+                mock.patch.object(bench, "structural", return_value=[{"coordinate": e["coordinate"]} for e in entries]), \
+                mock.patch.object(bench, "vimanam_changes", return_value=[change or self.change]), mock.patch.object(bench, "oasdiff_findings", baseline):
+            return bench.collect([self.pair], Path("/x"), "v", **more)
+
+    def test_the_gate_needs_the_ids_and_run_does_not(self):
+        self.assertEqual(len(self.collect([entry(self.at)], baselines=False)[1]), 1)
+        (found,), problems, _ = self.collect([entry(self.at)], baselines=True, oasdiff=[B])
+        self.assertEqual((problems, found["changes"][0]["verdicts"], "bound_by_hand" in found), ([], {"oasdiff": B, "vimanam": B}, False))
+
+    def test_a_record_labelled_by_hand_comes_from_the_earlier_results(self):
+        change, hand = {**component("Other", "/properties/x"), "id": "vc2_then", "severity": "breaking"}, {"covers": [], "label": N, "reason": "made up"}
+        self.assertEqual(len(self.collect([entry(self.at)], change=change, baselines=True, oasdiff=[B])[1]), 1)
+        (found,), problems, _ = self.collect([entry(self.at)], {"vc2_then": hand}, change, baselines=True, oasdiff=[B])
+        self.assertEqual((problems, found["bound_by_hand"]), ([], {"vc2_then": hand}))
+        again, problems, _ = self.collect([entry(self.at)], change=change, baselines=True, oasdiff=[B], earlier={"pairs": [found]})
+        self.assertEqual((problems, again), ([], [found]))
+
+    def test_keep_baselines_runs_no_other_tool(self):
+        (was,), _, _ = self.collect([entry(self.at)], baselines=True, oasdiff=[B])
+        earlier = {"pairs": [was], "baselines": {"oasdiff": "1.0"}}
+        (now,), problems, _ = self.collect([entry(self.at, N)], baselines=True, earlier=earlier, keep=True)
+        self.assertEqual((problems, now["changes"][0]["label"], now["changes"][0]["verdicts"], now["build_fails"]), ([], N, {"oasdiff": B, "vimanam": B}, {"oasdiff": True, "vimanam": True}))
+        _, problems, _ = self.collect([entry(self.at), entry("GET /new")], baselines=True, earlier=earlier, keep=True)
+        self.assertRegex(problems[0], "came or went.*oasdiff.*1.0")
+
+    def test_a_release_has_a_file_of_its_own(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(bench, "fetch"), mock.patch.object(bench, "evaluate", side_effect=AssertionError("ran")), \
+                mock.patch.object(bench.subprocess, "run", return_value=mock.Mock(stdout="vimanam 2.10.0\n")):
+            path = Path(tmp) / "r.json"
+            with self.assertRaisesRegex(SystemExit, "already has results"):
+                bench.main(["run", "--output", str(path), "--keep-baselines"])
+            path.write_text('{"vimanam": "vimanam 2.9.0"}')
+            with self.assertRaisesRegex(SystemExit, "file of its own"):
+                bench.main(["run", "--output", str(path)])
 
 
 class Gate(unittest.TestCase):
@@ -704,6 +932,38 @@ class Gate(unittest.TestCase):
         self.assertEqual(self.compare(self.ROWS, records=records), [("judgement call", "w", False), ("judgement call", "w (2)", False)])
         was = bench.expectations([table("p", [], records=[{}])])
         self.assertEqual(bench.differences(was, bench.expectations([table("p", [], records=[{"verdict": B}])]))[0]["judged"], "worse")
+
+    def wire(self, verdict=B, build=True, impacts=("wire",), record=N):
+        t = table("p", [("p.M#1", B, B, {"impacts": list(impacts)}), ("p.M#2", "out-of-scope", None)], True, "protobuf", "proto3", vimanam_wire=build)
+        t["changes"][0]["verdicts"]["vimanam_wire"] = verdict
+        t["_wire_records"] = [{**table(records=[{}])["_records"][0], "verdict": record}]
+        return bench.expectations([t])
+
+    def test_wire_verdicts_are_held_too(self):
+        found = lambda now, was=None: [(d["judged"], d["what"], d["lost"]) for d in bench.differences(was or self.wire(), now)]
+        self.assertEqual(self.wire()["p"]["wire"], {"build": "fails", "changes": {"p.M#1": [B, B], "p.M#2": ["out-of-scope", "not reported"]}, "records_about_no_labelled_change": {"w": [N, N]}})
+        self.assertEqual(self.wire(impacts=["source"])["p"]["wire"]["changes"]["p.M#1"], [N, B])
+        self.assertEqual(found(self.wire()), [])
+        self.assertEqual(found(self.wire(verdict=N)), [("worse", "[--breaking wire] p.M#1", True)])
+        self.assertEqual(found(self.wire(build=False)), [("worse", "[--breaking wire] the build decision", False)])
+        self.assertEqual(found(self.wire(record=B)), [("worse", "[--breaking wire] w", False)])
+        without = {"p": {k: v for k, v in self.wire()["p"].items() if k != "wire"}}
+        self.assertEqual([found(without), found(self.wire(), without)], [[("judgement call", "the verdicts of --breaking wire", lost)] for lost in (True, False)])
+
+    def test_only_protobuf_has_wire_verdicts(self):
+        self.assertNotIn("wire", self.was["p"])
+        for i, pair in bench.load_json(bench.EXPECTED)["pairs"].items():
+            self.assertEqual("wire" in pair, next(p for p in bench.corpus() if p["id"] == i)["format"] == "protobuf", i)
+
+    def test_problems_with_ids_hide_the_differences_they_cause(self):
+        now = table("p", [(c, label, None) for c, label, _ in self.ROWS], False)
+        self.assertEqual(self.run_gate([now])[1].count("no longer reported as breaking"), 1)
+        code, out = self.run_gate([{**now, "_wrong_ids": True}], ["p: 9 change IDs without a label"])
+        self.assertEqual((code, out.count("PROBLEM"), out.count("NOTE: 1 pairs"), "4 apparent differences there are left out" in out), (1, 1, 1, True))
+        self.assertEqual([line.split(":")[2] for line in out.splitlines() if line.startswith(("WORSE", "BETTER", "JUDGEMENT"))], [" the build decision"])
+        # Another pair is compared as usual.
+        other = [{**now, "_wrong_ids": True}, table("q", self.ROWS, True)]
+        self.assertIn("q: the pair", self.run_gate(other, ["p: 9"], corpus=("p", "q"))[1])
 
     def test_missing_and_extra_pairs(self):
         other = bench.expectations([table("q", self.ROWS, True)])

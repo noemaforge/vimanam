@@ -299,9 +299,13 @@
   {
    "coordinate": "GET /o/get/GetImage",
    "op": "removed",
-   "label": "breaking",
-   "reason": "The image proxy is gone. The document misspelled its path, which was `/o/get/image`, and 0.22.0 serves neither.",
-   "link": "https://github.com/usememos/memos/blob/v0.21.0/server/route/api/v1/http_getter.go"
+   "label": "non-breaking",
+   "reason": "0.21.0 never served this path. The document misspelled it: the route was `/o/get/image`, which the document doesn't name. Nobody who followed the document loses anything.",
+   "link": "https://github.com/usememos/memos/blob/58ae3217ffcb2a9404c41e684aabee31c93bd779/server/route/api/v1/http_getter.go",
+   "face_value": "breaking",
+   "tags": [
+    "spec-correction"
+   ]
   },
   {
    "coordinate": "GET /api/v1/activities/{id}",

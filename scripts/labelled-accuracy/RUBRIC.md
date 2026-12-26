@@ -1,14 +1,13 @@
 # Labelled diff accuracy: selection rule and labelling rubric
 
-The labels were committed before the program that scores them first ran. That doesn't
-make them blind. Verdicts for 17 of the 33 pairs, every S1 and S2 pair below, were
+The labels were committed before the program that scores them first ran, except for two
+pairs, five entries and ten changed labels that came later. "Changes after scoring" at the
+end lists them, with a reason each. Being early doesn't make the labels blind. Verdicts for 17 of the 33 pairs, every S1 and S2 pair below, were
 already public: Vimanam's or another tool's, in the comment on [issue
 #171](https://github.com/noemaforge/vimanam/issues/171) and in this repository's earlier
 benchmark results. The comment also gives counts and notes on what the right label is.
 The labeller had read both. `corpus.json` marks those pairs with
 `verdicts_published_before`, and the results give their scores apart from the rest.
-Corrections made after the first score are listed in "Changes after scoring" at the end,
-with a reason each.
 
 **Who made the labels:** AI agents. No person labelled or checked the entries in
 `labels/`. Treat them as a careful, evidence-backed first pass, not as expert consensus.
@@ -27,6 +26,9 @@ The rule decides by name and position. No diff output was consulted.
   pair*), and the newest patch release against the one before it, or against its `.0`
   (the *maintenance pair*). When the feature pair has more than 400 raw changes, the
   feature pair before it stands in, or another published rendering of the same versions.
+  "Newest" means the highest version among the project's tags, without pre-releases.
+  `s3_projects` in `corpus.json` names both pairs of every project, and a test checks that
+  each is included or excluded with a reason.
 - **S4, major versions.** Protobuf and GraphQL contracts rarely break inside a major
   version, so the newest crossing of a major version is added for one or more projects
   where the project has one.
@@ -197,8 +199,8 @@ one by one. The results report how many labels were made this way and how many o
 were checked individually.
 
 Every `breaking` label made by a rule has been checked. For the 41 Memos operations
-(`R16`), the routes of both versions were read from the source: 0.22.0 serves none of
-them. For the 25 Saleor elements (`R18`), both schemas and the changelog were read.
+(`R16`), the routes of both versions were read from the source: 0.21.0 served all of
+them, and 0.22.0 serves none. For the 25 Saleor elements (`R18`), both schemas and the changelog were read.
 
 ### Added error statuses
 
@@ -259,12 +261,30 @@ verdicts were known. No change was made because of what it does to a score.
 4. **Five new entries** that the raw comparison had missed: the two values added to
    `DagWarningType` as Airflow sends it (`needs-review`, rule `R5`), and the encoding of
    three new properties in Stripe `a402765..0aaf9a6` (`non-breaking`).
-5. **Memos, `GET /o/get/GetImage`:** still `breaking`, with a reason of its own. Rule
-   `R16` is about API v1, and this isn't.
+5. **Memos, `GET /o/get/GetImage`, `breaking` to `non-breaking`** (`face_value`
+   `breaking`, tagged `spec-correction`). It was first labelled by rule `R16`, then with a
+   reason of its own that already said the document had misspelled the path. The policy
+   "Evidence beats the document" then decides it, as for Airflow's logout. 0.21.0 at
+   `58ae321` registers the image proxy as `/o/get/image` only
+   ([`http_getter.go`](https://github.com/usememos/memos/blob/58ae3217ffcb2a9404c41e684aabee31c93bd779/server/route/api/v1/http_getter.go)),
+   so nobody who followed the document ever got an image. The real path is gone from
+   0.22.0 too, but no document named it. The routes of all 42 removed operations were
+   compared with the document: this is the only one that 0.21.0 didn't serve.
 6. **Two new pairs**, Stripe `6a1ea0a..fbd0091` and Gitea 1.27.2 to 1.27.3, with one and
    six entries. `corpus.json` says why under `corrections_after_scoring`. They were
    labelled before any tool was run on them here. The issue comment had already said
    what Vimanam and oasdiff make of the Stripe pair.
+
+### Pairs and the raw comparison
+
+1. **Linear's maintenance pair**, `@linear/sdk@93.0.0` to `93.0.1`, is now recorded as
+   excluded. The first version of `corpus.json` said that the project had none. Its two
+   schemas are byte-identical. The tags of every project of rule S3 were then read by a
+   script that works out both pairs. No other was missing.
+2. **Two errors in `compare.py`.** A `$ref` that became one member of a longer `allOf` was
+   listed as its type changed and every property removed. And when two files extended the
+   same Protobuf message, only one of the files was compared. No pair in the corpus has
+   either, so the list of changes is the same as before.
 
 ### Rubric
 
@@ -302,9 +322,13 @@ verdicts were known. No change was made because of what it does to a score.
    Vimanam's Protobuf recall went from 64 of 64 to 57 of 64. buf stayed at 52 of 64.
    Results are also given without this pair, as `protobuf_same_package`.
 3. **A statement about a whole request body (OpenAPI).** oasdiff can say that a body
-   lost a member of its `anyOf`. `match.py` counted that for every property that the new
-   entries of label 3 list, which would have added two false alarms for oasdiff. It now
-   counts for the body only. No other match changed.
+   lost a member of its `anyOf`, or that it can't be `null` any more. `match.py` counted
+   that for every property that the new entries of label 3 list, which would have added two
+   false alarms for oasdiff. It now counts for the body only. Two records moved, both on
+   Airflow's `POST /api/v2/assets/{asset_id}/materialize`: `request-body-any-of-removed`
+   and `request-body-became-not-nullable`. No other match changed.
 4. **New figures.** Precision with `needs-review` counted as an error, recall for each
    kind of edit, what the "Needs review" section holds, scores without the four custom
    scalar labels, and scores apart for pairs with and without published verdicts.
+5. **Checked labels.** The number of rule-made labels that were checked one by one counted
+   a label that no rule made. It is 314, not 315.

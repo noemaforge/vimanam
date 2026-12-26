@@ -178,6 +178,11 @@ def simplify(node, keywords=("allOf",)):
     return node
 
 
+def in_all_of(node: dict) -> dict:
+    """`$ref` with its siblings, written as an `allOf` with one member."""
+    return {**{k: v for k, v in node.items() if k != "$ref"}, "allOf": [{"$ref": node["$ref"]}, *node.get("allOf", [])]}
+
+
 def admitted(node) -> list | None:
     if "const" in node:
         return [canon(node["const"])]
@@ -209,6 +214,11 @@ class OpenApi:
                 self.emit(base + ptr, "changed", o, n)
             return
         o, n = simplify(o), simplify(n)
+        # `$ref: A` next to `allOf: [$ref: A, ...]` is an `allOf` with one member, so only the other members came or went.
+        if "$ref" in o and "$ref" not in n and isinstance(n.get("allOf"), list):
+            o = in_all_of(o)
+        elif "$ref" in n and "$ref" not in o and isinstance(o.get("allOf"), list):
+            n = in_all_of(n)
         ro, rn = o.get("$ref"), n.get("$ref")
         if ro and rn:
             a, b = self.o.name(ro), self.n.name(rn)
@@ -978,7 +988,16 @@ def protobuf(old: dict[str, str], new: dict[str, str]) -> list[dict]:
         options(f"file:{path}", x["options"], y["options"])
 
     def merged(side, key):
-        return {name: {**v, "file": m["file"]} for m in side.values() for name, v in m[key].items()}
+        out = {}
+        for path in sorted(side):
+            for name, v in side[path][key].items():
+                if name.endswith("]"):  # Several files may extend one message, so each field keeps its file.
+                    group = out.setdefault(name, {"fields": {}, "options": {}, "reserved": set(), "extensions": set(), "file": "", "files": []})
+                    group["fields"].update({number: {**f, "file": path} for number, f in v["fields"].items()})
+                    group["files"].append(path)
+                else:
+                    out[name] = {**v, "file": path}
+        return out
 
     def resolver(kinds, side):
         """What a type name in some scope refers to: the innermost definition that matches, as `protoc` has it."""
@@ -1013,7 +1032,8 @@ def protobuf(old: dict[str, str], new: dict[str, str]) -> list[dict]:
             if name not in y or name not in x:
                 side = gone if name in x else fresh
                 if not outer(name, side):
-                    emit(name, "removed" if name in x else "added", kind[:-1], file=(x.get(name) or y[name])["file"])
+                    definition = x.get(name) or y[name]
+                    emit(name, "removed" if name in x else "added", kind[:-1], file=definition["file"] or ", ".join(definition["files"]))
                 continue
             p, q = x[name], y[name]
             if p["file"] != q["file"]:
@@ -1059,8 +1079,8 @@ def protobuf(old: dict[str, str], new: dict[str, str]) -> list[dict]:
                 if s["name"] != t["name"] and retyped:
                     emit(c, "replaced", s, t)
                     continue
-                for key in ("name", "type", "label", "oneof"):
-                    if retyped if key == "type" else s[key] != t[key]:
-                        emit(f"{c}/{key}", "changed", s[key], t[key], name=t["name"])
+                for key in ("name", "type", "label", "oneof", "file"):
+                    if retyped if key == "type" else s.get(key) != t.get(key):
+                        emit(f"{c}/{key}", "changed", s.get(key), t.get(key), name=t["name"])
                 options(c, s["options"], t["options"])
     return rows

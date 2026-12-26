@@ -435,18 +435,23 @@ five runs of `/usr/bin/time -l`, not from a script in this directory.
 Measures precision and recall of breaking verdicts on 33 real version pairs whose
 changes have labels. The [published page](https://docs.vimanam.dev/benchmarks/v2-9-labelled-accuracy/)
 explains the results. AI agents made the labels, and no person checked them. The labels
-were committed before this script first ran, but tool verdicts for 17 of the pairs were
-already public, and the labeller had read them.
+were committed before this script first ran, except for two pairs, five entries and ten
+changed labels that came later (`RUBRIC.md` lists them). Tool verdicts for 17 of the pairs
+were already public, and the labeller had read them.
 
 | File in `labelled-accuracy/` | Content |
 |---|---|
 | `RUBRIC.md` | Selection rule, what each label means, and every label changed after scoring |
-| `corpus.json` | Each pair's repository, commits, paths, SHA-256 and licence, and what was left out |
+| `corpus.json` | Each pair's repository, commits, paths, SHA-256 and licence, what was left out, and both pairs of every project of rule S3 |
 | `labels/<pair>.json` | One entry per change, and the `vc2_` IDs that are about it |
 | `labels/rules.json` | The wording of the rules behind the rule-based labels |
 | `expected.json` | The verdicts that CI holds the code to. Written by `update-expected` |
 | `compare.py` | Comparison of two raw documents that uses no tool; it decides what gets a label |
 | `match.py` | Matches tool findings to labelled changes, and computes the metrics |
+
+The gate and the published results are separate. `expected.json` follows the current
+code. `benchmark-labelled-accuracy-v29-results.json` describes the released 2.9.0, and a
+later change in Vimanam never touches it. Each release has a results file of its own.
 
 `run` needs `yq`, `oasdiff`, `buf` and `graphql-inspector`. The other commands need
 only Vimanam, and `yq` for the comparison of YAML inputs.
@@ -457,33 +462,42 @@ python3 scripts/benchmark-labelled-accuracy.py fetch --cache /tmp/labelled
 
 # Score a release. Two runs give the same file.
 python3 scripts/benchmark-labelled-accuracy.py run --cache /tmp/labelled \
-  --binary "$CANDIDATE" --output scripts/benchmark-labelled-accuracy-v29-results.json
+  --binary "$RELEASED" --output scripts/benchmark-labelled-accuracy-v29-results.json
 
 # What .github/workflows/labelled-accuracy.yml runs.
 python3 scripts/benchmark-labelled-accuracy.py gate --cache /tmp/labelled --binary target/release/vimanam
+
+# Offline tests of the scripts, the labels and the published results.
+python3 -m unittest discover -s scripts -p 'test_labelled_accuracy.py'
 ```
 
-The gate compares Vimanam's verdict on every change, and each pair's build
-decision, with `expected.json`. It fails on any difference, and prints one line for
-each: the pair, the place, whether it is worse, better or a judgement call, the label,
-and both verdicts. It never reads the published results of a release.
+### When the gate fails
+
+The gate compares Vimanam's verdict on every change, and each pair's build decision, with
+`expected.json`. For Protobuf it does so again for `--breaking wire`. It fails on any
+difference, and prints one line for each: the pair, the place, whether it is worse, better
+or a judgement call, the label, and both verdicts.
 
 - **A verdict or build decision differs.** If you didn't mean it, fix the code. If you
   did, run `update-expected` and commit `expected.json`.
 - **A labelled real break is no longer reported as breaking.** `update-expected`
   refuses this. If it is right, say why in the pull request and add
   `--accept-lost-breaks`.
-- **A label differs.** Correct a label only with evidence from the documents, never to
-  make the gate pass. Log it in `RUBRIC.md`, then run `update-expected`, and `run` for
-  the published results. The script tests fail until both agree with the labels.
 - **`PROBLEM`: a change ID has no label, or a labelled ID is gone.** Vimanam now
-  describes a change differently. Run `bind`, which ties new IDs to the labels by name
-  and prints the ones it can't place, without their severity. Add those to `ids` in the
-  labels file by hand, as shown below.
+  describes a change differently.
+  1. Run `bind`. It ties new IDs to the labels by name, drops those that are gone, and
+     prints the ones it can't place, without their severity.
+  2. Add those to `ids` in the labels file by hand, as shown below.
+  3. Run the gate again. Until the IDs are right, it leaves out the differences per change
+     in those pairs. Handle what it shows as above.
 - **`PROBLEM`: a raw change has no label.** `corpus.json` or `compare.py` changed. Add an
-  entry, and decide its label before you look at a verdict.
+  entry, and decide its label before you look at a verdict. Then go on as for a wrong
+  label.
 
 ```bash
+# Tie new change IDs to the labels.
+python3 scripts/benchmark-labelled-accuracy.py bind --cache /tmp/labelled --binary target/release/vimanam
+
 # Accept a deliberate change. It prints what it accepts.
 python3 scripts/benchmark-labelled-accuracy.py update-expected --cache /tmp/labelled --binary target/release/vimanam
 ```
@@ -495,7 +509,35 @@ python3 scripts/benchmark-labelled-accuracy.py update-expected --cache /tmp/labe
 
 Use the first form when the record is about a labelled change. Use the second when it is
 about none. Such a record needs a label and a reason. It counts in the figures per
-record, not in those per change, and `run` prints how many there are.
+record, not in those per change, and `run` prints how many there are. `bind` keeps both
+forms the next time.
+
+### What changes the published results
+
+| What happened after the release | Published results |
+|---|---|
+| Vimanam reports a new kind of record, drops one, or changes a verdict or its IDs | Never change |
+| A label is wrong, or an entry was missing | Change: the published figures were wrong too |
+| A pair is added | Don't change. Give the pair `"since": "<next release>"` in `corpus.json`, and it counts from that release on |
+| A pair is removed because it should never have been in | Change |
+| `match.py` or the script computes a figure differently | Change |
+
+The script tests fail while the newest results file doesn't agree with the labels and
+pairs. Older ones only have to agree with themselves. The tests can't see that `match.py`
+now ties a finding to another change; only a new `run` shows that.
+
+**A label is wrong.** Correct it only with evidence from the documents or the source,
+never to make the gate pass, and log it in `RUBRIC.md`. Then run `bind`, `update-expected`,
+and `run` with the *released* binary. `--keep-baselines` takes the other tools' verdicts
+from the results file, so you don't need them installed. Leave it out when entries were
+added or removed, and use the tool versions that the file names. `run` works out what each
+record of the release is about by itself, so it doesn't matter that `ids` has moved on.
+Last, correct the page.
+
+```bash
+python3 scripts/benchmark-labelled-accuracy.py run --cache /tmp/labelled --keep-baselines \
+  --binary "$RELEASED" --output scripts/benchmark-labelled-accuracy-v29-results.json
+```
 
 ## `compare-baseline.sh`
 

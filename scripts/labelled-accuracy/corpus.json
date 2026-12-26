@@ -10,13 +10,57 @@
   "stripe-6a1ea0a-fbd0091: added. Issue #171 names it, so rule S1 selects it. The first version of this file neither included nor excluded it.",
   "gitea-1.27.2-1.27.3: added in place of the exclusion of 1.26.3 to 1.26.4. That pair wasn't the newest patch release on the selection date.",
   "gitea-28.4.0-28.5.0 and dagger-0.21.0-1.0.0: recorded as excluded. Both are what rule S3 selects, and neither was mentioned.",
-  "Rule S3: the sentence about a stand-in for a pair with more than 400 changes was added then. It describes what had been done for Dagger and Moby 1.57."
+  "Rule S3: the sentence about a stand-in for a pair with more than 400 changes was added then. It describes what had been done for Dagger and Moby 1.57.",
+  "linear-93.0.0-93.0.1: recorded as excluded. It is the maintenance pair of Linear. The first version said that there was none.",
+  "s3_projects: added. It names the feature and the maintenance pair of every project of rule S3, worked out from the project's tags. A test checks that each is included or excluded."
  ],
  "exclusion_reasons": {
   "a": "not publicly readable, or no exact versions to pin",
   "b": "made-up demonstration contract",
   "c": "both sides byte-identical",
   "d": "more than 400 raw changes"
+ },
+ "s3_projects": {
+  "qdrant/qdrant": {
+   "feature": "qdrant-1.20.0-1.21.0",
+   "maintenance": "qdrant-1.20.3-1.20.4"
+  },
+  "apache/airflow": {
+   "feature": "airflow-3.3.0-3.4.0",
+   "maintenance": "airflow-3.4.0-3.4.1"
+  },
+  "go-gitea/gitea": {
+   "feature": "gitea-28.4.0-28.5.0",
+   "maintenance": "gitea-1.27.2-1.27.3"
+  },
+  "moby/moby": {
+   "feature": "moby-1.56-1.57",
+   "maintenance": "moby-1.57.0-1.57.1"
+  },
+  "substrait-io/substrait": {
+   "feature": "substrait-0.109.0-0.110.0",
+   "maintenance": "substrait-0.109.0-0.109.1"
+  },
+  "bufbuild/protovalidate": {
+   "feature": "protovalidate-1.2.0-1.3.0",
+   "maintenance": "protovalidate-1.2.1-1.2.2"
+  },
+  "container-storage-interface/spec": {
+   "feature": "csi-1.13.0-1.14.0",
+   "maintenance": "csi-maintenance"
+  },
+  "saleor/saleor": {
+   "feature": "saleor-3.22.0-3.23.0",
+   "maintenance": "saleor-3.23.55-3.23.56"
+  },
+  "dagger/dagger": {
+   "feature": "dagger-0.21.0-1.0.0",
+   "maintenance": "dagger-0.21.11-0.21.12"
+  },
+  "linear/linear": {
+   "feature": "linear-104.2.0-104.3.0",
+   "maintenance": "linear-93.0.0-93.0.1"
+  }
  },
  "pairs": [
   {
@@ -1380,7 +1424,6 @@
    "verdicts_published_before": false,
    "repo": "linear/linear",
    "licence": "MIT",
-   "note": "The package has no recent patch release, so there is no maintenance pair.",
    "old": {
     "ref": "@linear/sdk@104.2.0",
     "commit": "c63e12e087dbdb34deb75bda112d2afbea0e94fe",
@@ -1471,6 +1514,17 @@
    "old": "1be1867fd879109586a39d8a8d999eaf44604fee",
    "new": "fdc58037bbb4d5e647b2b3ef180355209be00e0e",
    "path": "docs/docs-graphql/schema.graphqls"
+  },
+  {
+   "id": "linear-93.0.0-93.0.1",
+   "format": "graphql",
+   "repo": "linear/linear",
+   "rule": "S3",
+   "reason": "c",
+   "why": "The newest patch release of @linear/sdk. Both sides are byte-identical.",
+   "old": "7ba414474ddb26e389d6c6f05f25a0428be42f1d",
+   "new": "c57cbba2f151f08beb47ec9841d74930d10bb846",
+   "path": "packages/sdk/src/schema.graphql"
   },
   {
    "id": "moby-1.56-1.57-openapi32",
