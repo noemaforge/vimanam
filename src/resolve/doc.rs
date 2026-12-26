@@ -10,11 +10,12 @@ use sha2::{Digest, Sha256};
 
 use crate::diff::align::{Known, Targets};
 use crate::models::{ApiDocumentation, Schema, Unevaluated, UnparsedSchema};
+use crate::utils::KeywordForm;
 
 #[cfg(test)]
 use super::inspect::schema_json;
 use super::inspect::weight;
-use super::refname::{component_ref, is_idle, overlay_keys, reference_name};
+use super::refname::{component_ref, is_idle, reference_name, sibling_keys};
 #[cfg(test)]
 use super::walk::Walk;
 use super::{INLINE_LIMIT, MAX_RESOLVE_DEPTH};
@@ -260,7 +261,7 @@ impl<'a> DocResolver<'a> {
             // JSON type (a boolean target included).
             target if map.len() == 1 => self.expand(target, depth + 1, level, walk),
             target => {
-                let merged = merge_owned(target, map.clone());
+                let merged = merge_sibling_keys(target, map.clone());
                 self.expand(&merged, depth + 1, level, walk)
             }
         };
@@ -275,6 +276,16 @@ impl DocResolver<'_> {
     pub(crate) fn component_value_rc(&self, name: &str) -> Rc<Value> {
         self.component_rc(name)
             .unwrap_or_else(|| Rc::new(Value::Null))
+    }
+
+    /// The schema `map` without a `nullable: false` that says nothing there
+    /// ([`Targets::is_idle`]).
+    pub(super) fn as_read(&self, map: &Map<String, Value>) -> Map<String, Value> {
+        let mut read = map.clone();
+        if self.is_idle(map, "nullable") {
+            read.shift_remove("nullable");
+        }
+        read
     }
 
     /// The value resolution gives `key` at the top of component `name`: its
@@ -313,7 +324,7 @@ impl DocResolver<'_> {
     }
 
     /// Whether this document declares component `name`.
-    pub(super) fn declares(&self, name: &str) -> bool {
+    pub(crate) fn declares(&self, name: &str) -> bool {
         self.schemas.contains_key(name)
             || self
                 .unparsed
@@ -338,9 +349,8 @@ impl DocResolver<'_> {
                 .is_some_and(|targets| targets.contains_key(name))
     }
 
-    /// The `$ref` object `map` with its target laid under it, exactly as
-    /// [`Self::resolve`] expands one hop (siblings win), or `None` when it is
-    /// unresolvable. For a reference that meets an inline schema: a target that is
+    /// The schema `map`, a reference, with its target laid under it (siblings win,
+    /// but for what [`is_idle`]), or `None` when it is unresolvable. For a reference that meets an inline schema: a target that is
     /// no schema (#188) stands there without the siblings, or nothing would be
     /// left that differs (`laidUnder` in RefDiffRefs.lean).
     pub(super) fn merge_target(&self, map: &Map<String, Value>) -> Option<Value> {
@@ -351,7 +361,7 @@ impl DocResolver<'_> {
         if !matches!(*target, Value::Object(_) | Value::Bool(_)) {
             return Some(Value::clone(&target));
         }
-        Some(merge_owned(&target, map.clone()))
+        Some(merge_owned(&target, self.as_read(map)))
     }
 }
 
@@ -387,7 +397,7 @@ impl Added {
     /// keywords, so that only those have to be looked at.
     fn without(&self, map: &Map<String, Value>) -> u128 {
         map.keys()
-            .filter(|key| self.keys.contains(*key) && !is_idle(map, key))
+            .filter(|key| self.keys.contains(*key))
             .fold(self.fingerprint, |sum, key| {
                 sum.wrapping_sub(Self::hash(key))
             })
@@ -399,6 +409,54 @@ impl Added {
             .iter()
             .take(16)
             .fold(0, |hash, byte| hash << 8 | u128::from(*byte))
+    }
+}
+
+/// How a value outside the schema grammar is read (`Reading` in
+/// RefDiffInline.lean): what is beside a `$ref` means something else in a schema
+/// than in data ([`is_idle`]). Data wherever a value is not known to be a schema.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Reading {
+    Schema,
+    /// Named schemas (`$defs`).
+    Named,
+    /// A list of schemas (`allOf`).
+    Listed,
+    Data,
+}
+
+impl Reading {
+    /// How the value of the schema keyword `key` is read (`""`: plain data).
+    pub(super) fn of(key: &str) -> Self {
+        match KeywordForm::of(key) {
+            KeywordForm::Schema => Reading::Schema,
+            KeywordForm::SchemaMap => Reading::Named,
+            KeywordForm::SchemaList => Reading::Listed,
+            KeywordForm::Type | KeywordForm::Set | KeywordForm::Data => Reading::Data,
+        }
+    }
+
+    pub(super) fn entry(self, key: &str) -> Self {
+        match self {
+            Reading::Schema => Self::of(key),
+            Reading::Named => Reading::Schema,
+            Reading::Listed | Reading::Data => Reading::Data,
+        }
+    }
+
+    pub(super) fn item(self) -> Self {
+        match self {
+            Reading::Listed => Reading::Schema,
+            _ => Reading::Data,
+        }
+    }
+
+    /// How the target of a reference is read: as a schema only where one stands.
+    fn target(self) -> Self {
+        match self {
+            Reading::Schema => Reading::Schema,
+            _ => Reading::Data,
+        }
     }
 }
 
@@ -418,8 +476,7 @@ impl Inlining {
     /// Whether the reference `map` to `name`, met while `open` is expanded, is
     /// left in place for it: everything overridden there is overridden here too.
     fn covers(open: &Opened, name: &str, map: &Map<String, Value>) -> bool {
-        let says = |key: &String| map.contains_key(key) && !is_idle(map, key);
-        open.name == name && open.hidden.iter().all(says)
+        open.name == name && open.hidden.iter().all(|key| map.contains_key(key))
     }
 
     /// Says in a reference to `name` that is left in place what it stands for:
@@ -455,7 +512,7 @@ fn overridden(
     let deprecated = map
         .keys()
         .filter(|key| deprecations && *key == "deprecated");
-    overlay_keys(map)
+    sibling_keys(map)
         .chain(deprecated)
         .cloned()
         .partition(|key| {
@@ -482,10 +539,11 @@ impl DocResolver<'_> {
     pub(super) fn inline(
         &self,
         value: &Value,
+        reading: Reading,
         left: &mut usize,
         deprecations: bool,
     ) -> Option<Value> {
-        self.inline_with(value, left, None, deprecations)
+        self.inline_with((value, reading), left, None, deprecations)
     }
 
     /// [`Self::inline`] with every reference that is left in place saying where
@@ -495,15 +553,21 @@ impl DocResolver<'_> {
     pub(super) fn places(
         &self,
         value: &Value,
+        reading: Reading,
         nowhere: &'static str,
         deprecations: bool,
     ) -> Option<Value> {
-        self.inline_with(value, &mut { INLINE_LIMIT }, Some(nowhere), deprecations)
+        self.inline_with(
+            (value, reading),
+            &mut { INLINE_LIMIT },
+            Some(nowhere),
+            deprecations,
+        )
     }
 
     fn inline_with(
         &self,
-        value: &Value,
+        (value, reading): (&Value, Reading),
         left: &mut usize,
         places: Option<&'static str>,
         deprecations: bool,
@@ -515,7 +579,7 @@ impl DocResolver<'_> {
             places,
             deprecations,
         };
-        self.inline_in_place(&mut value, 0, &mut inlining)?;
+        self.inline_in_place(&mut value, reading, 0, &mut inlining)?;
         *left = inlining.left;
         Some(value)
     }
@@ -523,21 +587,22 @@ impl DocResolver<'_> {
     fn inline_in_place(
         &self,
         value: &mut Value,
+        reading: Reading,
         depth: usize,
         inlining: &mut Inlining,
     ) -> Option<()> {
         match value {
             Value::Object(map) if map.contains_key("$ref") => {
-                *value = self.inline_reference(std::mem::take(map), depth, inlining)?;
+                *value = self.inline_reference(std::mem::take(map), reading, depth, inlining)?;
             }
             Value::Object(map) => {
-                for child in map.values_mut() {
-                    self.inline_in_place(child, depth + 1, inlining)?;
+                for (key, child) in map.iter_mut() {
+                    self.inline_in_place(child, reading.entry(key), depth + 1, inlining)?;
                 }
             }
             Value::Array(items) => {
                 for item in items {
-                    self.inline_in_place(item, depth + 1, inlining)?;
+                    self.inline_in_place(item, reading.item(), depth + 1, inlining)?;
                 }
             }
             _ => {}
@@ -568,10 +633,14 @@ impl DocResolver<'_> {
     fn inline_reference(
         &self,
         mut map: Map<String, Value>,
+        reading: Reading,
         depth: usize,
         inlining: &mut Inlining,
     ) -> Option<Value> {
         let name = component_ref(&map).filter(|name| self.declares(name));
+        if name.is_some() && reading == Reading::Schema && is_idle(&map, "nullable") {
+            map.shift_remove("nullable");
+        }
         let stack = &inlining.stack;
         let target = name
             .as_ref()
@@ -583,8 +652,8 @@ impl DocResolver<'_> {
         let (name, target) = match (name, target) {
             (Some(name), Some(target)) => (name, target),
             (name, _) => {
-                for child in map.values_mut() {
-                    self.inline_in_place(child, depth + 1, inlining)?;
+                for (key, child) in map.iter_mut() {
+                    self.inline_in_place(child, reading.entry(key), depth + 1, inlining)?;
                 }
                 if let Some(name) = name {
                     inlining.place(&name, &mut map);
@@ -612,7 +681,7 @@ impl DocResolver<'_> {
         // The siblings are moved from hop to hop: an alias chain does not copy
         // them again at each.
         let mut expanded = merge_owned(&target, map);
-        self.inline_in_place(&mut expanded, depth, inlining)?;
+        self.inline_in_place(&mut expanded, reading.target(), depth, inlining)?;
         inlining.stack.pop();
         Some(expanded)
     }
@@ -659,14 +728,10 @@ fn merge_sibling_keys(target: &Value, mut map: Map<String, Value>) -> Value {
     Value::Object(merged)
 }
 
-/// A reference object replaced by its target, one hop. What says nothing beside
-/// the reference ([`is_idle`]) goes. A bare reference is its
+/// A reference object replaced by its target, one hop. A bare reference is its
 /// target, whatever its JSON type (a `definitions` entry kept as written can be
 /// `5`, #188), as RefDiff.lean's `merge t []` is.
-fn merge_owned(target: &Value, mut map: Map<String, Value>) -> Value {
-    if is_idle(&map, "nullable") {
-        map.shift_remove("nullable");
-    }
+fn merge_owned(target: &Value, map: Map<String, Value>) -> Value {
     if map.len() == 1 {
         return target.clone();
     }

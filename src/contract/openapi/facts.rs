@@ -505,9 +505,11 @@ pub(super) fn compare_aligned(
         let docs: (&dyn Targets, &dyn Targets) = (&resolver.old, &resolver.new);
         let (old_aligned, new_aligned) = align_schemas(&old_val, &new_val, docs);
         let mut values = Vec::new();
+        let old_declares = |name: &str| resolver.old.declares(name);
+        let new_declares = |name: &str| resolver.new.declares(name);
         diff::diff_values(
-            &semantic_attributes(&old_aligned),
-            &semantic_attributes(&new_aligned),
+            &semantic_attributes(&old_aligned, &old_declares),
+            &semantic_attributes(&new_aligned, &new_declares),
             &mut String::new(),
             &mut values,
         );
@@ -574,10 +576,11 @@ pub(super) fn compare_aligned(
                     .pointer
                     .strip_suffix("/enum")
                     .is_some_and(diff::is_schema_position);
-                let matches = |left: &Value, right: &Value| {
+                let matches = |left: &Value, right: &Value, declares: &dyn Fn(&str) -> bool| {
                     left == right
                         || (schema_position
-                            && compatible_presence(left) == compatible_presence(right))
+                            && compatible_presence(left, declares)
+                                == compatible_presence(right, declares))
                         || (enum_keyword
                             && compatible_enum_presence(left) == compatible_enum_presence(right))
                 };
@@ -586,8 +589,8 @@ pub(super) fn compare_aligned(
                     .into_iter()
                     .flatten()
                     .filter(|entry| {
-                        matches(&entry.schema_change["before"], &before)
-                            && matches(&entry.schema_change["after"], &after)
+                        matches(&entry.schema_change["before"], &before, &old_declares)
+                            && matches(&entry.schema_change["after"], &after, &new_declares)
                     })
                     .collect();
                 let severity = named_type_severity(matched.iter().map(|entry| entry.severity));
@@ -843,9 +846,10 @@ pub(super) fn compare_aligned(
                 let mut path = String::from("/schema");
                 let docs: (&dyn Targets, &dyn Targets) = (&resolver.old, &resolver.new);
                 let (old_val, new_val) = align_schemas(&old_val, &new_val, docs);
+                // Only `deprecated` is read (`use_deprecations`).
                 diff::diff_opaque_values(
-                    &semantic_attributes(&old_val),
-                    &semantic_attributes(&new_val),
+                    &semantic_attributes(&old_val, &|_| false),
+                    &semantic_attributes(&new_val, &|_| false),
                     &mut path,
                     &mut values,
                 );
@@ -923,9 +927,10 @@ pub(super) fn compare_aligned(
                 let mut path = String::from("/schema");
                 let docs: (&dyn Targets, &dyn Targets) = (&resolver.old, &resolver.new);
                 let (old_val, new_val) = align_schemas(&old_val, &new_val, docs);
+                // Only `deprecated` is read (`use_deprecations`).
                 diff::diff_opaque_values(
-                    &semantic_attributes(&old_val),
-                    &semantic_attributes(&new_val),
+                    &semantic_attributes(&old_val, &|_| false),
+                    &semantic_attributes(&new_val, &|_| false),
                     &mut path,
                     &mut values,
                 );
@@ -1025,9 +1030,10 @@ pub(super) fn compare_aligned(
             let docs: (&dyn Targets, &dyn Targets) = (&resolver.old, &resolver.new);
             let (old_val, new_val) = align_schemas(&old_val, &new_val, docs);
             let mut values = Vec::new();
+            // Only `deprecated` is read (`use_deprecations`).
             diff::diff_values(
-                &semantic_attributes(&old_val),
-                &semantic_attributes(&new_val),
+                &semantic_attributes(&old_val, &|_| false),
+                &semantic_attributes(&new_val, &|_| false),
                 &mut String::new(),
                 &mut values,
             );

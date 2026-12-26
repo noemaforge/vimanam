@@ -2368,8 +2368,8 @@ fn without_idle_nullable(schema: &Value) -> Value {
 
 /// `nullable: false` beside a reference says nothing, wherever the reference is
 /// and whatever it is compared with: every fact is the one of the same documents
-/// without it (second review of #287). Not in a value like `default`, which is no
-/// schema.
+/// without it (second review of #287). In data it is a key like any other
+/// (`nullable_false_beside_a_reference_counts_in_data`).
 #[test]
 fn nullable_false_beside_a_reference_is_as_if_not_written() {
     let f = |name: &str| json!({"$ref": format!("#/components/schemas/{name}"), "nullable": false});
@@ -2539,6 +2539,193 @@ fn nullable_false_beside_a_reference_does_not_pass_the_gate() {
             .args(["diff", &old, &new, "--fail-on-breaking"])
             .assert()
             .code(3);
+    }
+}
+
+/// Data is no schema, whatever it looks like: in an `enum` member, a `const`, a
+/// `default` and a keyword that is not known, `nullable: false` beside a reference
+/// is a key like any other, as it was before (third review of #287). In a schema
+/// around that data it is not.
+#[test]
+fn nullable_false_beside_a_reference_counts_in_data() {
+    let x = json!({"type": "string", "nullable": true});
+    let components = json!({"X": x, "Alias": used_as_not_null("X")});
+    let [f, p] = [used_as_not_null("X"), r("X")];
+    // What the first is replaced by the second reports in a request and in a
+    // response, and what the second by the first does.
+    const MEMBER: [&[&str]; 2] = [&["breaking", "non_breaking"], &["non_breaking", "review"]];
+    const REVIEW: [&[&str]; 2] = [&["review"]; 2];
+    const NOTHING: [&[&str]; 2] = [&[]; 2];
+    for (name, old, new, expected) in [
+        ("enum", json!({"enum": [f]}), json!({"enum": [p]}), MEMBER),
+        (
+            "enum, written out",
+            json!({"enum": [x]}),
+            json!({"enum": [f]}),
+            MEMBER,
+        ),
+        ("const", json!({"const": f}), json!({"const": p}), REVIEW),
+        (
+            "const, written out",
+            json!({"const": x}),
+            json!({"const": f}),
+            REVIEW,
+        ),
+        (
+            "default",
+            json!({"default": f}),
+            json!({"default": p}),
+            REVIEW,
+        ),
+        (
+            "default, of an alias",
+            json!({"default": r("Alias")}),
+            json!({"default": p}),
+            REVIEW,
+        ),
+        (
+            "default, deep",
+            json!({"default": [{"a": f}]}),
+            json!({"default": [{"a": p}]}),
+            REVIEW,
+        ),
+        (
+            "examples",
+            json!({"examples": [f]}),
+            json!({"examples": [p]}),
+            REVIEW,
+        ),
+        (
+            "a keyword not known",
+            json!({"foo": f}),
+            json!({"foo": p}),
+            REVIEW,
+        ),
+        (
+            "data in if",
+            json!({"if": {"const": f}}),
+            json!({"if": {"const": p}}),
+            REVIEW,
+        ),
+        (
+            "the map of $defs",
+            json!({"$defs": f}),
+            json!({"$defs": p}),
+            REVIEW,
+        ),
+        ("if", json!({"if": f}), json!({"if": p}), NOTHING),
+        (
+            "a schema in if",
+            json!({"if": {"not": f}}),
+            json!({"if": {"not": p}}),
+            NOTHING,
+        ),
+        (
+            "a list in if",
+            json!({"if": {"allOf": [f]}}),
+            json!({"if": {"allOf": [p]}}),
+            NOTHING,
+        ),
+        (
+            "$defs",
+            json!({"$defs": {"a": f}}),
+            json!({"$defs": {"a": p}}),
+            NOTHING,
+        ),
+        (
+            "dependentSchemas",
+            json!({"dependentSchemas": {"a": f}}),
+            json!({"dependentSchemas": {"a": p}}),
+            NOTHING,
+        ),
+    ] {
+        for (response, component, back) in [false, true].into_iter().flat_map(|a| {
+            [false, true]
+                .into_iter()
+                .flat_map(move |b| [false, true].map(|c| (a, b, c)))
+        }) {
+            let document = |schema: &Value| {
+                if component {
+                    let mut components = components.clone();
+                    components["T"] = schema.clone();
+                    spec(response, &r("T"), &components)
+                } else {
+                    spec(response, schema, &components)
+                }
+            };
+            let (old, new) = if back { (&new, &old) } else { (&old, &new) };
+            let changes = changes(&document(old), &document(new), &[]);
+            let mut found: Vec<&str> = changes
+                .iter()
+                .filter(|change| change["native_kind"] != json!("surface_changed"))
+                .map(|change| change["severity"].as_str().unwrap())
+                .collect();
+            found.sort_unstable();
+            assert_eq!(
+                found,
+                expected[usize::from(response)],
+                "{name}, response: {response}, component: {component}, back: {back}: {changes:#?}"
+            );
+        }
+    }
+}
+
+/// A reference to `name` with `nullable: false` beside it.
+fn used_as_not_null(name: &str) -> Value {
+    json!({"$ref": format!("#/components/schemas/{name}"), "nullable": false})
+}
+
+/// Whether a reference names nothing the document declares is not known to say
+/// anything about `null`, so what is beside it counts, for the use, the component
+/// and the named type alike (third review of #287).
+#[test]
+fn nullable_false_beside_a_reference_to_nothing_declared_counts() {
+    for target in ["other.json#/X", "#/components/schemas/Gone"] {
+        let bare = json!({"$ref": target});
+        let idle = json!({"$ref": target, "nullable": false});
+        for (old, new, operation) in [(&idle, &bare, "removed"), (&bare, &idle, "added")] {
+            let facts = |old: &Value, new: &Value| -> Vec<String> {
+                let document = |schema: &Value| spec(false, &r("T"), &json!({"T": schema}));
+                let changes = changes(&document(old), &document(new), &[]);
+                changes.iter().map(fact).collect()
+            };
+            assert_eq!(
+                facts(old, new),
+                [
+                    format!("non_breaking component T /nullable {operation}"),
+                    format!("non_breaking type T /nullable {operation}"),
+                ],
+            );
+            // As a schema that became the one member of a union.
+            assert_eq!(
+                facts(&idle, &json!({"anyOf": [bare]})),
+                [
+                    "non_breaking component T /nullable removed",
+                    "non_breaking type T /nullable removed",
+                ],
+            );
+        }
+    }
+}
+
+/// `true` is `{}`: beside the reference it is compared with, `nullable: false` is
+/// not reported either (third review of #287).
+#[test]
+fn nullable_false_beside_a_reference_is_not_compared_with_true() {
+    let components = json!({"X": {"type": "string"}});
+    for (old, new, operation) in [
+        (json!(true), used_as_not_null("X"), "added"),
+        (used_as_not_null("X"), json!(true), "removed"),
+    ] {
+        for response in [false, true] {
+            let document = |schema: &Value| {
+                let schema = json!({"properties": {"p": schema}});
+                spec(response, &schema, &components)
+            };
+            let changes = changes(&document(&old), &document(&new), &[]);
+            let found: Vec<String> = changes.iter().map(fact).collect();
+            assert_eq!(found, [format!("review /properties/p/$ref {operation}")]);
+        }
     }
 }
 

@@ -1,0 +1,129 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "t",
+  "version": "1"
+ },
+ "paths": {
+  "/x": {
+   "post": {
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "E": {
+          "$ref": "#/components/schemas/E"
+         },
+         "K": {
+          "$ref": "#/components/schemas/K"
+         },
+         "D": {
+          "$ref": "#/components/schemas/D"
+         },
+         "I": {
+          "$ref": "#/components/schemas/I"
+         },
+         "L": {
+          "$ref": "#/components/schemas/L"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "E": {
+           "$ref": "#/components/schemas/E"
+          },
+          "K": {
+           "$ref": "#/components/schemas/K"
+          },
+          "D": {
+           "$ref": "#/components/schemas/D"
+          },
+          "I": {
+           "$ref": "#/components/schemas/I"
+          },
+          "L": {
+           "$ref": "#/components/schemas/L"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "X": {
+    "type": "string",
+    "nullable": true
+   },
+   "Text": {
+    "type": "string"
+   },
+   "Falsy": {
+    "$ref": "#/components/schemas/X",
+    "nullable": false
+   },
+   "Loop": {
+    "type": "object",
+    "default": {
+     "$ref": "#/components/schemas/Loop",
+     "nullable": false
+    },
+    "if": {
+     "not": {
+      "$ref": "#/components/schemas/Loop",
+      "nullable": false
+     }
+    }
+   },
+   "E": {
+    "enum": [
+     {
+      "$ref": "#/components/schemas/X",
+      "nullable": false
+     }
+    ]
+   },
+   "K": {
+    "const": {
+     "$ref": "#/components/schemas/X",
+     "nullable": false
+    }
+   },
+   "D": {
+    "default": {
+     "$ref": "#/components/schemas/X",
+     "nullable": false
+    }
+   },
+   "I": {
+    "if": {
+     "$ref": "#/components/schemas/X",
+     "nullable": false
+    }
+   },
+   "L": {
+    "default": {
+     "$ref": "#/components/schemas/L",
+     "nullable": false
+    },
+    "type": "object"
+   }
+  }
+ }
+}

@@ -597,7 +597,19 @@ private def said (d : String) : J := .obj [("type", .str "string"), ("descriptio
 -- description decides what inlining gives (`{}` or `true`).
 #guard let (o, n) := twoSides (.bool true) (.bool true)
   let a := toT [("description", .str "x")]
-  !certified o n "if" a toT && !(canonKeyword "if" (o.inline [] a) == n.inline [] toT)
+  !certified o n "if" a toT && !(canonKeyword "if" (o.inline [] .schema a) == n.inline [] .schema toT)
+-- `nullable: false` beside a reference says nothing in a schema, wherever one is
+-- inlined; in data, also in the data of such a schema, it is a key like any other.
+#guard let (o, n) := twoSides (said "a") (said "a")
+  let a := toT [("nullable", .bool false)]
+  let same (k : String) (f : J → J) := match (settle o n 9 k (f a) (f toT)).1 with
+    | .compare x y => x == y
+    | .same => true
+    | .cut => false
+  schemaKeys.all (fun k => same k id && same k (obj1 "contains"))
+    && schemaMapKeys.all (same · (obj1 "x")) && schemaListKeys.all (same · fun x => .arr [x])
+    && ["default", "const", "example", "enum", "x"].all (!same · id)
+    && !same "if" (obj1 "const") && !same "default" (obj1 "not") && !same "$defs" id
 -- Without room a changed position is cut and an unchanged one is not.
 #guard let (o, n) := twoSides (said "a") (.obj [])
   (match (settle o n 0 "if" toT toT).1 with | .cut => true | _ => false)

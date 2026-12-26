@@ -18,7 +18,7 @@ use crate::models::{ApiDocumentation, Schema};
 use crate::utils::{KeywordForm, canonicalize_keyword};
 
 use super::certify::{Certificates, says_the_same};
-use super::doc::{DocResolver, same_left_places};
+use super::doc::{DocResolver, Reading, same_left_places};
 use super::inspect::{
     collect_refs, collect_schema_refs, contains_ref, schema_json, schema_refs_all_stable,
     schemas_identical, sorted_text, value_refs_all_stable,
@@ -583,7 +583,8 @@ impl PairResolver<'_> {
             if !contains_ref(member) {
                 return Some(member.clone());
             }
-            walk.inline([(doc, member)]).map(|[inlined]| inlined)
+            walk.inline(Reading::Data, [(doc, member)])
+                .map(|[inlined]| inlined)
         };
         let new_inlined: Vec<Option<Value>> = new_only
             .iter()
@@ -600,9 +601,12 @@ impl PairResolver<'_> {
         for (old, old_inlined) in old_only.into_iter().zip(old_inlined) {
             let old_places = OnceCell::new();
             let same_places = |index: usize| {
-                let old = old_places.get_or_init(|| self.old.places(old, "old", false));
-                let new = new_places[index]
-                    .get_or_init(|| self.new.places(new_only[index], "new", false));
+                let old =
+                    old_places.get_or_init(|| self.old.places(old, Reading::Data, "old", false));
+                let new = new_places[index].get_or_init(|| {
+                    let new = new_only[index];
+                    self.new.places(new, Reading::Data, "new", false)
+                });
                 matches!((old, new), (Some(old), Some(new)) if crate::diff::values_equal(old, new))
             };
             let found = (0..new_only.len()).find(|&index| {
@@ -648,11 +652,6 @@ impl PairResolver<'_> {
         {
             return as_written();
         }
-        if walk.unread {
-            return walk
-                .inline_shown(sides(old, new))
-                .map_or_else(as_written, |[old, new]| (old, new));
-        }
         // The diff drops annotations before it compares, so they must not
         // count, nor make the two sides look different.
         let key = match walk.path.last() {
@@ -660,6 +659,11 @@ impl PairResolver<'_> {
             _ => String::new(),
         };
         let key = key.as_str();
+        if walk.unread {
+            return walk
+                .inline_shown(Reading::of(key), sides(old, new))
+                .map_or_else(as_written, |[old, new]| (old, new));
+        }
         let (mut before, mut after) = as_written();
         if walk.mark_refs {
             canonicalize_keyword(key, &mut before);
@@ -703,22 +707,23 @@ impl PairResolver<'_> {
             }
             value
         };
+        let reading = Reading::of(key);
         let [before, after] = walk
-            .inline([(&self.old, old), (&self.new, new)])?
+            .inline(reading, [(&self.old, old), (&self.new, new)])?
             .map(canonical);
         if walk.deprecations.is_some() {
             // Something else may differ, which this walk does not report.
             if says_the_same(key, &before, &after) {
-                let old = self.old.places(old, "old", true)?;
-                let new = self.new.places(new, "new", true)?;
+                let old = self.old.places(old, reading, "old", true)?;
+                let new = self.new.places(new, reading, "new", true)?;
                 if !same_left_places(&old, &new) {
                     return None;
                 }
             }
         } else if crate::diff::values_equal(&before, &after) {
             // `samePlaces` in RefDiffInline.lean.
-            let old = canonical(self.old.places(old, "old", false)?);
-            let new = canonical(self.new.places(new, "new", false)?);
+            let old = canonical(self.old.places(old, reading, "old", false)?);
+            let new = canonical(self.new.places(new, reading, "new", false)?);
             if !crate::diff::values_equal(&old, &new) {
                 return None;
             }
@@ -833,6 +838,13 @@ impl PairResolver<'_> {
                 left.extend(before[common..].iter().cloned());
                 right.extend(after[common..].iter().cloned());
                 (Value::Array(left), Value::Array(right))
+            }
+            // `true` is `{}`, but it is not compared with the target.
+            (Value::Object(before), Value::Bool(true)) if role == Role::Schema => {
+                (Value::Object(self.old.as_read(before)), new.clone())
+            }
+            (Value::Bool(true), Value::Object(after)) if role == Role::Schema => {
+                (old.clone(), Value::Object(self.new.as_read(after)))
             }
             _ => (old.clone(), new.clone()),
         }

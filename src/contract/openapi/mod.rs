@@ -76,7 +76,8 @@ use surface::escape;
 pub struct OpenApiAdapter;
 impl Adapter for OpenApiAdapter {
     fn normalize_attributes(&self, subject: &Entity) -> Value {
-        let mut value = semantic_attributes(&subject.attributes);
+        // Which references are declared is not known here.
+        let mut value = semantic_attributes(&subject.attributes, &|_| false);
         if subject.kind == EntityKind::Operation
             && let Some(map) = value.as_object_mut()
         {

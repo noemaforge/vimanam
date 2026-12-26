@@ -222,6 +222,31 @@ fn siblings_do_not_hide_an_entry_that_is_no_schema() {
     }
 }
 
+/// Any other keyword beside the reference does not hide it either: what is compared
+/// with such an entry fails closed, though the two may read alike.
+#[test]
+fn a_keyword_beside_an_entry_that_is_no_schema_fails_closed() {
+    let dir = tempfile::tempdir().unwrap();
+    let string = json!({"type": "string"});
+    let beside = json!({"$ref": "#/definitions/B", "type": "string"});
+    let [old, new] = [("old.json", &beside), ("new.json", &string)].map(|(name, schema)| {
+        let document = json!({
+            "swagger": "2.0", "info": {"title": "t", "version": "1"},
+            "paths": {"/a": {"get": {"responses": {"200": {
+                "description": "ok", "schema": schema
+            }}}}},
+            "definitions": {"B": "s"},
+        });
+        write_spec(&dir, name, &document)
+    });
+    for (old, new) in [(&old, &new), (&new, &old)] {
+        vimanam()
+            .args(["diff", old, new, "--fail-on-breaking"])
+            .assert()
+            .code(3);
+    }
+}
+
 #[test]
 fn the_v2_report_lists_unparseable_definitions_only_when_there_are_any() {
     let run = |name: &str| -> Value {

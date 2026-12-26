@@ -929,7 +929,7 @@ pub(crate) fn schema_key_role(key: &str) -> &'static str {
 
 // Strip descriptive annotations only at schema objects, not named property keys.
 #[cfg(feature = "openapi")]
-pub(super) fn semantic_attributes(value: &Value) -> Value {
+pub(super) fn semantic_attributes(value: &Value, declares: &dyn Fn(&str) -> bool) -> Value {
     // A schema-position boolean canonicalises to its assertion-equivalent
     // object form (#167), so a respelling (`true` -> `{}`) is not a type fact.
     match value {
@@ -947,8 +947,9 @@ pub(super) fn semantic_attributes(value: &Value) -> Value {
         // cannot be stripped here. Schema-level `examples` is semantic (#167).
         let annotation =
             crate::utils::ANNOTATION_KEYS.contains(&key.as_str()) && key != "deprecated";
-        // `nullable: false` beside a reference says nothing (`resolve::is_idle`).
-        let idle = map.contains_key("$ref") && crate::resolve::is_idle(map, key);
+        // `nullable: false` beside a declared reference says nothing.
+        let idle = crate::resolve::is_idle(map, key)
+            && crate::resolve::component_ref(map).is_some_and(|name| declares(&name));
         if annotation || key.starts_with("x-") || idle {
             continue;
         }
@@ -967,7 +968,9 @@ pub(super) fn semantic_attributes(value: &Value) -> Value {
                     Value::Object(
                         members
                             .iter()
-                            .map(|(name, schema)| (name.clone(), semantic_attributes(schema)))
+                            .map(|(name, schema)| {
+                                (name.clone(), semantic_attributes(schema, declares))
+                            })
                             .collect(),
                     )
                 })
@@ -977,18 +980,23 @@ pub(super) fn semantic_attributes(value: &Value) -> Value {
             crate::utils::canonicalize_type_union(&mut union);
             union
         } else if SCHEMA_CHILDREN.contains(&key.as_str()) {
-            semantic_attributes(child)
+            semantic_attributes(child, declares)
         } else if SCHEMA_ARRAYS.contains(&key.as_str()) {
             match child {
-                Value::Array(items) => {
-                    Value::Array(items.iter().map(semantic_attributes).collect())
-                }
+                Value::Array(items) => Value::Array(
+                    items
+                        .iter()
+                        .map(|item| semantic_attributes(item, declares))
+                        .collect(),
+                ),
                 // A pairing of the members (`diff::align`).
                 Value::Object(members) if crate::diff::align::aligned(key, child).is_some() => {
                     let members = members.iter();
                     Value::Object(
                         members
-                            .map(|(name, schema)| (name.clone(), semantic_attributes(schema)))
+                            .map(|(name, schema)| {
+                                (name.clone(), semantic_attributes(schema, declares))
+                            })
                             .collect(),
                     )
                 }
@@ -1009,8 +1017,11 @@ mod tests {
     #[cfg(feature = "openapi")]
     #[test]
     fn semantic_attributes_keeps_examples_and_canonicalizes_booleans() {
-        assert_eq!(semantic_attributes(&json!(true)), json!({}));
-        assert_eq!(semantic_attributes(&json!(false)), json!({"not": {}}));
+        assert_eq!(semantic_attributes(&json!(true), &|_| false), json!({}));
+        assert_eq!(
+            semantic_attributes(&json!(false), &|_| false),
+            json!({"not": {}})
+        );
         let old = json!({
             "type": "object",
             "examples": [1],
@@ -1026,7 +1037,7 @@ mod tests {
             "prefixItems": [{"type": "string", "description": "e"}]
         });
         assert_eq!(
-            semantic_attributes(&old),
+            semantic_attributes(&old, &|_| false),
             json!({
                 "type": "object",
                 "examples": [1],
@@ -1034,8 +1045,14 @@ mod tests {
                 "prefixItems": [{"type": "string"}]
             })
         );
-        assert_eq!(semantic_attributes(&old)["examples"], json!([1]));
-        assert_ne!(semantic_attributes(&old), semantic_attributes(&new));
+        assert_eq!(
+            semantic_attributes(&old, &|_| false)["examples"],
+            json!([1])
+        );
+        assert_ne!(
+            semantic_attributes(&old, &|_| false),
+            semantic_attributes(&new, &|_| false)
+        );
     }
 
     #[test]

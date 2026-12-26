@@ -27,7 +27,7 @@ use crate::models::{TYPE_UNION_SEPARATOR, Unevaluated};
 use crate::resolve::{is_idle, reference_name};
 
 mod says;
-use says::{Says, Unpaired, bare_reference, denotes_null};
+use says::{Says, Unpaired, bare_reference, denotes_null, target_name};
 
 /// The union keywords, in the order they are looked for.
 pub(crate) const UNIONS: [&str; 2] = ["anyOf", "oneOf"];
@@ -220,6 +220,12 @@ pub(crate) trait Targets {
     fn known(&self) -> &Known;
     /// Which `unevaluated*` keywords the document writes.
     fn unevaluated(&self) -> Unevaluated;
+    /// Whether the keyword `key` of the schema `map` says nothing there: a
+    /// `nullable: false` beside a reference this document declares
+    /// ([`is_idle`]; `Side.idle` in RefDiffRefs.lean).
+    fn is_idle(&self, map: &Map<String, Value>, key: &str) -> bool {
+        is_idle(map, key) && target_name(map).is_some_and(|name| self.declared(&name).is_some())
+    }
 }
 
 /// What is known of the components of one document, by name and by how many
@@ -682,17 +688,6 @@ fn isolated(shapes: &[Rc<Shape>]) -> Vec<bool> {
 
 // ── pairing ─────────────────────────────────────────────────────────────────
 
-/// An object without a `nullable: false` that is beside a `$ref` and says nothing
-/// there ([`is_idle`]).
-fn as_read(map: &Map<String, Value>) -> Cow<'_, Map<String, Value>> {
-    if !(map.contains_key("$ref") && is_idle(map, "nullable")) {
-        return Cow::Borrowed(map);
-    }
-    let mut read = map.clone();
-    read.shift_remove("nullable");
-    Cow::Owned(read)
-}
-
 /// `{"allOf": [X]}` with nothing else that asserts is `X`.
 fn unwrapped(schema: &Value) -> &Value {
     let mut schema = schema;
@@ -711,15 +706,17 @@ fn unwrapped(schema: &Value) -> &Value {
 /// A text two schemas share only when they are the same but for annotations,
 /// the order of their keys and sets, and the order of the members of their
 /// unions.
-fn text(schema: &Value, out: &mut String) {
+fn text(schema: &Value, doc: &dyn Targets, out: &mut String) {
     let map = match schema {
         Value::Bool(true) => return out.push_str("{}"),
         Value::Bool(false) => return out.push_str("{\"not\":{}}"),
         Value::Object(map) => map,
         _ => return raw_text(schema, out),
     };
-    let map = as_read(map);
-    let mut keys: Vec<&String> = map.keys().filter(|key| !is_annotation(key)).collect();
+    let mut keys: Vec<&String> = map
+        .keys()
+        .filter(|key| !is_annotation(key) && !doc.is_idle(map, key))
+        .collect();
     keys.sort_unstable();
     out.push('{');
     for key in keys {
@@ -734,20 +731,20 @@ fn text(schema: &Value, out: &mut String) {
                 for name in names {
                     out.push_str(&Value::String(name.clone()).to_string());
                     out.push(':');
-                    text(&named[name.as_str()], out);
+                    text(&named[name.as_str()], doc, out);
                     out.push(',');
                 }
                 out.push('}');
             }
             ("items" | "additionalProperties" | "not", Value::Object(_) | Value::Bool(_)) => {
-                text(value, out);
+                text(value, doc, out);
             }
             ("allOf" | "anyOf" | "oneOf" | "prefixItems", Value::Array(members)) => {
                 let mut texts: Vec<String> = members
                     .iter()
                     .map(|member| {
                         let mut out = String::new();
-                        text(member, &mut out);
+                        text(member, doc, &mut out);
                         out
                     })
                     .collect();
@@ -848,7 +845,7 @@ impl Marks {
         let null_type = denotes_null(schema, doc, HOPS).then(String::new);
         let schema = unwrapped(schema);
         let mut key = String::new();
-        text(schema, &mut key);
+        text(schema, doc, &mut key);
         let map = schema.as_object();
         let reference = map
             .and_then(|map| map.get("$ref"))
@@ -1021,25 +1018,25 @@ fn align_list<'v>(
     let mut members = Members::new();
     // A member that is also written by the other side adds nothing to `anyOf` or
     // `allOf`.
-    let texts = |list: &[Value], alone: bool| -> HashSet<String> {
+    let texts = |list: &[Value], doc: &dyn Targets, alone: bool| -> HashSet<String> {
         if one_of || !alone {
             return HashSet::new();
         }
         let texts = list.iter().map(|member| {
             let mut out = String::new();
-            text(member, &mut out);
+            text(member, doc, &mut out);
             out
         });
         texts.collect()
     };
-    let repeated = |member: &Value, others: &HashSet<String>| {
+    let repeated = |member: &Value, doc: &dyn Targets, others: &HashSet<String>| {
         let mut out = String::new();
         if !others.is_empty() {
-            text(member, &mut out);
+            text(member, doc, &mut out);
         }
         others.contains(&out)
     };
-    let new_texts = texts(new, found.iter().any(Option::is_none));
+    let new_texts = texts(new, docs.1, found.iter().any(Option::is_none));
     for (index, (member, partner)) in old.iter().zip(&found).enumerate() {
         match partner {
             Some(partner) => {
@@ -1050,7 +1047,7 @@ fn align_list<'v>(
                 };
                 members.push((place, Some(member), Some(&new[*partner])));
             }
-            None if repeated(member, &new_texts) => {}
+            None if repeated(member, docs.0, &new_texts) => {}
             None => {
                 let place = Member {
                     may_overlap: !old_apart[index],
@@ -1060,9 +1057,9 @@ fn align_list<'v>(
             }
         }
     }
-    let old_texts = texts(old, taken.iter().any(|taken| !taken));
+    let old_texts = texts(old, docs.0, taken.iter().any(|taken| !taken));
     for (index, member) in new.iter().enumerate() {
-        if taken[index] || repeated(member, &old_texts) {
+        if taken[index] || repeated(member, docs.1, &old_texts) {
             continue;
         }
         let place = Member {
@@ -1158,7 +1155,6 @@ pub(crate) fn align_collapsed(
     if !(mentions(old) || mentions(new)) || is_never_object(old) || is_never_object(new) {
         return None;
     }
-    let (old, new) = (&*as_read(old), &*as_read(new));
     let has_union = |map: &Map<String, Value>| UNIONS.iter().any(|key| map.contains_key(*key));
     // Which side is the union, and by which keyword. A union comes before an
     // `allOf` with one member, which it may hold.
@@ -1188,6 +1184,11 @@ fn collapse(
     let (union, plain) = if union_is_old { (old, new) } else { (new, old) };
     let (union_doc, plain_doc) = if union_is_old { docs } else { (docs.1, docs.0) };
     let members = union.get(key)?.as_array()?;
+    let said = || {
+        plain
+            .iter()
+            .filter(|(name, _)| !plain_doc.is_idle(plain, name))
+    };
 
     // What `plain` says beside its constraints stays where it is.
     let outside = |name: &str, nullable_inside: bool| match name {
@@ -1195,15 +1196,11 @@ fn collapse(
         "format" => union.contains_key("format"),
         name => is_assertion_free(name),
     };
-    if !plain
-        .keys()
-        .any(|name| name != "nullable" && !is_assertion_free(name))
-    {
+    if !said().any(|(name, _)| name != "nullable" && !is_assertion_free(name)) {
         return None;
     }
     let inner = |nullable_inside: bool| -> Map<String, Value> {
-        plain
-            .iter()
+        said()
             .filter(|(name, _)| !outside(name, nullable_inside))
             .map(|(name, value)| (name.clone(), value.clone()))
             .collect()
@@ -1220,7 +1217,9 @@ fn collapse(
     let nullable_inside = !nullable_outside
         && unwrapped(&members[chosen])
             .as_object()
-            .is_some_and(|member| as_read(member).contains_key("nullable"));
+            .is_some_and(|member| {
+                member.contains_key("nullable") && !union_doc.is_idle(member, "nullable")
+            });
 
     let apart = if key == "oneOf" && members.len() > 1 {
         isolated_members(members, union_doc)
@@ -1253,10 +1252,13 @@ fn collapse(
         }
         list.insert(name, member);
     }
-    let mut wide = union.clone();
-    wide.insert(key.to_owned(), Value::Object(list));
-    let mut narrow: Map<String, Value> = plain
+    let mut wide: Map<String, Value> = union
         .iter()
+        .filter(|(name, _)| *name != key && !union_doc.is_idle(union, name))
+        .map(|(name, value)| (name.clone(), value.clone()))
+        .collect();
+    wide.insert(key.to_owned(), Value::Object(list));
+    let mut narrow: Map<String, Value> = said()
         .filter(|(name, _)| outside(name, nullable_inside))
         .map(|(name, value)| (name.clone(), value.clone()))
         .collect();

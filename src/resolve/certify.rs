@@ -16,7 +16,7 @@ use serde_json::{Map, Value};
 use crate::diff::values_equal;
 use crate::utils::{ANNOTATION_KEYS, KeywordForm, canonicalize_schema_value};
 
-use super::doc::DocResolver;
+use super::doc::{DocResolver, Reading as Position};
 use super::inspect::contains_ref;
 use super::refname::{is_idle, reference_name};
 
@@ -225,25 +225,27 @@ pub(super) fn says_the_same(key: &str, old: &Value, new: &Value) -> bool {
 
 /// The [`outline`] of a value of the keyword `key`.
 fn outline_at(key: &str, value: &Value, refs: bool) -> Value {
-    outline(value, KeywordForm::of(key) == KeywordForm::SchemaMap, refs)
+    let named = KeywordForm::of(key) == KeywordForm::SchemaMap;
+    outline(value, Position::of(key), named, refs)
 }
 
 /// What decides where `value` says `deprecated` once inlined: that keyword and,
 /// with `refs`, the references with what stands beside them, and where they
 /// are. `Null` when it holds neither. In a map of `named` schemas, `deprecated`
-/// is a name.
-fn outline(value: &Value, named: bool, refs: bool) -> Value {
+/// is a name. `position` is how the inlining reads `value`.
+fn outline(value: &Value, position: Position, named: bool, refs: bool) -> Value {
     let mut out = Map::new();
-    let mut add = |key: String, child: &Value| {
+    let mut add = |key: String, position: Position, child: &Value| {
         let named = !named && KeywordForm::of(&key) == KeywordForm::SchemaMap;
-        let child = outline(child, named, refs);
+        let child = outline(child, position, named, refs);
         if !child.is_null() {
             out.insert(key, child);
         }
     };
     match value {
         Value::Object(map) => {
-            map.iter().for_each(|(key, child)| add(key.clone(), child));
+            map.iter()
+                .for_each(|(key, child)| add(key.clone(), position.entry(key), child));
             // Whatever it is: a quoted `"true"` can change as well.
             if let Some(said) = map.get("deprecated")
                 && !(named && said.is_object())
@@ -255,7 +257,7 @@ fn outline(value: &Value, named: bool, refs: bool) -> Value {
                     .keys()
                     .filter(|key| !ANNOTATION_KEYS.contains(&key.as_str()))
                     .filter(|key| *key != "$ref" && !key.starts_with("x-"))
-                    .filter(|key| !is_idle(map, key));
+                    .filter(|key| position != Position::Schema || !is_idle(map, key));
                 let mut beside: Vec<Value> = beside.map(|key| key.as_str().into()).collect();
                 beside.sort_by(|a, b| a.as_str().cmp(&b.as_str()));
                 beside.insert(0, reference.as_str().into());
@@ -265,7 +267,7 @@ fn outline(value: &Value, named: bool, refs: bool) -> Value {
         Value::Array(items) => items
             .iter()
             .enumerate()
-            .for_each(|(index, item)| add(index.to_string(), item)),
+            .for_each(|(index, item)| add(index.to_string(), position.item(), item)),
         _ => {}
     }
     if out.is_empty() {

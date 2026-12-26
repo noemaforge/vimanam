@@ -44,7 +44,9 @@ pub(crate) use pair::{PairResolver, RefEdge};
 #[cfg(all(test, feature = "openapi"))]
 pub(crate) use refname::schema_key_role;
 #[cfg_attr(not(feature = "openapi"), allow(unused_imports))]
-pub(crate) use refname::{component_name, is_idle, pointer_segments, pointer_text, reference_name};
+pub(crate) use refname::{
+    component_name, component_ref, is_idle, pointer_segments, pointer_text, reference_name,
+};
 #[cfg(test)]
 use walk::ONE_BUCKET;
 #[cfg_attr(not(feature = "openapi"), allow(unused_imports))]
@@ -872,12 +874,16 @@ mod tests {
         for n in 0..MANY {
             value[format!("k{n}")] = json!(1);
         }
-        let places = resolver.places(&value, "old", false).unwrap();
+        let places = resolver
+            .places(&value, super::doc::Reading::Schema, "old", false)
+            .unwrap();
         assert!(places.to_string().len() < 200 * MANY);
         // Which keywords those are counts all the same.
         value["other"] = value["k0"].take();
         value.as_object_mut().unwrap().shift_remove("k0");
-        let others = resolver.places(&value, "old", false).unwrap();
+        let others = resolver
+            .places(&value, super::doc::Reading::Schema, "old", false)
+            .unwrap();
         assert_ne!(places["properties"], others["properties"]);
     }
 }

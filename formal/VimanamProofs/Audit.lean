@@ -345,8 +345,6 @@ import VimanamProofs
 #print axioms Vimanam.RefDiff.covers_schemaFields
 #print axioms Vimanam.RefDiff.mem_merged
 #print axioms Vimanam.RefDiff.ownUse_eq
-#print axioms Vimanam.RefDiff.lookup_siblings
-#print axioms Vimanam.RefDiff.isSibling_same
 #print axioms Vimanam.RefDiff.lookup_dropRef
 #print axioms Vimanam.RefDiff.covers_merged_data
 #print axioms Vimanam.RefDiff.covers_merged_schema
@@ -378,7 +376,6 @@ import VimanamProofs
 #print axioms Vimanam.RefDiff.covers_schema_obj
 #print axioms Vimanam.RefDiff.canonKeyword_ref
 #print axioms Vimanam.RefDiff.canonKeyword_nullable
-#print axioms Vimanam.RefDiff.isSibling_canon
 #print axioms Vimanam.RefDiff.beq_canon_merge
 #print axioms Vimanam.RefDiff.certified_schema
 #print axioms Vimanam.RefDiff.certified_keyword
@@ -394,7 +391,6 @@ import VimanamProofs
 #print axioms Vimanam.RefDiff.sameStack_push
 #print axioms Vimanam.RefDiff.mem_hides
 #print axioms Vimanam.RefDiff.sameKeys_of_beqOpt
-#print axioms Vimanam.RefDiff.sameKeys_dropRef
 #print axioms Vimanam.RefDiff.sameKeys_of_canon
 #print axioms Vimanam.RefDiff.sameTargets_of_beq
 #print axioms Vimanam.RefDiff.opens_some
@@ -403,6 +399,20 @@ import VimanamProofs
 #print axioms Vimanam.RefDiff.task_used
 #print axioms Vimanam.RefDiff.settleAll_bounded
 #print axioms Vimanam.RefDiff.opaquePair_faithful
+#print axioms Vimanam.RefDiff.sizeOf_filter
+#print axioms Vimanam.RefDiff.sizeOf_readAs
+#print axioms Vimanam.RefDiff.refAs_obj
+#print axioms Vimanam.RefDiff.readAs_noRef
+#print axioms Vimanam.RefDiff.lookup_filter_some
+#print axioms Vimanam.RefDiff.idleNullable_same
+#print axioms Vimanam.RefDiff.beside_ref
+#print axioms Vimanam.RefDiff.sameKeys_filter
+#print axioms Vimanam.RefDiff.same_beside
+#print axioms Vimanam.RefDiff.readAs_data
+#print axioms Vimanam.RefDiff.inline_asRead
+#print axioms Vimanam.RefDiff.beqOpt_readAs
+#print axioms Vimanam.RefDiff.readAs_lookup
+#print axioms Vimanam.RefDiff.idleNullable_canon
 #print axioms Vimanam.RefDiff.beq_symm
 #print axioms Vimanam.RefDiff.beqList_symm
 #print axioms Vimanam.RefDiff.contains_of_beqList

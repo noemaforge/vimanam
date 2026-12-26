@@ -534,7 +534,7 @@ termination_by j => sizeOf j
 
 /-- What two schemas share only when they are the same but for annotations and
 the order of keys, sets and members (`align::text`). -/
-partial def normal : J → J
+partial def Side.normal (s : Side) : J → J
   | .bool true => .obj []
   | .bool false => .obj [("not", .obj [])]
   | .obj kvs =>
@@ -542,12 +542,12 @@ partial def normal : J → J
       .arr (if sorted then xs.mergeSort fun a b => decide (a.render ≤ b.render) else xs)
     let entry (k : String) (v : J) : J := match v with
       | .obj named => if k == "properties" || k == "patternProperties" then
-            .obj ((named.map fun (n, x) => (n, normal x)).mergeSort fun a b => decide (a.1 ≤ b.1))
-          else if k == "items" || k == "additionalProperties" || k == "not" then normal v
+            .obj ((named.map fun (n, x) => (n, s.normal x)).mergeSort fun a b => decide (a.1 ≤ b.1))
+          else if k == "items" || k == "additionalProperties" || k == "not" then s.normal v
           else v.sortKeys
-      | .bool _ => if k == "items" || k == "additionalProperties" || k == "not" then normal v else v
-      | .arr xs => if isAlignedKeyword k then listed true (xs.map normal)
-          else if k == "prefixItems" then listed false (xs.map normal)
+      | .bool _ => if k == "items" || k == "additionalProperties" || k == "not" then s.normal v else v
+      | .arr xs => if isAlignedKeyword k then listed true (xs.map s.normal)
+          else if k == "prefixItems" then listed false (xs.map s.normal)
           else if k == "required" || k == "enum" then listed true (xs.map (·.sortKeys))
           else if k == "type" then canonType v
           else v.sortKeys
@@ -556,11 +556,11 @@ partial def normal : J → J
               | none => v
           else if k == "type" then canonType v else v
       | v => v
-    .obj ((((asRead kvs).filter fun (k, _) => !isAnnotation k).map fun (k, v) => (k, entry k v)).mergeSort
-      fun a b => decide (a.1 ≤ b.1))
+    .obj ((((s.asRead kvs).filter fun (k, _) => !isAnnotation k).map fun (k, v) =>
+      (k, entry k v)).mergeSort fun a b => decide (a.1 ≤ b.1))
   | j => j.sortKeys
 
-def textOf (j : J) : String := (normal j).render
+def Side.textOf (s : Side) (j : J) : String := (s.normal j).render
 
 /-- `align::Marks`: what a member is recognised by. -/
 structure Marks where
@@ -585,7 +585,7 @@ def marksOf (s : Side) (j : J) : Marks :=
   let itself := match shape.values with
     | some [v] => if v == "null" then [] else [("", v)]
     | _ => []
-  { text := textOf own
+  { text := s.textOf own
     reference := match own.field? "$ref" with
       | some (.str r) => (refKey? r).map (·.text)
       | _ => none
@@ -657,15 +657,15 @@ def alignList (os ns : Side) (whole : List (String × J) × List (String × J)) 
         ({ member := { place := .both j, mayOverlap := !(oldApart[i]! && newApart[j]!) }
            old := some old[i]!, new := some new[j]! } : Aligned)
       -- A member that the other side writes too adds nothing.
-      let repeated (x : J) (others : List J) : Bool :=
-        !oneOf && others.any fun y => textOf x == textOf y
+      let repeated (s : Side) (x : J) (t : Side) (others : List J) : Bool :=
+        !oneOf && others.any fun y => s.textOf x == t.textOf y
       let gone := old.zipIdx.filterMap fun (x, i) =>
-        if found.any (·.1 == i) || repeated x new then none else
+        if found.any (·.1 == i) || repeated os x ns new then none else
         some ({ member := memberFacts os ns k whole true x
                   { place := .old i, mayOverlap := !oldApart[i]! }
                 old := some x, new := none } : Aligned)
       let came := new.zipIdx.filterMap fun (x, j) =>
-        if found.any (·.2 == j) || repeated x old then none else
+        if found.any (·.2 == j) || repeated ns x os old then none else
         some ({ member := memberFacts os ns k whole false x
                   { place := .new j, mayOverlap := !newApart[j]! }
                 old := none, new := some x } : Aligned)
@@ -762,7 +762,7 @@ def collapseBy (os ns : Side) (old new : List (String × J)) (k : String) (union
   -- A union that is nullable itself decides that for the member too.
   let nullableOutside := nullable union
   let nullableInside := !nullableOutside && match unwrapped members[chosen]! with
-    | .obj kvs => ((asRead kvs).lookup "nullable").isSome
+    | .obj kvs => ((us.asRead kvs).lookup "nullable").isSome
     | _ => false
   let apart := if k == "oneOf" && members.length > 1
     then isolated (members.map (us.shape alignHops)) else members.map fun _ => true
@@ -787,7 +787,7 @@ def collapseBy (os ns : Side) (old new : List (String × J)) (k : String) (union
 /-- `align::align_collapsed`: a schema that became one member of a union, or was
 one. -/
 def collapse (os ns : Side) (old new : List (String × J)) : Option Sides :=
-  let (old, new) := (asRead old, asRead new)
+  let (old, new) := (os.asRead old, ns.asRead new)
   let never (kvs : List (String × J)) := assertion (.obj kvs) == .never
   if never old || never new then none else
   let hasUnion (kvs : List (String × J)) := unionKeys.any fun k => (kvs.lookup k).isSome

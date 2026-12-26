@@ -142,8 +142,9 @@ it fails closed (`closeAt`): a cut never hides a Breaking change. -/
 def expansionBudget : Nat := 4096
 
 /-- Whether `nullable: false` is written (`refname::is_idle`). Beside a `$ref` it
-says nothing: OpenAPI 3.0 ignores what is beside one, and 3.1 does not know the
-keyword. So nowhere does it override what the target says about `null`. -/
+in a schema says nothing: OpenAPI 3.0 ignores what is beside one, and 3.1 does not
+know the keyword. So there it never overrides what the target says about `null`.
+In data (`Reading.data`) it is a key like any other. -/
 def idleNullable (kvs : List (String × J)) : Bool := kvs.lookup "nullable" == some (.bool false)
 
 /-- Whether the key `k` of a reference object `kvs` says something beside the
@@ -153,12 +154,6 @@ def isSibling (kvs : List (String × J)) (k : String) : Bool :=
 
 /-- What stands beside the `$ref` of the reference object `kvs`. -/
 def siblings (kvs : List (String × J)) : List (String × J) := kvs.filter (isSibling kvs ·.1)
-
-/-- An object as it is read: a reference object without a `nullable: false`. -/
-def asRead (kvs : List (String × J)) : List (String × J) :=
-  if (kvs.lookup "$ref").isSome then
-    kvs.filter fun (k, _) => !(k == "nullable" && idleNullable kvs)
-  else kvs
 
 /-- `j` as a reference to a component or pointer target this side declares:
 the key and the siblings (`siblings`). An undeclared or external
@@ -173,6 +168,15 @@ def Side.declRef? (s : Side) (j : J) : Option (String × List (String × J)) :=
       | none => none
     | _ => none
   | _ => none
+
+/-- Whether the key `k` of the object `kvs` says nothing in a schema: a
+`nullable: false` beside a reference this side declares. -/
+def Side.idle (s : Side) (kvs : List (String × J)) (k : String) : Bool :=
+  k == "nullable" && idleNullable kvs && (s.declRef? (.obj kvs)).isSome
+
+/-- An object as a schema is read: without what is `idle`. -/
+def Side.asRead (s : Side) (kvs : List (String × J)) : List (String × J) :=
+  kvs.filter (!s.idle kvs ·.1)
 
 /-- The value resolution gives `key` at the top of component `name`
 (`DocResolver::resolved_key`): its own key (one of its `siblings`, if it is a

@@ -21,7 +21,7 @@ use crate::models::Unevaluated;
 use crate::resolve::{is_idle, reference_name};
 
 /// The component `map` refers to, whatever is beside the reference.
-fn target_name(map: &Map<String, Value>) -> Option<String> {
+pub(super) fn target_name(map: &Map<String, Value>) -> Option<String> {
     reference_name(map.get("$ref")?.as_str()?)
 }
 

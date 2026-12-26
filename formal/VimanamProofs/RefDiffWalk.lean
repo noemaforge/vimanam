@@ -443,6 +443,11 @@ def respelled (consts : Option J × Option J) (s : Sides) : Respelled :=
 def Respelled.skips (r : Respelled) (k : String) : Bool :=
   ((k == "enum" || k == "const") && r.valueSets.isSome) || (k == "nullable" && r.nullability)
 
+/-- A schema without what says nothing in it. -/
+def Side.readRef (s : Side) : J → J
+  | .obj kvs => .obj (s.asRead kvs)
+  | j => j
+
 /-- The rules as they apply at `p` in this walk: at the root, a rule the
 walk was started without (`Out.plainSets`, `Out.plainNull`) is off. -/
 def Respelled.atRoot (r : Respelled) (st : Out) (p : Pointer) : Respelled :=
@@ -609,7 +614,8 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
       else
         if os.unparsed.contains x then closeAt p
         expand os ns chain node p (laidUnder (os.target x) so) n
-    else plain os ns chain node p o n
+    -- `true` is `{}`, but it is not compared with the target.
+    else plain os ns chain node p (if n == .bool true then os.readRef o else o) n
   | none, some (y, sn) =>
     if o.isObj then
       if ← spent chain then
@@ -618,7 +624,7 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
       else
         if ns.unparsed.contains y then closeAt p
         expand os ns chain node p o (laidUnder (ns.target y) sn)
-    else plain os ns chain node p o n
+    else plain os ns chain node p o (if o == .bool true then ns.readRef n else n)
   | none, none => plain os ns chain node p o n
 
 /-- Continues after a one-sided expansion produced `(o, n)`. A pair met

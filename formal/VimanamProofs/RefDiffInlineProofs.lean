@@ -30,10 +30,10 @@ mutual
 
 /-- The bounded inliner is the unbounded one exactly when the targets weigh no
 more than the limit, and otherwise gives up: a limit never changes a result. -/
-theorem inlineWithin_eq (s : Side) (stack : List Opened) (left : Nat) (j : J) :
-    s.inlineWithin stack left j =
-      if s.inlineCost stack j ≤ left then
-        some (s.inline stack j, left - s.inlineCost stack j) else none := by
+theorem inlineWithin_eq (s : Side) (stack : List Opened) (r : Reading) (left : Nat) (j : J) :
+    s.inlineWithin stack r left j =
+      if s.inlineCost stack r j ≤ left then
+        some (s.inline stack r j, left - s.inlineCost stack r j) else none := by
   unfold Side.inlineWithin Side.inlineCost Side.inline
   split
   · rename_i x sibs h
@@ -47,40 +47,43 @@ theorem inlineWithin_eq (s : Side) (stack : List Opened) (left : Nat) (j : J) :
       · rw [ite_eq_right (by omega)]
     · rw [ite_eq_right (by omega)]
   · cases j with
-    | obj kvs => simp only [inlineFieldsWithin_eq s stack left kvs]; split <;> simp
-    | arr xs => simp only [inlineListWithin_eq s stack left xs]; split <;> simp
+    | obj kvs =>
+      have := sizeOf_readAs s r kvs
+      simp only [inlineFieldsWithin_eq s stack r left (s.readAs r kvs)]; split <;> simp
+    | arr xs => simp only [inlineListWithin_eq s stack r left xs]; split <;> simp
     | _ => simp
 termination_by (maxResolveDepth - stack.length, sizeOf j)
 
-theorem inlineFieldsWithin_eq (s : Side) (stack : List Opened) (left : Nat)
+theorem inlineFieldsWithin_eq (s : Side) (stack : List Opened) (r : Reading) (left : Nat)
     (kvs : List (String × J)) :
-    s.inlineFieldsWithin stack left kvs =
-      if s.inlineCostFields stack kvs ≤ left then
-        some (s.inlineFields stack kvs, left - s.inlineCostFields stack kvs) else none := by
+    s.inlineFieldsWithin stack r left kvs =
+      if s.inlineCostFields stack r kvs ≤ left then
+        some (s.inlineFields stack r kvs, left - s.inlineCostFields stack r kvs) else none := by
   match kvs with
   | [] => simp [Side.inlineFieldsWithin, Side.inlineCostFields, Side.inlineFields]
   | (k, v) :: rest =>
     rw [Side.inlineFieldsWithin, Side.inlineCostFields, Side.inlineFields,
-      inlineWithin_eq s stack left v]
-    by_cases h : s.inlineCost stack v ≤ left
-    · simp only [ite_eq_left h, inlineFieldsWithin_eq s stack _ rest]
+      inlineWithin_eq s stack (r.entry k) left v]
+    by_cases h : s.inlineCost stack (r.entry k) v ≤ left
+    · simp only [ite_eq_left h, inlineFieldsWithin_eq s stack r _ rest]
       split
       · rw [ite_eq_left (by omega)]; simp; omega
       · rw [ite_eq_right (by omega)]; rfl
     · simp only [ite_eq_right h]; rw [ite_eq_right (by omega)]
 termination_by (maxResolveDepth - stack.length, sizeOf kvs)
 
-theorem inlineListWithin_eq (s : Side) (stack : List Opened) (left : Nat) (xs : List J) :
-    s.inlineListWithin stack left xs =
-      if s.inlineCostList stack xs ≤ left then
-        some (s.inlineList stack xs, left - s.inlineCostList stack xs) else none := by
+theorem inlineListWithin_eq (s : Side) (stack : List Opened) (r : Reading) (left : Nat)
+    (xs : List J) :
+    s.inlineListWithin stack r left xs =
+      if s.inlineCostList stack r xs ≤ left then
+        some (s.inlineList stack r xs, left - s.inlineCostList stack r xs) else none := by
   match xs with
   | [] => simp [Side.inlineListWithin, Side.inlineCostList, Side.inlineList]
   | x :: rest =>
     rw [Side.inlineListWithin, Side.inlineCostList, Side.inlineList,
-      inlineWithin_eq s stack left x]
-    by_cases h : s.inlineCost stack x ≤ left
-    · simp only [ite_eq_left h, inlineListWithin_eq s stack _ rest]
+      inlineWithin_eq s stack r.item left x]
+    by_cases h : s.inlineCost stack r.item x ≤ left
+    · simp only [ite_eq_left h, inlineListWithin_eq s stack r _ rest]
       split
       · rw [ite_eq_left (by omega)]; simp; omega
       · rw [ite_eq_right (by omega)]; rfl
@@ -121,61 +124,81 @@ theorem weight_merge (t : J) (sibs : List (String × J)) :
 
 theorem declRef_obj {s : Side} {j : J} {x : String} {sibs : List (String × J)}
     (h : s.declRef? j = some (x, sibs)) :
-    ∃ kvs r k, j = .obj kvs ∧ kvs.lookup "$ref" = some (.str r) ∧ refKey? r = some k ∧
-      s.declares k = true ∧ x = k.text ∧ sibs = siblings kvs := by
+    ∃ kvs t k, j = .obj kvs ∧ kvs.lookup "$ref" = some (.str t) ∧ refKey? t = some k ∧
+      s.declares k = true ∧ x = k.text := by
   unfold Side.declRef? at h
   split at h
   · rename_i kvs
     split at h
-    · rename_i r hr
+    · rename_i t ht
       split at h
       · rename_i k hk
         split at h
         · rename_i hd
           simp only [Option.some.injEq, Prod.mk.injEq] at h
-          exact ⟨kvs, r, k, rfl, hr, hk, hd, h.1.symm, h.2.symm⟩
+          exact ⟨kvs, t, k, rfl, ht, hk, hd, h.1.symm⟩
         · simp at h
       · simp at h
     · simp at h
   · simp at h
 
+theorem refAs_obj {s : Side} {r : Reading} {j : J} {x : String} {sibs : List (String × J)}
+    (h : s.refAs? r j = some (x, sibs)) :
+    ∃ kvs t, j = .obj kvs ∧ kvs.lookup "$ref" = some (.str t) ∧
+      sibs = kvs.filter (s.beside r kvs ·.1) := by
+  cases j with
+  | obj kvs =>
+    simp only [Side.refAs?, Option.map_eq_some_iff, Prod.mk.injEq] at h
+    obtain ⟨⟨y, zs⟩, hd, _, rfl⟩ := h
+    obtain ⟨_, t, _, he, ht, _⟩ := declRef_obj hd
+    cases he
+    exact ⟨kvs, t, rfl, ht, rfl⟩
+  | _ => simp [Side.refAs?] at h
+
 mutual
 
 /-- Inlining adds no more than what it counts. -/
-theorem weight_inline (s : Side) (stack : List Opened) (j : J) :
-    weight (s.inline stack j) ≤ weight j + s.inlineCost stack j := by
+theorem weight_inline (s : Side) (stack : List Opened) (r : Reading) (j : J) :
+    weight (s.inline stack r j) ≤ weight j + s.inlineCost stack r j := by
   unfold Side.inline Side.inlineCost
   split
   · rename_i x sibs h
     have := (opens_some h).2 (x, hides (s.rawTarget x) sibs)
-    have ih := weight_inline s ((x, hides (s.rawTarget x) sibs) :: stack) (merge (s.rawTarget x) sibs)
+    have ih := weight_inline s ((x, hides (s.rawTarget x) sibs) :: stack) r.target
+      (merge (s.rawTarget x) sibs)
     have hm := weight_merge (s.rawTarget x) sibs
-    obtain ⟨kvs, _, _, rfl, _, _, _, _, rfl⟩ := declRef_obj (opens_some h).1
-    have hf : weightFields (siblings kvs) ≤ weightFields kvs := weightFields_filter _ kvs
+    obtain ⟨kvs, _, rfl, _, rfl⟩ := refAs_obj (opens_some h).1
+    have hf := weightFields_filter (s.beside r kvs ·.1) kvs
     simp only [weight] at *; omega
   · cases j with
-    | obj kvs => have := weight_inlineFields s stack kvs; simp only [weight]; omega
-    | arr xs => have := weight_inlineList s stack xs; simp only [weight]; omega
+    | obj kvs =>
+      have := sizeOf_readAs s r kvs
+      have := weight_inlineFields s stack r (s.readAs r kvs)
+      have : weightFields (s.readAs r kvs) ≤ weightFields kvs := weightFields_filter _ kvs
+      simp only [weight]; omega
+    | arr xs => have := weight_inlineList s stack r xs; simp only [weight]; omega
     | _ => simp
 termination_by (maxResolveDepth - stack.length, sizeOf j)
 
-theorem weight_inlineFields (s : Side) (stack : List Opened) (kvs : List (String × J)) :
-    weightFields (s.inlineFields stack kvs) ≤ weightFields kvs + s.inlineCostFields stack kvs := by
+theorem weight_inlineFields (s : Side) (stack : List Opened) (r : Reading)
+    (kvs : List (String × J)) :
+    weightFields (s.inlineFields stack r kvs) ≤
+      weightFields kvs + s.inlineCostFields stack r kvs := by
   match kvs with
   | [] => simp [Side.inlineFields, Side.inlineCostFields]
   | (k, v) :: rest =>
-    have := weight_inline s stack v
-    have := weight_inlineFields s stack rest
+    have := weight_inline s stack (r.entry k) v
+    have := weight_inlineFields s stack r rest
     rw [Side.inlineFields, Side.inlineCostFields]; simp only [weightFields]; omega
 termination_by (maxResolveDepth - stack.length, sizeOf kvs)
 
-theorem weight_inlineList (s : Side) (stack : List Opened) (xs : List J) :
-    weightList (s.inlineList stack xs) ≤ weightList xs + s.inlineCostList stack xs := by
+theorem weight_inlineList (s : Side) (stack : List Opened) (r : Reading) (xs : List J) :
+    weightList (s.inlineList stack r xs) ≤ weightList xs + s.inlineCostList stack r xs := by
   match xs with
   | [] => simp [Side.inlineList, Side.inlineCostList]
   | x :: rest =>
-    have := weight_inline s stack x
-    have := weight_inlineList s stack rest
+    have := weight_inline s stack r.item x
+    have := weight_inlineList s stack r rest
     rw [Side.inlineList, Side.inlineCostList]; simp only [weightList]; omega
 termination_by (maxResolveDepth - stack.length, sizeOf xs)
 
@@ -183,52 +206,66 @@ end
 
 /-- Whatever the documents hold, a value that is built is no larger than what
 was written plus the limit. -/
-theorem inlineWithin_bounded {s : Side} {stack : List Opened} {left left' : Nat} {j v : J}
-    (h : s.inlineWithin stack left j = some (v, left')) :
-    v = s.inline stack j ∧ weight v + left' ≤ weight j + left := by
+theorem inlineWithin_bounded {s : Side} {stack : List Opened} {r : Reading} {left left' : Nat}
+    {j v : J} (h : s.inlineWithin stack r left j = some (v, left')) :
+    v = s.inline stack r j ∧ weight v + left' ≤ weight j + left := by
   rw [inlineWithin_eq] at h
   split at h
   · simp only [Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
-    have := weight_inline s stack j
+    have := weight_inline s stack r j
     exact ⟨rfl, by omega⟩
   · simp at h
 
 /-! ## Values without references -/
 
+/-- An object that is no reference is read as it is written. -/
+theorem readAs_noRef {s : Side} {r : Reading} {kvs : List (String × J)}
+    (h : s.declRef? (.obj kvs) = none) : s.readAs r kvs = kvs := by
+  unfold Side.readAs
+  exact List.filter_eq_self.mpr fun kv _ => by simp [Side.idle, h]
+
 mutual
 
-theorem inline_refFree (s : Side) (stack : List Opened) (j : J) (h : hasRef j = false) :
-    s.inline stack j = j := by
+theorem inline_refFree (s : Side) (stack : List Opened) (r : Reading) (j : J)
+    (h : hasRef j = false) : s.inline stack r j = j := by
   unfold Side.inline
   split
   · rename_i hd
-    obtain ⟨kvs, r, _, rfl, hr, _⟩ := declRef_obj (opens_some hd).1
-    simp [hasRef, hr] at h
+    obtain ⟨kvs, _, rfl, ht, _⟩ := refAs_obj (opens_some hd).1
+    simp [hasRef, ht] at h
   · cases j with
     | obj kvs =>
       simp only [hasRef, Bool.or_eq_false_iff] at h
-      simp only [inlineFields_refFree s stack kvs h.2]
-    | arr xs => simp only [hasRef] at h; simp only [inlineList_refFree s stack xs h]
+      have : s.declRef? (.obj kvs) = none := by
+        cases hd : s.declRef? (.obj kvs) with
+        | none => rfl
+        | some d =>
+          obtain ⟨_, t, _, he, ht, _⟩ := declRef_obj hd
+          cases he; simp [ht] at h
+      simp only [readAs_noRef this, inlineFields_refFree s stack r kvs h.2]
+    | arr xs => simp only [hasRef] at h; simp only [inlineList_refFree s stack r xs h]
     | _ => rfl
 termination_by sizeOf j
 
-theorem inlineFields_refFree (s : Side) (stack : List Opened) (kvs : List (String × J))
-    (h : hasRefFields kvs = false) : s.inlineFields stack kvs = kvs := by
+theorem inlineFields_refFree (s : Side) (stack : List Opened) (r : Reading)
+    (kvs : List (String × J)) (h : hasRefFields kvs = false) :
+    s.inlineFields stack r kvs = kvs := by
   match kvs with
   | [] => simp [Side.inlineFields]
   | (k, v) :: rest =>
     simp only [hasRefFields, Bool.or_eq_false_iff] at h
-    rw [Side.inlineFields, inline_refFree s stack v h.1, inlineFields_refFree s stack rest h.2]
+    rw [Side.inlineFields, inline_refFree s stack (r.entry k) v h.1,
+      inlineFields_refFree s stack r rest h.2]
 termination_by sizeOf kvs
 
-theorem inlineList_refFree (s : Side) (stack : List Opened) (xs : List J)
-    (h : hasRefList xs = false) : s.inlineList stack xs = xs := by
+theorem inlineList_refFree (s : Side) (stack : List Opened) (r : Reading) (xs : List J)
+    (h : hasRefList xs = false) : s.inlineList stack r xs = xs := by
   match xs with
   | [] => simp [Side.inlineList]
   | x :: rest =>
     simp only [hasRefList, Bool.or_eq_false_iff] at h
-    rw [Side.inlineList, inline_refFree s stack x h.1, inlineList_refFree s stack rest h.2]
+    rw [Side.inlineList, inline_refFree s stack r.item x h.1, inlineList_refFree s stack r rest h.2]
 termination_by sizeOf xs
 
 end
@@ -314,16 +351,16 @@ theorem beq_str {r : String} {j : J} (h : J.beq (.str r) j = true) : j = .str r 
 
 /-! ## What the functions do at one key -/
 
-theorem lookup_inlineFields (s : Side) (stack : List Opened) (k : String) :
+theorem lookup_inlineFields (s : Side) (stack : List Opened) (r : Reading) (k : String) :
     (kvs : List (String × J)) →
-    (s.inlineFields stack kvs).lookup k = (kvs.lookup k).map (s.inline stack)
+    (s.inlineFields stack r kvs).lookup k = (kvs.lookup k).map (s.inline stack (r.entry k))
   | [] => by simp [Side.inlineFields]
   | (k', v) :: rest => by
     rw [Side.inlineFields]
     simp only [List.lookup_cons]
     split
-    · rfl
-    · exact lookup_inlineFields s stack k rest
+    · rename_i hk; rw [eq_of_beq hk]; rfl
+    · exact lookup_inlineFields s stack r k rest
 
 theorem lookup_canonFields (k : String) : (kvs : List (String × J)) →
     (canonFields kvs).lookup k =
@@ -480,75 +517,79 @@ theorem ownUse_eq {m : Bool} {a b : List (String × J)}
     (h : a.lookup "$ref" = b.lookup "$ref") : ownUse m a = ownUse m b := by
   simp [ownUse, h]
 
-theorem lookup_siblings (k : String) (kvs : List (String × J)) :
-    (siblings kvs).lookup k = if isSibling kvs k then kvs.lookup k else none :=
-  lookup_filter (isSibling kvs) k kvs
+theorem lookup_filter_some {p : String → Bool} {k : String} {v : J} {kvs : List (String × J)}
+    (h : (kvs.filter (p ·.1)).lookup k = some v) : kvs.lookup k = some v := by
+  rw [lookup_filter] at h; split at h
+  · exact h
+  · cases h
 
-/-- Two objects with the same `nullable` have the same keys that say something. -/
-theorem isSibling_same {a b : List (String × J)}
+/-- Two objects with the same `nullable` write the same `nullable: false`. -/
+theorem idleNullable_same {a b : List (String × J)}
     (h : beqOpt (a.lookup "nullable") (b.lookup "nullable") = true) :
-    isSibling a = isSibling b := by
-  have idle : idleNullable a = idleNullable b := by
-    unfold idleNullable
-    cases ha : a.lookup "nullable" with
-    | none => cases hb : b.lookup "nullable" <;> simp_all [beqOpt]
-    | some v =>
-      cases hb : b.lookup "nullable" with
-      | none => rw [ha, hb] at h; simp [beqOpt] at h
-      | some w =>
-        rw [ha, hb] at h
-        simp only [beqOpt] at h
-        show J.beq v (.bool false) = J.beq w (.bool false)
-        cases v <;> cases w <;> simp_all [J.beq]
-  funext k; simp only [isSibling, idle]
+    idleNullable a = idleNullable b := by
+  unfold idleNullable
+  cases ha : a.lookup "nullable" with
+  | none => cases hb : b.lookup "nullable" <;> simp_all [beqOpt]
+  | some v =>
+    cases hb : b.lookup "nullable" with
+    | none => rw [ha, hb] at h; simp [beqOpt] at h
+    | some w =>
+      rw [ha, hb] at h
+      simp only [beqOpt] at h
+      show J.beq v (.bool false) = J.beq w (.bool false)
+      cases v <;> cases w <;> simp_all [J.beq]
 
-theorem lookup_dropRef (kvs : List (String × J)) :
-    (siblings kvs).lookup "$ref" = none := by
-  rw [lookup_siblings]; simp [isSibling]
+theorem beside_ref (s : Side) (r : Reading) (kvs : List (String × J)) :
+    s.beside r kvs "$ref" = false := by simp [Side.beside]
+
+theorem lookup_dropRef {p : String → Bool} (hp : p "$ref" = false) (kvs : List (String × J)) :
+    (kvs.filter (p ·.1)).lookup "$ref" = none := by
+  rw [lookup_filter]; simp [hp]
 
 /-- What is merged for a reference uses only what its target and itself do. -/
-theorem covers_merged_data {P : List TargetUse} {tk kvs : List (String × J)}
-    (ht : Covers P (dataUses (.obj tk))) (hk : Covers P (dataUses (.obj kvs))) :
-    Covers P (dataUses (.obj (mergedFields tk (siblings kvs)))) := by
+theorem covers_merged_data {P : List TargetUse} {p : String → Bool} (hp : p "$ref" = false)
+    {tk kvs : List (String × J)} (ht : Covers P (dataUses (.obj tk))) (hk : Covers P (dataUses (.obj kvs))) :
+    Covers P (dataUses (.obj (mergedFields tk (kvs.filter (p ·.1))))) := by
   simp only [dataUses, covers_append, covers_dataFields] at *
   refine ⟨?_, fun kv h => ?_⟩
-  · rw [ownUse_eq (b := tk) (by rw [lookup_merged, lookup_dropRef]; rfl)]; exact ht.1
+  · rw [ownUse_eq (b := tk) (by rw [lookup_merged, lookup_dropRef hp]; rfl)]; exact ht.1
   · rcases mem_merged h with h | h
     · exact ht.2 kv h
     · exact hk.2 kv (List.mem_filter.mp h).1
 
-theorem covers_merged_schema {P : List TargetUse} {tk kvs : List (String × J)}
-    (ht : Covers P (schemaUses (.obj tk))) (hk : Covers P (schemaUses (.obj kvs))) :
-    Covers P (schemaUses (.obj (mergedFields tk (siblings kvs)))) := by
+theorem covers_merged_schema {P : List TargetUse} {p : String → Bool} (hp : p "$ref" = false)
+    {tk kvs : List (String × J)} (ht : Covers P (schemaUses (.obj tk))) (hk : Covers P (schemaUses (.obj kvs))) :
+    Covers P (schemaUses (.obj (mergedFields tk (kvs.filter (p ·.1))))) := by
   rw [schemaUses] at *
   simp only [covers_append, covers_schemaFields] at *
   refine ⟨?_, fun kv h => ?_⟩
-  · rw [ownUse_eq (b := tk) (by rw [lookup_merged, lookup_dropRef]; rfl)]; exact ht.1
+  · rw [ownUse_eq (b := tk) (by rw [lookup_merged, lookup_dropRef hp]; rfl)]; exact ht.1
   · rcases mem_merged h with h | h
     · exact ht.2 kv h
     · exact hk.2 kv (List.mem_filter.mp h).1
 
 /-! ## One step of inlining -/
 
-theorem inline_ref {s : Side} {stack : List Opened} {j : J} {x : String}
-    {sibs : List (String × J)} (h : s.opens stack j = some (x, sibs)) :
-    s.inline stack j =
-      s.inline ((x, hides (s.rawTarget x) sibs) :: stack) (merge (s.rawTarget x) sibs) := by
+theorem inline_ref {s : Side} {stack : List Opened} {r : Reading} {j : J} {x : String}
+    {sibs : List (String × J)} (h : s.opens stack r j = some (x, sibs)) :
+    s.inline stack r j =
+      s.inline ((x, hides (s.rawTarget x) sibs) :: stack) r.target
+        (merge (s.rawTarget x) sibs) := by
   conv => lhs; unfold Side.inline
   split
   · rename_i h'; rw [h] at h'; cases h'; rfl
   · rename_i h'; rw [h] at h'; cases h'
 
-theorem inline_obj {s : Side} {stack : List Opened} {kvs : List (String × J)}
-    (h : s.opens stack (.obj kvs) = none) :
-    s.inline stack (.obj kvs) = .obj (s.inlineFields stack kvs) := by
+theorem inline_obj {s : Side} {stack : List Opened} {r : Reading} {kvs : List (String × J)}
+    (h : s.opens stack r (.obj kvs) = none) :
+    s.inline stack r (.obj kvs) = .obj (s.inlineFields stack r (s.readAs r kvs)) := by
   conv => lhs; unfold Side.inline
   split
   · rename_i h'; rw [h] at h'; cases h'
   · rfl
 
-theorem inline_arr (s : Side) (stack : List Opened) (xs : List J) :
-    s.inline stack (.arr xs) = .arr (s.inlineList stack xs) := by
+theorem inline_arr (s : Side) (stack : List Opened) (r : Reading) (xs : List J) :
+    s.inline stack r (.arr xs) = .arr (s.inlineList stack r xs) := by
   conv => lhs; unfold Side.inline
   rfl
 
@@ -722,11 +763,10 @@ theorem sameKeys_of_beqOpt {a b : List (String × J)}
   have := h k
   cases ha : a.lookup k <;> cases hb : b.lookup k <;> simp_all [beqOpt]
 
-theorem sameKeys_dropRef {a b : List (String × J)} (h : SameKeys a b)
-    (hs : isSibling a = isSibling b) :
-    SameKeys (siblings a) (siblings b) := by
+theorem sameKeys_filter {p : String → Bool} {a b : List (String × J)} (h : SameKeys a b) :
+    SameKeys (a.filter (p ·.1)) (b.filter (p ·.1)) := by
   intro k hk
-  rw [lookup_siblings, lookup_siblings, hs]
+  rw [lookup_filter, lookup_filter]
   split
   · exact h k hk
   · rfl
@@ -740,24 +780,87 @@ theorem sameTargets_of_beq {t t' : J} {a b : List (String × J)} (h : J.beq t t'
     exact .inl ⟨tk, tk', rfl, rfl, sameKeys_of_beqOpt ((beq_obj _ _).mp h)⟩
   all_goals exact .inr ⟨rfl, rfl⟩
 
-/-- Two certified objects are replaced by the same target, or neither is
-replaced. -/
+/-- The same is laid over the target of both references. -/
+theorem same_beside {os ns : Side} {a b : List (String × J)} (h : os.idle a = ns.idle b)
+    (r : Reading) : os.beside r a = ns.beside r b := by
+  funext k; simp only [Side.beside, h]
+
+/-- Two certified objects say nothing at the same keys, and are replaced by the same
+target, or neither is replaced. -/
 theorem same_opens {os ns : Side} {P : List TargetUse} {m : Bool} {a b : List (String × J)}
-    {st st' : List Opened} (h : Stable os ns P = true) (hst : SameStack st st')
+    {st st' : List Opened} (r : Reading) (h : Stable os ns P = true) (hst : SameStack st st')
     (hu : Covers P (ownUse m a)) (hr : beqOpt (a.lookup "$ref") (b.lookup "$ref") = true)
-    (hk : SameKeys a b) (hs : isSibling a = isSibling b) :
-    (os.opens st (.obj a) = none ∧ ns.opens st' (.obj b) = none) ∨
+    (hk : SameKeys a b) (hs : idleNullable a = idleNullable b) :
+    os.idle a = ns.idle b ∧
+    ((os.opens st r (.obj a) = none ∧ ns.opens st' r (.obj b) = none) ∨
     ∃ k, TargetUse.target k m ∈ P ∧ os.declares k = true ∧
-      os.opens st (.obj a) = some (k.text, siblings a) ∧
-      ns.opens st' (.obj b) = some (k.text, siblings b) := by
-  unfold Side.opens
+      os.opens st r (.obj a) = some (k.text, a.filter (os.beside r a ·.1)) ∧
+      ns.opens st' r (.obj b) = some (k.text, b.filter (ns.beside r b ·.1))) := by
   rcases same_reference h hu hr with ⟨ho, hn⟩ | ⟨k, hp, hd, ho, hn⟩
-  · left; rw [ho, hn]; exact ⟨rfl, rfl⟩
-  · rw [ho, hn]
-    simp only [stops_same hst (sameKeys_dropRef hk hs)]
+  · refine ⟨by funext k; simp only [Side.idle, hs, ho, hn], .inl ?_⟩
+    simp only [Side.opens, Side.refAs?, ho, hn, Option.map_none, and_self]
+  · have hi : os.idle a = ns.idle b := by
+      funext k; simp only [Side.idle, hs, ho, hn, Option.isSome_some]
+    refine ⟨hi, ?_⟩
+    simp only [Side.opens, Side.refAs?, ho, hn, Option.map_some, same_beside hi r,
+      stops_same hst (sameKeys_filter (p := ns.beside r b) hk)]
     split
     · exact .inl ⟨rfl, rfl⟩
     · exact .inr ⟨k, hp, hd, rfl, rfl⟩
+
+/-- In data nothing is left out: an object is read as it is written, and everything
+beside a reference is laid over its target. -/
+theorem readAs_data (s : Side) {r : Reading} (hr : r ≠ .schema) (kvs : List (String × J)) :
+    s.readAs r kvs = kvs ∧ s.beside r kvs = fun k => k != "$ref" := by
+  have h : (r == .schema) = false := by cases r <;> first | rfl | exact absurd rfl hr
+  exact ⟨by simp [Side.readAs, h], by funext k; simp [Side.beside, h]⟩
+
+/-- In a schema, what says nothing beside a reference may as well not be written. -/
+theorem inline_asRead (s : Side) (stack : List Opened) (kvs : List (String × J)) :
+    s.inline stack .schema (.obj kvs) = s.inline stack .schema (.obj (s.asRead kvs)) := by
+  by_cases hi : idleNullable kvs = true ∧ (s.declRef? (.obj kvs)).isSome = true
+  · have key (k : String) : s.idle kvs k = (k == "nullable") := by
+      simp only [Side.idle, hi.1, hi.2, Bool.and_true]
+    have hread : s.asRead kvs = kvs.filter fun kv => !(kv.1 == "nullable") := by
+      simp only [Side.asRead, key]
+    have hnone : (s.asRead kvs).lookup "nullable" = none := by
+      rw [hread, lookup_filter (fun k => !(k == "nullable"))]; rfl
+    have hidle (k : String) : s.idle (s.asRead kvs) k = false := by
+      simp [Side.idle, idleNullable, hnone]
+    have href : (s.asRead kvs).lookup "$ref" = kvs.lookup "$ref" := by
+      rw [hread, lookup_filter (fun k => !(k == "nullable"))]; rfl
+    have hopen : s.opens stack .schema (.obj kvs) =
+        s.opens stack .schema (.obj (s.asRead kvs)) := by
+      have : s.refAs? .schema (.obj kvs) = s.refAs? .schema (.obj (s.asRead kvs)) := by
+        have hf : kvs.filter (s.beside .schema kvs ·.1) =
+            (s.asRead kvs).filter (s.beside .schema (s.asRead kvs) ·.1) := by
+          simp only [Side.beside, hidle, key]
+          rw [hread, List.filter_filter]
+          congr 1; funext kv; simp
+        simp only [Side.refAs?, hf]
+        have hd (z : List (String × J)) :
+            (s.declRef? (.obj kvs)).map (fun p => (p.1, z)) =
+              (s.declRef? (.obj (s.asRead kvs))).map (fun p => (p.1, z)) := by
+          simp only [Side.declRef?, href]
+          split
+          · split
+            · split <;> rfl
+            · rfl
+          · rfl
+        exact hd _
+      simp only [Side.opens, this]
+    have hsame : s.readAs .schema (s.asRead kvs) = s.readAs .schema kvs := by
+      simp only [Side.readAs, hidle, key]
+      rw [hread, List.filter_filter]
+      congr 1
+    cases ho : s.opens stack .schema (.obj kvs) with
+    | some p => exact (inline_ref ho).trans (inline_ref (hopen ▸ ho)).symm
+    | none => rw [inline_obj ho, inline_obj (hopen ▸ ho), hsame]
+  · have : s.asRead kvs = kvs := by
+      refine List.filter_eq_self.mpr fun kv _ => ?_
+      cases h1 : idleNullable kvs <;> cases h2 : (s.declRef? (.obj kvs)).isSome <;>
+        simp [Side.idle, h1, h2] at hi ⊢
+    rw [this]
 
 /-! ## Certified positions are the same once inlined -/
 
@@ -765,13 +868,24 @@ theorem beqOpt_or {a b a' b' : Option J} (h : beqOpt a b = true) (h' : beqOpt a'
     beqOpt (a.or a') (b.or b') = true := by
   cases a <;> cases b <;> simp_all [beqOpt]
 
-theorem beqOpt_filter {a b : List (String × J)} (h : ∀ k, beqOpt (a.lookup k) (b.lookup k) = true)
-    (k : String) :
-    beqOpt ((siblings a).lookup k) ((siblings b).lookup k) = true := by
-  rw [lookup_siblings, lookup_siblings, isSibling_same (h "nullable")]
+theorem beqOpt_filter {p : String → Bool} {a b : List (String × J)}
+    (h : ∀ k, beqOpt (a.lookup k) (b.lookup k) = true) (k : String) :
+    beqOpt ((a.filter (p ·.1)).lookup k) ((b.filter (p ·.1)).lookup k) = true := by
+  rw [lookup_filter, lookup_filter]
   split
   · exact h k
   · rfl
+
+/-- Equal objects that say nothing at the same keys are read as equal ones. -/
+theorem beqOpt_readAs {os ns : Side} {a b : List (String × J)} (hi : os.idle a = ns.idle b)
+    (r : Reading) (h : ∀ k, beqOpt (a.lookup k) (b.lookup k) = true) (k : String) :
+    beqOpt ((os.readAs r a).lookup k) ((ns.readAs r b).lookup k) = true := by
+  simp only [Side.readAs, hi]
+  exact beqOpt_filter (p := fun k => !(r == .schema && ns.idle b k)) h k
+
+theorem readAs_lookup {s : Side} {r : Reading} {kvs : List (String × J)} {k : String} {v : J}
+    (h : (s.readAs r kvs).lookup k = some v) : kvs.lookup k = some v :=
+  lookup_filter_some (p := fun k => !(r == .schema && s.idle kvs k)) h
 
 theorem isEmpty_iff_lookup (a : List (String × J)) :
     a.isEmpty = true ↔ ∀ k, a.lookup k = none := by
@@ -815,18 +929,18 @@ theorem beq_merge {t t' : J} {a b : List (String × J)} (ht : J.beq t t' = true)
     · exact ht
     · exact (beq_obj _ _).mpr h
 
-theorem covers_merge_data {P : List TargetUse} {t : J} {kvs : List (String × J)}
-    (ht : Covers P (dataUses t)) (hk : Covers P (dataUses (.obj kvs))) :
-    Covers P (dataUses (merge t (siblings kvs))) := by
-  have over : Covers P (dataUses (.obj (siblings kvs))) := by
-    have := covers_merged_data (P := P) (tk := []) (kvs := kvs)
+theorem covers_merge_data {P : List TargetUse} {p : String → Bool} (hp : p "$ref" = false)
+    {t : J} {kvs : List (String × J)} (ht : Covers P (dataUses t)) (hk : Covers P (dataUses (.obj kvs))) :
+    Covers P (dataUses (merge t (kvs.filter (p ·.1)))) := by
+  have over : Covers P (dataUses (.obj (kvs.filter (p ·.1)))) := by
+    have := covers_merged_data (P := P) hp (tk := []) (kvs := kvs)
       (by simp [dataUses, dataUsesFields, ownUse, Covers]) hk
     unfold mergedFields at this
     split at this
     · rename_i he; rw [List.isEmpty_iff.mp he]; exact this
     · simpa using this
   cases t with
-  | obj tk => rw [merge_obj]; exact covers_merged_data ht hk
+  | obj tk => rw [merge_obj]; exact covers_merged_data hp ht hk
   | bool b =>
     unfold merge; split
     · exact ht
@@ -843,46 +957,47 @@ mutual
 /-- Read as data: equal as written over a certificate is equal inlined. -/
 theorem certified_data {os ns : Side} {P : List TargetUse} (hP : Stable os ns P = true)
     {stack stack' : List Opened} (hst : SameStack stack stack')
-    (a b : J) (h : J.beq a b = true)
+    (r : Reading) (a b : J) (h : J.beq a b = true)
     (ha : Covers P (dataUses a)) (hb : Covers P (dataUses b)) :
-    J.beq (os.inline stack a) (ns.inline stack' b) = true := by
+    J.beq (os.inline stack r a) (ns.inline stack' r b) = true := by
   cases a <;> cases b <;> try (simp [J.beq] at h; done)
   case obj.obj a b =>
     have hk := (beq_obj _ _).mp h
     have ha' := ha; have hb' := hb
     simp only [dataUses, covers_append] at ha' hb'
-    rcases same_opens hP hst ha'.1 (hk "$ref") (sameKeys_of_beqOpt hk)
-        (isSibling_same (hk "nullable")) with ⟨ho, hn⟩ | ⟨k, hp, hd, ho, hn⟩
+    obtain ⟨hi, ⟨ho, hn⟩ | ⟨k, hp, hd, ho, hn⟩⟩ := same_opens r hP hst ha'.1 (hk "$ref")
+      (sameKeys_of_beqOpt hk) (idleNullable_same (hk "nullable"))
     · rw [inline_obj ho, inline_obj hn, beq_obj]
       intro k
-      have := hk k
+      have := beqOpt_readAs hi r hk k
       rw [lookup_inlineFields, lookup_inlineFields]
-      cases hv : a.lookup k with
+      cases hv : (os.readAs r a).lookup k with
       | none =>
-        cases hw : b.lookup k with
+        cases hw : (ns.readAs r b).lookup k with
         | none => rfl
         | some w => rw [hv, hw] at this; simp [beqOpt] at this
       | some v =>
-        cases hw : b.lookup k with
+        cases hw : (ns.readAs r b).lookup k with
         | none => rw [hv, hw] at this; simp [beqOpt] at this
         | some w =>
           rw [hv, hw] at this
-          have hlt := sizeOf_lookup hv
-          exact certified_data hP hst v w this
-            (fun u hu => ha'.2 u (dataUses_lookup hv u hu))
-            (fun u hu => hb'.2 u (dataUses_lookup hw u hu))
-    · have hks := sameKeys_dropRef (sameKeys_of_beqOpt hk) (isSibling_same (hk "nullable"))
-      rw [inline_ref ho, inline_ref hn]
+          have hlt := sizeOf_lookup (readAs_lookup hv)
+          exact certified_data hP hst (r.entry k) v w this
+            (fun u hu => ha'.2 u (dataUses_lookup (readAs_lookup hv) u hu))
+            (fun u hu => hb'.2 u (dataUses_lookup (readAs_lookup hw) u hu))
+    · rw [inline_ref ho, inline_ref hn, same_beside hi r]
+      have hks := sameKeys_filter (p := ns.beside r b) (sameKeys_of_beqOpt hk)
       have := (opens_some ho).2 (k.text, hides (os.rawTarget k.text)
-        (siblings a))
+        (a.filter (ns.beside r b ·.1)))
       obtain ⟨he, hu, hv⟩ := stable_data hP hp hd
-      exact certified_data hP (sameStack_push hst hks (sameTargets_of_beq he)) _ _
-        (beq_merge he (beqOpt_filter hk)) (covers_merge_data hu ha) (covers_merge_data hv hb)
+      exact certified_data hP (sameStack_push hst hks (sameTargets_of_beq he)) r.target _ _
+        (beq_merge he (beqOpt_filter hk)) (covers_merge_data (beside_ref ns r b) hu ha)
+        (covers_merge_data (beside_ref ns r b) hv hb)
   case arr.arr xs ys =>
     rw [inline_arr, inline_arr, beq_arr]
     rw [beq_arr] at h
     simp only [dataUses] at ha hb
-    exact certified_dataList hP hst xs ys h ha hb
+    exact certified_dataList hP hst r xs ys h ha hb
   all_goals (unfold Side.inline; exact h)
 termination_by (maxResolveDepth - stack.length, sizeOf a)
 decreasing_by
@@ -893,9 +1008,9 @@ decreasing_by
 
 theorem certified_dataList {os ns : Side} {P : List TargetUse} (hP : Stable os ns P = true)
     {stack stack' : List Opened} (hst : SameStack stack stack')
-    (xs ys : List J) (h : J.beqList xs ys = true)
+    (r : Reading) (xs ys : List J) (h : J.beqList xs ys = true)
     (ha : Covers P (dataUsesList xs)) (hb : Covers P (dataUsesList ys)) :
-    J.beqList (os.inlineList stack xs) (ns.inlineList stack' ys) = true := by
+    J.beqList (os.inlineList stack r xs) (ns.inlineList stack' r ys) = true := by
   match xs, ys with
   | [], [] => simp [Side.inlineList, J.beqList]
   | [], _ :: _ => simp [J.beqList] at h
@@ -905,8 +1020,8 @@ theorem certified_dataList {os ns : Side} {P : List TargetUse} (hP : Stable os n
     simp only [dataUsesList, covers_append] at ha hb
     rw [Side.inlineList, Side.inlineList]
     simp only [J.beqList, Bool.and_eq_true]
-    exact ⟨certified_data hP hst x y h.1 ha.1 hb.1,
-      certified_dataList hP hst xs ys h.2 ha.2 hb.2⟩
+    exact ⟨certified_data hP hst r.item x y h.1 ha.1 hb.1,
+      certified_dataList hP hst r xs ys h.2 ha.2 hb.2⟩
 termination_by (maxResolveDepth - stack.length, sizeOf xs)
 
 end
@@ -968,28 +1083,27 @@ theorem canonKeyword_nullable (v : J) : canonKeyword "nullable" v = v := by
   unfold canonKeyword
   simp [schemaMapKeys, schemaKeys, schemaListKeys]
 
-/-- Objects equal as schemas have the same keys that say something. -/
-theorem isSibling_canon {a b : List (String × J)}
-    (h : J.beq (canon (.obj a)) (canon (.obj b)) = true) : isSibling a = isSibling b := by
-  apply isSibling_same
+/-- Objects equal as schemas write the same `nullable: false`. -/
+theorem idleNullable_canon {a b : List (String × J)}
+    (h : J.beq (canon (.obj a)) (canon (.obj b)) = true) : idleNullable a = idleNullable b := by
+  apply idleNullable_same
   rcases beqOpt_map.mp (beq_canonFields.mp h "nullable" (by decide +kernel))
     with ⟨h1, h2⟩ | ⟨v, w, h1, h2, he⟩
   · rw [h1, h2]; rfl
   · rw [h1, h2]; rwa [canonKeyword_nullable, canonKeyword_nullable] at he
 
 /-- Objects equal as schemas, laid over targets equal as schemas. -/
-theorem beq_canon_merge {tk tk' a b : List (String × J)}
+theorem beq_canon_merge {p : String → Bool} {tk tk' a b : List (String × J)}
     (ht : J.beq (canon (.obj tk)) (canon (.obj tk')) = true)
     (h : J.beq (canon (.obj a)) (canon (.obj b)) = true) :
-    J.beq (canon (merge (.obj tk) (siblings a)))
-      (canon (merge (.obj tk') (siblings b))) = true := by
-  have hs := isSibling_canon h
+    J.beq (canon (merge (.obj tk) (a.filter (p ·.1))))
+      (canon (merge (.obj tk') (b.filter (p ·.1)))) = true := by
   rw [merge_obj, merge_obj]
   rw [beq_canonFields] at ht h ⊢
   intro k hk
   have h1 := h k hk
   have h2 := ht k hk
-  rw [lookup_merged, lookup_merged, lookup_siblings, lookup_siblings, hs]
+  rw [lookup_merged, lookup_merged, lookup_filter, lookup_filter]
   split
   · rw [beqOpt_map] at h1
     rcases h1 with ⟨ha, hb⟩ | ⟨v, w, ha, hb, he⟩
@@ -1005,13 +1119,13 @@ theorem certified_schema {os ns : Side} {P : List TargetUse} (hP : Stable os ns 
     {stack stack' : List Opened} (hst : SameStack stack stack')
     (a b : J) (h : J.beq (canon a) (canon b) = true)
     (ha : Covers P (schemaUses a)) (hb : Covers P (schemaUses b)) :
-    J.beq (canon (os.inline stack a)) (canon (ns.inline stack' b)) = true := by
+    J.beq (canon (os.inline stack .schema a)) (canon (ns.inline stack' .schema b)) = true := by
   by_cases oa : notObj a
   · by_cases ob : notObj b
     · rw [schemaUses_notObj oa] at ha
       rw [schemaUses_notObj ob] at hb
-      rw [inline_refFree os stack a (refFree_of_covers hP ha),
-        inline_refFree ns stack' b (refFree_of_covers hP hb)]
+      rw [inline_refFree os stack _ a (refFree_of_covers hP ha),
+        inline_refFree ns stack' _ b (refFree_of_covers hP hb)]
       exact h
     · cases b <;> first | exact absurd trivial ob | skip
       rw [canon_notObj oa, canon_obj, (not_beq_obj oa).2] at h; cases h
@@ -1029,29 +1143,39 @@ theorem certified_schema {os ns : Side} {P : List TargetUse} (hP : Stable os ns 
         rcases beqOpt_map.mp this with ⟨h1, h2⟩ | ⟨v, w, h1, h2, he⟩
         · rw [h1, h2]; rfl
         · rw [h1, h2]; rwa [canonKeyword_ref, canonKeyword_ref] at he
-      rcases same_opens hP hst ha'.1 hr (sameKeys_of_canon h)
-        (isSibling_canon h) with ⟨ho, hn⟩ | ⟨k, hp, hd, ho, hn⟩
+      obtain ⟨hi, ⟨ho, hn⟩ | ⟨k, hp, hd, ho, hn⟩⟩ := same_opens .schema hP hst ha'.1 hr
+        (sameKeys_of_canon h) (idleNullable_canon h)
       · rw [inline_obj ho, inline_obj hn, beq_canonFields]
         intro k hka
+        have same : beqOpt (((os.readAs .schema a).lookup k).map (canonKeyword k))
+            (((ns.readAs .schema b).lookup k).map (canonKeyword k)) = true := by
+          simp only [Side.readAs, hi]
+          rw [lookup_filter (fun k => !(Reading.schema == .schema && ns.idle b k)),
+            lookup_filter (fun k => !(Reading.schema == .schema && ns.idle b k))]
+          split
+          · exact hk k hka
+          · rfl
         rw [lookup_inlineFields, lookup_inlineFields]
-        rcases beqOpt_map.mp (hk k hka) with ⟨h1, h2⟩ | ⟨v, w, h1, h2, he⟩
+        rcases beqOpt_map.mp same with ⟨h1, h2⟩ | ⟨v, w, h1, h2, he⟩
         · rw [h1, h2]; rfl
         · rw [h1, h2]
+          have h1 := readAs_lookup h1
+          have h2 := readAs_lookup h2
           have hlt := sizeOf_lookup h1
           exact certified_keyword hP hst k v w he
             (fun u hu => ha'.2 u (schemaUses_lookup hka h1 u hu))
             (fun u hu => hb'.2 u (schemaUses_lookup hka h2 u hu))
-      · have hks := sameKeys_dropRef (sameKeys_of_canon h) (isSibling_canon h)
-        rw [inline_ref ho, inline_ref hn]
+      · rw [inline_ref ho, inline_ref hn, same_beside hi .schema]
+        have hks := sameKeys_filter (p := ns.beside .schema b) (sameKeys_of_canon h)
         have := (opens_some ho).2 (k.text, hides (os.rawTarget k.text)
-          (siblings a))
+          (a.filter (ns.beside .schema b ·.1)))
         obtain ⟨tk, tk', e, e', he, hu, hv⟩ := stable_schema hP hp hd
         rw [e] at this
         rw [e, e']
         exact certified_schema hP (sameStack_push hst hks
           (.inl ⟨tk, tk', rfl, rfl, sameKeys_of_canon he⟩)) _ _ (beq_canon_merge he h)
-          (by rw [merge_obj]; exact covers_merged_schema hu ha)
-          (by rw [merge_obj]; exact covers_merged_schema hv hb)
+          (by rw [merge_obj]; exact covers_merged_schema (beside_ref ns _ b) hu ha)
+          (by rw [merge_obj]; exact covers_merged_schema (beside_ref ns _ b) hv hb)
 termination_by (maxResolveDepth - stack.length, sizeOf a, 1)
 decreasing_by
   all_goals subst_vars
@@ -1065,26 +1189,33 @@ theorem certified_keyword {os ns : Side} {P : List TargetUse} (hP : Stable os ns
     (k : String) (v w : J)
     (h : J.beq (canonKeyword k v) (canonKeyword k w) = true)
     (hv : Covers P (keywordUses k v)) (hw : Covers P (keywordUses k w)) :
-    J.beq (canonKeyword k (os.inline stack v)) (canonKeyword k (ns.inline stack' w)) = true := by
+    J.beq (canonKeyword k (os.inline stack (.of k) v))
+      (canonKeyword k (ns.inline stack' (.of k) w)) = true := by
   have free : Covers P (barredIfRef v) → Covers P (barredIfRef w) →
-      J.beq (canonKeyword k (os.inline stack v)) (canonKeyword k (ns.inline stack' w)) = true := by
+      J.beq (canonKeyword k (os.inline stack (.of k) v))
+      (canonKeyword k (ns.inline stack' (.of k) w)) = true := by
     intro h1 h2
-    rw [inline_refFree os stack v (refFree_of_covers hP h1),
-      inline_refFree ns stack' w (refFree_of_covers hP h2)]
+    rw [inline_refFree os stack _ v (refFree_of_covers hP h1),
+      inline_refFree ns stack' _ w (refFree_of_covers hP h2)]
     exact h
   by_cases hm : schemaMapKeys.contains k = true
-  · unfold keywordUses at hv hw
+  · have hf : Reading.of k = .named := by simp only [Reading.of, hm, ite_true]
+    unfold keywordUses at hv hw
     simp only [hm, ite_true] at hv hw
     cases v <;> cases w <;> try exact free hv hw
     case obj.obj a b =>
       simp only [covers_append] at hv hw
-      have plain {s : Side} {st : List Opened} {m : List (String × J)}
+      have plain {s : Side} {m : List (String × J)}
           (hc : Covers P (if (m.lookup "$ref").isSome then [TargetUse.barred] else [])) :
-          s.opens st (.obj m) = none := by
+          s.declRef? (.obj m) = none := by
         cases hl : m.lookup "$ref" with
-        | none => unfold Side.opens Side.declRef?; simp only [hl]
+        | none => unfold Side.declRef?; simp only [hl]
         | some r => rw [hl] at hc; exact absurd (hc .barred (by simp)) (stable_barred hP)
-      rw [inline_obj (plain hv.1), inline_obj (plain hw.1)]
+      have shut {s : Side} {st : List Opened} {m : List (String × J)}
+          (hd : s.declRef? (.obj m) = none) : s.opens st .named (.obj m) = none := by
+        simp only [Side.opens, Side.refAs?, hd, Option.map_none]
+      rw [hf, inline_obj (shut (plain hv.1)), inline_obj (shut (plain hw.1)),
+        readAs_noRef (plain hv.1), readAs_noRef (plain hw.1)]
       unfold canonKeyword at h ⊢
       simp only [hm, ite_true, beq_obj, lookup_canonMap, lookup_inlineFields] at h ⊢
       intro n
@@ -1100,16 +1231,21 @@ theorem certified_keyword {os ns : Side} {P : List TargetUse} (hP : Stable os ns
       simp only [hm, ite_true] at h
       simp [J.beq] at h
   · by_cases hs : schemaKeys.contains k = true
-    · unfold keywordUses at hv hw
+    · have hf : Reading.of k = .schema := by
+        simp only [Reading.of, hm, hs, Bool.false_eq_true, ite_false, ite_true]
+      rw [hf]
+      unfold keywordUses at hv hw
       unfold canonKeyword at h ⊢
       simp only [hm, hs, ite_true, Bool.false_eq_true, ite_false] at h hv hw ⊢
       exact certified_schema hP hst v w h hv hw
     · by_cases hl : schemaListKeys.contains k = true
-      · unfold keywordUses at hv hw
+      · have hf : Reading.of k = .listed := by
+          simp only [Reading.of, hm, hs, hl, Bool.false_eq_true, ite_false, ite_true]
+        unfold keywordUses at hv hw
         simp only [hm, hs, hl, ite_true, Bool.false_eq_true, ite_false] at hv hw
         cases v <;> cases w <;> try exact free hv hw
         case arr.arr xs ys =>
-          rw [inline_arr, inline_arr]
+          rw [hf, inline_arr, inline_arr]
           unfold canonKeyword at h ⊢
           simp only [hm, hs, hl, ite_true, Bool.false_eq_true, ite_false, beq_arr] at h ⊢
           exact certified_schemaList hP hst xs ys h hv hw
@@ -1129,7 +1265,7 @@ theorem certified_keyword {os ns : Side} {P : List TargetUse} (hP : Stable os ns
             simp only [hm, hs, hl, ht.1.1, ht.1.2, ht.2, Bool.or_self, Bool.false_eq_true,
               ite_false]
           rw [hc, hc] at h ⊢
-          exact certified_data hP hst v w h hv hw
+          exact certified_data hP hst _ v w h hv hw
 termination_by (maxResolveDepth - stack.length, sizeOf v, 2)
 decreasing_by
   all_goals subst_vars
@@ -1143,7 +1279,8 @@ theorem certified_schemaList {os ns : Side} {P : List TargetUse} (hP : Stable os
     (xs ys : List J)
     (h : J.beqList (canonList xs) (canonList ys) = true)
     (hx : Covers P (schemaUsesList xs)) (hy : Covers P (schemaUsesList ys)) :
-    J.beqList (canonList (os.inlineList stack xs)) (canonList (ns.inlineList stack' ys)) = true := by
+    J.beqList (canonList (os.inlineList stack .listed xs))
+      (canonList (ns.inlineList stack' .listed ys)) = true := by
   match xs, ys with
   | [], [] => simp [Side.inlineList, canonList, J.beqList]
   | [], _ :: _ => simp [canonList, J.beqList] at h
@@ -1171,8 +1308,8 @@ theorem reachesSame_covers {os ns : Side} {u v : List TargetUse}
 /-- Two values that are the same once inlined, as JSON or as the keyword `k`
 reads them: nothing there is a change. -/
 def SameInlined (os ns : Side) (k : String) (o n : J) : Prop :=
-  J.beq (os.inline [] o) (ns.inline [] n) = true ∨
-  J.beq (canonKeyword k (os.inline [] o)) (canonKeyword k (ns.inline [] n)) = true
+  J.beq (os.inline [] (.of k) o) (ns.inline [] (.of k) n) = true ∨
+  J.beq (canonKeyword k (os.inline [] (.of k) o)) (canonKeyword k (ns.inline [] (.of k) n)) = true
 
 /-- A certificate is never wrong. -/
 theorem certified_sound {os ns : Side} {k : String} {o n : J}
@@ -1180,7 +1317,7 @@ theorem certified_sound {os ns : Side} {k : String} {o n : J}
   simp only [certified, Bool.or_eq_true, Bool.and_eq_true] at h
   rcases h with ⟨he, hr⟩ | ⟨he, hr⟩
   · obtain ⟨P, hP, hu, hv⟩ := reachesSame_covers hr
-    exact .inl (certified_data hP (stack := []) (stack' := []) trivial o n he hu hv)
+    exact .inl (certified_data hP (stack := []) (stack' := []) trivial _ o n he hu hv)
   · obtain ⟨P, hP, hu, hv⟩ := reachesSame_covers hr
     exact .inr (certified_keyword hP (stack := []) (stack' := []) trivial k o n he hu hv)
 
@@ -1191,8 +1328,8 @@ caller reports. -/
 def Faithful (os ns : Side) (k : String) (o n : J) : Settled → Prop
   | .same => SameInlined os ns k o n
   | .compare a b =>
-    (a = os.inline [] o ∧ b = ns.inline [] n) ∨
-    (a = canonKeyword k (os.inline [] o) ∧ b = canonKeyword k (ns.inline [] n))
+    (a = os.inline [] (.of k) o ∧ b = ns.inline [] (.of k) n) ∨
+    (a = canonKeyword k (os.inline [] (.of k) o) ∧ b = canonKeyword k (ns.inline [] (.of k) n))
   | .cut => hasRef o = true ∨ hasRef n = true
 
 /-- **The limits hide nothing and alter nothing** that inlining without a limit
@@ -1203,7 +1340,7 @@ theorem settle_sound (os ns : Side) (room : Nat) (k : String) (o n : J) :
   split
   · rename_i h
     simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
-    exact .inl ⟨(inline_refFree os [] o h.1).symm, (inline_refFree ns [] n h.2).symm⟩
+    exact .inl ⟨(inline_refFree os [] _ o h.1).symm, (inline_refFree ns [] _ n h.2).symm⟩
   · rename_i h
     have hr : hasRef o = true ∨ hasRef n = true := by
       cases ho : hasRef o <;> cases hn : hasRef n <;> simp_all
@@ -1224,9 +1361,11 @@ both fit is cut only when comparing them would find nothing although a reference
 left in place stands for different places. So a change that is found is always
 reported as it was. -/
 theorem settle_fits {os ns : Side} {room : Nat} {k : String} {o n : J} (hr : room ≠ 0)
-    (ho : os.inlineCost [] o ≤ inlineLimit) (hn : ns.inlineCost [] n ≤ inlineLimit) :
+    (ho : os.inlineCost [] (.of k) o ≤ inlineLimit)
+    (hn : ns.inlineCost [] (.of k) n ≤ inlineLimit) :
     (settle os ns room k o n).1 = .cut →
-      J.beq (canonKeyword k (os.inline [] o)) (canonKeyword k (ns.inline [] n)) = true ∧
+      J.beq (canonKeyword k (os.inline [] (.of k) o))
+          (canonKeyword k (ns.inline [] (.of k) n)) = true ∧
         samePlaces os ns k o n = false := by
   unfold settle
   split
@@ -1263,9 +1402,9 @@ theorem settle_used (os ns : Side) (room : Nat) (k : String) (o n : J) :
 
 /-- The values built for a position weigh no more, before they are
 canonicalised, than what was written there plus what it was charged. -/
-theorem settle_built {os ns : Side} {o n a b : J} {l l' : Nat}
-    (ha : os.inlineWithin [] inlineLimit o = some (a, l))
-    (hb : ns.inlineWithin [] inlineLimit n = some (b, l')) :
+theorem settle_built {os ns : Side} {r : Reading} {o n a b : J} {l l' : Nat}
+    (ha : os.inlineWithin [] r inlineLimit o = some (a, l))
+    (hb : ns.inlineWithin [] r inlineLimit n = some (b, l')) :
     weight a + weight b ≤
       weight o + weight n + ((inlineLimit - l) + (inlineLimit - l')) := by
   have h1 := (inlineWithin_bounded ha).2
@@ -1274,7 +1413,7 @@ theorem settle_built {os ns : Side} {o n a b : J} {l l' : Nat}
 
 /-- What a decision about one set member has to satisfy. -/
 def FaithfulOne (s : Side) (j : J) : Option J → Prop
-  | some v => v = s.inline [] j
+  | some v => v = s.inline [] .data j
   | none => hasRef j = true
 
 /-- A set member inlined on its own (`settleOne`) is what inlining without a
@@ -1286,7 +1425,7 @@ theorem settleOne_sound (s : Side) (room : Nat) (j : J) :
   unfold settleOne
   split
   · rename_i h
-    exact ⟨(inline_refFree s [] j (by simpa using h)).symm, by simp, by simp⟩
+    exact ⟨(inline_refFree s [] _ j (by simpa using h)).symm, by simp, by simp⟩
   · rename_i h
     split
     · exact ⟨by simpa [FaithfulOne] using h, by simp, by simp⟩

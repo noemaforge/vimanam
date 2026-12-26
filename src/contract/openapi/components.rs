@@ -435,9 +435,10 @@ pub(super) fn use_deprecations(
 fn deprecations(left: &Value, right: &Value) -> Vec<ValueChange> {
     let mut values = Vec::new();
     if value_has_key(left, "deprecated") || value_has_key(right, "deprecated") {
+        // Only `deprecated` is read, so which references are declared is no matter.
         diff::diff_values(
-            &semantic_attributes(left),
-            &semantic_attributes(right),
+            &semantic_attributes(left, &|_| false),
+            &semantic_attributes(right, &|_| false),
             &mut String::new(),
             &mut values,
         );

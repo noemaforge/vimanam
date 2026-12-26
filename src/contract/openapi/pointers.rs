@@ -7,15 +7,15 @@ use crate::diff::{self, ValueChangeKind};
 use crate::models::AdditionalProperties;
 use serde_json::json;
 
-/// Project a present schema for compatibility comparison and preserve its
-/// presence envelope.
-pub(super) fn compatible_presence(presence: &Value) -> Value {
+/// Project a present schema, of a document that `declares` some references, for
+/// compatibility comparison and preserve its presence envelope.
+pub(super) fn compatible_presence(presence: &Value, declares: &dyn Fn(&str) -> bool) -> Value {
     let mut result = presence.clone();
     if result["present"] == true
         && let Some(value) = result.get_mut("value")
     {
         crate::utils::canonicalize_schema_value(value);
-        *value = semantic_attributes(value);
+        *value = semantic_attributes(value, declares);
     }
     result
 }

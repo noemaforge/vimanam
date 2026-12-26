@@ -157,30 +157,32 @@ pub(crate) fn schema_key_role(key: &str) -> &'static str {
 
 /// The component a `{"$ref": ...}` object names, when the reference has one of
 /// the two component forms.
-pub(super) fn component_ref(map: &Map<String, Value>) -> Option<String> {
+pub(crate) fn component_ref(map: &Map<String, Value>) -> Option<String> {
     match map.get("$ref") {
         Some(Value::String(reference)) => reference_name(reference),
         _ => None,
     }
 }
 
-/// Whether the keyword `key` of the reference object `map` says nothing there:
-/// `nullable: false`. OpenAPI 3.0 ignores what is beside a `$ref`, and 3.1 does
-/// not know the keyword, so it never overrides what the target says about `null`.
-/// Wherever the comparison reads what is beside a reference, it leaves this out
-/// (`siblings` in RefDiffRefs.lean).
+/// Whether the keyword `key` of `map`, a schema that is a reference to something
+/// declared, says nothing there: `nullable: false`. OpenAPI 3.0 ignores what is
+/// beside a `$ref`, and 3.1 does not know the keyword, so it never overrides what
+/// the target says about `null`. Wherever the comparison reads a schema, it leaves
+/// this out (`siblings` in RefDiffRefs.lean). In data, such as an `enum` member,
+/// it is a key like any other ([`super::doc::Reading`]).
 pub(crate) fn is_idle(map: &Map<String, Value>, key: &str) -> bool {
     key == "nullable" && map.get(key) == Some(&Value::Bool(false))
 }
 
-/// The keys beside `$ref` that change the merged schema (anything but
-/// annotations and what [`is_idle`]): [`DocResolver::resolve`] lays them over the
-/// target.
-pub(super) fn overlay_keys(map: &Map<String, Value>) -> impl Iterator<Item = &String> {
+/// The keys beside `$ref` that are no annotations.
+pub(super) fn sibling_keys(map: &Map<String, Value>) -> impl Iterator<Item = &String> {
     map.keys().filter(|key| {
-        *key != "$ref"
-            && !key.starts_with("x-")
-            && !ANNOTATIONS.contains(&key.as_str())
-            && !is_idle(map, key)
+        *key != "$ref" && !key.starts_with("x-") && !ANNOTATIONS.contains(&key.as_str())
     })
+}
+
+/// The keys beside `$ref` that change the merged schema (anything but
+/// annotations and what [`is_idle`]).
+pub(super) fn overlay_keys(map: &Map<String, Value>) -> impl Iterator<Item = &String> {
+    sibling_keys(map).filter(|key| !is_idle(map, key))
 }
