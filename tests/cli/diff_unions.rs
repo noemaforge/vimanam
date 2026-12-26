@@ -33,6 +33,11 @@ fn spec(response: bool, schema: &Value, components: &Value) -> Value {
     })
 }
 
+/// A reference to a component.
+fn r(name: &str) -> Value {
+    json!({"$ref": format!("#/components/schemas/{name}")})
+}
+
 /// `vimanam diff` as v2 JSON.
 fn changes(old: &Value, new: &Value, args: &[&str]) -> Vec<Value> {
     let dir = tempfile::tempdir().unwrap();
@@ -51,7 +56,10 @@ fn changes(old: &Value, new: &Value, args: &[&str]) -> Vec<Value> {
 
 /// A change as `severity [component|type NAME] pointer operation [evidence]`.
 fn fact(change: &Value) -> String {
-    let text = |value: &Value| value.as_str().unwrap().to_owned();
+    let text = |value: &Value| {
+        let text = value.as_str().unwrap_or_else(|| panic!("{change}"));
+        text.to_owned()
+    };
     let details = &change["details"];
     let schema = details.get("schema_change").unwrap_or(details);
     let mut words = vec![text(&change["severity"])];
@@ -79,7 +87,14 @@ fn fact(change: &Value) -> String {
         }
         .to_owned(),
     );
-    for evidence in ["may_overlap", "null_on_both_sides", "declares_properties"] {
+    for evidence in [
+        "may_overlap",
+        "null_on_both_sides",
+        "declares_properties",
+        "accepts_null",
+        "feeds_unevaluated",
+        "asserts_nothing",
+    ] {
         // Written only when it holds.
         if let Some(value) = schema.get(evidence) {
             assert_eq!(value, &json!(true), "{change}");
@@ -1602,12 +1617,40 @@ fn one_change_id_has_one_verdict() {
             json!({"oneOf": [{"allOf": [string(), {"minLength": 1}]}, string()]}),
         ),
     ];
+    let mut cases: Vec<(Value, Value, Value)> = pairs
+        .into_iter()
+        .map(|(old, new)| (old, new, json!({})))
+        .collect();
+    // The same edit, where the difference is behind a reference or in a keyword
+    // elsewhere.
+    for target in [
+        string(),
+        null_type(),
+        json!({}),
+        json!({"items": string()}),
+        json!({"properties": {"a": string()}}),
+        json!({"properties": {"a": string()}, "required": ["a"]}),
+    ] {
+        for list in ["anyOf", "oneOf", "allOf"] {
+            for beside in [
+                json!({}),
+                json!({"unevaluatedItems": false}),
+                json!({"unevaluatedProperties": false}),
+            ] {
+                let mut short = beside;
+                short[list] = json!([{"type": ["array", "object"]}]);
+                let mut long = short.clone();
+                long[list] = json!([{"type": ["array", "object"]}, r("T")]);
+                cases.push((short, long, json!({"T": target})));
+            }
+        }
+    }
     for response in [false, true] {
         let mut verdicts = std::collections::BTreeMap::new();
-        for (a, b) in &pairs {
+        for (a, b, components) in &cases {
             for (old, new) in [(a, b), (b, a)] {
-                let none = json!({});
-                let (old, new) = (spec(response, old, &none), spec(response, new, &none));
+                let old = spec(response, old, components);
+                let new = spec(response, new, components);
                 for change in changes(&old, &new, &[]) {
                     let id = change["id"].as_str().unwrap().to_owned();
                     let severity = change["severity"].clone();
@@ -1829,4 +1872,481 @@ fn descriptions_are_compared_between_paired_members() {
         }
         assert_eq!(found(old, object("one", "y")), wanted);
     }
+}
+
+/// A member that accepts `null` lets it into a response, whichever way it says so
+/// (review of #287).
+#[test]
+fn null_comes_in_through_any_member_that_accepts_it() {
+    let string = || json!({"type": "string"});
+    let null_type = || json!({"type": "null"});
+    let components = || {
+        json!({
+            "Null": null_type(),
+            "Nullable": {"type": "integer", "nullable": true},
+            "Types": {"type": ["integer", "null"]},
+            "Chain": r("Null"),
+            "Union": {"anyOf": [{"type": "integer"}, r("Chain")]},
+            "Integer": {"type": "integer"},
+            "Loop": r("Loop"),
+        })
+    };
+    let every = "accepts_null";
+    let mut cases = Vec::new();
+    for (name, member) in [
+        ("a reference to null", r("Null")),
+        ("a reference to a nullable schema", r("Nullable")),
+        ("a reference to a set of types", r("Types")),
+        ("a chain of references", r("Chain")),
+        ("a reference to a union", r("Union")),
+        ("const", json!({"const": null})),
+        ("enum", json!({"enum": [null]})),
+        (
+            "a nested union",
+            json!({"anyOf": [{"type": "integer"}, null_type()]}),
+        ),
+        (
+            "a nested oneOf",
+            json!({"oneOf": [{"type": "integer"}, r("Null")]}),
+        ),
+        ("no type", json!({})),
+        ("a boolean schema", json!(true)),
+        ("only about strings", json!({"minLength": 1})),
+        ("every part of an allOf", json!({"allOf": [{}, r("Types")]})),
+        ("not", json!({"not": {"type": "integer"}})),
+        (
+            "nullable: false beside a reference",
+            json!({"$ref": "#/components/schemas/Null", "nullable": false}),
+        ),
+        // Not known, so not hidden.
+        ("a reference that leads nowhere", r("Gone")),
+        ("a loop", r("Loop")),
+        (
+            "a condition",
+            json!({"if": {"type": "string"}, "then": {"type": "string"}}),
+        ),
+        (
+            "a type beside a reference",
+            json!({"$ref": "#/components/schemas/Null", "type": "string"}),
+        ),
+    ] {
+        cases.push((name, member, true));
+    }
+    for (name, member) in [
+        ("a reference to one type", r("Integer")),
+        (
+            "one part of an allOf",
+            json!({"allOf": [r("Integer"), r("Null")]}),
+        ),
+        ("a value", json!({"const": 1})),
+        (
+            "a type and an enum with null",
+            json!({"type": "integer", "enum": [1, null]}),
+        ),
+        ("nothing", json!(false)),
+    ] {
+        cases.push((name, member, false));
+    }
+    for (name, member, accepts) in cases {
+        for (list, old) in [
+            ("a schema becomes a union", string()),
+            ("a union gains a member", json!({"anyOf": [string()]})),
+        ] {
+            let evidence = if accepts {
+                format!(" {every}")
+            } else {
+                String::new()
+            };
+            let request = format!("non_breaking /anyOf/1 added{evidence}");
+            let severity = if accepts { "breaking" } else { "review" };
+            let response = format!("{severity} /anyOf/1 added{evidence}");
+            check(&[Case {
+                name: &format!("{name}: {list}"),
+                old,
+                new: json!({"anyOf": [string(), member]}),
+                components: (components(), components()),
+                request: &[&request],
+                response: &[&response],
+            }]);
+        }
+    }
+}
+
+/// `null` that was accepted before, or that the rest of the schema refuses, does
+/// not come in.
+#[test]
+fn null_does_not_come_in_where_it_was_or_cannot_be() {
+    let string = || json!({"type": "string"});
+    let components = json!({
+        "Null": {"type": "null"},
+        "Nullable": {"type": "integer", "nullable": true},
+    });
+    let case = |name, old, new, request, response| Case {
+        name,
+        old,
+        new,
+        components: (components.clone(), components.clone()),
+        request,
+        response,
+    };
+    check(&[
+        case(
+            "the old schema accepts it through a reference",
+            json!({"anyOf": [string(), r("Nullable")]}),
+            json!({"anyOf": [string(), r("Nullable"), {"const": null}]}),
+            &["non_breaking /anyOf/2 added null_on_both_sides accepts_null"],
+            &["review /anyOf/2 added null_on_both_sides accepts_null"],
+        ),
+        case(
+            "a written null beside a reference that accepts it",
+            json!({"anyOf": [string(), r("Nullable")]}),
+            json!({"anyOf": [string(), r("Nullable"), {"type": "null"}]}),
+            &["non_breaking /anyOf/2 added null_on_both_sides"],
+            &["review /anyOf/2 added null_on_both_sides"],
+        ),
+        case(
+            "a type beside the union refuses it",
+            json!({"type": "object", "anyOf": [{"required": ["a"]}]}),
+            json!({"type": "object", "anyOf": [{"required": ["a"]}, {"required": ["b"]}]}),
+            &["non_breaking /anyOf/1 added"],
+            &["review /anyOf/1 added"],
+        ),
+        // `null` is the same member however it is written.
+        case(
+            "null moves behind a reference",
+            json!({"anyOf": [string(), {"type": "null"}]}),
+            json!({"anyOf": [r("Null"), string()]}),
+            &[],
+            &[],
+        ),
+        case(
+            "null becomes part of another member",
+            json!({"anyOf": [string(), {"type": "null"}]}),
+            json!({"anyOf": [string(), r("Nullable")]}),
+            &[
+                "review /anyOf/1 removed null_on_both_sides",
+                "non_breaking /anyOf/1 added null_on_both_sides accepts_null",
+            ],
+            &[
+                "non_breaking /anyOf/1 removed null_on_both_sides",
+                "review /anyOf/1 added null_on_both_sides accepts_null",
+            ],
+        ),
+    ]);
+}
+
+/// `fail-on-breaking` reads the same verdict in OpenAPI 3.0, where a reference to a
+/// nullable schema is the usual spelling.
+#[test]
+fn a_nullable_reference_fails_the_gate() {
+    let side = |property: Value| {
+        let schema = json!({"type": "object", "properties": {"p": property}});
+        let components = json!({"N": {"type": "integer", "nullable": true}});
+        let mut document = spec(true, &schema, &components);
+        document["openapi"] = json!("3.0.3");
+        document
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let old = write_spec(&dir, "old.json", &side(json!({"type": "string"})));
+    let new = write_spec(
+        &dir,
+        "new.json",
+        &side(json!({"anyOf": [{"type": "string"}, r("N")]})),
+    );
+    vimanam()
+        .args(["diff", &old, &new, "--fail-on-breaking"])
+        .assert()
+        .code(3);
+}
+
+/// What an `unevaluated*` keyword reads of an `allOf` member is lost with it (review
+/// of #287).
+#[test]
+fn a_member_an_unevaluated_keyword_reads_is_for_review() {
+    let named = |name: &str| json!({"properties": {name: {"type": "string"}}});
+    let components = || json!({"List": {"prefixItems": [{"type": "string"}]}, "Named": named("b")});
+    for (keyword, first, members) in [
+        (
+            "unevaluatedProperties",
+            named("a"),
+            vec![
+                json!({"if": {"required": ["a"]}, "then": named("b")}),
+                json!({"if": {"required": ["a"]}, "else": named("b")}),
+                json!({"if": named("b")}),
+                json!({"dependentSchemas": {"a": named("b")}}),
+                json!({"dependentSchemas": {"a": r("Named")}}),
+                json!({"unevaluatedProperties": {}}),
+                // Not known.
+                json!({"$dynamicRef": "#node"}),
+                json!({"notAKeyword": 1}),
+                r("Gone"),
+            ],
+        ),
+        (
+            "unevaluatedItems",
+            json!({"prefixItems": [{"minLength": 1}]}),
+            vec![
+                json!({"prefixItems": [{}, {"type": "integer"}]}),
+                json!({"items": {"type": "integer"}}),
+                json!({"contains": {"type": "integer"}}),
+                json!({"if": {"minItems": 2}, "then": r("List")}),
+                r("List"),
+                json!({"$dynamicRef": "#node"}),
+            ],
+        ),
+    ] {
+        for member in members {
+            let short = json!({"allOf": [first]});
+            let long = json!({"allOf": [first, member]});
+            let closed = |schema: &Value| {
+                let mut schema = schema.clone();
+                schema[keyword] = json!(false);
+                schema
+            };
+            // Beside the list, and in a schema that refers to the one with the list.
+            let within = |schema: &Value| {
+                let mut all = components();
+                all["Inner"] = schema.clone();
+                all
+            };
+            for (place, prefix, sides) in [
+                (
+                    "beside",
+                    "",
+                    [&short, &long].map(|schema| (closed(schema), components())),
+                ),
+                (
+                    "above",
+                    "component Inner ",
+                    [&short, &long].map(|schema| (closed(&r("Inner")), within(schema))),
+                ),
+            ] {
+                let [(short, few), (long, many)] = sides;
+                for (response, old, new, expected) in [
+                    (false, (&long, &many), (&short, &few), "removed"),
+                    (true, (&short, &few), (&long, &many), "added"),
+                ] {
+                    let old = spec(response, old.0, old.1);
+                    let new = spec(response, new.0, new.1);
+                    // The facts about types say the same, and which others they name.
+                    let facts: Vec<String> = changes(&old, &new, &[])
+                        .iter()
+                        .filter(|change| change["native_kind"] != "surface_changed")
+                        .map(fact)
+                        .collect();
+                    let expected = format!("review {prefix}/allOf/1 {expected}");
+                    assert!(
+                        facts.iter().any(|fact| {
+                            fact.starts_with(&expected) && fact.ends_with("feeds_unevaluated")
+                        }),
+                        "{keyword} {place} {member}: {facts:#?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Without such a keyword, or with a member that it reads nothing of, the member is
+/// a constraint like any other.
+#[test]
+fn a_member_no_unevaluated_keyword_reads_is_a_constraint() {
+    let object = json!({"type": "object"});
+    let none = || (json!({}), json!({}));
+    check(&[
+        Case {
+            name: "items, and no keyword",
+            old: json!({"allOf": [object, {"items": {}}]}),
+            new: json!({"allOf": [object]}),
+            components: none(),
+            request: &["non_breaking /allOf/1 removed"],
+            response: &["breaking /allOf/1 removed"],
+        },
+        Case {
+            name: "items, and the keyword for properties",
+            old: json!({"allOf": [object], "unevaluatedProperties": false}),
+            new: json!({"allOf": [object, {"items": {}}], "unevaluatedProperties": false}),
+            components: none(),
+            request: &["breaking /allOf/1 added"],
+            response: &["non_breaking /allOf/1 added"],
+        },
+        Case {
+            name: "only a constraint",
+            old: json!({"allOf": [object, {"minProperties": 1}], "unevaluatedProperties": false}),
+            new: json!({"allOf": [object], "unevaluatedProperties": false}),
+            components: none(),
+            request: &["non_breaking /allOf/1 removed"],
+            response: &["breaking /allOf/1 removed"],
+        },
+    ]);
+}
+
+/// A member of `allOf` that refers to a schema that accepts everything is as good as
+/// one that says so itself (review of #287).
+#[test]
+fn a_member_that_refers_to_everything_constrains_nothing() {
+    let string = json!({"type": "string"});
+    for everything in [
+        json!(true),
+        json!({}),
+        json!({"description": "d"}),
+        r("End"),
+    ] {
+        let components = json!({"Y": everything, "End": true});
+        let (short, long) = (
+            json!({"allOf": [string]}),
+            json!({"allOf": [string, r("Y")]}),
+        );
+        check(&[
+            Case {
+                name: "added",
+                old: short.clone(),
+                new: long.clone(),
+                components: (components.clone(), components.clone()),
+                request: &["non_breaking /allOf/1 added asserts_nothing"],
+                response: &["non_breaking /allOf/1 added asserts_nothing"],
+            },
+            Case {
+                name: "removed",
+                old: long,
+                new: short,
+                components: (components.clone(), components),
+                request: &["non_breaking /allOf/1 removed asserts_nothing"],
+                response: &["non_breaking /allOf/1 removed asserts_nothing"],
+            },
+        ]);
+    }
+}
+
+/// `nullable: false` beside a reference forbids nothing in OpenAPI 3.0 or 3.1, so
+/// what the target says about `null` is reported (review of #287).
+#[test]
+fn nullable_false_beside_a_reference_hides_nothing() {
+    let using = |nullable: bool| json!({"$ref": "#/components/schemas/X", "nullable": nullable});
+    let case = |name, nullable, old: Value, new: Value, request, response| Case {
+        name,
+        old: using(nullable),
+        new: using(nullable),
+        components: (json!({"X": old}), json!({"X": new})),
+        request,
+        response,
+    };
+    let of = |of: Value| json!({"type": of});
+    let nullable = |of: &str| json!({"type": of, "nullable": true});
+    check(&[
+        case(
+            "3.1, one type for null",
+            false,
+            of(json!(["boolean", "string"])),
+            of(json!(["null", "boolean"])),
+            &[
+                "breaking component X /type changed",
+                "non_breaking component X /nullable added",
+                "breaking type X /type changed",
+                "non_breaking type X /nullable added",
+            ],
+            &[
+                "non_breaking component X /type changed",
+                "breaking component X /nullable added",
+                "non_breaking type X /type changed",
+                "breaking type X /nullable added",
+            ],
+        ),
+        case(
+            "3.0, a narrower type and null",
+            false,
+            of(json!("number")),
+            nullable("integer"),
+            &[
+                "breaking component X /type changed",
+                "non_breaking component X /nullable added",
+                "breaking type X /type changed",
+                "non_breaking type X /nullable added",
+            ],
+            &[
+                "non_breaking component X /type changed",
+                "breaking component X /nullable added",
+                "non_breaking type X /type changed",
+                "breaking type X /nullable added",
+            ],
+        ),
+        case(
+            "the same type and null",
+            false,
+            of(json!("integer")),
+            nullable("integer"),
+            &[
+                "non_breaking component X /nullable added",
+                "non_breaking type X /nullable added",
+            ],
+            &[
+                "breaking component X /nullable added",
+                "breaking type X /nullable added",
+            ],
+        ),
+        case(
+            "nullable: true hides it",
+            true,
+            of(json!("integer")),
+            nullable("integer"),
+            &["review type X /nullable added"],
+            &["review type X /nullable added"],
+        ),
+    ]);
+}
+
+/// The overlap of two members can make two changes one, which is reported once
+/// (review of #287).
+#[test]
+fn a_change_is_reported_once() {
+    let nullable = |schema: Value| json!({"oneOf": [schema], "nullable": true});
+    let inner = [
+        nullable(json!({"oneOf": [{"nullable": true}, {}]})),
+        json!({"enum": ["b"]}),
+    ];
+    let outer = [
+        json!({"oneOf": [inner[0]]}),
+        json!({"oneOf": [inner[1], {}]}),
+    ];
+    // Once where it is used, and through a member that may overlap another one.
+    let uses = [r("U"), json!({"oneOf": [r("U"), {}]})];
+    let mut wrong = Vec::new();
+    for (old, new) in [
+        (&inner[0], &inner[1]),
+        (&inner[1], &inner[0]),
+        (&outer[0], &outer[1]),
+        (&outer[1], &outer[0]),
+    ] {
+        for response in [false, true] {
+            let inline = [old, new].map(|schema| spec(response, schema, &json!({})));
+            let shared = [0, 1].map(|used| {
+                [old, new].map(|schema| spec(response, &uses[used], &json!({"U": schema})))
+            });
+            // Both uses, each by an operation of its own.
+            let mut both = shared[0].clone();
+            for (side, other) in both.iter_mut().zip(&shared[1]) {
+                side["paths"]["/y"] = other["paths"]["/x"].clone();
+            }
+            let [plain, overlapping] = shared;
+            for (name, [old, new]) in [
+                ("inline", inline),
+                ("plain", plain),
+                ("overlapping", overlapping),
+                ("both", both),
+            ] {
+                let found = changes(&old, &new, &[]);
+                assert!(!found.is_empty());
+                let mut ids: Vec<&str> = found
+                    .iter()
+                    .map(|change| change["id"].as_str().unwrap())
+                    .collect();
+                ids.sort_unstable();
+                if ids.windows(2).any(|pair| pair[0] == pair[1]) {
+                    let facts: Vec<String> = found.iter().map(fact).collect();
+                    wrong.push(format!("{name}, response: {response}: {facts:#?}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
