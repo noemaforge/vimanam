@@ -14,7 +14,7 @@
 "retype: [old, new] type keywords as the parser writes them (names joined by \" | \"); output is [request verdict, response verdict].",
 "enum_report: the enum keyword of a root schema, old and new each absent (null) or a list of distinct integers; output is [pointer, kind, request verdict, response verdict] per reported change, in order.",
 "enum_const: [old, new] schema objects holding only enum and const (EnumConst.Spec); output is [pointer, tag, request verdict, response verdict] per reported change, in order.",
-"null_branch: [old, new] schema objects built from NullBranch.Spec (type: \"string\" for hasType, allOf: [{}] for otherRejecting); oneOf with or without a null branch, beside one that may admit null too or one that cannot; output is the records at /nullable, then the record at /oneOf itself or at its null branch, as [pointer, tag, request verdict, response verdict]."
+"null_branch: [old, new] schema objects built from NullBranch.Spec (type: \"string\" for hasType, allOf: [{}] for otherRejecting); oneOf with or without a null branch, beside one that may accept null too or one that cannot; output is the records at /nullable, then the record at /oneOf itself or at its null branch, as [pointer, tag, request verdict, response verdict]."
 ],
 "functions": [
 {"lean": "Severity.namedTypeSeverity", "rust": "contract::named_type_severity", "cases": [

@@ -74,7 +74,7 @@ open Vimanam.Severity
 inductive Branch
   /-- There is none. -/
   | missing
-  /-- Another branch may admit `null` too; whether the other side writes the branch
+  /-- Another branch may accept `null` too; whether the other side writes the branch
   as well. -/
   | open (paired : Bool)
   /-- No other branch admits `null`. -/

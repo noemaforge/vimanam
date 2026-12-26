@@ -408,7 +408,7 @@ nullable wrapper) is no change, and when a side's witness is a one-sided
 structure Respelled where
   valueSets : Option (List J × List J) := none
   nullability : Bool := false
-  /-- Both sides admit `null` for certain, so a `{"type": "null"}` member of one
+  /-- Both sides accept `null` for certain, so a `{"type": "null"}` member of one
   side changes nothing. -/
   nullCertain : Bool := false
   /-- The old side admits `null`, as far as can be told. -/
