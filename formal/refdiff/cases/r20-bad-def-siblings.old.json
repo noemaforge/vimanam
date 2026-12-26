@@ -1,0 +1,110 @@
+{
+ "openapi": "3.0.3",
+ "info": {
+  "title": "t",
+  "version": "1"
+ },
+ "paths": {
+  "/x": {
+   "post": {
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "bare": {
+          "$ref": "#/definitions/S"
+         },
+         "described": {
+          "$ref": "#/definitions/S",
+          "description": "d"
+         },
+         "nullable": {
+          "$ref": "#/definitions/S",
+          "nullable": false
+         },
+         "number": {
+          "$ref": "#/definitions/N",
+          "title": "t"
+         },
+         "list": {
+          "$ref": "#/definitions/L",
+          "description": "d"
+         },
+         "alias": {
+          "$ref": "#/definitions/Alias",
+          "description": "d"
+         },
+         "length": {
+          "$ref": "#/definitions/S",
+          "minLength": 1
+         },
+         "both": {
+          "$ref": "#/definitions/S",
+          "description": "d"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "bare": {
+           "$ref": "#/definitions/S"
+          },
+          "described": {
+           "$ref": "#/definitions/S",
+           "description": "d"
+          },
+          "nullable": {
+           "$ref": "#/definitions/S",
+           "nullable": false
+          },
+          "number": {
+           "$ref": "#/definitions/N",
+           "title": "t"
+          },
+          "list": {
+           "$ref": "#/definitions/L",
+           "description": "d"
+          },
+          "alias": {
+           "$ref": "#/definitions/Alias",
+           "description": "d"
+          },
+          "length": {
+           "$ref": "#/definitions/S",
+           "minLength": 1
+          },
+          "both": {
+           "$ref": "#/definitions/S",
+           "description": "d"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "definitions": {
+  "S": "s",
+  "N": 5,
+  "L": [
+   "a"
+  ],
+  "Alias": {
+   "$ref": "#/definitions/S"
+  }
+ }
+}

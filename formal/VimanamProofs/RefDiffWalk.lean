@@ -608,7 +608,7 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
         plain os ns chain node p o n
       else
         if os.unparsed.contains x then closeAt p
-        expand os ns chain node p (merge (os.target x) so) n
+        expand os ns chain node p (laidUnder (os.target x) so) n
     else plain os ns chain node p o n
   | none, some (y, sn) =>
     if o.isObj then
@@ -617,7 +617,7 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
         plain os ns chain node p o n
       else
         if ns.unparsed.contains y then closeAt p
-        expand os ns chain node p o (merge (ns.target y) sn)
+        expand os ns chain node p o (laidUnder (ns.target y) sn)
     else plain os ns chain node p o n
   | none, none => plain os ns chain node p o n
 

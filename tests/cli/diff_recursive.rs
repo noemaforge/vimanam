@@ -196,6 +196,32 @@ fn a_change_the_table_cannot_classify_inside_an_unparseable_definition_fails_clo
     assert_case("r9-bad-def-nonobj", |_, _| (vec![("", "breaking")], 3));
 }
 
+/// What is beside a reference to an entry that is no schema (`"s"`, `5`, a list)
+/// does not hide that it is none: replaced by `{}` it fails closed, described or
+/// not (second review of #287). What is only described anew is no change.
+#[test]
+fn siblings_do_not_hide_an_entry_that_is_no_schema() {
+    let places = [
+        "alias",
+        "bare",
+        "described",
+        "length",
+        "list",
+        "nullable",
+        "number",
+    ];
+    let mut expected: Vec<(String, String)> = places
+        .iter()
+        .flat_map(|place| vec![(format!("/properties/{place}"), "breaking".to_owned()); 2])
+        .collect();
+    expected.sort();
+    for name in ["r20-bad-def-siblings", "r20-bad-def-siblings-rev"] {
+        let (mut found, code) = case(name);
+        found.sort();
+        assert_eq!((found, code), (expected.clone(), 3), "{name}");
+    }
+}
+
 #[test]
 fn the_v2_report_lists_unparseable_definitions_only_when_there_are_any() {
     let run = |name: &str| -> Value {

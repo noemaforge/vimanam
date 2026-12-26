@@ -340,12 +340,17 @@ impl DocResolver<'_> {
 
     /// The `$ref` object `map` with its target laid under it, exactly as
     /// [`Self::resolve`] expands one hop (siblings win), or `None` when it is
-    /// unresolvable.
+    /// unresolvable. For a reference that meets an inline schema: a target that is
+    /// no schema (#188) stands there without the siblings, or nothing would be
+    /// left that differs (`laidUnder` in RefDiffRefs.lean).
     pub(super) fn merge_target(&self, map: &Map<String, Value>) -> Option<Value> {
         let Some(Value::String(reference)) = map.get("$ref") else {
             return None;
         };
         let target = self.target(reference)?;
+        if !matches!(*target, Value::Object(_) | Value::Bool(_)) {
+            return Some(Value::clone(&target));
+        }
         Some(merge_owned(&target, map.clone()))
     }
 }

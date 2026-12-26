@@ -212,6 +212,9 @@ private def oas3 (comps : List (String × J)) (resp : J) : J :=
 #guard merge (.bool true) [("type", .str "string")] == .obj [("type", .str "string")]
 #guard merge (.bool false) [("description", .str "d")] == .bool false
 #guard merge (.bool false) [] == .bool false
+-- A target that is no schema stands for itself where a schema meets it (#188).
+#guard laidUnder (.str "s") [("description", .str "d")] == .str "s"
+#guard laidUnder (.bool true) [("type", .str "string")] == .obj [("type", .str "string")]
 #guard merge (.obj [("type", .str "string"), ("format", .str "date")])
     [("type", .str "integer")] == .obj [("format", .str "date"), ("type", .str "integer")]
 

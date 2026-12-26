@@ -1,0 +1,16 @@
+[
+{"change": {"after": {"minLength": 1}, "before": "s", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/length", "severity": "breaking", "use": "POST /x body"},
+{"change": {"after": {"minLength": 1}, "before": "s", "op": "changed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/length", "severity": "breaking", "use": "POST /x response:200"},
+{"change": {"after": {}, "before": "s", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/alias", "severity": "breaking", "use": "POST /x body"},
+{"change": {"after": {}, "before": "s", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/bare", "severity": "breaking", "use": "POST /x body"},
+{"change": {"after": {}, "before": "s", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/described", "severity": "breaking", "use": "POST /x body"},
+{"change": {"after": {}, "before": "s", "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/nullable", "severity": "breaking", "use": "POST /x body"},
+{"change": {"after": {}, "before": "s", "op": "changed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/alias", "severity": "breaking", "use": "POST /x response:200"},
+{"change": {"after": {}, "before": "s", "op": "changed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/bare", "severity": "breaking", "use": "POST /x response:200"},
+{"change": {"after": {}, "before": "s", "op": "changed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/described", "severity": "breaking", "use": "POST /x response:200"},
+{"change": {"after": {}, "before": "s", "op": "changed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/nullable", "severity": "breaking", "use": "POST /x response:200"},
+{"change": {"after": {}, "before": 5, "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/number", "severity": "breaking", "use": "POST /x body"},
+{"change": {"after": {}, "before": 5, "op": "changed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/number", "severity": "breaking", "use": "POST /x response:200"},
+{"change": {"after": {}, "before": ["a"], "op": "changed"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/list", "severity": "breaking", "use": "POST /x body"},
+{"change": {"after": {}, "before": ["a"], "op": "changed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/list", "severity": "breaking", "use": "POST /x response:200"}
+]

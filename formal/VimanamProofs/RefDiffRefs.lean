@@ -217,6 +217,14 @@ def merge (t : J) (sibs : List (String × J)) : J :=
   | .obj tk => .obj ((tk.filter fun (k, _) => !(sibs.any (·.1 == k))) ++ sibs)
   | _ => .obj sibs
 
+/-- The target of a reference that meets an inline schema
+(`DocResolver::merge_target`): `merge`, but a target that is no schema (#188)
+stands there without the siblings, or nothing would be left that differs. -/
+def laidUnder (t : J) (sibs : List (String × J)) : J :=
+  match t with
+  | .obj _ | .bool _ => merge t sibs
+  | _ => t
+
 /-! ## A document's components -/
 
 /-- The document's components (`parser::extract_schemas`): every

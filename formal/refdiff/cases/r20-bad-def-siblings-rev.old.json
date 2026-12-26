@@ -1,0 +1,72 @@
+{
+ "openapi": "3.0.3",
+ "info": {
+  "title": "t",
+  "version": "1"
+ },
+ "paths": {
+  "/x": {
+   "post": {
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "bare": {},
+         "described": {},
+         "nullable": {},
+         "number": {},
+         "list": {},
+         "alias": {},
+         "length": {
+          "minLength": 1
+         },
+         "both": {
+          "$ref": "#/definitions/S"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "bare": {},
+          "described": {},
+          "nullable": {},
+          "number": {},
+          "list": {},
+          "alias": {},
+          "length": {
+           "minLength": 1
+          },
+          "both": {
+           "$ref": "#/definitions/S"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "definitions": {
+  "S": "s",
+  "N": 5,
+  "L": [
+   "a"
+  ],
+  "Alias": {
+   "$ref": "#/definitions/S"
+  }
+ }
+}
