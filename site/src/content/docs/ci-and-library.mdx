@@ -57,7 +57,7 @@ On a pull request, the action defaults to the PR base SHA and compares it with t
 
 The action writes JSON and Markdown reports, adds the Markdown to the job summary, and exposes `breaking`, `non_breaking`, and `review` counts. Breaking changes fail the step with exit code 3 after the reports are written. Set `fail-on-breaking: false` for a warning-only check. Optional PR comments use `comment: true` and require `pull-requests: write`. On fork PRs with a read-only token, the action skips the comment and still runs the gate.
 
-For GraphQL and Protocol Buffers the gate is reliable enough to block a merge. For OpenAPI it sometimes fails a harmless change, so give reviewers a way to accept a finding, as shown in the next section. Some real breaks appear only under "Needs review". The [labelled accuracy page](../benchmarks/v2-9-labelled-accuracy/) has the figures.
+For GraphQL and Protocol Buffers the gate made no wrong build decision on 16 real version pairs, so it is a reasonable merge blocker. The sample is small: with no false alarm in 66 and 57 findings, the real share could still be about 6%. For OpenAPI 3 it failed 1 of 4 harmless releases, and about 1 real break in 6 appears only under "Needs review". Swagger 2 has too few releases to say more. For both, give reviewers a way to accept a finding, as shown in the next section. The [labelled accuracy page](../benchmarks/v2-9-labelled-accuracy/) has the figures.
 
 ### Accept known breaking changes in CI
 
@@ -120,7 +120,7 @@ Use this after checkout when `docs/api-map.md` is tracked in Git. For CLI flags 
     breaking: wire
 ```
 
-`breaking: wire` checks only the encoding of messages. It passes a removed service or method, and a renamed package, although gRPC clients that call them fail. Leave the input out to fail on those too.
+`breaking: wire` fails on changes to the encoding of messages, and on a method whose request type, response type or streaming changed. It passes a removed or renamed service, method or package, although gRPC clients that call them fail. Leave the input out to fail on those too.
 
 For GraphQL SDL, set `spec` to a `.graphql` or `.graphqls` file. For GraphQL introspection JSON, also set `format: graphql`, because automatic detection treats `.json` as OpenAPI. Breaking checks run on supported Linux and macOS runners. Windows x86-64 supports docs mode.
 

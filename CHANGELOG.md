@@ -28,9 +28,10 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
   has an SBOM and SLSA provenance. The docs have GitLab, Jenkins and Buildkite
   examples and explain verification and mirroring. (#206)
 - A benchmark page on the precision and recall of breaking verdicts, measured on
-  31 real version pairs with labelled changes, with a recommendation on
-  `--fail-on-breaking` for each format. A CI gate keeps the verdicts from getting
-  worse. AI agents made the labels. (#171)
+  33 real version pairs with labelled changes, with a recommendation on
+  `--fail-on-breaking` for each format. A CI gate fails on any verdict that
+  differs from the committed ones. AI agents made the labels, and tool verdicts
+  for 17 of the pairs were already public then. (#171)
 
 ### Security
 

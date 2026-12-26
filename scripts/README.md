@@ -432,9 +432,11 @@ five runs of `/usr/bin/time -l`, not from a script in this directory.
 
 ## `benchmark-labelled-accuracy.py`
 
-Measures precision and recall of breaking verdicts on 31 real version pairs whose
+Measures precision and recall of breaking verdicts on 33 real version pairs whose
 changes have labels. The [published page](https://docs.vimanam.dev/benchmarks/v2-9-labelled-accuracy/)
-explains the results. AI agents made the labels, and no person checked them.
+explains the results. AI agents made the labels, and no person checked them. The labels
+were committed before this script first ran, but tool verdicts for 17 of the pairs were
+already public, and the labeller had read them.
 
 | File in `labelled-accuracy/` | Content |
 |---|---|
@@ -442,6 +444,7 @@ explains the results. AI agents made the labels, and no person checked them.
 | `corpus.json` | Each pair's repository, commits, paths, SHA-256 and licence, and what was left out |
 | `labels/<pair>.json` | One entry per change, and the `vc2_` IDs that are about it |
 | `labels/rules.json` | The wording of the rules behind the rule-based labels |
+| `expected.json` | The verdicts that CI holds the code to. Written by `update-expected` |
 | `compare.py` | Comparison of two raw documents that uses no tool; it decides what gets a label |
 | `match.py` | Matches tool findings to labelled changes, and computes the metrics |
 
@@ -460,19 +463,39 @@ python3 scripts/benchmark-labelled-accuracy.py run --cache /tmp/labelled \
 python3 scripts/benchmark-labelled-accuracy.py gate --cache /tmp/labelled --binary target/release/vimanam
 ```
 
-The gate fails in three cases:
+The gate compares Vimanam's verdict on every change, and each pair's build
+decision, with `expected.json`. It fails on any difference, and prints one line for
+each: the pair, the place, whether it is worse, better or a judgement call, the label,
+and both verdicts. It never reads the published results of a release.
 
-- **A real break is no longer reported as breaking, or precision fell.** This is a
-  regression, unless the label is wrong. Correct a label only with evidence from the
-  documents, and log it in `RUBRIC.md`.
-- **A change ID has no label, or a labelled ID is gone.** Vimanam now describes a
-  change differently. Run `bind`, which ties new IDs to the labels by name and
-  prints the ones it can't place, without their severity. Add those to `ids` by
-  hand, each with a label and a reason.
-- **A raw change has no label.** `corpus.json` or `compare.py` changed.
+- **A verdict or build decision differs.** If you didn't mean it, fix the code. If you
+  did, run `update-expected` and commit `expected.json`.
+- **A labelled real break is no longer reported as breaking.** `update-expected`
+  refuses this. If it is right, say why in the pull request and add
+  `--accept-lost-breaks`.
+- **A label differs.** Correct a label only with evidence from the documents, never to
+  make the gate pass. Log it in `RUBRIC.md`, then run `update-expected`, and `run` for
+  the published results. The script tests fail until both agree with the labels.
+- **`PROBLEM`: a change ID has no label, or a labelled ID is gone.** Vimanam now
+  describes a change differently. Run `bind`, which ties new IDs to the labels by name
+  and prints the ones it can't place, without their severity. Add those to `ids` in the
+  labels file by hand, as shown below.
+- **`PROBLEM`: a raw change has no label.** `corpus.json` or `compare.py` changed. Add an
+  entry, and decide its label before you look at a verdict.
 
-After an intended improvement, run `run` again and commit the new results, so that
-the gate holds the better figures.
+```bash
+# Accept a deliberate change. It prints what it accepts.
+python3 scripts/benchmark-labelled-accuracy.py update-expected --cache /tmp/labelled --binary target/release/vimanam
+```
+
+```json
+"vc2_<id>": {"covers": ["GET /a <200/type"]},
+"vc2_<id>": {"covers": [], "label": "non-breaking", "reason": "Says again that the path moved."}
+```
+
+Use the first form when the record is about a labelled change. Use the second when it is
+about none. Such a record needs a label and a reason. It counts in the figures per
+record, not in those per change, and `run` prints how many there are.
 
 ## `compare-baseline.sh`
 
