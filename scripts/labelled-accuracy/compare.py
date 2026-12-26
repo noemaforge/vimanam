@@ -16,6 +16,11 @@ for a request body, ` <status` for a response, or `Component@request` and
 `Component@response` for a shared schema, then a JSON pointer.
 GraphQL coordinates are schema coordinates plus `#aspect`. Protobuf coordinates
 are full names, with `#number` for fields.
+
+It lists differences in the contract, not every difference in the text.
+Descriptions, titles, examples, `xml` and `x-*` extensions are left out. The names
+of shared OpenAPI components that came or went aren't listed either: each place
+that uses one is.
 """
 
 from __future__ import annotations
@@ -107,31 +112,45 @@ class Spec:
                 continue
             if self.v2 and p.get("in") == "body":
                 body = {"required": bool(p.get("required")),
-                        "content": self.content(p, op.get("consumes", self.doc.get("consumes")))}
+                        "content": self.content(p, op.get("consumes", self.doc.get("consumes"))), "encoding": {}}
                 continue
+            content = {}
             if self.v2:
                 schema = {k: v for k, v in p.items() if k not in ("name", "in", "required", "collectionFormat", "allowEmptyValue")}
             else:
-                schema = p.get("schema")
+                schema, content = p.get("schema"), self.content(p, None)
                 if schema is None:
-                    schema = next((c.get("schema", {}) for c in (p.get("content") or {}).values()), {})
+                    schema = next(iter(content.values()), {})
             attrs = {k: p[k] for k in ("style", "explode", "collectionFormat", "allowReserved", "allowEmptyValue", "deprecated") if k in p}
+            if content:
+                attrs["content"] = next(iter(content))
             params[(p.get("in"), p.get("name"))] = {"required": bool(p.get("required")), "schema": schema, "attrs": attrs}
         if not self.v2 and op.get("requestBody"):
             rb = self.resolve(op["requestBody"])
-            body = {"required": bool(rb.get("required")), "content": self.content(rb, None)}
+            body = {"required": bool(rb.get("required")), "content": self.content(rb, None),
+                    "encoding": {m: strip((c or {}).get("encoding") or {}, True) for m, c in (rb.get("content") or {}).items()}}
         responses = {}
         for code, raw in (op.get("responses") or {}).items():
             r = self.resolve(raw)
             headers = {}
             for hname, h in (r.get("headers") or {}).items():
                 h = self.resolve(h)
-                headers[hname.lower()] = h.get("schema", {k: v for k, v in h.items() if k != "required"})
-            responses[str(code)] = {"content": self.content(r, op.get("produces", self.doc.get("produces"))), "headers": headers}
+                headers[hname.lower()] = {"required": bool(h.get("required")),
+                                          "schema": h.get("schema", {k: v for k, v in h.items() if k != "required"})}
+            links = {k: strip(self.resolve(v)) for k, v in (r.get("links") or {}).items()}
+            responses[str(code)] = {"content": self.content(r, op.get("produces", self.doc.get("produces"))), "headers": headers, "links": links}
+        callbacks = {}
+        for cname, callback in (op.get("callbacks") or {}).items():
+            for expression, target in self.resolve(callback).items():
+                target = {} if str(expression).startswith("x-") else self.resolve(target)
+                for method in METHODS:
+                    if isinstance(target.get(method), dict):
+                        callbacks[(cname, method.upper(), expression)] = self.operation(target, target[method])
         return {
             "params": params, "body": body, "responses": responses, "security": self.security(op),
             "deprecated": bool(op.get("deprecated")), "operationId": op.get("operationId"),
             "tags": sorted(op.get("tags") or []), "servers": canon(op.get("servers", item.get("servers"))),
+            "callbacks": callbacks,
         }
 
 
@@ -206,6 +225,10 @@ class OpenApi:
             if ref in chain or len(chain) > 6:
                 return
             chain = chain | {ref}
+            # The component may live on inside the other side, as when `$ref: A` becomes `anyOf: [$ref: A, null]`.
+            kept = (self.o if ro else self.n).name(ref)
+            if kept in (refs(n, self.n, set()) if ro else refs(o, self.o, set())):
+                pairs.add((kept, kept))
             if ro:
                 self.emit(f"{base}{ptr}/$ref", "inlined", ro)
                 o = {**strip(self.o.resolve(o)), **{k: v for k, v in o.items() if k != "$ref"}}
@@ -222,12 +245,15 @@ class OpenApi:
                 shape = ("type", "nullable", "format", "enum", "const", "items", "properties", "required", "anyOf", "oneOf", "allOf",
                          "additionalProperties", "pattern", "minLength", "maxLength", "minimum", "maximum", "$ref")
                 self.emit(f"{base}{ptr}/{kw}", "restructured", {k: o[k] for k in shape if k in o}, {k: n[k] for k in shape if k in n})
-                for name in refs(o, self.o, set()) & refs(n, self.n, set()):
-                    pairs.add((name, name))
+                self.shared(o, n, pairs)
                 o = {k: v for k, v in o.items() if k not in shape}
                 n = {k: v for k, v in n.items() if k not in shape}
                 break
         self.keywords(o, n, base, ptr, pairs, chain)
+
+    def shared(self, o, n, pairs: set):
+        """Components named on both sides of an edit that is reported as a whole."""
+        pairs.update((name, name) for name in refs(o, self.o, set()) & refs(n, self.n, set()))
 
     def same_shape(self, ro: str, rn: str) -> bool:
         return canon(strip(self.o.resolve({"$ref": ro}))) == canon(strip(self.n.resolve({"$ref": rn})))
@@ -238,6 +264,7 @@ class OpenApi:
         if to and tn and not set(to) & set(tn) and {"object", "array"} & (set(to) | set(tn)):
             # One value was replaced by another kind of value. What is inside each is not a separate change.
             self.emit(f"{base}{ptr}/type", "replaced", o, n)
+            self.shared(o, n, pairs)
             return
         if to != tn:
             self.emit(f"{base}{ptr}/type", "changed", o.get("type"), n.get("type"))
@@ -306,6 +333,7 @@ class OpenApi:
             for (_, x), (j, y) in zip(left, right):
                 self.walk(x, y, base, f"{at}/{j}", pairs, chain)
             return
+        self.shared([x for _, x in left], [y for _, y in right], pairs)
         for i, x in left:
             self.emit(f"{base}{at}/{i}", "removed", x)
         for j, y in right:
@@ -385,6 +413,13 @@ class OpenApi:
         if renamed:
             po = {k: v for k, v in po.items() if k[0] != "path"}
             pn = {k: v for k, v in pn.items() if k[0] != "path"}
+        ca, cb = a["callbacks"], b["callbacks"]
+        for key in list(ca) + [k for k in cb if k not in ca]:
+            c = f"{at} ~{key[0]} {key[1]} {key[2]}"
+            if key not in cb or key not in ca:
+                self.emit(c, "removed" if key in ca else "added")
+            else:  # The server makes this call, so the consumer reads the request and writes the response.
+                self.operation(c, ca[key], cb[key], False, {"request": use["response"], "response": use["request"]})
         for key in list(po) + [k for k in pn if k not in po]:
             c = f"{at} ?{key[0]}:{key[1]}"
             if key not in pn:
@@ -408,6 +443,9 @@ class OpenApi:
             if x["required"] != y["required"]:
                 self.emit(f"{c}/required", "changed", x["required"], y["required"])
             self.bodies(x["content"], y["content"], c, use["request"])
+            for media in x["encoding"]:
+                if media in y["encoding"]:
+                    self.named(f"{c}[{media}]#encoding", x["encoding"][media], y["encoding"][media])
         ro, rn = a["responses"], b["responses"]
         for code in list(ro) + [k for k in rn if k not in ro]:
             c = f"{at} <{code}"
@@ -417,12 +455,21 @@ class OpenApi:
                 self.emit(c, "added", codes=[sorted(ro), sorted(rn)])
             else:
                 self.bodies(ro[code]["content"], rn[code]["content"], c, use["response"])
+                self.named(f"{c}#link", ro[code]["links"], rn[code]["links"])
                 ho, hn = ro[code]["headers"], rn[code]["headers"]
                 for h in sorted(set(ho) | set(hn)):
                     if h not in hn or h not in ho:
                         self.emit(f"{c}{{{h}}}", "removed" if h in ho else "added", ho.get(h), hn.get(h))
                     else:
-                        self.walk(strip(ho[h]), strip(hn[h]), f"{c}{{{h}}}", "", use["response"])
+                        if ho[h]["required"] != hn[h]["required"]:
+                            self.emit(f"{c}{{{h}}}/required", "changed", ho[h]["required"], hn[h]["required"])
+                        self.walk(strip(ho[h]["schema"]), strip(hn[h]["schema"]), f"{c}{{{h}}}", "", use["response"])
+
+    def named(self, at: str, a: dict, b: dict):
+        """Entries of a map that aren't schemas, such as links and multipart encodings."""
+        for name in sorted(set(a) | set(b)):
+            if canon(a.get(name)) != canon(b.get(name)):
+                self.emit(f"{at}:{name}", "changed" if name in a and name in b else "removed" if name in a else "added", a.get(name), b.get(name))
 
     def uses(self, old, new):
         """Attach how many operations reach each changed component, for the labeller."""
@@ -564,13 +611,15 @@ class Sdl:
                 m["directives"][name] = {"args": args, "locations": sorted(where), "repeatable": repeatable}
                 continue
             name = self.next()
-            t = m["types"].setdefault(name, {"kind": word, "fields": {}, "values": {}, "interfaces": [], "members": [], "oneOf": False})
+            t = m["types"].setdefault(name, {"kind": word, "fields": {}, "values": {}, "interfaces": [], "members": [], "oneOf": False, "specifiedBy": None})
             if self.eat("implements"):
                 self.eat("&")
                 t["interfaces"].append(self.next())
                 while self.eat("&"):
                     t["interfaces"].append(self.next())
-            t["oneOf"] |= "oneOf" in self.applied()
+            applied = self.applied()
+            t["oneOf"] |= "oneOf" in applied
+            t["specifiedBy"] = applied.get("specifiedBy", {}).get("url", t["specifiedBy"])
             if word == "union" and self.eat("="):
                 self.eat("|")
                 t["members"].append(self.next())
@@ -616,6 +665,7 @@ def introspection(doc: dict) -> dict:
         kind = kinds[t["kind"]]
         m["types"][t["name"]] = {
             "kind": kind, "fields": fields, "oneOf": bool(t.get("isOneOf")),
+            "specifiedBy": json.dumps(t["specifiedByURL"]) if t.get("specifiedByURL") else None,
             "values": {v["name"]: {"deprecated": bool(v.get("isDeprecated"))} for v in t.get("enumValues") or []},
             "interfaces": [i["name"] for i in t.get("interfaces") or []],
             "members": [p["name"] for p in t.get("possibleTypes") or []] if kind == "union" else [],
@@ -683,8 +733,9 @@ def graphql(old: str, new: str) -> list[dict]:
         if x["kind"] != y["kind"]:
             emit(f"{name}#kind", "changed", x["kind"], y["kind"])
             continue
-        if x["oneOf"] != y["oneOf"]:
-            emit(f"{name}#oneOf", "changed", x["oneOf"], y["oneOf"])
+        for key in ("oneOf", "specifiedBy"):
+            if x[key] != y[key]:
+                emit(f"{name}#{key}", "changed", x[key], y[key])
         for key, mark in (("interfaces", "&"), ("members", "|")):
             for item in sorted(set(x[key]) ^ set(y[key])):
                 emit(f"{name}{mark}{item}", "removed" if item in x[key] else "added", used=used)
@@ -791,7 +842,7 @@ class Proto:
         full = f"{scope}.{name or self.next()}".lstrip(".")
         if name is None:
             self.next()
-        m = self.m["messages"][full] = {"fields": {}, "options": {}, "reserved": set()}
+        m = self.m["messages"][full] = {"fields": {}, "options": {}, "reserved": set(), "extensions": set()}
         self.body(full, m, None)
 
     def body(self, full: str, m: dict, oneof: str | None):
@@ -807,7 +858,10 @@ class Proto:
                 text = " ".join(self.until(";"))
                 m["reserved"].update(x.strip() for x in text.split(","))
             elif word == "extensions" and self.peek()[:1].isdigit():
-                self.until(";")
+                m["extensions"].add(" ".join(self.until(";", "[")))
+                if self.t[self.i - 1] == "[":
+                    self.until("]")
+                    self.until(";")
             elif word == "oneof" and self.t[self.i + 1] == "{":
                 name = self.next()
                 self.next()
@@ -840,7 +894,7 @@ class Proto:
     def extend(self, scope: str):
         target = self.next()
         self.next()
-        m = self.m["messages"].setdefault(f"{scope}.[{target}]".lstrip("."), {"fields": {}, "options": {}, "reserved": set()})
+        m = self.m["messages"].setdefault(f"{scope}.[{target}]".lstrip("."), {"fields": {}, "options": {}, "reserved": set(), "extensions": set()})
         self.body(scope, m, None)
 
     def enum(self, scope: str):
@@ -896,15 +950,18 @@ def protobuf(old: dict[str, str], new: dict[str, str]) -> list[dict]:
                 emit(f"{at}#option:{key}", "changed" if key in x and key in y else "removed" if key in x else "added", x.get(key), y.get(key))
 
     def reserved(at, x, y):
-        if x["reserved"] != y["reserved"]:
-            emit(f"{at}#reserved", "changed", sorted(x["reserved"] - y["reserved"]), sorted(y["reserved"] - x["reserved"]))
+        for key in ("reserved", "extensions"):
+            if (was := x.get(key, set())) != (now := y.get(key, set())):
+                emit(f"{at}#{key}", "changed", sorted(was - now), sorted(now - was))
 
     a = {p: Proto(t, p).parse() for p, t in old.items()}
     b = {p: Proto(t, p).parse() for p, t in new.items()}
+    renames: tuple[dict, dict] = ({}, {})
     for path in set(a) & set(b):
         # A renamed package is one change. The definitions inside are then compared under their new names.
         was, now = a[path]["package"], b[path]["package"]
         if was != now:
+            renames[0][was] = now
             for kind in ("messages", "enums", "services"):
                 a[path][kind] = {now + n[len(was):] if n.startswith(was + ".") else n: v for n, v in a[path][kind].items()}
     for path in sorted(set(a) | set(b)):
@@ -915,13 +972,40 @@ def protobuf(old: dict[str, str], new: dict[str, str]) -> list[dict]:
         for key in ("package", "syntax"):
             if x[key] != y[key]:
                 emit(f"file:{path}#{key}", "changed", x[key], y[key])
+        for name in sorted(x["imports"] ^ y["imports"]):
+            if name.startswith("public "):  # What it brings in can be used through this file.
+                emit(f"file:{path}#import {name}", "removed" if name in x["imports"] else "added")
         options(f"file:{path}", x["options"], y["options"])
 
     def merged(side, key):
         return {name: {**v, "file": m["file"]} for m in side.values() for name, v in m[key].items()}
 
+    def resolver(kinds, side):
+        """What a type name in some scope refers to: the innermost definition that matches, as `protoc` has it."""
+        known = {n for k in ("messages", "enums") for n in kinds[k][side]}
+
+        def one(scope: str, name: str) -> str:
+            head, _, rest = name.rpartition(" ")
+            if m := re.fullmatch(r"map<(.*),(.*)>", rest):
+                return f"map<{one(scope, m[1])},{one(scope, m[2])}>"
+            for was, now in renames[side].items():
+                if rest.lstrip(".").startswith(was + "."):
+                    rest = "." + now + rest.lstrip(".")[len(was):]
+            if rest.startswith("."):
+                rest = rest[1:]
+            else:
+                parts = scope.split(".")
+                rest = next((full for n in range(len(parts), -1, -1) if (full := ".".join([*parts[:n], rest])) in known), rest)
+            return f"{head} {rest}".strip()
+        return one
+
     outer = lambda name, known: any(name.startswith(k + ".") for k in known)
     kinds = {k: (merged(a, k), merged(b, k)) for k in ("messages", "enums", "services")}
+    was_type, now_type = resolver(kinds, 0), resolver(kinds, 1)
+
+    def differs(scope: str, x: str, y: str) -> bool:
+        return was_type(scope, x) != now_type(scope, y)
+
     gone = {n for x, y in kinds.values() for n in x if n not in y}
     fresh = {n for x, y in kinds.values() for n in y if n not in x}
     for kind, (x, y) in kinds.items():
@@ -942,7 +1026,7 @@ def protobuf(old: dict[str, str], new: dict[str, str]) -> list[dict]:
                         emit(c, "removed" if u else "added", u and [u["request"], u["response"]], v and [v["request"], v["response"]])
                         continue
                     for key in ("request", "response"):
-                        if u[key] != v[key]:
+                        if differs(name, u[key], v[key]):
                             emit(f"{c}#{key}", "changed", u[key], v[key])
                     options(c, u["options"], v["options"])
                 continue
@@ -971,11 +1055,12 @@ def protobuf(old: dict[str, str], new: dict[str, str]) -> list[dict]:
                     emit(c, ("removed" if s else "added") if twin is None else "renumbered", s, t,
                          **({"name": f["name"]} if twin is None else {"name": f["name"], "other_number": twin}))
                     continue
-                if s["name"] != t["name"] and s["type"] != t["type"]:
+                retyped = differs(name, s["type"], t["type"])
+                if s["name"] != t["name"] and retyped:
                     emit(c, "replaced", s, t)
                     continue
                 for key in ("name", "type", "label", "oneof"):
-                    if s[key] != t[key]:
+                    if retyped if key == "type" else s[key] != t[key]:
                         emit(f"{c}/{key}", "changed", s[key], t[key], name=t["name"])
                 options(c, s["options"], t["options"])
     return rows

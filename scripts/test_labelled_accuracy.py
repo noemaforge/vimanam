@@ -65,6 +65,76 @@ class Compare(unittest.TestCase):
         self.assertEqual({r["coordinate"]: r["op"] for r in compare.protobuf(old, new)},
                          {"p.M#1/name": "changed", "p.M#2": "removed", "p.M#3": "added"})
 
+    def test_a_component_that_moves_into_or_out_of_a_union_is_still_compared(self):
+        ref, item = {"$ref": "#/components/schemas/B"}, {"type": "object", "properties": {"x": {"type": "string"}, "y": {"type": "string"}}}
+        less = {"type": "object", "properties": {"x": {"type": "string"}}}
+
+        def found(before, after):
+            old, new = self.spec({"type": "object", "properties": {"p": before}}), self.spec({"type": "object", "properties": {"p": after}})
+            old["components"]["schemas"]["B"], new["components"]["schemas"]["B"] = item, less
+            return {r["coordinate"] for r in compare.openapi(old, new)}
+
+        for wrapped in ({"anyOf": [ref, {"type": "null"}]}, {"oneOf": [{"type": "string"}, ref]}):
+            for pair in ((ref, wrapped), (wrapped, ref)):
+                coordinates = found(*pair)
+                self.assertIn("B@response/properties/y", coordinates)
+                self.assertFalse([c for c in coordinates if c.startswith("B@") and not c.startswith("B@response/")])
+        self.assertIn("B@response/properties/y", found({"type": "array", "items": ref}, {"type": "object", "properties": {"q": ref}}))
+        # Without a reference on the other side, the component is no longer the same place.
+        self.assertNotIn("B@response/properties/y", found(ref, {"type": "string"}))
+
+    def test_direction_of_a_component_in_a_request_union(self):
+        def spec(schema, body):
+            out = self.spec({"type": "string"})
+            out["paths"]["/a"]["get"]["requestBody"] = {"content": {"application/json": {"schema": body}}}
+            out["components"]["schemas"]["B"] = schema
+            return out
+        ref = {"$ref": "#/components/schemas/B"}
+        rows = compare.openapi(spec({"type": "object"}, {"anyOf": [ref, {"type": "null"}]}), spec({"type": "object", "properties": {"n": {"type": "string"}}}, ref))
+        self.assertIn("B@request/properties/n", {r["coordinate"] for r in rows})
+
+    def operations(self, before, after):
+        return {r["coordinate"]: r["op"] for r in compare.openapi(self.spec({"type": "string"}, **before), self.spec({"type": "string"}, **after))}
+
+    def test_callbacks_turn_the_direction_around(self):
+        def op(**schema):
+            return {"callbacks": {"done": {"{$request.body#/url}": {"post": {
+                "requestBody": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/C"}}}}, "responses": {"200": {"description": ""}}}}}}}
+        old, new = self.spec({"type": "string"}, **op()), self.spec({"type": "string"}, **op())
+        old["components"]["schemas"]["C"] = {"type": "object", "properties": {"x": {"type": "string"}}}
+        new["components"]["schemas"]["C"] = {"type": "object"}
+        self.assertEqual({r["coordinate"] for r in compare.openapi(old, new)}, {"C@response/properties/x"})
+        self.assertEqual(self.operations(op(), {}), {"GET /a ~done POST {$request.body#/url}": "removed"})
+
+    def test_headers_links_encodings_and_parameter_content(self):
+        def response(**more):
+            return {"responses": {"200": {"description": "", **more}}}
+        head = lambda required: response(headers={"X-A": {"required": required, "schema": {"type": "string"}}})
+        self.assertEqual(self.operations(head(True), head(False)), {"GET /a <200{x-a}/required": "changed"})
+        self.assertEqual(self.operations(response(links={"next": {"operationId": "b"}}), response()), {"GET /a <200#link:next": "removed"})
+        body = lambda kind: {"requestBody": {"content": {"multipart/form-data": {"schema": {"type": "object"}, "encoding": {"f": {"contentType": kind}}}}}}
+        self.assertEqual(self.operations(body("image/png"), body("image/gif")), {"GET /a >body[multipart/form-data]#encoding:f": "changed"})
+        query = lambda media, kind: {"parameters": [{"in": "query", "name": "q", "content": {media: {"schema": {"type": kind}}}}]}
+        self.assertEqual(self.operations(query("application/json", "string"), query("text/plain", "string")), {"GET /a ?query:q#content": "changed"})
+        self.assertEqual(self.operations(query("text/plain", "string"), query("text/plain", "integer")), {"GET /a ?query:q/type": "changed"})
+
+    def test_graphql_specified_by(self):
+        rows = compare.graphql('scalar D @specifiedBy(url: "https://a")', 'scalar D @specifiedBy(url: "https://b")')
+        self.assertEqual([r["coordinate"] for r in rows], ["D#specifiedBy"])
+
+    def proto(self, old, new, head='syntax = "proto3"; package p; '):
+        return {r["coordinate"]: r["op"] for r in compare.protobuf({"a.proto": head + old}, {"a.proto": head + new})}
+
+    def test_protobuf_extension_ranges_and_public_imports(self):
+        self.assertEqual(self.proto("message M { extensions 100 to 200; }", "message M { extensions 100 to 150 [verification = UNVERIFIED]; string a = 1; }"),
+                         {"p.M#extensions": "changed", "p.M#1": "added"})
+        self.assertEqual(self.proto('import public "b.proto";', 'import "b.proto";'), {'file:a.proto#import public "b.proto"': "removed"})
+
+    def test_protobuf_types_are_compared_by_what_they_name(self):
+        both = "message B {} message M { %s B %s b = 1; } "
+        self.assertEqual(self.proto(both % ("", ""), "message B {} message M { .p.B b = 1; } "), {})
+        self.assertEqual(self.proto(both % ("", ""), both % ("message B {}", "")), {"p.M.B": "added", "p.M#1/type": "changed"})
+
 
 class Attach(unittest.TestCase):
     def test_exact_then_around_then_inside(self):
