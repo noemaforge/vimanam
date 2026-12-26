@@ -32,8 +32,8 @@
 
 [[model]]
 lean = "formal/VimanamProofs/Severity.lean"
-read_against = "db3734fdd229"
-read_digest = "v1:sha256:4ce1f234d0517e257d2f581b77a75e4c81e71b3a8ecd84feda42c0eb42e1ccde"
+read_against = "ad014a203cb3"
+read_digest = "v1:sha256:4724bd7e284f1cac24bdf2d453edd7d69a4dc51758b00e6c276a9a2c06bdfc96"
 rust = [
   "src/cli/removal_policy.rs#CalendarDate",
   "src/cli/removal_policy.rs#Notice",
@@ -225,8 +225,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffRefs.lean"
-read_against = "0f2e4f224d33"
-read_digest = "v1:sha256:ff511de278f76c307f9f2b33a27da95f626332fdbcd20588b70357fbde04a94d"
+read_against = "ad014a203cb3"
+read_digest = "v1:sha256:8c56d5d0ffd2e6ab4c3df66ab002d499c1a84dfa0176bf348ea91db5d58524bd"
 rust = [
   "src/resolve/refname.rs#reference_name",
   "src/resolve/refname.rs#reference_name_cow",
@@ -260,8 +260,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffInline.lean"
-read_against = "0f2e4f224d33"
-read_digest = "v1:sha256:61711c57d3113787473287fc862710665c8bc24635ec343f638c10777ac35893"
+read_against = "ad014a203cb3"
+read_digest = "v1:sha256:82f7918b842e4e3a86caa989d6d360dd189c9b3ff62a202c8582dfd971af80cc"
 rust = [
   "src/resolve/certify.rs",
   "src/resolve/inspect.rs#contains_ref",
@@ -289,8 +289,8 @@ rust = [
 # (#281, #283).
 [[model]]
 lean = "formal/VimanamProofs/RefDiffAlign.lean"
-read_against = "0f2e4f224d33"
-read_digest = "v1:sha256:aecec8eebd280d00f8acfd2ebe3871b47c87110d4845444ba26ca6ed11adfeb1"
+read_against = "ad014a203cb3"
+read_digest = "v1:sha256:2e37bbdacba0b7a7a122353869a0269551e6098fb0e32ab807168b5cca7f5233"
 rust = [
   "src/diff/align.rs",
   "src/diff/align/says.rs",
@@ -302,8 +302,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffWalk.lean"
-read_against = "0f2e4f224d33"
-read_digest = "v1:sha256:90573ee357eaddae2ef406a39ab386e25da53d8003a8ddc06d6b152673d6b5b2"
+read_against = "ad014a203cb3"
+read_digest = "v1:sha256:323392863507c97fa774d6ccf95844534b5aa6cd1cd81323a70b39d28161ac7e"
 rust = [
   "src/diff/operations.rs#value_changes",
   "src/diff/render.rs#required_member_pointer",
