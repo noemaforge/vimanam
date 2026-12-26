@@ -4,10 +4,12 @@ use log::{debug, warn};
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use std::sync::Arc;
 
 use crate::models::{
     ApiDocumentation, Endpoint, Example, OpenApiSpec, OperationSurface, Parameter, PathItem,
-    RequestBody, Response, Schema, Service, SourceSyntax, SourceText, UnparsedSchema,
+    RequestBody, Response, Schema, SecurityRequirement, Service, SourceSyntax, SourceText,
+    UnparsedSchema,
 };
 use crate::security_schemes::{add_schemes_elsewhere, extract_security_schemes};
 use crate::utils::{
@@ -127,7 +129,9 @@ pub(crate) fn parse_openapi_bytes_observed(
     let endpoints = extract_endpoints(&mut spec, spec_json, &services);
     debug!("Extracted {} endpoints", endpoints.len());
     let requirements = endpoints.iter().map(|endpoint| &endpoint.security);
-    let requirements = requirements.chain([&spec.security]).flatten().flatten();
+    let security: Option<Arc<[SecurityRequirement]>> = spec.security.take().map(Into::into);
+    let requirements = requirements.chain([&security]).flatten();
+    let requirements = requirements.flat_map(|alternatives| alternatives.iter());
     add_schemes_elsewhere(&mut security_definitions, &spec, requirements);
     let (schemas, unparsed_schemas) = extract_schemas(&mut spec);
     debug!("Extracted {} reusable schemas", schemas.len());
@@ -155,7 +159,7 @@ pub(crate) fn parse_openapi_bytes_observed(
         servers,
         security_schemes,
         security_definitions,
-        security: spec.security,
+        security,
         schemas,
         unparsed_schemas,
         pointer_targets,
@@ -453,6 +457,7 @@ fn extract_endpoints(
     services: &[Service],
 ) -> Vec<Endpoint> {
     let mut endpoints = Vec::new();
+    let mut requirements = HashSet::new();
 
     // A map of service names to ensure all endpoints are associated with valid services
     let service_map: HashSet<String> = services.iter().map(|s| s.name.clone()).collect();
@@ -465,6 +470,7 @@ fn extract_endpoints(
             spec_json,
             services,
             &service_map,
+            &mut requirements,
             &mut endpoints,
         );
     }
@@ -478,6 +484,7 @@ fn extract_endpoints(
             spec_json,
             services,
             &service_map,
+            &mut requirements,
             &mut endpoints,
         );
     }
@@ -486,7 +493,8 @@ fn extract_endpoints(
 }
 
 /// Flattens the operations of one Path Item Object (a path's or a webhook's)
-/// into `endpoints`.
+/// into `endpoints`. Operations with the same `security` share one list of
+/// `requirements`: thousands of paths can be a `$ref` to one path item.
 #[allow(clippy::too_many_arguments)]
 fn extract_item_endpoints(
     path: &str,
@@ -495,6 +503,7 @@ fn extract_item_endpoints(
     spec_json: Option<&serde_json::Value>,
     services: &[Service],
     service_map: &HashSet<String>,
+    requirements: &mut HashSet<Arc<[SecurityRequirement]>>,
     endpoints: &mut Vec<Endpoint>,
 ) {
     // A path item may itself be a `$ref`; resolve it (warn + skip when it
@@ -616,6 +625,15 @@ fn extract_item_endpoints(
             sorted_ext.sort_by(|(left, _), (right, _)| left.cmp(right));
             let extensions: IndexMap<String, serde_json::Value> = sorted_ext.into_iter().collect();
 
+            let security = operation.security.map(|own| {
+                let known = requirements.get(own.as_slice()).cloned();
+                known.unwrap_or_else(|| {
+                    let own: Arc<[SecurityRequirement]> = own.into();
+                    requirements.insert(own.clone());
+                    own
+                })
+            });
+
             endpoints.push(Endpoint {
                 path: path.to_owned(),
                 method: method.to_uppercase(),
@@ -628,7 +646,7 @@ fn extract_item_endpoints(
                 parameters,
                 responses: resolved_responses,
                 deprecated: operation.deprecated.unwrap_or(false),
-                security: operation.security,
+                security,
                 untagged,
                 extensions,
             });

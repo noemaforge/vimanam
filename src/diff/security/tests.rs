@@ -261,6 +261,29 @@ fn references_share_how_their_definition_changed() {
     assert!(sides.redefined.values().all(|it| Arc::ptr_eq(it, end)));
 }
 
+/// Two references to one definition can lead to two in the other document,
+/// whichever of the documents that is.
+#[test]
+fn references_that_part_do_not_share_a_change() {
+    let side = |urls: [&str; 2], ends: [&str; 2]| {
+        let named = |end: &str| json!({"$ref": format!("#/components/securitySchemes/{end}")});
+        let end = |url: &str| json!({"type": "oauth2", "flows": {"password": {"tokenUrl": url}}});
+        let schemes = json!({
+            "a": named(ends[0]), "b": named(ends[1]), "end": end(urls[0]), "other": end(urls[1])
+        });
+        let spec = document(schemes, any_of("a", 1), 1, |_| Value::Null);
+        crate::parse_openapi_bytes(&serde_json::to_vec(&spec).unwrap(), "json", None).unwrap()
+    };
+    let one = side(["1", "1"], ["end", "end"]);
+    let two = side(["2", "3"], ["end", "other"]);
+    for (old, new) in [(&one, &two), (&two, &one)] {
+        let sides = Sides::new(old, new);
+        let changed = |name: &str| format!("{:?}", sides.redefined[name]);
+        assert!(changed("a").contains("\"2\"") && !changed("a").contains("\"3\""));
+        assert!(changed("b").contains("\"3\"") && !changed("b").contains("\"2\""));
+    }
+}
+
 /// A long text is shown around each place where it is unlike another one.
 #[test]
 fn excerpts_show_where_a_text_differs() {

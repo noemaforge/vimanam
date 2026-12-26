@@ -904,6 +904,81 @@ fn an_accepted_id_does_not_cover_a_worse_change() {
     }
 }
 
+/// A path's operation and a webhook that inherit one change share what is said
+/// of it, except for whose callers it is about.
+#[test]
+fn a_webhook_does_not_share_the_details_of_an_operation() {
+    let side = |security: Value| {
+        let mut spec = one_operation(json!({}), Value::Null);
+        spec["security"] = security;
+        let operation = spec["paths"]["/x"]["get"].as_object_mut().unwrap();
+        operation.remove("security");
+        spec["webhooks"] = json!({"x": {"post": operation}});
+        spec
+    };
+    let (old, new) = (side(json!([{"a": []}])), side(json!([{"b": []}])));
+    let dir = tempfile::tempdir().unwrap();
+    let (old_path, new_path) = (
+        write_spec(&dir, "old.json", &old),
+        write_spec(&dir, "new.json", &new),
+    );
+    for contract in ["1", "2"] {
+        let changes = changes(&[&old_path, &new_path, "--contract", contract]);
+        let [operation, webhook] = &changes[..] else {
+            panic!("{changes:?}");
+        };
+        assert_eq!(operation["severity"], "breaking", "{contract}");
+        assert_eq!(operation["details"].get("inherited"), None, "{contract}");
+        assert_eq!(webhook["severity"], "review", "{contract}");
+        assert_eq!(webhook["details"]["inherited"], true, "{contract}");
+        assert_ne!(operation["id"], webhook["id"], "{contract}");
+    }
+    let note = "a webhook that inherits the document's requirement";
+    for (format, report) in reports(&old, &new) {
+        if ["sarif", "github", "junit"].contains(&format) {
+            let report = report.replace("&apos;", "'").replace("&#39;", "'");
+            let of_webhook = report.split("webhooks/x").count();
+            assert!(of_webhook > 1, "{format}: {report}");
+            let notes = report.matches(note).count();
+            assert!(notes > 0, "{format}: {report}");
+            for (at, _) in report.match_indices(note) {
+                let before = &report[..at];
+                assert!(
+                    before.rfind("webhooks/x") > before.rfind("`GET /x`"),
+                    "{format}: {report}"
+                );
+            }
+        }
+    }
+}
+
+/// Operations that share a change also share its text in Markdown, and those
+/// that share another one don't.
+#[test]
+fn markdown_tells_shared_changes_apart() {
+    let side = |inherited: &str, own: &str| {
+        let mut spec = one_operation(json!({}), Value::Null);
+        spec["security"] = json!([{inherited: []}]);
+        let inherits = json!({"get": {"responses": {}}});
+        let has_own = json!({"get": {"security": [{own: []}], "responses": {}}});
+        spec["paths"] = json!({"/a": inherits, "/b": has_own, "/c": inherits, "/d": has_own});
+        spec
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let old = write_spec(&dir, "old.json", &side("one", "three"));
+    let new = write_spec(&dir, "new.json", &side("two", "four"));
+    let report = stdout(&[&old, &new]);
+    for (path, detail) in [
+        ("/a", "`one` → `two`"),
+        ("/b", "`three` → `four`"),
+        ("/c", "`one` → `two`"),
+        ("/d", "`three` → `four`"),
+    ] {
+        let row = format!("| Security requirement changed | `GET {path}` | {detail}");
+        assert!(report.contains(&row), "{row}\n{report}");
+    }
+}
+
 #[test]
 fn markdown_keeps_names_in_their_cell() {
     let dir = tempfile::tempdir().unwrap();

@@ -143,7 +143,7 @@ fn memory_grows_with_the_files_in_every_format() {
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     const BEARER: &str = r#"{"type":"http","scheme":"bearer"}"#;
     type Shape = fn(usize) -> (String, String);
-    let shapes: [(&str, Shape); 4] = [
+    let shapes: [(&str, Shape); 5] = [
         ("many alternatives", |n| {
             let all = joined(n, |i| format!(r#"{{"s{i}":[]}}"#));
             (
@@ -174,6 +174,22 @@ fn memory_grows_with_the_files_in_every_format() {
                     Some(format!(r#"[{{"b{i}":[]}}]"#))
                 }),
             )
+        }),
+        ("flows behind one chain", |n| {
+            let side = |url: &str| {
+                let place = "#/components/securitySchemes";
+                let flows = format!(r#""flows":{{"$ref":"{place}/c0"}}"#);
+                let schemes = joined(n, |i| format!(r#""s{i}":{{"type":"oauth2",{flows}}}"#));
+                let chain = joined(n, |i| format!(r#""c{i}":{{"$ref":"{place}/c{}"}}"#, i + 1));
+                let end = format!(r#""c{n}":{{"password":{{"tokenUrl":"{url}"}}}}"#);
+                document(
+                    &format!("{schemes},{chain},{end}"),
+                    r#"[{"s0":[]}]"#,
+                    1,
+                    |_| None,
+                )
+            };
+            (side("a"), side("b"))
         }),
     ];
     // Two sizes that are compared scheme by scheme, and two that are not.
@@ -211,6 +227,28 @@ fn memory_grows_with_the_files_in_every_format() {
                 "{name}, back, {sizes:?} {format:?}: {memory}"
             );
         }
+    }
+}
+
+/// Many paths can be a `$ref` to one path item, whose operations have a
+/// requirement of their own: it is kept once.
+#[test]
+fn a_shared_path_item_keeps_its_requirements_once() {
+    let _alone = ALONE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let side = |first: usize| {
+        let own = joined(500, |i| format!(r#"{{"s{}":[]}}"#, first + i));
+        let item = format!(r#"{{"get":{{"security":[{own}]}},"put":{{"security":[{own}]}}}}"#);
+        let paths = joined(200, |i| format!(r##""/p{i}":{{"$ref":"#/x-item"}}"##));
+        format!(
+            r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"x-item":{item},"paths":{{{paths}}}}}"#
+        )
+    };
+    let (old, new) = (side(0), side(1));
+    for format in FORMATS {
+        let Cost { peak, .. } = cost(&old, &new, format);
+        assert!(peak < 10_000_000, "{format:?}: {peak} at a time");
     }
 }
 

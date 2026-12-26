@@ -190,7 +190,7 @@ pub struct Endpoint {
     /// The operation's own `security`, whose alternatives replace those of
     /// [`ApiDocumentation::security`]; an empty list asks for nothing. `None`
     /// when the operation inherits the document's.
-    pub security: Option<Vec<SecurityRequirement>>,
+    pub security: Option<Arc<[SecurityRequirement]>>,
     // True when the operation declared no usable tags and the parser attributed
     // it to the default service. `services` alone can't reveal this: the default
     // is the first declared tag, so an untagged endpoint looks identical to one
@@ -605,7 +605,7 @@ pub struct ApiDocumentation {
     pub security_definitions: IndexMap<String, SecurityDefinition>,
     /// The document's own `security`: the alternatives an operation without
     /// [`Endpoint::security`] accepts.
-    pub security: Option<Vec<SecurityRequirement>>,
+    pub security: Option<Arc<[SecurityRequirement]>>,
     /// Reusable schemas keyed by name in declaration order.
     pub schemas: IndexMap<String, Schema>,
     /// `definitions` entries that do not deserialise as a [`Schema`] (#188),

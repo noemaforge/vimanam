@@ -23,6 +23,10 @@ const MAX_REFERENCED_TEXT: usize = 200;
 /// a handful of fields.
 const MAX_COPIED_VALUES: usize = 50_000;
 
+/// Bytes of text that count as one more value: many schemes can name flows
+/// with one long URL, and each has a copy of it.
+const TEXT_PER_VALUE: usize = 100;
+
 /// The document's security schemes, `components.securitySchemes` and then
 /// Swagger 2's `securityDefinitions`: their definitions, and their lines in
 /// the `## Authentication` section. The map that belongs to the document's
@@ -57,6 +61,7 @@ pub(crate) fn extract_security_schemes(
         budget: MAX_COPIED_VALUES,
         targets: HashMap::new(),
         with_flows: HashMap::new(),
+        merged: HashMap::new(),
     };
     let swagger_2 = matches!(&spec.spec_version, Some(version) if version.starts_with('2'));
 
@@ -127,7 +132,7 @@ pub(crate) fn add_schemes_elsewhere<'a>(
         return;
     };
     let reference = written.as_str().unwrap_or_default();
-    let unresolved = UnresolvedReference::new(reference, UnresolvedReason::NotAScheme);
+    let unresolved = misplaced(reference);
     let definition = Arc::new(json!({"$ref": written}));
     for (name, _) in security.flat_map(|alternative| alternative.iter()) {
         if !schemes.contains_key(name) {
@@ -196,7 +201,14 @@ struct Reader<'r, 's> {
     targets: HashMap<*const Value, Target>,
     /// The definitions with their flows, by address.
     with_flows: HashMap<*const Value, WithFlows>,
+    /// The fields of what a `$ref` in the place of flows names, with those
+    /// beside the references that follow, by address. A chain is merged once,
+    /// however many schemes name its start.
+    merged: HashMap<*const Value, Merged>,
 }
+
+/// Fields, or why there are none; `None` when they are too many.
+type Merged = Option<Result<Arc<Value>, Arc<UnresolvedReference>>>;
 
 /// A definition whose flows are written out, and the first `$ref` that could
 /// not be.
@@ -285,10 +297,7 @@ impl Reader<'_, '_> {
         if reference_in(definition).is_none() {
             unresolved = unresolved.or_else(|| {
                 let reference = nested_reference(&written_out)?;
-                Some(UnresolvedReference::new(
-                    reference,
-                    UnresolvedReason::NotAScheme,
-                ))
+                Some(misplaced(reference))
             });
         }
         let found = (written_out, unresolved);
@@ -304,30 +313,47 @@ impl Reader<'_, '_> {
             return Ok(());
         };
         let failed = |reason| UnresolvedReference::new(reference, reason);
+        let too_large = || failed(UnresolvedReason::TooLarge);
         let named = self.find(reference).map_err(failed)?;
-        let target = self.follow(&named);
-        if let Some(unresolved) = target.unresolved {
-            return Err(unresolved);
+        let start = Arc::as_ptr(&named);
+        if !self.merged.contains_key(&start) {
+            let merged = self.merge(&named);
+            self.merged.insert(start, merged);
         }
-        let end = target.definition.as_deref().and_then(Value::as_object);
-        let mut layers = vec![end.ok_or_else(|| failed(UnresolvedReason::Missing))?];
+        let merged = self.merged[&start].clone().ok_or_else(too_large)??;
+        if !charge(&mut self.budget, &merged) {
+            return Err(too_large());
+        }
+        let layers = [&merged, &*written]
+            .into_iter()
+            .filter_map(Value::as_object);
+        *written = merge(layers).into();
+        Ok(())
+    }
+
+    /// What `named` leads to, for [`Self::merged`]. Everything is charged as
+    /// it is read, so that no number of references takes more than the budget.
+    fn merge(&mut self, named: &Arc<Value>) -> Merged {
+        let target = self.follow(named);
+        if let Some(unresolved) = target.unresolved {
+            return Some(Err(unresolved));
+        }
+        // `find` gave an object, and so is everything it leads to.
+        let end = target.definition?;
+        let mut layers = Vec::new();
         let mut link = target.reference.as_deref();
         while let Some(reference) = link {
-            layers.insert(1, &reference.beside);
+            if !charge_fields(&mut self.budget, &reference.beside) {
+                return None;
+            }
+            layers.push(&reference.beside);
             link = reference.next.as_deref();
         }
-        layers.extend(written.as_object());
-        let mut fields = Map::new();
-        for layer in layers {
-            self.budget = self
-                .budget
-                .checked_sub(1 + layer.values().map(values_in).sum::<usize>())
-                .ok_or_else(|| failed(UnresolvedReason::TooLarge))?;
-            let layer = layer.iter().filter(|(key, _)| *key != "$ref");
-            fields.extend(layer.map(|(key, value)| (key.clone(), value.clone())));
+        if !charge(&mut self.budget, &end) {
+            return None;
         }
-        *written = fields.into();
-        Ok(())
+        let layers = end.as_object().into_iter().chain(layers.into_iter().rev());
+        Some(Ok(Arc::new(merge(layers).into())))
     }
 
     /// The object that a `$ref` names.
@@ -385,12 +411,46 @@ fn nested_reference(value: &Value) -> Option<&str> {
     }
 }
 
-fn values_in(value: &Value) -> usize {
-    1 + match value {
-        Value::Array(items) => items.iter().map(values_in).sum(),
-        Value::Object(fields) => fields.values().map(values_in).sum(),
-        _ => 0,
+/// Fields without the `$ref`, of which a later one replaces an earlier one.
+fn merge<'v>(layers: impl Iterator<Item = &'v Map<String, Value>>) -> Map<String, Value> {
+    let fields = layers.flatten().filter(|(key, _)| *key != "$ref");
+    fields
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect()
+}
+
+/// Takes one from `budget` for each value in `value`, and more for long text;
+/// whether it was enough.
+fn charge(budget: &mut usize, value: &Value) -> bool {
+    match value {
+        Value::Object(fields) => charge_fields(budget, fields),
+        Value::Array(items) => take(budget, 1) && items.iter().all(|item| charge(budget, item)),
+        Value::String(text) => take(budget, 1 + text.len() / TEXT_PER_VALUE),
+        _ => take(budget, 1),
     }
+}
+
+fn charge_fields(budget: &mut usize, fields: &Map<String, Value>) -> bool {
+    let mut fields = fields.iter();
+    take(budget, 1)
+        && fields
+            .all(|(key, value)| take(budget, key.len() / TEXT_PER_VALUE) && charge(budget, value))
+}
+
+fn take(budget: &mut usize, count: usize) -> bool {
+    let left = budget.checked_sub(count);
+    *budget = left.unwrap_or(0);
+    left.is_some()
+}
+
+/// A `$ref` where OpenAPI has none: what it names is read by nothing.
+fn misplaced(reference: &str) -> Arc<UnresolvedReference> {
+    let reason = if reference.starts_with('#') {
+        UnresolvedReason::NotAScheme
+    } else {
+        UnresolvedReason::OtherDocument
+    };
+    UnresolvedReference::new(reference, reason)
 }
 
 fn description(written: &Value) -> Option<Arc<str>> {
@@ -493,12 +553,16 @@ mod tests {
                 "whole": {"$ref": "#"},
                 "anchor": {"$ref": "#key"},
                 "text": {"$ref": "#/info/title"},
+                "list": {"$ref": "#/x-list"},
                 "itself": {"$ref": "#/components/securitySchemes/itself"},
                 "circle": {"$ref": "#/x-circle"},
                 "into": {"$ref": "#/components/securitySchemes/circle"},
                 "behind": {"$ref": "#/components/securitySchemes/other", "x-a": 1},
             }),
-            json!({"x-circle": {"$ref": "#/components/securitySchemes/circle"}}),
+            json!({
+                "x-circle": {"$ref": "#/components/securitySchemes/circle"},
+                "x-list": [{"type": "mutualTLS"}],
+            }),
         );
         let doc = read(&spec);
         let written = &spec["components"]["securitySchemes"];
@@ -513,6 +577,7 @@ mod tests {
             ("whole", "#", UnresolvedReason::Missing, "whole"),
             ("anchor", "#key", UnresolvedReason::Missing, "anchor"),
             ("text", "#/info/title", UnresolvedReason::NotAScheme, "text"),
+            ("list", "#/x-list", UnresolvedReason::NotAScheme, "list"),
             (
                 "itself",
                 "#/components/securitySchemes/itself",
@@ -554,11 +619,14 @@ mod tests {
                 "missing": oauth(json!({"$ref": "#/x-none"})),
                 "circle": oauth(json!({"$ref": "#/x-circle"})),
                 "through": oauth(json!({"password": {"$ref": "#/x-through", "refreshUrl": "1"}})),
+                "list": oauth(json!({"$ref": "#/x-list"})),
+                "elsewhere": {"type": "apiKey", "in": "query", "name": {"$ref": "auth.json"}},
                 "nested": {"type": "apiKey", "in": "query", "name": {"$ref": "#/x-end"}},
                 "note": {"type": "mutualTLS", "x-note": {"$ref": "#/x-none"}},
                 "flow note": oauth(json!({"password": {"$ref": "#/x-end"}, "x-flow": {"$ref": "a"}})),
             }),
             json!({
+                "x-list": [{"password": {}}],
                 "x-flows": {"password": {"$ref": "#/x-flow"}, "implicit": {}},
                 "x-flow": {"$ref": "#/x-end"},
                 "x-end": {"tokenUrl": "t", "scopes": {}},
@@ -590,6 +658,8 @@ mod tests {
         }
         for (name, reason) in [
             ("nested", UnresolvedReason::NotAScheme),
+            ("list", UnresolvedReason::NotAScheme),
+            ("elsewhere", UnresolvedReason::OtherDocument),
             ("other", UnresolvedReason::OtherDocument),
             ("missing", UnresolvedReason::Missing),
             ("circle", UnresolvedReason::Circular),
@@ -622,7 +692,15 @@ mod tests {
             read.unresolved.as_ref().unwrap().reference,
             "#/x-components"
         );
+        assert_eq!(
+            read.unresolved.as_ref().unwrap().reason,
+            UnresolvedReason::NotAScheme
+        );
         assert!(doc.security_schemes.is_empty());
+        spec["components"] = json!({"$ref": "c.yaml"});
+        let doc = super::tests::read(&spec);
+        let unresolved = doc.security_definitions["c"].unresolved.as_ref();
+        assert_eq!(unresolved.unwrap().reason, UnresolvedReason::OtherDocument);
     }
 
     #[test]
@@ -702,5 +780,48 @@ mod tests {
         };
         let refused = doc.security_definitions.values().filter(|it| too_large(it));
         assert_eq!(refused.count(), 96);
+    }
+
+    /// Schemes whose `flows` lead through one chain, or name one large object.
+    #[test]
+    fn references_in_flows_are_read_within_the_budget() {
+        let section = "#/components/securitySchemes";
+        let oauth = |flow: String| json!({"type": "oauth2", "flows": {"$ref": flow}});
+        // `count` schemes, and a chain among them that leads to `end`.
+        let refused = |count: usize, links: usize, end: Value, name: fn(usize) -> usize| {
+            let link = |at: usize| {
+                (
+                    format!("c{at}"),
+                    json!({"$ref": format!("{section}/c{}", at + 1)}),
+                )
+            };
+            let mut schemes: Map<String, Value> = (0..links).map(link).collect();
+            schemes.insert(format!("c{links}"), end);
+            schemes.extend((0..count).map(|at| {
+                let start = format!("{section}/c{}", name(at));
+                (format!("s{at}"), oauth(start))
+            }));
+            let doc = read(&document(schemes.into(), json!({})));
+            let definitions = (0..count).map(|at| &doc.security_definitions[&format!("s{at}")]);
+            let reasons = definitions.filter_map(|it| Some(it.unresolved.as_ref()?.reason));
+            let reasons: Vec<_> = reasons.collect();
+            assert!(reasons.iter().all(|it| *it == UnresolvedReason::TooLarge));
+            reasons.len()
+        };
+        let flow = json!({"password": {"tokenUrl": "t"}});
+        // A chain is read once, however many schemes name its start.
+        assert_eq!(refused(2_000, 20_000, flow.clone(), |_| 0), 0);
+        // Each of these starts further down, with a chain of its own.
+        assert_eq!(refused(400, 400, flow, |at| at), 249);
+        // Each of these gets a copy.
+        let large = json!({"password": {"scopes": vec![0; 497]}});
+        assert_eq!(refused(200, 0, large, |_| 0), 101);
+        // Long text counts as well, here as 501 with its value and object.
+        for long in [
+            json!({"password": {"tokenUrl": "u".repeat(49_700)}}),
+            json!({"password": {"u".repeat(49_700): 1}}),
+        ] {
+            assert_eq!(refused(200, 0, long, |_| 0), 101);
+        }
     }
 }

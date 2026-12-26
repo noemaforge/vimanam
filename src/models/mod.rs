@@ -17,7 +17,6 @@ pub use ir::{
 };
 pub(crate) use ir::{GRAPHQL_OPERATION_METHODS, SplitMode, is_proto_source};
 #[cfg(feature = "openapi")]
-#[cfg(feature = "openapi")]
 pub(crate) use ir::{SourceSyntax, read_source};
 pub(crate) use schema::TYPE_UNION_SEPARATOR;
 pub use schema::{AdditionalProperties, Schema, Schema31, Schema31Field};
