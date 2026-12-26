@@ -2475,7 +2475,7 @@ impl Facts<'_> {
             impacts: vec!["source".into()],
             native: location(coordinate),
             native_kind: native_kind.into(),
-            details,
+            details: details.into(),
             uses: Vec::new(),
             same_edit_as: Vec::new(),
             extensions: None,

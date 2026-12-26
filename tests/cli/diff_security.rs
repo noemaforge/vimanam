@@ -277,11 +277,11 @@ fn an_excluded_operation_is_not_reported() {
     assert_eq!(verdicts(&found), VERDICTS[1..]);
 }
 
-#[test]
-fn history_reports_the_change() {
+/// The output of `history` over the commits of `specs`, one each.
+fn history(specs: &[Value]) -> Option<Output> {
     if Command::new("git").arg("--version").output().is_err() {
         eprintln!("Skipping Git history test: git is unavailable on PATH");
-        return;
+        return None;
     }
     let dir = tempfile::tempdir().unwrap();
     let git = |args: &[&str]| {
@@ -300,22 +300,47 @@ fn history_reports_the_change() {
         assert!(output.status.success(), "{output:?}");
     };
     git(&["init", "-q"]);
-    for new in [false, true] {
-        write_spec(&dir, "api.json", &spec(new));
+    for spec in specs {
+        write_spec(&dir, "api.json", spec);
         git(&["add", "api.json"]);
         git(&["commit", "-q", "-m", "spec"]);
     }
+    let first = format!("HEAD~{}", specs.len() - 1);
     let output = vimanam()
         .current_dir(dir.path())
         .args(["history", "--spec", "api.json", "--refs", "commits"])
-        .args(["--from-ref", "HEAD~1", "--to-ref", "HEAD"])
+        .args(["--from-ref", &first, "--to-ref", "HEAD"])
         .output()
         .unwrap();
     assert!(output.status.success(), "{output:?}");
+    Some(output)
+}
+
+#[test]
+fn history_reports_the_change() {
+    let Some(output) = history(&[spec(false), spec(true)]) else {
+        return;
+    };
     let timeline: Value = serde_json::from_slice(&output.stdout).unwrap();
     let steps = timeline["steps"].as_array().unwrap();
     let found = steps.last().unwrap()["changes"].as_array().unwrap();
     assert_eq!(verdicts(found), VERDICTS, "{timeline:#}");
+}
+
+/// Once for each snapshot, though all but two are compared twice.
+#[test]
+fn history_warns_of_a_scheme_that_leads_nowhere() {
+    let side = |version: usize| {
+        let mut spec = one_operation(json!({"u": {"$ref": "#/x-none"}}), json!([{"u": []}]));
+        spec["info"]["version"] = json!(version.to_string());
+        spec
+    };
+    let Some(output) = history(&[side(1), side(2), side(3)]) else {
+        return;
+    };
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    let warnings = stderr.matches("leads to `#/x-none`, which does not exist");
+    assert_eq!(warnings.count(), 3, "{stderr}");
 }
 
 /// `$ref` entries used to reject the whole document (#280).
@@ -420,6 +445,172 @@ fn renames_are_named() {
             report.contains("\"ApiKeyAuth\" → \"AdminApiKeyAuth\"") && !report.contains("renamed"),
             "{format}\n{report}"
         );
+    }
+}
+
+/// The new name was in use before: whoever sent `admin` may not have sent what
+/// `user` was.
+#[test]
+fn a_name_that_was_in_use_is_named() {
+    let side = |declared: &str, first: &str| {
+        let bearer = json!({"type": "http", "scheme": "bearer"});
+        let mut spec = one_operation(json!({declared: bearer}), json!([{first: []}]));
+        spec["paths"]["/y"] = json!({"get": {"security": [{"admin": []}], "responses": {}}});
+        spec
+    };
+    let (old, new) = (side("user", "user"), side("admin", "admin"));
+    for (format, report) in reports(&old, &new) {
+        assert!(
+            report.contains(
+                "\"user\" → \"admin\"; perhaps renamed: \"user\" → \"admin\" \
+                 (the old spec uses \"admin\" too)"
+            ),
+            "{format}\n{report}"
+        );
+    }
+    for (format, report) in reports(&new, &old) {
+        assert!(
+            report.contains(
+                "perhaps renamed: \"admin\" → \"user\" (the new spec uses \"admin\" too)"
+            ),
+            "{format}\n{report}"
+        );
+    }
+}
+
+/// Two requirements that differ only after what fits say that they do.
+#[test]
+fn requirements_that_look_alike_say_that_they_differ() {
+    let side = |last: &str| {
+        let mut names: Vec<String> = (0..9).map(|i| format!("a{i}{}", "n".repeat(97))).collect();
+        names.push(last.into());
+        let security: Vec<Value> = names.iter().map(|name| json!({name: []})).collect();
+        one_operation(json!({}), security.into())
+    };
+    for (format, report) in reports(&side("b"), &side("c")) {
+        assert!(
+            report.contains(" or 1 more (they differ in what is left out here)"),
+            "{format}\n{report}"
+        );
+    }
+}
+
+/// The warnings of a scheme that leads nowhere, for both specs.
+fn unresolved(old: &Value, new: &Value) -> [String; 2] {
+    let line = |name: &str, spec: &str, reference: &Value, why: &str| {
+        let reference = reference.as_str().unwrap();
+        format!(
+            "`/components/securitySchemes/{name}` in the {spec} spec leads to `{reference}`, \
+             which {why}; what it asks of a caller was not compared"
+        )
+    };
+    let reference = |spec: &Value| spec["components"]["securitySchemes"]["u"]["$ref"].clone();
+    [
+        line("u", "old", &reference(old), "is in another document"),
+        line("u", "new", &reference(new), "does not exist"),
+    ]
+}
+
+/// A scheme that cannot be read may have changed. Every report of an operation
+/// that uses it says so.
+#[test]
+fn a_scheme_that_leads_nowhere_is_a_warning() {
+    let dir = tempfile::tempdir().unwrap();
+    let side = |reference: &str, security: Value| {
+        one_operation(
+            json!({"u": {"$ref": reference}, "k": {"type": "mutualTLS"}}),
+            security,
+        )
+    };
+    let used = || json!([{"u": []}]);
+    let specs = [side("auth.json#/u", used()), side("#/x-none", used())];
+    let lines = unresolved(&specs[0], &specs[1]);
+    let old = write_spec(&dir, "old.json", &specs[0]);
+    let new = write_spec(&dir, "new.json", &specs[1]);
+    let formats: [&[&str]; 6] = [
+        &[],
+        &["--format", "json"],
+        &["--format", "json", "--contract", "1"],
+        &["--format", "github"],
+        &["--format", "sarif"],
+        &["--format", "junit"],
+    ];
+    for format in formats {
+        let output = run(&[&[old.as_str(), new.as_str()], format].concat());
+        assert!(output.status.success(), "{output:?}");
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        for line in &lines {
+            let line = format!("vimanam: warning: {line}\n");
+            assert_eq!(stderr.matches(&line).count(), 1, "{format:?}\n{stderr}");
+        }
+    }
+    let markdown = stdout(&[&old, &new]);
+    for line in &lines {
+        assert!(
+            markdown.contains(&format!("> **Warning:** {line}.\n")),
+            "{markdown}"
+        );
+    }
+    let json: Value = serde_json::from_str(&stdout(&[&old, &new, "--format", "json"])).unwrap();
+    let warning = |spec: &str, message: &str| {
+        json!({
+            "code": "unresolved_security_scheme", "spec": spec,
+            "pointer": "/components/securitySchemes/u", "message": message
+        })
+    };
+    assert_eq!(
+        json["warnings"],
+        json!([warning("old", &lines[0]), warning("new", &lines[1])])
+    );
+    // Only the reference is compared.
+    assert_eq!(json["changes"][0]["severity"], "review");
+
+    // Nothing else changed, and there is still a warning.
+    let same: Value = serde_json::from_str(&stdout(&[&old, &old, "--format", "json"])).unwrap();
+    assert_eq!(same["changes"], json!([]));
+    assert_eq!(same["warnings"].as_array().unwrap().len(), 2);
+
+    let warnings = |old: &Value, new: &Value| {
+        let old = write_spec(&dir, "a.json", old);
+        let new = write_spec(&dir, "b.json", new);
+        let document = stdout(&[&old, &new, "--format", "json"]);
+        let document: Value = serde_json::from_str(&document).unwrap();
+        let warnings = document["warnings"].as_array().cloned();
+        let warnings = warnings.unwrap_or_default().into_iter();
+        warnings
+            .map(|warning| warning["spec"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    // Inherited, and used where the other side does not ask for it.
+    let mut inherited = side("#/x-none", json!([]));
+    inherited["security"] = used();
+    assert_eq!(warnings(&inherited, &inherited), [""; 0]);
+    let operation = inherited["paths"]["/x"]["get"].as_object_mut().unwrap();
+    operation.remove("security");
+    assert_eq!(warnings(&inherited, &inherited), ["old", "new"]);
+    let other = side("#/x-none", json!([{"k": []}]));
+    assert_eq!(warnings(&inherited, &other), ["old"]);
+    assert_eq!(warnings(&other, &specs[1]), ["new"]);
+    // Declared, but nothing asks for it.
+    assert_eq!(warnings(&other, &other), [""; 0]);
+}
+
+/// Names and lines that break Markdown or a workflow log stay in their place.
+#[test]
+fn warnings_keep_the_text_of_the_spec_in_its_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let name = "a`b\n::error::c|";
+    let reference = format!("#/x\n::error::{}", "y".repeat(5_000));
+    let spec = one_operation(json!({name: {"$ref": reference}}), json!([{name: []}]));
+    let old = write_spec(&dir, "old.json", &spec);
+    for format in ["markdown", "github"] {
+        let output = run(&[&old, &old, "--format", format]);
+        for text in [output.stdout, output.stderr] {
+            let text = String::from_utf8(text).unwrap();
+            assert!(!text.contains("\n::error::c"), "{format}\n{text}");
+            assert!(!text.contains("\n::error::y"), "{format}\n{text}");
+            assert!(text.len() < 5_000, "{format}\n{text}");
+        }
     }
 }
 

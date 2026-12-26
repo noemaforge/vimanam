@@ -15,12 +15,15 @@
 //! bearer token). [`renames`] is the one exception. It pairs the names that
 //! only one document declares, by definition, over the whole document, so that
 //! every operation reads a rename the same way. Two names are one scheme for
-//! certain only when their whole definitions are the same, `description` and
+//! certain only when neither document knows both of them, not even from a
+//! requirement, and their whole definitions are the same, `description` and
 //! `x-*` fields included: often nothing else says whose key it is.
 //!
 //! For one scheme, the definition says what a caller sends: each is read
 //! through the document's `components.securitySchemes` or
-//! `securityDefinitions` into the [`Credential`]s that satisfy it. An OAuth 2.0
+//! `securityDefinitions` into the [`Credential`]s that satisfy it. One behind a
+//! `$ref` that cannot be followed is not known, which the report warns of
+//! ([`UnresolvedSecurityScheme`]). An OAuth 2.0
 //! scheme is satisfied through any of its flows, so it stands for one
 //! alternative per flow. Of a scheme that keeps its name, `description`,
 //! `bearerFormat`, `x-*` and other fields and the list of scopes a flow offers
@@ -51,9 +54,10 @@ mod details;
 mod requirement;
 mod scheme;
 mod text;
+mod unresolved;
 
-use std::cell::{OnceCell, RefCell};
-use std::collections::{BTreeMap, HashMap};
+use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
@@ -66,6 +70,7 @@ pub use requirement::EffectiveRequirement;
 use scheme::{Credential, DefinitionChange, OtherFields, Scheme, other_fields};
 use text::Few;
 pub(crate) use text::describe_security_change;
+pub use unresolved::UnresolvedSecurityScheme;
 
 /// How the callers that met one side's security requirement fare with the
 /// other side's.
@@ -148,6 +153,7 @@ struct Notes {
 #[derive(Debug, Clone, PartialEq)]
 struct PossibleRename {
     names: [Few<usize>; 2],
+    in_use: [bool; 2],
     other_fields: Option<Arc<OtherFields>>,
 }
 
@@ -171,8 +177,10 @@ enum Rename<'a> {
 /// declares, where that leaves open which is which.
 #[derive(Debug)]
 struct Group {
+    /// For one scheme on either side: whether a requirement of the other
+    /// document uses its name too.
+    in_use: [bool; 2],
     /// For one scheme on either side: what else differs in their definitions.
-    /// `None` when there are several to choose from.
     other_fields: Option<Arc<OtherFields>>,
 }
 
@@ -181,8 +189,9 @@ type Renames<'a> = HashMap<&'a str, Rename<'a>>;
 /// The schemes that were renamed, by their name in the old and in the new
 /// document, and the groups of those that may have been. Two names are one
 /// scheme only when nothing else explains them: each document declares its name
-/// and not the other one, the definitions are complete and the same in every
-/// field, and no third scheme fits by what is compared. With several to choose
+/// and neither declares the other one nor uses it in a requirement, the
+/// definitions are complete and the same in every field, and no third scheme
+/// fits by what is compared. With several to choose
 /// from, no choice is made, not even when one of them has the same description.
 fn renames<'a>(old: &Side<'a>, new: &Side<'a>) -> ([Renames<'a>; 2], Vec<Group>) {
     type Definition<'s> = (&'s [Credential], Option<&'s str>);
@@ -198,22 +207,28 @@ fn renames<'a>(old: &Side<'a>, new: &Side<'a>) -> ([Renames<'a>; 2], Vec<Group>)
     let mut renames = [Renames::new(), Renames::new()];
     let mut groups = Vec::new();
     for names in candidates.values() {
-        let other_fields = match &names.each_ref().map(|names| &names[..]) {
+        let group = match &names.each_ref().map(|names| &names[..]) {
             [[], _] | [_, []] => continue,
             [[from], [to]] => {
-                match other_fields(
-                    (from, &old.doc.security_definitions),
-                    (to, &new.doc.security_definitions),
-                ) {
-                    Some(other) => Some(Arc::new(other)),
-                    None => {
-                        renames[0].insert(from, Rename::To(to));
-                        renames[1].insert(to, Rename::To(from));
-                        continue;
-                    }
+                let other_fields = other_fields(
+                    &old.doc.security_definitions[*from],
+                    &new.doc.security_definitions[*to],
+                );
+                let in_use = [new.uses(from), old.uses(to)];
+                if other_fields.is_none() && in_use == [false, false] {
+                    renames[0].insert(from, Rename::To(to));
+                    renames[1].insert(to, Rename::To(from));
+                    continue;
+                }
+                Group {
+                    in_use,
+                    other_fields: other_fields.map(Arc::new),
                 }
             }
-            _ => None,
+            _ => Group {
+                in_use: [false, false],
+                other_fields: None,
+            },
         };
         for (renames, names) in renames.iter_mut().zip(names) {
             renames.extend(
@@ -222,7 +237,7 @@ fn renames<'a>(old: &Side<'a>, new: &Side<'a>) -> ([Renames<'a>; 2], Vec<Group>)
                     .map(|&name| (name, Rename::Unclear(groups.len()))),
             );
         }
-        groups.push(Group { other_fields });
+        groups.push(group);
     }
     (renames, groups)
 }
@@ -405,6 +420,11 @@ struct Side<'a> {
     undeclared: Scheme,
     /// The document's `security`.
     inherited: Arc<EffectiveRequirement>,
+    /// Every name that a requirement of the document uses, when it is asked
+    /// for.
+    used: OnceCell<HashSet<&'a str>>,
+    /// Whether any scheme is behind a `$ref` that cannot be followed.
+    unresolved: bool,
 }
 
 impl<'a> Side<'a> {
@@ -428,12 +448,35 @@ impl<'a> Side<'a> {
             inherited: Arc::new(EffectiveRequirement::new(
                 doc.security.as_deref().unwrap_or_default(),
             )),
+            used: OnceCell::new(),
+            unresolved: doc
+                .security_definitions
+                .values()
+                .any(|definition| definition.unresolved.is_some()),
         }
+    }
+
+    /// Whether any requirement of the document uses `name`.
+    fn uses(&self, name: &str) -> bool {
+        let used = self.used.get_or_init(|| {
+            let own = self.doc.endpoints.iter().map(|it| &it.security);
+            own.chain([&self.doc.security])
+                .flatten()
+                .flat_map(|requirement| names_of(requirement))
+                .collect()
+        });
+        used.contains(name)
     }
 
     fn scheme(&self, name: &str) -> &Scheme {
         self.schemes.get(name).map_or(&self.undeclared, |it| it)
     }
+}
+
+/// The schemes that `security` names, as often as it does.
+fn names_of(security: &[SecurityRequirement]) -> impl Iterator<Item = &str> {
+    let schemes = security.iter().flat_map(|alternative| alternative.iter());
+    schemes.map(|(name, _)| name.as_str())
 }
 
 /// A scheme that a requirement uses, as its document has it.
@@ -578,12 +621,15 @@ impl<'a> Sides<'a> {
         let (renames, groups) = renames(&old, &new);
         [old.renames, new.renames] = renames;
         let mut redefined = HashMap::new();
+        // References to one scheme share how its definition changed.
+        let mut changed: HashMap<[*const Scheme; 2], Arc<DefinitionChange>> = HashMap::new();
         for &name in old.schemes.keys().chain(new.schemes.keys()) {
             let (before, after) = (old.scheme(name), new.scheme(name));
             if before.credentials != after.credentials {
-                redefined
-                    .entry(name)
+                let change = changed
+                    .entry([before, after].map(std::ptr::from_ref))
                     .or_insert_with(|| Arc::new(DefinitionChange::new(before, after)));
+                redefined.insert(name, change.clone());
             }
         }
         Sides {
@@ -605,6 +651,11 @@ pub(super) struct Security<'a> {
     inherited: [Reading<'a>; 2],
     /// The changes found, by what the operation declares.
     compared: RefCell<HashMap<Written<'a>, Option<Arc<SecurityChange>>>>,
+    /// Of both documents: the schemes in a compared requirement that are behind
+    /// a `$ref` that cannot be followed, and whether an operation inherits the
+    /// document's requirement.
+    unresolved: [RefCell<HashSet<&'a str>>; 2],
+    inherits: [Cell<bool>; 2],
 }
 
 impl<'a> Security<'a> {
@@ -613,7 +664,50 @@ impl<'a> Security<'a> {
             sides,
             inherited: [&sides.old, &sides.new].map(|side| Reading::new(&side.inherited, side)),
             compared: RefCell::default(),
+            unresolved: Default::default(),
+            inherits: Default::default(),
         }
+    }
+
+    /// Notes which schemes of a compared requirement cannot be followed.
+    fn note_unresolved(&self, side: usize, written: Option<&'a [SecurityRequirement]>) {
+        let doc = [&self.sides.old, &self.sides.new][side];
+        if !doc.unresolved {
+            return;
+        }
+        let Some(own) = written else {
+            if !self.inherits[side].replace(true) {
+                self.note_unresolved(side, Some(doc.doc.security.as_deref().unwrap_or_default()));
+            }
+            return;
+        };
+        let definitions = &doc.doc.security_definitions;
+        let unresolved = names_of(own).filter(|name| {
+            let definition = definitions.get(*name);
+            definition.is_some_and(|it| it.unresolved.is_some())
+        });
+        self.unresolved[side].borrow_mut().extend(unresolved);
+    }
+
+    /// The schemes that a compared requirement uses and that cannot be
+    /// followed, the old document's first, each in document order.
+    pub(super) fn unresolved(&self) -> Vec<UnresolvedSecurityScheme> {
+        let mut found = Vec::new();
+        for (side, doc) in [&self.sides.old, &self.sides.new].into_iter().enumerate() {
+            let names = self.unresolved[side].borrow();
+            for (name, definition) in &doc.doc.security_definitions {
+                if let Some(reference) = &definition.unresolved
+                    && names.contains(name.as_str())
+                {
+                    found.push(UnresolvedSecurityScheme {
+                        old: side == 0,
+                        pointer: definition.pointer.clone(),
+                        reference: reference.clone(),
+                    });
+                }
+            }
+        }
+        found
     }
 
     /// Appends the operation's security change, if there is one.
@@ -625,6 +719,9 @@ impl<'a> Security<'a> {
         changes: &mut Vec<Change>,
     ) {
         let written = [old.security.as_deref(), new.security.as_deref()];
+        for (side, written) in written.into_iter().enumerate() {
+            self.note_unresolved(side, written);
+        }
         if self.sides.redefined.is_empty() && written[0].is_some() && written[0] == written[1] {
             return;
         }
@@ -717,6 +814,7 @@ impl<'a> Security<'a> {
                             let names = &side.groups[number];
                             Few::of(names.len(), names.iter().copied())
                         }),
+                        in_use: group.in_use,
                         other_fields: group.other_fields.clone(),
                     }),
                 ),

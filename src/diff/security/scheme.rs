@@ -4,14 +4,14 @@
 use std::collections::BTreeMap;
 
 use indexmap::{IndexMap, IndexSet};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use super::Acceptance;
 use super::details::{MAX_REQUIREMENT_JSON, bounded, bounded_value, digest, limited};
 use super::text::{Few, excerpt, shared_start};
 use crate::diff::json::canonical_json;
 use crate::models::SecurityDefinition;
-use crate::utils::scalar_text;
+use crate::utils::{is_note, scalar_text};
 
 /// One credential that satisfies a scheme. Texts are [`bounded`].
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -42,9 +42,13 @@ pub(super) struct Scheme {
     pub credentials: Vec<Credential>,
     /// Not compared, except to tell a rename.
     pub bearer_format: Option<String>,
-    /// The fields that are read, as the document writes them; `null` when it
-    /// does not declare the scheme.
+    /// What is read: the texts of the fields that are understood, or else every
+    /// field that may matter, as the document writes it. `null` when it does
+    /// not declare the scheme.
     pub definition: Value,
+    /// Whether the document has a definition that is not understood. Part of
+    /// what JSON reports, since the verdict depends on it.
+    pub not_understood: bool,
     /// The same with long texts [`bounded`], as JSON reports it.
     pub json: Value,
     /// Bytes of `json`, and the SHA-256 of them.
@@ -86,11 +90,6 @@ fn text_of(value: &Value) -> String {
     }
 }
 
-/// Whether a field says nothing about what a caller sends, in any definition.
-fn is_note(field: &str) -> bool {
-    field.starts_with("x-") || matches!(field, "description" | "scopes")
-}
-
 impl Scheme {
     pub(super) fn undeclared() -> Self {
         Self::new(
@@ -102,18 +101,27 @@ impl Scheme {
 
     fn new(credentials: Vec<Credential>, bearer_format: Option<String>, definition: Value) -> Self {
         let json = bounded_texts(&definition);
-        let text = canonical_json(&json);
+        let not_understood = !definition.is_null()
+            && credentials
+                .iter()
+                .any(|credential| matches!(credential, Credential::Unknown { .. }));
         Scheme {
             credentials,
             bearer_format,
             definition,
-            json_size: text.len(),
-            json_digest: digest(&json),
+            not_understood,
+            json_size: canonical_json(&json).len(),
+            json_digest: digest(&json!([json, not_understood])),
             json,
         }
     }
 
     pub(super) fn read(written: &Value) -> Self {
+        if !written.is_object() && !written.is_null() {
+            let definition = Some(digest(written));
+            let credential = Credential::Unknown { definition };
+            return Self::new(vec![credential], None, written.clone());
+        }
         let full = |key: &str| scalar_text(written.get(key)?);
         let text = |key: &str| full(key).map(|text| bounded(&text).into_owned());
         let mut definition: Map<String, Value> = SCHEME_FIELDS
@@ -126,7 +134,7 @@ impl Scheme {
             definition.extend(flows.written.clone().map(|flows| ("flows".into(), flows)));
         }
         let known = match kind.as_deref() {
-            _ if definition.contains_key("$ref") => None,
+            _ if written.get("$ref").is_some_and(|it| !it.is_null()) => None,
             Some("apiKey") => text("in").zip(full("name")).map(|(location, name)| {
                 let name = if location == "header" {
                     bounded(&name.to_ascii_lowercase()).into_owned()
@@ -155,11 +163,12 @@ impl Scheme {
             // Any field may matter to a scheme that is not understood.
             let one_flow = flows.is_some_and(|flows| flows.on_the_scheme);
             for (key, value) in written.as_object().into_iter().flatten() {
-                let read = definition.contains_key(key)
+                let read = (key == "flows" && definition.contains_key(key))
                     || (key == "bearerFormat" && bearer_format.is_some())
                     || (one_flow && (key == "flow" || FLOW_URLS.contains(&key.as_str())));
                 if !read && !is_note(key) && !value.is_null() {
-                    definition.insert(key.clone(), text_of(value).into());
+                    // As written: `["a"]` is not the text `["a"]`.
+                    definition.insert(key.clone(), value.clone());
                 }
             }
             // A definition without a single field that is read says as much as
@@ -198,6 +207,7 @@ fn bounded_texts(definition: &Value) -> Value {
             .map(|(key, value)| (bounded(key).into_owned(), bounded_texts(value)))
             .collect::<Map<_, _>>()
             .into(),
+        Value::Array(items) => items.iter().map(bounded_texts).collect(),
         Value::String(text) => bounded(text).into(),
         other => other.clone(),
     }
@@ -206,8 +216,8 @@ fn bounded_texts(definition: &Value) -> Value {
 /// The flows of an OAuth 2.0 scheme, under their OpenAPI 3 names. Swagger 2
 /// declares one flow, on the scheme itself.
 struct Flows {
-    /// The flows with their URLs, as they are reported. What is not an object
-    /// is kept as its JSON text.
+    /// The flows with their URLs, as they are reported. What is not understood
+    /// is kept as written.
     written: Option<Value>,
     /// One credential per flow, `None` unless all of them are understood.
     understood: Option<Vec<Credential>>,
@@ -224,15 +234,12 @@ fn flow_name(flow: &str) -> &str {
     }
 }
 
-/// The URL that a flow has under `key`.
-fn flow_url(flow: &Value, key: &str) -> Option<String> {
-    flow.get(key).filter(|url| !url.is_null()).map(text_of)
-}
-
 impl Flows {
     fn read(written: &Value) -> Self {
-        let on_the_scheme = written.get("flows").is_none();
-        let flows: BTreeMap<&str, &Value> = match written.get("flows") {
+        let present = |key: &str| written.get(key).filter(|value| !value.is_null());
+        let one = present("flow").and_then(Value::as_str);
+        let on_the_scheme = present("flows").is_none() && one.is_some();
+        let flows: BTreeMap<&str, &Value> = match present("flows") {
             Some(Value::Object(flows)) => flows
                 .iter()
                 .filter(|(name, _)| !name.starts_with("x-"))
@@ -240,14 +247,12 @@ impl Flows {
                 .collect(),
             Some(other) => {
                 return Flows {
-                    written: Some(canonical_json(other).into()),
+                    written: Some(other.clone()),
                     understood: None,
                     on_the_scheme,
                 };
             }
-            None => written
-                .get("flow")
-                .and_then(Value::as_str)
+            None => one
                 .map(|flow| (flow_name(flow), written))
                 .into_iter()
                 .collect(),
@@ -257,18 +262,32 @@ impl Flows {
         for (name, flow) in flows {
             let Some(fields) = flow.as_object() else {
                 understood = None;
-                reported.insert(name.into(), canonical_json(flow).into());
+                reported.insert(name.into(), flow.clone());
                 continue;
             };
             let mut shown = Map::new();
             let mut urls = BTreeMap::new();
+            // A `$ref` that is still here could not be followed.
+            let reference = flow
+                .get("$ref")
+                .filter(|it| !on_the_scheme && !it.is_null());
+            shown.extend(reference.map(|it| ("$ref".to_string(), it.clone())));
+            let mut unreadable = reference.is_some();
             for key in FLOW_URLS {
-                if let Some(url) = flow_url(flow, key) {
+                let Some(written) = flow.get(key).filter(|url| !url.is_null()) else {
+                    continue;
+                };
+                if let Some(url) = scalar_text(written) {
                     urls.insert(key, bounded(&url).into_owned());
                     shown.insert(key.into(), url.into());
+                } else {
+                    unreadable = true;
+                    shown.insert(key.into(), written.clone());
                 }
             }
-            if FLOWS.iter().any(|(known, _)| *known == name) {
+            if unreadable {
+                understood = None;
+            } else if FLOWS.iter().any(|(known, _)| *known == name) {
                 if let Some(understood) = &mut understood {
                     understood.push(Credential::OAuth2 {
                         flow: name.into(),
@@ -280,7 +299,7 @@ impl Flows {
                 if !on_the_scheme {
                     for (key, value) in fields {
                         if !is_note(key) && !value.is_null() && !shown.contains_key(key) {
-                            shown.insert(key.clone(), text_of(value).into());
+                            shown.insert(key.clone(), value.clone());
                         }
                     }
                 }
@@ -335,36 +354,24 @@ impl Credential {
 /// out, by their path: `description`, `x-*`, the scopes of a flow, fields of
 /// other types or of later OpenAPI versions, and what stands beside a `$ref`.
 /// A `/` or `~` in a name is escaped as in a JSON pointer.
-fn uncompared<'a>(
-    name: &str,
-    definitions: &'a IndexMap<String, SecurityDefinition>,
-) -> BTreeMap<String, &'a Value> {
+fn uncompared(scheme: &SecurityDefinition) -> BTreeMap<String, &Value> {
     let mut found = BTreeMap::new();
-    let mut add = |path: &[&str], value: &'a Value| {
+    fn add<'a>(found: &mut BTreeMap<String, &'a Value>, path: &[&str], value: &'a Value) {
         let escaped = path
             .iter()
             .map(|part| part.replace('~', "~0").replace('/', "~1"));
         let path = escaped.collect::<Vec<_>>().join("/");
         found.entry(path).or_insert(value);
-    };
-    let Some(mut at) = definitions.get(name) else {
-        return found;
-    };
-    // The nearest reference comes first. A chain has no more links than there
-    // are schemes.
-    for _ in 0..definitions.len() {
-        let Some((next, beside)) = &at.reference else {
-            break;
-        };
-        for (key, value) in beside {
-            add(&[key], value);
-        }
-        match definitions.get(next) {
-            Some(next) => at = next,
-            None => break,
-        }
     }
-    let written = &*at.definition;
+    // The nearest reference comes first.
+    let mut link = scheme.reference.as_deref();
+    while let Some(reference) = link {
+        for (key, value) in &reference.beside {
+            add(&mut found, &[key], value);
+        }
+        link = reference.next.as_deref();
+    }
+    let written = &*scheme.definition;
     let kind = written
         .get("type")
         .and_then(scalar_text)
@@ -386,9 +393,9 @@ fn uncompared<'a>(
             _ if compared.contains(&key) && scalar_text(value).is_some() => {}
             ("flow", Some(_)) => {}
             (url, Some(_)) if FLOW_URLS.contains(&url) && !value.is_null() => {}
-            ("scopes", Some(flow)) => add(&["flows", flow_name(flow), "scopes"], value),
+            ("scopes", Some(flow)) => add(&mut found, &["flows", flow_name(flow), "scopes"], value),
             ("flows", _) if kind == "oauth2" && flows.is_some() => {}
-            _ => add(&[key], value),
+            _ => add(&mut found, &[key], value),
         }
     }
     for (name, flow) in flows.into_iter().flatten().filter(|_| kind == "oauth2") {
@@ -396,11 +403,11 @@ fn uncompared<'a>(
             Some(fields) if !name.starts_with("x-") => {
                 for (key, value) in fields {
                     if !FLOW_URLS.contains(&key.as_str()) || value.is_null() {
-                        add(&["flows", name, key], value);
+                        add(&mut found, &["flows", name, key], value);
                     }
                 }
             }
-            _ => add(&["flows", name], flow),
+            _ => add(&mut found, &["flows", name], flow),
         }
     }
     found
@@ -425,7 +432,13 @@ pub(super) struct FieldDifference {
 }
 
 impl FieldDifference {
-    fn new(path: &str, old: Option<&str>, new: Option<&str>) -> Self {
+    fn new(path: &str, old: Option<&Value>, new: Option<&Value>) -> Self {
+        let mut texts = [old, new].map(|value| value.map(text_of));
+        // `5` and `"5"`.
+        if texts[0] == texts[1] {
+            texts = [old, new].map(|value| value.map(canonical_json));
+        }
+        let [old, new] = texts.each_ref().map(Option::as_deref);
         let start = match (old, new) {
             (Some(old), Some(new)) => shared_start(old, new),
             _ => 0,
@@ -442,10 +455,10 @@ impl FieldDifference {
 /// What the old scheme `old` and the new scheme `new` say differently beside
 /// what is compared; `None` when their definitions are the same altogether.
 pub(super) fn other_fields(
-    old: (&str, &IndexMap<String, SecurityDefinition>),
-    new: (&str, &IndexMap<String, SecurityDefinition>),
+    old: &SecurityDefinition,
+    new: &SecurityDefinition,
 ) -> Option<OtherFields> {
-    let mut sides = [uncompared(old.0, old.1), uncompared(new.0, new.1)];
+    let mut sides = [uncompared(old), uncompared(new)];
     let equal: Vec<String> = sides[0]
         .iter()
         .filter(|(path, value)| sides[1].get(*path) == Some(value))
@@ -463,12 +476,7 @@ pub(super) fn other_fields(
         sides[0].keys().chain(sides[1].keys()).collect();
     let shown = paths.iter().map(|path| {
         let [old, new] = [0, 1].map(|side: usize| sides[side].get(*path));
-        let mut texts = [old, new].map(|value| value.map(|value| text_of(value)));
-        // `5` and `"5"`.
-        if texts[0] == texts[1] {
-            texts = [old, new].map(|value| value.map(|value| canonical_json(value)));
-        }
-        FieldDifference::new(path, texts[0].as_deref(), texts[1].as_deref())
+        FieldDifference::new(path, old.copied(), new.copied())
     });
     Some(OtherFields {
         shown: Few::of(paths.len(), shown),
@@ -504,7 +512,7 @@ pub(super) enum Definition {
 impl DefinitionChange {
     pub(super) fn new(old: &Scheme, new: &Scheme) -> Self {
         /// The fields of a definition by their path, in order.
-        fn fields<'a>(value: &'a Value, path: String, found: &mut IndexMap<String, &'a str>) {
+        fn fields<'a>(value: &'a Value, path: String, found: &mut IndexMap<String, &'a Value>) {
             match value {
                 Value::Object(map) if path.is_empty() || !map.is_empty() => {
                     for (key, value) in map {
@@ -515,23 +523,22 @@ impl DefinitionChange {
                         fields(value, path, found);
                     }
                 }
-                Value::String(text) => {
-                    found.insert(path, text);
-                }
                 _ => {
-                    found.insert(path, "{}");
+                    found.insert(path, value);
                 }
             }
         }
         let [before, after] = [old, new].map(|scheme| {
             let mut found = IndexMap::new();
-            if scheme.definition.is_object() {
-                fields(&scheme.definition, String::new(), &mut found);
+            match &scheme.definition {
+                Value::Null => {}
+                Value::Object(_) => fields(&scheme.definition, String::new(), &mut found),
+                other => fields(other, "definition".into(), &mut found),
             }
             found
         });
         if before.is_empty() || after.is_empty() {
-            let whole = |scheme: &Scheme, found: &IndexMap<String, &str>| {
+            let whole = |scheme: &Scheme, found: &IndexMap<String, &Value>| {
                 if scheme.definition.is_null() {
                     Definition::Undeclared
                 } else if found.is_empty() {
@@ -539,7 +546,7 @@ impl DefinitionChange {
                 } else {
                     let fields = found
                         .iter()
-                        .map(|(path, text)| (excerpt(path, &[]), excerpt(text, &[])));
+                        .map(|(path, value)| (excerpt(path, &[]), excerpt(&text_of(value), &[])));
                     Definition::Fields(Few::of(found.len(), fields))
                 }
             };
@@ -551,8 +558,7 @@ impl DefinitionChange {
             .filter(|path| before.get(*path) != after.get(*path))
             .collect();
         let shown = changed.iter().map(|path| {
-            let [old, new] = [&before, &after].map(|found| found.get(*path).copied());
-            FieldDifference::new(path, old, new)
+            FieldDifference::new(path, before.get(*path).copied(), after.get(*path).copied())
         });
         DefinitionChange::Fields(Few::of(changed.len(), shown))
     }

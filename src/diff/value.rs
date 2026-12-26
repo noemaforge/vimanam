@@ -551,7 +551,7 @@ pub(crate) fn under_not(pointer: &str) -> bool {
 }
 
 /// Encodes a JSON Pointer reference token (RFC 6901): `~` → `~0`, `/` → `~1`.
-fn encode_json_pointer_token(token: &str) -> String {
+pub(crate) fn encode_json_pointer_token(token: &str) -> String {
     token.replace('~', "~0").replace('/', "~1")
 }
 

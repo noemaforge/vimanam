@@ -83,7 +83,7 @@ fn core_citation_and_patients_worked_example_ids_are_pinned() {
             resolved: false,
         },
         native_kind: "parameter_added".into(),
-        details: json!({"location": "query", "name": "clinic_id", "required": true}),
+        details: json!({"location": "query", "name": "clinic_id", "required": true}).into(),
         uses: vec![],
         same_edit_as: Vec::new(),
         extensions: None,

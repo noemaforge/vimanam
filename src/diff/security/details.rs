@@ -130,6 +130,14 @@ pub(super) fn schemes(
                 old.requirement.json_names[from].as_str().into(),
             );
         }
+        let not_understood: Vec<&str> = definitions
+            .iter()
+            .filter(|(_, side, index)| index.is_some_and(|at| side.uses[at].scheme.not_understood))
+            .map(|(key, ..)| *key)
+            .collect();
+        if !not_understood.is_empty() {
+            entry.insert("not_understood".into(), json!(not_understood));
+        }
         for (side, (_, reading, index)) in definitions.into_iter().enumerate() {
             let Some(Rename::Unclear(number)) = index.and_then(|at| reading.uses[at].rename) else {
                 continue;
@@ -138,6 +146,9 @@ pub(super) fn schemes(
                 continue;
             };
             entry.insert("perhaps_renamed".into(), true.into());
+            if group.in_use[side] {
+                entry.insert("used_by_both".into(), true.into());
+            }
             if let Some(other) = &group.other_fields {
                 entry.insert("other_fields".into(), other.json[side].clone());
             }
@@ -176,6 +187,7 @@ fn hashed(
             json!([
                 name(old, old.groups[number][0]),
                 name(new, new.groups[number][0]),
+                group.in_use,
                 other.map(|other| &other.json)
             ])
         })

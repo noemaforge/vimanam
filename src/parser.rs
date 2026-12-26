@@ -9,9 +9,10 @@ use crate::models::{
     ApiDocumentation, Endpoint, Example, OpenApiSpec, OperationSurface, Parameter, PathItem,
     RequestBody, Response, Schema, Service, SourceSyntax, SourceText, UnparsedSchema,
 };
+use crate::security_schemes::{add_schemes_elsewhere, extract_security_schemes};
 use crate::utils::{
-    extract_security_schemes, extract_servers, resolve_parameter_ref, resolve_path_item_ref,
-    resolve_request_body_ref, resolve_response_ref,
+    extract_servers, resolve_parameter_ref, resolve_path_item_ref, resolve_request_body_ref,
+    resolve_response_ref,
 };
 
 /// Parses an OpenAPI 2.0/3.0 file (JSON or YAML) into the spec-version-agnostic
@@ -81,6 +82,12 @@ pub(crate) fn parse_openapi_bytes_observed(
             }
         };
 
+    let syntax = if parsed_as_json {
+        SourceSyntax::Json
+    } else {
+        SourceSyntax::Yaml
+    };
+
     // Validate the parsed spec
     validate_openapi(&spec, path)?;
     observe_source(&spec);
@@ -110,7 +117,8 @@ pub(crate) fn parse_openapi_bytes_observed(
     debug!("Extracted {} server URLs", servers.len());
 
     // Extract security schemes
-    let (security_definitions, security_schemes) = extract_security_schemes(&spec);
+    let (mut security_definitions, security_schemes) =
+        extract_security_schemes(&spec, (content, syntax));
     debug!("Extracted {} security schemes", security_schemes.len());
 
     // Extraction consumes the parsed spec from here on: its path items,
@@ -118,6 +126,9 @@ pub(crate) fn parse_openapi_bytes_observed(
     // dropped. Everything that still resolves a reference reads `spec_json`.
     let endpoints = extract_endpoints(&mut spec, spec_json, &services);
     debug!("Extracted {} endpoints", endpoints.len());
+    let requirements = endpoints.iter().map(|endpoint| &endpoint.security);
+    let requirements = requirements.chain([&spec.security]).flatten().flatten();
+    add_schemes_elsewhere(&mut security_definitions, &spec, requirements);
     let (schemas, unparsed_schemas) = extract_schemas(&mut spec);
     debug!("Extracted {} reusable schemas", schemas.len());
     let examples = extract_examples(&mut spec);
@@ -151,11 +162,6 @@ pub(crate) fn parse_openapi_bytes_observed(
         examples,
         declared_services,
         source: if keep_source {
-            let syntax = if parsed_as_json {
-                SourceSyntax::Json
-            } else {
-                SourceSyntax::Yaml
-            };
             SourceText::new(content, syntax)
         } else {
             SourceText::default()

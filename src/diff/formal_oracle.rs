@@ -243,8 +243,13 @@ fn structural(input: &Value) -> ChangeKind {
     }
 }
 
+/// The path of the operation that a `Security.json` case does not compare.
+#[cfg(feature = "openapi")]
+pub(super) const ELSEWHERE: &str = "/elsewhere";
+
 /// The document one side of a `Security.json` case stands for: an operation
-/// without anything but its `security`.
+/// without anything but its `security`, and [`ELSEWHERE`] with the names that
+/// the rest of the document uses.
 #[cfg(feature = "openapi")]
 pub(super) fn security_document(
     surface: OperationSurface,
@@ -262,8 +267,10 @@ pub(super) fn security_document(
     if !side["document"].is_null() {
         spec["security"] = side["document"].clone();
     }
+    let elsewhere = json!({"get": {"responses": {}, "security": side["elsewhere"]}});
+    spec["paths"] = json!({ELSEWHERE: elsewhere});
     match surface {
-        OperationSurface::Path => spec["paths"] = json!({"/x": {"get": operation}}),
+        OperationSurface::Path => spec["paths"]["/x"] = json!({"get": operation}),
         OperationSurface::Webhook => spec["webhooks"] = json!({"x": {"post": operation}}),
     }
     crate::parse_openapi_bytes(&serde_json::to_vec(&spec).unwrap(), "json", None).unwrap()
@@ -458,7 +465,8 @@ fn replay(rust: &str, cases: &[Value], seen: &mut BTreeSet<&'static str>) -> Vec
             "diff::diff on an operation's security" => {
                 let surface = surface(&input[0]);
                 let [old, new] = [1, 2].map(|side| security_document(surface, &input[side]));
-                let changes = crate::diff::diff(&old, &new).changes;
+                let mut changes = crate::diff::diff(&old, &new).changes;
+                changes.retain(|change| change.endpoint.path != ELSEWHERE);
                 let rated = |change: &crate::diff::Change| {
                     assert_eq!(variant(&change.kind), "SecurityChanged");
                     severity_name(severity(change))

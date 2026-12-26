@@ -160,7 +160,7 @@ pub(crate) use render::{
     SECURITY_LIMIT, accepted_severity_label, use_label, write_diff_v2, write_removal_policy_diff,
 };
 pub(crate) use security::describe_security_change;
-pub use security::{Acceptance, EffectiveRequirement, SecurityChange};
+pub use security::{Acceptance, EffectiveRequirement, SecurityChange, UnresolvedSecurityScheme};
 pub use severity::severity;
 pub use unparsed::UnparsedDefinition;
 #[cfg_attr(not(feature = "cli"), allow(unused_imports))]
@@ -173,7 +173,7 @@ pub(crate) use value::{
 };
 pub use value::{ValueChange, ValueChangeKind};
 #[cfg(feature = "openapi")]
-pub(crate) use value::{diff_opaque_values, is_schema_position};
+pub(crate) use value::{diff_opaque_values, encode_json_pointer_token, is_schema_position};
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -604,6 +604,11 @@ pub struct SpecDiff {
     /// compared as written, so changes inside them are in `changes`; the
     /// report names them because the spec is invalid there.
     pub unparsed_definitions: Vec<UnparsedDefinition>,
+    /// Security schemes of either spec that a compared requirement uses, but
+    /// whose definition is behind a `$ref` that cannot be followed, old spec
+    /// first, each in document order. A change of the definition is not in
+    /// `changes`; the report names them.
+    pub unresolved_security_schemes: Vec<UnresolvedSecurityScheme>,
 }
 
 impl SpecDiff {
@@ -790,6 +795,7 @@ pub(crate) fn diff_with_component_reach(
         new_version: new.version.clone(),
         changes,
         unparsed_definitions: unparsed_definitions(old, new),
+        unresolved_security_schemes: security.unresolved(),
     };
     (spec, reach)
 }

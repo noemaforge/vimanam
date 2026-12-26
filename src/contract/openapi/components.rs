@@ -77,7 +77,7 @@ pub(super) fn component_fact<'u>(
     let native_kind: String = fail_closed
         .map_or("component_schema_changed", diff::FailClosed::native_kind)
         .into();
-    let details = Value::Object(entries);
+    let details = Details::from(Value::Object(entries));
     // A pointer target is not an entity: one fact per reaching use, located by
     // its subject and by `details.component` because there is no coordinate.
     if pointer_target {
@@ -361,7 +361,7 @@ pub(super) fn component_deprecation_facts(
                     details["before"] = before;
                     details["after"] = after;
                     mark_cut(&mut details, &value.pointer);
-                    details
+                    details.into()
                 },
                 uses: Vec::new(),
                 same_edit_as: Vec::new(),
@@ -646,7 +646,7 @@ pub(super) fn append_deprecation_facts(
             impacts: vec!["source".into()],
             native,
             native_kind: "schema_deprecation".into(),
-            details,
+            details: details.into(),
             uses: Vec::new(),
             same_edit_as: Vec::new(),
             extensions: None,

@@ -239,6 +239,28 @@ fn work_grows_with_the_documents_not_with_their_product() {
     }
 }
 
+/// Thousands of references to one large definition are read, and compared, as
+/// one.
+#[test]
+fn references_share_how_their_definition_changed() {
+    let side = |url: &str| {
+        let flows = json!({"password": {"tokenUrl": url}});
+        let mut schemes = declared(
+            "s",
+            50,
+            |_| json!({"$ref": "#/components/securitySchemes/end"}),
+        );
+        schemes["end"] = json!({"type": "oauth2", "flows": flows});
+        let spec = document(schemes, any_of("s", 50), 1, |_| Value::Null);
+        crate::parse_openapi_bytes(&serde_json::to_vec(&spec).unwrap(), "json", None).unwrap()
+    };
+    let (old, new) = (side("a"), side("b"));
+    let sides = Sides::new(&old, &new);
+    assert_eq!(sides.redefined.len(), 51);
+    let end = &sides.redefined["end"];
+    assert!(sides.redefined.values().all(|it| Arc::ptr_eq(it, end)));
+}
+
 /// A long text is shown around each place where it is unlike another one.
 #[test]
 fn excerpts_show_where_a_text_differs() {

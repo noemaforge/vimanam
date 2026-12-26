@@ -56,6 +56,10 @@ fn write_diff_inner<W: Write>(
         writeln!(writer, "> **Warning:** {entry}.")?;
         writeln!(writer)?;
     }
+    for entry in &diff.unresolved_security_schemes {
+        writeln!(writer, "> **Warning:** {entry}.")?;
+        writeln!(writer)?;
+    }
     for message in accept_warnings {
         writeln!(writer, "> **Warning:** {message}.")?;
         writeln!(writer)?;
@@ -457,6 +461,9 @@ pub(crate) fn write_removal_policy_diff<W: Write>(
         v2_cell(&diff.new_version),
     )?;
     for entry in &diff.unparsed_definitions {
+        writeln!(writer, "> **Warning:** {}.\n", v2_cell(&entry.to_string()))?;
+    }
+    for entry in &diff.unresolved_security_schemes {
         writeln!(writer, "> **Warning:** {}.\n", v2_cell(&entry.to_string()))?;
     }
     for message in accept_warnings {
@@ -964,6 +971,7 @@ mod tests {
             new_version: "2".into(),
             changes: Vec::new(),
             unparsed_definitions: Vec::new(),
+            unresolved_security_schemes: Vec::new(),
         };
         let mut buffer = Vec::new();
         write_diff(&mut buffer, &diff, None).unwrap();
@@ -986,6 +994,7 @@ mod tests {
                 name: "Bad".into(),
                 error: "invalid type".into(),
             }],
+            unresolved_security_schemes: Vec::new(),
         };
         let mut buffer = Vec::new();
         write_diff(&mut buffer, &diff, None).unwrap();
@@ -1006,6 +1015,7 @@ mod tests {
             new_version: "2".into(),
             changes: Vec::new(),
             unparsed_definitions: Vec::new(),
+            unresolved_security_schemes: Vec::new(),
         };
         let mut buffer = Vec::new();
         write_diff(&mut buffer, &diff, None).unwrap();

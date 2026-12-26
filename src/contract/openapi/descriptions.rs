@@ -81,7 +81,7 @@ fn push_fact(
         impacts: vec!["source".into()],
         native,
         native_kind: "surface_changed".into(),
-        details,
+        details: details.into(),
         uses: Vec::new(),
         same_edit_as: Vec::new(),
         extensions: None,

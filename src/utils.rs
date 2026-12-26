@@ -1,13 +1,10 @@
 use std::borrow::Cow;
-use std::collections::HashMap;
-use std::sync::Arc;
 
-use indexmap::IndexMap;
 use serde_json::Value;
 
 use crate::models::{
     ApiDocumentation, OpenApiSpec, Parameter, PathItem, RequestBody, Response, Schema,
-    SecurityDefinition, TYPE_UNION_SEPARATOR,
+    TYPE_UNION_SEPARATOR,
 };
 
 /// Decodes the escape sequences in a JSON Pointer reference token: `~1` → `/`
@@ -593,6 +590,12 @@ pub(crate) fn extract_servers(spec: &OpenApiSpec) -> Vec<String> {
     servers
 }
 
+/// Whether a field of a security scheme says nothing about what a caller sends,
+/// in any definition.
+pub(crate) fn is_note(field: &str) -> bool {
+    field.starts_with("x-") || matches!(field, "description" | "scopes")
+}
+
 /// The text of a scalar. YAML reads an unquoted `name: 1` as a number, which
 /// still means the text that is written.
 pub(crate) fn scalar_text(value: &serde_json::Value) -> Option<Cow<'_, str>> {
@@ -611,117 +614,6 @@ pub(crate) fn cut(text: &str, max_chars: usize) -> Cow<'_, str> {
         Some((end, _)) => Cow::Owned(format!("{}…", &text[..end])),
         None => Cow::Borrowed(text),
     }
-}
-
-/// Longest text that a `$ref` shows of the scheme it names, in characters: any
-/// number of them can name one scheme, whose own line has all of it.
-const MAX_REFERENCED_TEXT: usize = 200;
-
-/// The document's security schemes, `components.securitySchemes` and then
-/// Swagger 2's `securityDefinitions`: their definitions, and their lines in
-/// the `## Authentication` section.
-///
-/// A local `$ref` to another scheme shares its definition, and its description
-/// unless the reference has one (OAS 3.1.1 §4.8.23). What else stands beside the
-/// `$ref` is kept apart. A `$ref` that names no declared scheme, or leads back
-/// to itself, stays as written.
-///
-/// Both maps keep the order of the document, so that output is deterministic.
-#[allow(clippy::type_complexity)]
-pub(crate) fn extract_security_schemes(
-    spec: &OpenApiSpec,
-) -> (
-    IndexMap<String, SecurityDefinition>,
-    IndexMap<String, String>,
-) {
-    let components = spec
-        .components
-        .as_ref()
-        .and_then(|components| components.security_schemes.as_ref());
-    let definitions = spec
-        .extensions
-        .get("securityDefinitions")
-        .and_then(|definitions| definitions.as_object());
-    let entry = |reference: &str| {
-        if let Some(name) = reference.strip_prefix("#/components/securitySchemes/") {
-            components?.get_key_value(&*decode_json_pointer_token(name))
-        } else if let Some(name) = reference.strip_prefix("#/securityDefinitions/") {
-            definitions?.get_key_value(&*decode_json_pointer_token(name))
-        } else {
-            None
-        }
-    };
-    let lookup = |reference: &str| entry(reference).or_else(|| entry(&percent_decoded(reference)?));
-
-    /// What an entry leads to: the definition, `None` when there is none, and
-    /// the nearest description on the way.
-    type Target<'a> = (
-        Option<Arc<serde_json::Value>>,
-        Option<&'a serde_json::Value>,
-    );
-    // By the address of the entry, so that a chain is walked once.
-    let mut targets: HashMap<*const serde_json::Value, Target<'_>> = HashMap::new();
-    let mut schemes = IndexMap::new();
-    let mut lines = IndexMap::new();
-    let written = components.into_iter().flatten().chain(
-        definitions
-            .into_iter()
-            .flatten()
-            .filter(|(_, definition)| definition.is_object()),
-    );
-    for (name, written) in written {
-        let mut path = Vec::new();
-        let mut at = written;
-        let (target, mut description) = loop {
-            if let Some(target) = targets.get(&std::ptr::from_ref(at)) {
-                break target.clone();
-            }
-            // What a circle comes back to.
-            targets.insert(at, (None, None));
-            path.push(at);
-            match at.get("$ref").and_then(|reference| reference.as_str()) {
-                None => break (Some(Arc::new(at.clone())), None),
-                Some(reference) => match lookup(reference) {
-                    Some((_, next)) => at = next,
-                    None => break (None, None),
-                },
-            }
-        };
-        for step in path.into_iter().rev() {
-            description = step.get("description").or(description);
-            targets.insert(step, (target.clone(), description));
-        }
-        let (target, description) = targets[&std::ptr::from_ref(written)].clone();
-        let named = target
-            .is_some()
-            .then(|| written.get("$ref")?.as_str().and_then(lookup))
-            .flatten();
-        let reference = named.map(|(name, _)| {
-            let mut beside = written.as_object().cloned().unwrap_or_default();
-            beside.shift_remove("$ref");
-            (name.clone(), beside)
-        });
-        let definition = target.unwrap_or_else(|| Arc::new(written.clone()));
-        let text = |key: &str, value: Option<&serde_json::Value>, default: &str| {
-            let text = value.and_then(scalar_text).unwrap_or(default.into());
-            if written.get(key).is_some() {
-                text.into_owned()
-            } else {
-                cut(&text, MAX_REFERENCED_TEXT).into_owned()
-            }
-        };
-        let description = text("description", description, "");
-        let kind = text("type", definition.get("type"), "unknown");
-        lines.insert(name.clone(), format!("{description} ({kind})"));
-        schemes.insert(
-            name.clone(),
-            SecurityDefinition {
-                definition,
-                reference,
-            },
-        );
-    }
-    (schemes, lines)
 }
 
 /// Cleans a string for use as an ID or anchor in Markdown.

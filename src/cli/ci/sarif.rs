@@ -187,7 +187,7 @@ fn result(report: &Report<'_>, finding: &Finding<'_>, rule_index: usize) -> Valu
             Level::Warning => "warning",
             Level::Note => "note",
         },
-        "message": {"text": plain(&finding.text)},
+        "message": {"text": plain(&finding.text())},
         "locations": [{
             "physicalLocation": {
                 "artifactLocation": artifact(report),

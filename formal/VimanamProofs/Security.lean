@@ -20,7 +20,9 @@ one.
 
 * `other_name_refused`: a name that either document declares beside the other one
   is another scheme, whatever its definition.
-* `origin_justified`: a rename pairs one name that only the old document declares
+* `used_name_not_renamed`: a name that a requirement of the other document uses,
+  declared there or not, is never renamed for certain.
+* `origin_justified`: a rename pairs one name that only the old document knows
   with one that only the new one does, both completely defined and the same in
   every field, and no third name fits.
 * `unclear_iff`, `unclear_length`: an alternative counts as perhaps met only when
@@ -190,12 +192,28 @@ structure Scheme where
 /-- A scheme without other fields. -/
 def Scheme.of (credentials : List Cred) : Scheme := ⟨credentials, 0⟩
 
-/-- One document and the operation compared in it. -/
+/-- One document and the operation compared in it. `elsewhere` has the names that
+the requirements of its other operations use. -/
 structure Side where
   schemes : List Scheme
   document : Option Req
   operation : Option Req
+  elsewhere : List Nat
   deriving Repr
+
+/-- What renames are read from: the schemes that a document declares, and the
+names that its requirements use, declared or not. -/
+structure Names where
+  schemes : List Scheme
+  used : List Nat
+
+/-- `names_of`. -/
+def namesOf (r : Req) : List Nat := r.flatMap (·.map (·.1))
+
+/-- `Side::uses`, as a list: the document's requirement counts even where every
+operation has its own. -/
+def Side.names (s : Side) : Names :=
+  ⟨s.schemes, s.elsewhere ++ namesOf (s.document.getD []) ++ namesOf (s.operation.getD [])⟩
 
 /-- `Side::scheme`. -/
 def credentials (schemes : List Scheme) (name : Nat) : List Cred :=
@@ -223,15 +241,17 @@ def candidates (here there : List Scheme) (definition : List Cred) : List Nat :=
 
 /-- `Name::is`, with `renames`: whether the scheme that `here` calls `m` is the
 one that `there` calls `n`. For certain only when no third name fits by what is
-compared, and all the other fields are the same too. -/
-def sameScheme (here there : List Scheme) (m n : Nat) : Acceptance :=
+compared, no requirement of one document uses the name of the other one, and all
+the other fields are the same too. -/
+def sameScheme (here there : Names) (m n : Nat) : Acceptance :=
   if m = n then .accepted
-  else if (credentials here m).all Cred.complete ∧
-      m ∈ candidates here there (credentials here m) ∧
-      n ∈ candidates there here (credentials here m) then
-    if (candidates here there (credentials here m)).length = 1 ∧
-        (candidates there here (credentials here m)).length = 1 ∧
-        otherFields here m = otherFields there n then .accepted
+  else if (credentials here.schemes m).all Cred.complete ∧
+      m ∈ candidates here.schemes there.schemes (credentials here.schemes m) ∧
+      n ∈ candidates there.schemes here.schemes (credentials here.schemes m) then
+    if (candidates here.schemes there.schemes (credentials here.schemes m)).length = 1 ∧
+        (candidates there.schemes here.schemes (credentials here.schemes m)).length = 1 ∧
+        (m ∉ there.used ∧ n ∉ here.used) ∧
+        otherFields here.schemes m = otherFields there.schemes n then .accepted
     else .unclear
   else .refused
 
@@ -267,7 +287,7 @@ def Side.effective (s : Side) : Req :=
 
 /-- How the callers of `held` fare with the requirement of `asked`. -/
 def fareSides (held asked : Side) : Acceptance :=
-  fareWritten (sameScheme held.schemes asked.schemes) (credentials asked.schemes)
+  fareWritten (sameScheme held.names asked.names) (credentials asked.schemes)
     (held.effective.flatMap (expand (credentials held.schemes))) asked.effective
 
 /-- `Side::callers` on the effective requirement: its alternatives, one per
@@ -300,8 +320,8 @@ def Satisfies (c : Caller) (r : List Alt) : Prop :=
 
 /-- The old name of the scheme that the new document calls `n`: another name if
 the scheme was renamed, else `n`. -/
-def origin (old new : List Scheme) (n : Nat) : Nat :=
-  ((List.range old.length).find? fun m => m != n && sameScheme old new m n == .accepted).getD n
+def origin (old new : Names) (n : Nat) : Nat :=
+  ((List.range old.schemes.length).find? fun m => m != n && sameScheme old new m n == .accepted).getD n
 
 /-- The requirement with its schemes called what `name` calls them. -/
 def Side.meaning (s : Side) (name : Nat → Nat) : List Alt :=
@@ -313,7 +333,7 @@ def LetsInOld (old : Side) (c : Caller) : Prop := Satisfies c (old.meaning id)
 /-- The new requirement lets in the caller, whose credentials go by the names of
 the old document. -/
 def LetsInNew (old new : Side) (c : Caller) : Prop :=
-  Satisfies c (new.meaning (origin old.schemes new.schemes))
+  Satisfies c (new.meaning (origin old.names new.names))
 
 /-! ## The order lemmas -/
 
@@ -616,10 +636,10 @@ theorem writtenMeets_eq (same : Nat → Nat → Acceptance) (creds : Nat → Lis
 
 theorem fareSides_eq (held asked : Side) :
     fareSides held asked =
-      fare (sameScheme held.schemes asked.schemes) held.alternatives asked.alternatives := by
-  have key : ∀ sent, writtenMeets (sameScheme held.schemes asked.schemes)
+      fare (sameScheme held.names asked.names) held.alternatives asked.alternatives := by
+  have key : ∀ sent, writtenMeets (sameScheme held.names asked.names)
       (credentials asked.schemes) sent = fun alt =>
-        best (altMeets (sameScheme held.schemes asked.schemes) sent)
+        best (altMeets (sameScheme held.names asked.names) sent)
           (expand (credentials asked.schemes) alt) := fun sent => funext (writtenMeets_eq _ _ sent)
   simp only [fareSides, fareWritten, fare, Side.alternatives, best_flatMap, key]
 
@@ -670,11 +690,11 @@ theorem mem_candidates (here there : List Scheme) (definition : List Cred) (n : 
   simp [candidates, and_assoc]
 
 /-- What `sameScheme` says of two different names. -/
-theorem sameScheme_other (here there : List Scheme) (m n : Nat) (hne : m ≠ n)
+theorem sameScheme_other (here there : Names) (m n : Nat) (hne : m ≠ n)
     (h : sameScheme here there m n ≠ .refused) :
-    (credentials here m).all Cred.complete = true ∧
-      m ∈ candidates here there (credentials here m) ∧
-      n ∈ candidates there here (credentials here m) := by
+    (credentials here.schemes m).all Cred.complete = true ∧
+      m ∈ candidates here.schemes there.schemes (credentials here.schemes m) ∧
+      n ∈ candidates there.schemes here.schemes (credentials here.schemes m) := by
   unfold sameScheme at h
   simp only [hne, ite_false] at h
   split at h
@@ -682,19 +702,20 @@ theorem sameScheme_other (here there : List Scheme) (m n : Nat) (hne : m ≠ n)
   · exact absurd rfl h
 
 /-- It does not matter which document is read first. -/
-theorem sameScheme_comm (here there : List Scheme) (m n : Nat) :
+theorem sameScheme_comm (here there : Names) (m n : Nat) :
     sameScheme here there m n = sameScheme there here n m := by
   by_cases hne : m = n
   · simp [sameScheme, hne]
   · have hne' : ¬ n = m := fun h => hne h.symm
-    by_cases h : n ∈ candidates there here (credentials here m)
-    · have hc : credentials there n = credentials here m := ((mem_candidates _ _ _ _).mp h).2.2.2
+    by_cases h : n ∈ candidates there.schemes here.schemes (credentials here.schemes m)
+    · have hc : credentials there.schemes n = credentials here.schemes m := ((mem_candidates _ _ _ _).mp h).2.2.2
       simp only [sameScheme, hne, hne', ite_false, hc]
-      simp only [and_comm (a := m ∈ _), and_left_comm (a := (candidates here there _).length = 1),
-        eq_comm (a := otherFields here m)]
-    · have h' : ¬ m ∈ candidates here there (credentials there n) ∨
-          ¬ n ∈ candidates there here (credentials there n) := by
-        by_cases h1 : m ∈ candidates here there (credentials there n)
+      simp only [and_comm (a := m ∈ _),
+        and_left_comm (a := (candidates here.schemes there.schemes _).length = 1),
+        and_comm (a := m ∉ there.used), eq_comm (a := otherFields here.schemes m)]
+    · have h' : ¬ m ∈ candidates here.schemes there.schemes (credentials there.schemes n) ∨
+          ¬ n ∈ candidates there.schemes here.schemes (credentials there.schemes n) := by
+        by_cases h1 : m ∈ candidates here.schemes there.schemes (credentials there.schemes n)
         · refine Or.inr fun h2 => h ?_
           rwa [((mem_candidates _ _ _ _).mp h1).2.2.2]
         · exact Or.inl h1
@@ -706,8 +727,8 @@ theorem sameScheme_comm (here there : List Scheme) (m n : Nat) :
 
 /-- A name that either document declares beside the other one is another scheme:
 a client of `user` is no client of `admin`, though both are bearer tokens. -/
-theorem other_name_refused (old new : List Scheme) (m n : Nat) (hne : m ≠ n)
-    (h : declared new m = true ∨ declared old n = true) : sameScheme old new m n = .refused := by
+theorem other_name_refused (old new : Names) (m n : Nat) (hne : m ≠ n)
+    (h : declared new.schemes m = true ∨ declared old.schemes n = true) : sameScheme old new m n = .refused := by
   apply Classical.byContradiction
   intro hr
   obtain ⟨_, hm, hn⟩ := sameScheme_other old new m n hne hr
@@ -721,26 +742,35 @@ theorem eq_of_length_one {l : List Nat} (h : l.length = 1) {a b : Nat} (ha : a �
   simp_all
 
 /-- Two different names are one scheme for certain only through a rename. -/
-theorem sameScheme_renamed (old new : List Scheme) (m n : Nat) (hne : m ≠ n)
+theorem sameScheme_renamed (old new : Names) (m n : Nat) (hne : m ≠ n)
     (h : sameScheme old new m n = .accepted) :
-    (credentials old m).all Cred.complete = true ∧
-      m ∈ candidates old new (credentials old m) ∧
-      n ∈ candidates new old (credentials old m) ∧
-      (candidates old new (credentials old m)).length = 1 ∧
-      (candidates new old (credentials old m)).length = 1 ∧
-      otherFields old m = otherFields new n := by
+    (credentials old.schemes m).all Cred.complete = true ∧
+      m ∈ candidates old.schemes new.schemes (credentials old.schemes m) ∧
+      n ∈ candidates new.schemes old.schemes (credentials old.schemes m) ∧
+      (candidates old.schemes new.schemes (credentials old.schemes m)).length = 1 ∧
+      (candidates new.schemes old.schemes (credentials old.schemes m)).length = 1 ∧
+      (m ∉ new.used ∧ n ∉ old.used) ∧
+      otherFields old.schemes m = otherFields new.schemes n := by
   have hs := sameScheme_other old new m n hne (by simp [h])
   unfold sameScheme at h
   simp only [hne, ite_false, hs, and_self, ite_true] at h
   split at h
-  · rename_i h1; exact ⟨hs.1, hs.2.1, hs.2.2, h1.1, h1.2.1, h1.2.2⟩
+  · rename_i h1; exact ⟨hs.1, hs.2.1, hs.2.2, h1.1, h1.2.1, h1.2.2.1, h1.2.2.2⟩
   · simp at h
 
-theorem origin_cases (old new : List Scheme) (n : Nat) :
+/-- A name that a requirement of the other document uses is not renamed for
+certain, whether that document declares it or not. -/
+theorem used_name_not_renamed (old new : Names) (m n : Nat) (hne : m ≠ n)
+    (h : m ∈ new.used ∨ n ∈ old.used) : sameScheme old new m n ≠ .accepted := by
+  intro hs
+  have hu := (sameScheme_renamed old new m n hne hs).2.2.2.2.2.1
+  exact h.elim hu.1 hu.2
+
+theorem origin_cases (old new : Names) (n : Nat) :
     origin old new n = n ∨
       (origin old new n ≠ n ∧ sameScheme old new (origin old new n) n = .accepted) := by
   unfold origin
-  cases h : (List.range old.length).find? fun m => m != n && sameScheme old new m n == .accepted with
+  cases h : (List.range old.schemes.length).find? fun m => m != n && sameScheme old new m n == .accepted with
   | none => simp
   | some m =>
     have := List.find?_some h
@@ -748,21 +778,23 @@ theorem origin_cases (old new : List Scheme) (n : Nat) :
     exact Or.inr ⟨by simpa using this.1, by simpa using this.2⟩
 
 /-- When a new name stands for another old one: only the old document declares
-the one and only the new one the other, their definitions are complete and the
-same in every field, and no third name on either side fits. -/
-theorem origin_justified (old new : List Scheme) (n : Nat) (h : origin old new n ≠ n) :
-    declared old (origin old new n) = true ∧ declared new (origin old new n) = false ∧
-      declared new n = true ∧ declared old n = false ∧
-      credentials new n = credentials old (origin old new n) ∧
-      otherFields new n = otherFields old (origin old new n) ∧
-      (credentials new n).all Cred.complete = true ∧
-      (∀ m ∈ candidates old new (credentials new n), m = origin old new n) ∧
-      (∀ k ∈ candidates new old (credentials new n), k = n) := by
+the one and only the new one the other, neither uses the other one's, their
+definitions are complete and the same in every field, and no third name on
+either side fits. -/
+theorem origin_justified (old new : Names) (n : Nat) (h : origin old new n ≠ n) :
+    declared old.schemes (origin old new n) = true ∧ declared new.schemes (origin old new n) = false ∧
+      declared new.schemes n = true ∧ declared old.schemes n = false ∧
+      (origin old new n ∉ new.used ∧ n ∉ old.used) ∧
+      credentials new.schemes n = credentials old.schemes (origin old new n) ∧
+      otherFields new.schemes n = otherFields old.schemes (origin old new n) ∧
+      (credentials new.schemes n).all Cred.complete = true ∧
+      (∀ m ∈ candidates old.schemes new.schemes (credentials new.schemes n), m = origin old new n) ∧
+      (∀ k ∈ candidates new.schemes old.schemes (credentials new.schemes n), k = n) := by
   have hs := ((origin_cases old new n).resolve_left h).2
-  obtain ⟨hc, hm, hn, hl, hr, ho⟩ := sameScheme_renamed old new _ n h hs
+  obtain ⟨hc, hm, hn, hl, hr, hu, ho⟩ := sameScheme_renamed old new _ n h hs
   have hm' := (mem_candidates _ _ _ _).mp hm
   have hn' := (mem_candidates _ _ _ _).mp hn
-  refine ⟨hm'.2.1, hm'.2.2.1, hn'.2.1, hn'.2.2.1, hn'.2.2.2, ho.symm, ?_, ?_, ?_⟩
+  refine ⟨hm'.2.1, hm'.2.2.1, hn'.2.1, hn'.2.2.1, hu, hn'.2.2.2, ho.symm, ?_, ?_, ?_⟩
   · rw [hn'.2.2.2]; exact hc
   · rw [hn'.2.2.2]; exact fun m hmm => eq_of_length_one hl hmm hm
   · rw [hn'.2.2.2]; exact fun k hk => eq_of_length_one hr hk hn
@@ -775,8 +807,8 @@ theorem undeclared_credentials (schemes : List Scheme) (n : Nat)
 
 /-- For credentials that match, two names are one scheme exactly when they have
 one origin. -/
-theorem sameScheme_iff_origin (old new : List Scheme) (m n : Nat) (c d : Cred)
-    (hc : c ∈ credentials old m) (hd : d ∈ credentials new n)
+theorem sameScheme_iff_origin (old new : Names) (m n : Nat) (c d : Cred)
+    (hc : c ∈ credentials old.schemes m) (hd : d ∈ credentials new.schemes n)
     (h : credMeets c d = .accepted ∨ credMeets d c = .accepted) :
     sameScheme old new m n = .accepted ↔ m = origin old new n := by
   by_cases hmn : m = n
@@ -785,8 +817,8 @@ theorem sameScheme_iff_origin (old new : List Scheme) (m n : Nat) (c d : Cred)
     apply Classical.byContradiction
     intro ho
     have ho : origin old new m ≠ m := fun h => ho h.symm
-    obtain ⟨_, _, _, hold, _, _, hcomplete, _⟩ := origin_justified old new m ho
-    rw [undeclared_credentials old m hold] at hc
+    obtain ⟨_, _, _, hold, _, _, _, hcomplete, _⟩ := origin_justified old new m ho
+    rw [undeclared_credentials old.schemes m hold] at hc
     have hd := List.all_eq_true.mp hcomplete d hd
     simp at hc
     subst hc
@@ -798,7 +830,7 @@ theorem sameScheme_iff_origin (old new : List Scheme) (m n : Nat) (c d : Cred)
       have hlt := ((mem_candidates _ _ _ _).mp hm).1
       have ho : origin old new n ≠ n := by
         unfold origin
-        cases hf : (List.range old.length).find? fun m =>
+        cases hf : (List.range old.schemes.length).find? fun m =>
             m != n && sameScheme old new m n == .accepted with
         | none =>
           have := List.find?_eq_none.mp hf m (by simpa using hlt)
@@ -807,7 +839,7 @@ theorem sameScheme_iff_origin (old new : List Scheme) (m n : Nat) (c d : Cred)
           have := List.find?_some hf
           simp at this
           simpa using this.1
-      have hu := (origin_justified old new n ho).2.2.2.2.2.2.2.1 m
+      have hu := (origin_justified old new n ho).2.2.2.2.2.2.2.2.1 m
       rw [hn'] at hu
       exact hu hm
     · intro ho
@@ -1229,25 +1261,25 @@ none → a key; a key → a key or nothing; a scope added; a scope dropped; the
 key in another place under the same name; the scheme renamed; a flow's URL
 changed; a flow dropped. -/
 theorem security_rows :
-    let key : Side := ⟨[.of [.apiKey 0 0]], none, some [[(0, [])]]⟩
-    let none' : Side := ⟨[.of [.apiKey 0 0]], none, none⟩
+    let key : Side := ⟨[.of [.apiKey 0 0]], none, some [[(0, [])]], []⟩
+    let none' : Side := ⟨[.of [.apiKey 0 0]], none, none, []⟩
     let withScopes (scopes : List Nat) : Side :=
-      ⟨[.of [.oauth2 0 (some 0) none]], none, some [[(0, scopes)]]⟩
-    let flows (cs : List Cred) : Side := ⟨[.of cs], none, some [[(0, [])]]⟩
+      ⟨[.of [.oauth2 0 (some 0) none]], none, some [[(0, scopes)]], []⟩
+    let flows (cs : List Cred) : Side := ⟨[.of cs], none, some [[(0, [])]], []⟩
     verdict .path none' key = some .breaking ∧
     verdict .path key none' = some .nonBreaking ∧
-    verdict .path key ⟨[.of [.apiKey 0 0]], none, some [[(0, [])], []]⟩ = some .nonBreaking ∧
+    verdict .path key ⟨[.of [.apiKey 0 0]], none, some [[(0, [])], []], []⟩ = some .nonBreaking ∧
     verdict .path (withScopes [0]) (withScopes [0, 1]) = some .breaking ∧
     verdict .path (withScopes [0, 1]) (withScopes [0]) = some .nonBreaking ∧
-    verdict .path key ⟨[.of [.apiKey 1 0]], none, some [[(0, [])]]⟩ = some .breaking ∧
-    verdict .path key ⟨[.of [], .of [.apiKey 0 0]], none, some [[(1, [])]]⟩ = none ∧
+    verdict .path key ⟨[.of [.apiKey 1 0]], none, some [[(0, [])]], []⟩ = some .breaking ∧
+    verdict .path key ⟨[.of [], .of [.apiKey 0 0]], none, some [[(1, [])]], []⟩ = none ∧
     verdict .path (flows [.oauth2 0 (some 0) none]) (flows [.oauth2 0 (some 1) none])
       = some .review ∧
     verdict .path (flows [.oauth2 0 (some 0) none, .oauth2 1 (some 0) none])
       (flows [.oauth2 0 (some 0) none]) = some .breaking ∧
-    verdict .webhook none' ⟨[.of [.apiKey 0 0]], none, some []⟩ = none ∧
-    verdict .webhook key ⟨[.of [.apiKey 0 0]], none, some []⟩ = some .breaking ∧
-    verdict .webhook ⟨[.of [.apiKey 0 0]], none, some []⟩ key = some .nonBreaking := by
+    verdict .webhook none' ⟨[.of [.apiKey 0 0]], none, some [], []⟩ = none ∧
+    verdict .webhook key ⟨[.of [.apiKey 0 0]], none, some [], []⟩ = some .breaking ∧
+    verdict .webhook ⟨[.of [.apiKey 0 0]], none, some [], []⟩ key = some .nonBreaking := by
   decide
 
 /-- One definition under several names: the operation asks for another one; for
@@ -1256,14 +1288,16 @@ before; the name goes and a new one comes; the same, but another field differs;
 two go and one comes; one goes and two come, and both have the same other
 fields, or one of them has; the name goes and two come that are both asked for;
 back again; the name and the `bearerFormat` change; the name and the URL change;
-a name with an incomplete definition changes. -/
+a name with an incomplete definition changes. Then a rename where another
+operation of the old document uses the new name, and where one of the new
+document uses the old name. -/
 theorem name_rows :
     let bearer (rest : Nat) : Scheme := ⟨[.http 1 0], rest⟩
-    let two (r : Req) : Side := ⟨[bearer 0, bearer 0], none, some r⟩
+    let two (r : Req) : Side := ⟨[bearer 0, bearer 0], none, some r, []⟩
     let only (names : List Nat) (r : Req) : Side :=
-      ⟨(List.range 4).map fun n => if n ∈ names then bearer 0 else .of [], none, some r⟩
+      ⟨(List.range 4).map fun n => if n ∈ names then bearer 0 else .of [], none, some r, []⟩
     let one (n : Nat) (scheme : Scheme) : Side :=
-      ⟨(List.range 2).map fun m => if m = n then scheme else .of [], none, some [[(n, [])]]⟩
+      ⟨(List.range 2).map fun m => if m = n then scheme else .of [], none, some [[(n, [])]], []⟩
     verdict .path (two [[(0, [])]]) (two [[(1, [])]]) = some .breaking ∧
     verdict .path (two [[(0, [])]]) (two [[(0, []), (1, [])]]) = some .breaking ∧
     verdict .path (two [[(0, [])], [(1, [])]]) (two [[(1, [])]]) = some .breaking ∧
@@ -1275,14 +1309,18 @@ theorem name_rows :
     verdict .path (only [0, 1] [[(0, [])]]) (only [2] [[(2, [])]]) = some .review ∧
     verdict .path (only [0] [[(0, [])]]) (only [1, 2] [[(1, [])]]) = some .review ∧
     verdict .path (only [0] [[(0, [])]])
-      ⟨[.of [], bearer 0, bearer 1], none, some [[(1, [])]]⟩ = some .review ∧
+      ⟨[.of [], bearer 0, bearer 1], none, some [[(1, [])]], []⟩ = some .review ∧
     verdict .path (only [0] [[(0, [])]]) (only [1, 2] [[(1, []), (2, [])]]) = some .breaking ∧
     verdict .path (only [1, 2] [[(1, []), (2, [])]]) (only [0] [[(0, [])]]) = some .review ∧
     verdict .path (only [0] [[(0, [])]]) (only [1, 2] []) = some .nonBreaking ∧
     verdict .path (one 0 (.of [.http 1 0])) (one 1 (.of [.http 1 1])) = some .breaking ∧
     verdict .path (one 0 (.of [.openId 0])) (one 1 (.of [.openId 1])) = some .breaking ∧
     verdict .path (one 0 (.of [.oauth2 0 none none])) (one 1 (.of [.oauth2 0 none none]))
-      = some .breaking := by
+      = some .breaking ∧
+    verdict .path { only [0] [[(0, [])]] with elsewhere := [1] } (only [1] [[(1, [])]])
+      = some .review ∧
+    verdict .path (only [0] [[(0, [])]]) { only [1] [[(1, [])]] with elsewhere := [0] }
+      = some .review := by
   decide
 
 end Vimanam.Security

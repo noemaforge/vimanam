@@ -173,11 +173,19 @@ pub(crate) fn describe_security_change(
             let [from, to] = [(old, 0), (new, 1)].map(|(side, index)| {
                 lists.few(&group.names[index], ", ", |&at| name(&lists, side.name(at)))
             });
-            let other = group.other_fields.as_ref().map(|other| {
-                let fields = lists.few(&other.shown, ", ", |field| difference(field, &lists));
-                format!(" ({fields})")
-            });
-            format!("{from} → {to}{}", other.unwrap_or_default())
+            let in_use = [(&from, "new"), (&to, "old")].into_iter().zip(group.in_use);
+            let mut notes: Vec<String> = in_use
+                .filter(|(_, in_use)| *in_use)
+                .map(|((name, spec), _)| format!("the {spec} spec uses {name} too"))
+                .collect();
+            if let Some(other) = &group.other_fields {
+                notes.push(lists.few(&other.shown, ", ", |field| difference(field, &lists)));
+            }
+            let notes = match notes.is_empty() {
+                true => String::new(),
+                false => format!(" ({})", notes.join("; ")),
+            };
+            format!("{from} → {to}{notes}")
         });
         parts.push(format!("perhaps renamed: {perhaps}"));
     }

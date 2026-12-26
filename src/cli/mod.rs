@@ -325,6 +325,9 @@ fn run_diff<W: Write>(
     for entry in &spec_diff.unparsed_definitions {
         notice(&format!("vimanam: warning: {entry}"));
     }
+    for entry in &spec_diff.unresolved_security_schemes {
+        notice(&format!("vimanam: warning: {entry}"));
+    }
     let deltas = if args.report {
         Some(diff::compute_deltas(&old, &new).context("Failed to compute deltas")?)
     } else {
@@ -1428,6 +1431,7 @@ mod tests {
                 },
             }],
             unparsed_definitions: Vec::new(),
+            unresolved_security_schemes: Vec::new(),
         };
         assert_eq!(
             diff::severity(&spec_diff.changes[0]),
@@ -1452,7 +1456,7 @@ mod tests {
                     resolved: false,
                 },
                 native_kind: "parameter_removed".into(),
-                details: serde_json::json!({}),
+                details: serde_json::json!({}).into(),
                 uses: Vec::new(),
                 same_edit_as: Vec::new(),
                 extensions: None,

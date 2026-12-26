@@ -429,9 +429,9 @@ pub(crate) struct Components {
     // IndexMap preserves spec order so the Authentication section is deterministic
     // Kept as written: an entry may be a `$ref`, and an incomplete definition
     // must not reject the document (Swagger 2's `securityDefinitions` never
-    // did).
+    // did). Anything but an object does.
     #[serde(rename = "securitySchemes")]
-    pub security_schemes: Option<IndexMap<String, serde_json::Value>>,
+    pub security_schemes: Option<IndexMap<String, serde_json::Map<String, serde_json::Value>>>,
     pub links: Option<HashMap<String, Link>>,
     pub callbacks: Option<HashMap<String, Callback>>,
     #[serde(flatten, serialize_with = "sorted_extensions")]

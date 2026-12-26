@@ -139,6 +139,7 @@ import VimanamProofs
 #print axioms Vimanam.Security.other_name_refused
 #print axioms Vimanam.Security.eq_of_length_one
 #print axioms Vimanam.Security.sameScheme_renamed
+#print axioms Vimanam.Security.used_name_not_renamed
 #print axioms Vimanam.Security.origin_cases
 #print axioms Vimanam.Security.origin_justified
 #print axioms Vimanam.Security.undeclared_credentials

@@ -11,7 +11,8 @@ The inputs are the cases `Security.security_rows` and `Security.name_rows`
 prove, then random sides. Most random pairs are a side and a small edit of it,
 because two unrelated sides are nearly always Breaking. A second family renames,
 splits and merges schemes with one definition, some with an extension that
-differs.
+differs, and some with a name that another operation uses or that is not
+declared.
 -/
 import VimanamProofs.Security
 import OracleExport.Severity
@@ -58,13 +59,15 @@ def optJson : Option Req → Json
   | none => Json.null
   | some r => reqJson r
 
-/-- `{schemes, document, operation}`, the last two `null` where not written. -/
+/-- `{schemes, document, operation, elsewhere}`: `document` and `operation` are
+`null` where not written, `elsewhere` is the requirement of another operation. -/
 def sideJson (s : Side) : Json :=
   Json.mkObj [
     ("schemes", Json.mkObj (s.schemes.zipIdx.filterMap fun (cs, i) =>
       (schemeJson cs).map fun j => (s!"s{i}", j))),
     ("document", optJson s.document),
-    ("operation", optJson s.operation)]
+    ("operation", optJson s.operation),
+    ("elsewhere", reqJson (s.elsewhere.map fun name => [(name, [])]))]
 
 /-! ## Random sides -/
 
@@ -91,7 +94,7 @@ def genOptReq : Gen (Option Req) := do
   return some (← genReq)
 
 def genSide : Gen Side := do
-  return ⟨← many 3 genScheme, ← genOptReq, ← genOptReq⟩
+  return ⟨← many 3 genScheme, ← genOptReq, ← genOptReq, []⟩
 
 /-- One edit of a requirement: an alternative added in front, dropped, or
 replaced, or the list turned round. -/
@@ -123,7 +126,8 @@ def genPair : Gen (Side × Side) := do
 /-- Five names, of which each document declares some, all but a few with one
 definition, and small requirements of up to three schemes, some with scopes:
 renames, splits and merges, and alternatives that need several schemes when a
-caller has too few. -/
+caller has too few. Now and then a requirement uses a name that is not declared,
+or another operation uses one. -/
 def genNamed : Gen (Side × Side) := do
   let usual ← pick [[.http 1 0], [.apiKey 0 0], [.oauth2 0 (some 0) none],
     [.oauth2 0 (some 0) none, .oauth2 1 (some 0) none], [.oauth2 0 none none], [.unknown (some 0)]]
@@ -134,19 +138,21 @@ def genNamed : Gen (Side × Side) := do
       | 4 => genScheme
       | 5 => return ⟨usual, 1⟩
       | _ => return .of usual
-    let names := (List.range 5).filter fun n => declared schemes n
+    let anyName := (← below 8) = 0
+    let names := (List.range 5).filter fun n => anyName || declared schemes n
     let withScopes := (← below 3) = 0
     let alt : Gen (List (Nat × List Nat)) := do
       let some' ← many (← pick [1, 1, 2, 3]) (pick (if names.isEmpty then [0, 1] else names))
       ((List.range 5).filter some'.contains).mapM fun n => do
         return (n, ← if withScopes then pick [[], [0], [1], [0, 1]] else pure [])
-    return ⟨schemes, none, some (← many (← pick [1, 1, 2]) alt)⟩
+    let elsewhere ← if (← below 4) = 0 then many 1 (below 5) else pure []
+    return ⟨schemes, none, some (← many (← pick [1, 1, 2]) alt), elsewhere⟩
   return (← side, ← side)
 
 /-! ## The file -/
 
 def rows : List (Side × Side) :=
-  let on (cs : List Cred) (r : Option Req) : Side := ⟨[.of cs], none, r⟩
+  let on (cs : List Cred) (r : Option Req) : Side := ⟨[.of cs], none, r, []⟩
   let key := on [.apiKey 0 0] (some [[(0, [])]])
   let open' := on [.apiKey 0 0] none
   let token (scopes : List Nat) := on [.oauth2 0 (some 0) none] (some [[(0, scopes)]])
@@ -154,24 +160,24 @@ def rows : List (Side × Side) :=
   [(open', key), (key, open'), (key, on [.apiKey 0 0] (some [])),
    (key, on [.apiKey 0 0] (some [[(0, [])], []])), (on [.apiKey 0 0] (some [[(0, [])], []]), key),
    (token [0], token [0, 1]), (token [0, 1], token [0]), (token [0, 1], token [1, 0, 1]),
-   (key, flows [.apiKey 1 0]), (key, ⟨[.of [], .of [.apiKey 0 0]], none, some [[(1, [])]]⟩),
-   (key, flows []), (flows [], key), (flows [], ⟨[.of [], .of []], none, some [[(1, [])]]⟩),
+   (key, flows [.apiKey 1 0]), (key, ⟨[.of [], .of [.apiKey 0 0]], none, some [[(1, [])]], []⟩),
+   (key, flows []), (flows [], key), (flows [], ⟨[.of [], .of []], none, some [[(1, [])]], []⟩),
    (flows [.oauth2 0 (some 0) none], flows [.oauth2 0 (some 1) none]),
    (flows [.oauth2 0 (some 0) none], flows [.oauth2 0 (some 0) (some 0)]),
    (flows [.oauth2 0 (some 0) (some 0)], flows [.oauth2 0 (some 0) none]),
    (flows [.oauth2 0 (some 0) none, .oauth2 1 (some 0) none], flows [.oauth2 0 (some 0) none]),
    (flows [.oauth2 0 (some 0) none], flows [.oauth2 0 (some 0) none, .oauth2 1 (some 0) none]),
    (flows [.openId 0], flows [.openId 1]),
-   (⟨[.of [.apiKey 0 0]], none, none⟩, ⟨[.of [.apiKey 0 0]], some [[(0, [])]], none⟩),
-   (⟨[.of [.apiKey 0 0]], some [[(0, [])]], none⟩, ⟨[.of [.apiKey 0 0]], none, some [[(0, [])]]⟩)]
+   (⟨[.of [.apiKey 0 0]], none, none, []⟩, ⟨[.of [.apiKey 0 0]], some [[(0, [])]], none, []⟩),
+   (⟨[.of [.apiKey 0 0]], some [[(0, [])]], none, []⟩, ⟨[.of [.apiKey 0 0]], none, some [[(0, [])]], []⟩)]
 
 /-- The rows of `Security.name_rows`. -/
 def nameRows : List (Side × Side) :=
   let bearer (rest : Nat) : Scheme := ⟨[.http 1 0], rest⟩
   let only (names : List Nat) (r : Req) : Side :=
-    ⟨(List.range 4).map fun n => if n ∈ names then bearer 0 else .of [], none, some r⟩
+    ⟨(List.range 4).map fun n => if n ∈ names then bearer 0 else .of [], none, some r, []⟩
   let one (n : Nat) (scheme : Scheme) : Side :=
-    ⟨(List.range 2).map fun m => if m = n then scheme else .of [], none, some [[(n, [])]]⟩
+    ⟨(List.range 2).map fun m => if m = n then scheme else .of [], none, some [[(n, [])]], []⟩
   let user : List (Nat × List Nat) := [(0, [])]
   let admin : List (Nat × List Nat) := [(1, [])]
   let third : List (Nat × List Nat) := [(2, [])]
@@ -183,13 +189,18 @@ def nameRows : List (Side × Side) :=
    (only [0] [user], only [1, 2] []), (only [0, 1] [user ++ admin], only [2] [third]),
    (one 0 (bearer 1), one 1 (bearer 1)), (one 0 (bearer 0), one 1 (bearer 1)),
    (one 0 (bearer 1), one 1 (bearer 2)), (one 0 (bearer 0), one 0 (bearer 1)),
-   (only [0] [user], ⟨[.of [], bearer 0, bearer 1], none, some [admin]⟩),
-   (only [0] [user], ⟨[.of [], bearer 0, bearer 1], none, some [third]⟩),
+   (only [0] [user], ⟨[.of [], bearer 0, bearer 1], none, some [admin], []⟩),
+   (only [0] [user], ⟨[.of [], bearer 0, bearer 1], none, some [third], []⟩),
    (only [0] [user], only [1, 2] [admin ++ third]), (only [1, 2] [admin ++ third], only [0] [user]),
    (only [0] [user], only [1, 2] [admin, third]),
    (one 0 (.of [.http 1 0]), one 1 (.of [.http 1 1])),
    (one 0 (.of [.openId 0]), one 1 (.of [.openId 1])),
-   (one 0 (.of [.oauth2 0 none none]), one 1 (.of [.oauth2 0 none none]))]
+   (one 0 (.of [.oauth2 0 none none]), one 1 (.of [.oauth2 0 none none])),
+   ({ only [0] [user] with elsewhere := [1] }, only [1] [admin]),
+   (only [0] [user], { only [1] [admin] with elsewhere := [0] }),
+   ({ only [0] [user] with elsewhere := [0] }, { only [1] [admin] with elsewhere := [1] }),
+   ({ only [0] [user] with document := some [admin] }, only [1] [admin]),
+   (only [0] [user, admin], only [1] [admin])]
 
 def seed : UInt64 := 0x5EC0280
 
@@ -200,7 +211,7 @@ def vectors : Vectors :=
       model := "Security"
       seed := seed
       notes := [
-        "[surface, old, new]: the operation's surface and the two sides. schemes is the document's securitySchemes, document its security and operation the operation's own; null where it is not written.",
+        "[surface, old, new]: the operation's surface and the two sides. schemes is the document's securitySchemes, document its security and operation the operation's own; null where it is not written. elsewhere is the security of a second operation, which is not compared.",
         "The output is the severity of the one security change, or null when none is reported.",
         "The rows of Security.security_rows and Security.name_rows and their neighbours, then 800 random pairs, most of them a side and one or two edits of it, then 900 pairs of sides whose schemes mostly share one definition; each on both surfaces."
       ]

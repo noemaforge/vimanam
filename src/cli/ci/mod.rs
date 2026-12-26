@@ -53,7 +53,7 @@ pub(super) struct Report<'a> {
     pub uses: HashMap<usize, Vec<String>>,
     /// What security changes are, by index in `changes`
     /// ([`openapi_security`]).
-    pub security: HashMap<usize, String>,
+    pub security: HashMap<usize, Arc<str>>,
     /// Names behind the hashed entity IDs that `structural` details list.
     pub names: HashMap<String, String>,
     pub old_sha: &'a str,
@@ -76,9 +76,9 @@ struct Finding<'a> {
     title: String,
     /// `GET /legacy`, `Query.user(id:)`, `pkg.Message.field #3`.
     coordinate: String,
-    /// The title and coordinate as a sentence, then the bounded details.
-    text: String,
     uses: &'a [String],
+    security: Option<&'a str>,
+    names: &'a HashMap<String, String>,
 }
 
 /// Writes `report` to `--output` or `output`, flushed before returning.
@@ -131,7 +131,7 @@ fn findings<'a>(report: &'a Report<'_>) -> Vec<Finding<'a>> {
         .into_values()
         .map(|index| {
             let uses = report.uses.get(&index).map_or(&[][..], Vec::as_slice);
-            let security = report.security.get(&index);
+            let security = report.security.get(&index).map(AsRef::as_ref);
             finding(&report.changes[index], uses, security, &report.names)
         })
         .collect()
@@ -140,8 +140,8 @@ fn findings<'a>(report: &'a Report<'_>) -> Vec<Finding<'a>> {
 fn finding<'a>(
     change: &'a Change,
     uses: &'a [String],
-    security: Option<&String>,
-    names: &HashMap<String, String>,
+    security: Option<&'a str>,
+    names: &'a HashMap<String, String>,
 ) -> Finding<'a> {
     let level = match change.severity {
         _ if change.accepted => Level::Note,
@@ -157,53 +157,64 @@ fn finding<'a>(
         format!("{verdict}: {kind}")
     };
     let coordinate = coordinate(change);
-    let mut text = format!("{title} at {coordinate}.");
-    let sentences = match security {
-        Some(security) => vec![format!("{security}.")],
-        None => details(change, names),
-    };
-    for sentence in sentences {
-        text.push(' ');
-        text.push_str(&sentence);
-    }
-    if !change.uses.is_empty() {
-        let total = change.uses.len();
-        text.push_str(&format!(
-            " Affects {total} {}",
-            if total == 1 { "use" } else { "uses" }
-        ));
-        let named: Vec<String> = uses
-            .iter()
-            .take(MAX_MESSAGE_USES)
-            .map(|name| quote(name))
-            .collect();
-        if !named.is_empty() {
-            text.push_str(&format!(": {}", named.join(", ")));
-            if total > named.len() {
-                text.push_str(&format!(" and {} more", total - named.len()));
-            }
-        }
-        text.push('.');
-    }
-    text.push_str(&format!(" Native kind: {}", inline(&change.native_kind)));
-    if !change.impacts.is_empty() {
-        text.push_str(&format!("; impacts: {}", change.impacts.join(", ")));
-    }
-    text.push('.');
-    if let Some(id) = change.same_edit_as.first() {
-        text.push_str(&format!(" Same edit as {id}."));
-    }
-    if let Some(reason) = &change.accept_reason {
-        text.push_str(&format!(" Accepted: {}.", quote(reason)));
-    }
-    text.push_str(&format!(" Change ID: {}.", change.id));
     Finding {
         change,
         level,
         title,
         coordinate,
-        text,
         uses,
+        security,
+        names,
+    }
+}
+
+impl Finding<'_> {
+    /// The title and coordinate as a sentence, then the bounded details. Built
+    /// when it is written: thousands of findings can be long.
+    fn text(&self) -> String {
+        let change = self.change;
+        let mut text = format!("{} at {}.", self.title, self.coordinate);
+        let sentences = match self.security {
+            Some(security) => vec![format!("{security}.")],
+            None => details(change, self.names),
+        };
+        for sentence in sentences {
+            text.push(' ');
+            text.push_str(&sentence);
+        }
+        if !change.uses.is_empty() {
+            let total = change.uses.len();
+            text.push_str(&format!(
+                " Affects {total} {}",
+                if total == 1 { "use" } else { "uses" }
+            ));
+            let named: Vec<String> = self
+                .uses
+                .iter()
+                .take(MAX_MESSAGE_USES)
+                .map(|name| quote(name))
+                .collect();
+            if !named.is_empty() {
+                text.push_str(&format!(": {}", named.join(", ")));
+                if total > named.len() {
+                    text.push_str(&format!(" and {} more", total - named.len()));
+                }
+            }
+            text.push('.');
+        }
+        text.push_str(&format!(" Native kind: {}", inline(&change.native_kind)));
+        if !change.impacts.is_empty() {
+            text.push_str(&format!("; impacts: {}", change.impacts.join(", ")));
+        }
+        text.push('.');
+        if let Some(id) = change.same_edit_as.first() {
+            text.push_str(&format!(" Same edit as {id}."));
+        }
+        if let Some(reason) = &change.accept_reason {
+            text.push_str(&format!(" Accepted: {}.", quote(reason)));
+        }
+        text.push_str(&format!(" Change ID: {}.", change.id));
+        text
     }
 }
 
@@ -569,28 +580,28 @@ pub(super) fn openapi_uses(
 pub(super) fn openapi_security(
     spec_diff: &SpecDiff,
     legacy_map: &[Vec<usize>],
-) -> HashMap<usize, String> {
+) -> HashMap<usize, Arc<str>> {
     let mut described = HashMap::new();
     // Once per change, which operations share.
-    let mut texts: HashMap<*const SecurityChange, String> = HashMap::new();
+    let mut texts: HashMap<(*const SecurityChange, bool), Arc<str>> = HashMap::new();
     for (row, facts) in spec_diff.changes.iter().zip(legacy_map) {
         let ChangeKind::SecurityChanged { change, inherited } = &row.kind else {
             continue;
         };
-        let mut text = texts
-            .entry(Arc::as_ptr(change))
+        let text = texts
+            .entry((Arc::as_ptr(change), *inherited))
             .or_insert_with(|| {
                 let quoted = |text: &str| json_text(&text.into());
-                diff::describe_security_change(change, &quoted)
-            })
-            .clone();
-        if *inherited {
-            text.push_str("; a webhook that inherits the document's requirement");
-        }
-        if change.limited {
-            text.push_str("; ");
-            text.push_str(diff::SECURITY_LIMIT);
-        }
+                let mut text = diff::describe_security_change(change, &quoted);
+                if *inherited {
+                    text.push_str("; a webhook that inherits the document's requirement");
+                }
+                if change.limited {
+                    text.push_str("; ");
+                    text.push_str(diff::SECURITY_LIMIT);
+                }
+                text.into()
+            });
         described.extend(facts.iter().map(|&index| (index, text.clone())));
     }
     described
@@ -613,7 +624,7 @@ mod tests {
                 coordinate: "Query.a".into(),
             },
             native_kind: "FIELD_REMOVED".into(),
-            details: json!({}),
+            details: json!({}).into(),
             uses: Vec::new(),
             same_edit_as: Vec::new(),
             extensions: None,
@@ -674,10 +685,8 @@ mod tests {
     fn long_details_are_cut() {
         let mut change = change("vc2_a", Severity::Review, false);
         let value = "v".repeat(150);
-        change.details = (0..10)
-            .map(|n| (format!("key_{n}"), json!(value)))
-            .collect::<serde_json::Map<_, _>>()
-            .into();
+        let entries = (0..10).map(|n| (format!("key_{n}"), json!(value)));
+        change.details = entries.collect::<Value>().into();
         let sentences = details(&change, &HashMap::new());
         assert_eq!(sentences.len(), 1);
         let text = sentences[0].strip_prefix("Details: ").unwrap();
@@ -690,7 +699,8 @@ mod tests {
     fn hashed_ids_are_named_or_left_out() {
         let mut change = change("vc2_a", Severity::Review, false);
         change.details =
-            json!({"structural": "services", "before": ["ve2_2", "ve2_1"], "after": ["ve2_3"]});
+            json!({"structural": "services", "before": ["ve2_2", "ve2_1"], "after": ["ve2_3"]})
+                .into();
         let mut names: HashMap<String, String> = [("ve2_1", "a"), ("ve2_2", "b")]
             .map(|(id, name)| (id.into(), name.into()))
             .into();
@@ -700,7 +710,7 @@ mod tests {
             details(&change, &names),
             ["Changed: services.", r#"Before: ["a","b"]; after: ["c"]."#]
         );
-        change.details = json!({"structural": "name", "before": "p.M.a", "after": "p.M.b"});
+        change.details = json!({"structural": "name", "before": "p.M.a", "after": "p.M.b"}).into();
         assert_eq!(
             details(&change, &HashMap::new()),
             ["Changed: name.", r#"Before: "p.M.a"; after: "p.M.b"."#]

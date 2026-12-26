@@ -34,11 +34,13 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 use std::fmt::Write as _;
+use std::sync::Arc;
 
 use crate::diff::{
-    Change, ChangeKind, ComponentRef, Deltas, FailClosed, Location, Severity, SpecDiff,
-    UseLocation, ValueChange, ValueChangeKind, locate, severity,
+    Change, ChangeKind, ComponentRef, Deltas, FailClosed, Location, SecurityChange, Severity,
+    SpecDiff, UseLocation, ValueChange, ValueChangeKind, locate, severity,
 };
 use crate::report::EndpointRef;
 use crate::utils::decode_json_pointer_token;
@@ -263,10 +265,11 @@ pub enum JsonSeverity {
 /// The `details` object of a change record: an insertion-ordered map whose key
 /// order follows the contract table (deterministic under serde_json's
 /// `preserve_order`). Newtype so the record serialises it as a bare object.
+/// Records of operations that share a change share the map.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JsonDetails(
     /// Contract detail fields in deterministic insertion order.
-    pub serde_json::Map<String, Value>,
+    pub Arc<serde_json::Map<String, Value>>,
 );
 
 /// Field-level schema difference embedded in the details of a schema change.
@@ -383,7 +386,12 @@ fn deserialize_present_value<'de, D: serde::Deserializer<'de>>(
 /// lowercase-hex SHA-256 of the original input file bytes; `deltas` is passed
 /// only under `--report`.
 pub fn to_json(diff: &SpecDiff, deltas: Option<&Deltas>, old_sha: &str, new_sha: &str) -> JsonDiff {
-    let changes: Vec<JsonChange> = diff.changes.iter().flat_map(json_records).collect();
+    let mut shared = SharedDetails::default();
+    let changes: Vec<JsonChange> = diff
+        .changes
+        .iter()
+        .flat_map(|change| json_records(change, &mut shared))
+        .collect();
     let count = |level: JsonSeverity| {
         changes
             .iter()
@@ -445,27 +453,24 @@ pub(crate) fn json_deltas(deltas: Option<&Deltas>) -> Option<JsonDeltas> {
 /// v, endpoint, kind, details }))). Derived from the serialised record
 /// itself, so the hash input can never disagree with the emitted document.
 pub fn change_id(change: &JsonChange) -> String {
-    #[derive(Serialize)]
-    struct IdInput<'a> {
-        v: u8,
-        endpoint: &'a JsonEndpoint,
-        kind: &'a JsonChangeKind,
-        details: &'a JsonDetails,
-    }
-
-    let input = IdInput {
-        v: 1,
-        endpoint: &change.endpoint,
-        kind: &change.kind,
-        details: &change.details,
-    };
-    let value = serde_json::to_value(&input).expect("ID input always serialises");
-    format!("vc1_{}", sha256_hex(canonical_json(&value).as_bytes()))
+    // As the record serialises them.
+    let value = |of: serde_json::Result<Value>| of.expect("ID input always serialises");
+    let endpoint = value(serde_json::to_value(&change.endpoint));
+    let kind = value(serde_json::to_value(&change.kind));
+    format!(
+        "vc1_{}",
+        canonical_object_sha256_hex(&[
+            ("details", CanonicalField::Object(&change.details.0)),
+            ("endpoint", CanonicalField::Value(&endpoint)),
+            ("kind", CanonicalField::Value(&kind)),
+            ("v", CanonicalField::U64(1)),
+        ])
+    )
 }
 
 /// The records of one change: one, or for a shared-component change one per
 /// affected use (see the module docs).
-fn json_records(change: &Change) -> Vec<JsonChange> {
+fn json_records(change: &Change, shared: &mut SharedDetails<JsonDetails>) -> Vec<JsonChange> {
     let level = severity(change);
     match &change.kind {
         ChangeKind::ComponentSchemaChanged {
@@ -478,20 +483,20 @@ fn json_records(change: &Change) -> Vec<JsonChange> {
         } => uses
             .iter()
             .map(|use_| {
-                record(
-                    &use_.endpoint,
-                    component_kind_and_details(
-                        component,
-                        *negated,
-                        *fail_closed,
-                        value,
-                        &use_.location,
-                    ),
-                    level,
-                )
+                let (kind, details) = component_kind_and_details(
+                    component,
+                    *negated,
+                    *fail_closed,
+                    value,
+                    &use_.location,
+                );
+                record(&use_.endpoint, (kind, details), level)
             })
             .collect(),
-        kind => vec![record(&change.endpoint, json_kind_and_details(kind), level)],
+        kind => {
+            let details = shared.kind_and_details(kind, |details| details);
+            vec![record(&change.endpoint, details, level)]
+        }
     }
 }
 
@@ -525,14 +530,45 @@ fn record(
     record
 }
 
+/// The details of security changes as `T`. Thousands of operations can inherit
+/// one requirement and share its change: all of them share its details too.
+pub(crate) struct SharedDetails<T>(HashMap<(*const SecurityChange, bool), T>);
+
+impl<T> Default for SharedDetails<T> {
+    fn default() -> Self {
+        SharedDetails(HashMap::new())
+    }
+}
+
+impl<T: Clone> SharedDetails<T> {
+    /// [`json_kind_and_details`], the details through `form`. The changes of
+    /// all calls have to be alive together.
+    pub(crate) fn kind_and_details(
+        &mut self,
+        kind: &ChangeKind,
+        form: impl FnOnce(JsonDetails) -> T,
+    ) -> (JsonChangeKind, T) {
+        let build = || {
+            let (kind, details) = json_kind_and_details(kind);
+            (kind, form(details))
+        };
+        let ChangeKind::SecurityChanged { change, inherited } = kind else {
+            return build();
+        };
+        let details = self
+            .0
+            .entry((Arc::as_ptr(change), *inherited))
+            .or_insert_with(|| build().1);
+        (JsonChangeKind::SecurityChanged, details.clone())
+    }
+}
+
 /// Builds the insertion-ordered details map for a record.
 fn details(entries: Vec<(&'static str, Value)>) -> JsonDetails {
-    JsonDetails(
-        entries
-            .into_iter()
-            .map(|(key, value)| (key.to_string(), value))
-            .collect(),
-    )
+    let entries = entries
+        .into_iter()
+        .map(|(key, value)| (key.to_string(), value));
+    JsonDetails(Arc::new(entries.collect()))
 }
 
 /// The `(kind, details)` of a shared-component change's record for one use:
@@ -718,16 +754,17 @@ pub(crate) fn json_kind_and_details(kind: &ChangeKind) -> (JsonChangeKind, JsonD
             details(vec![("now", json!(now))]),
         ),
         ChangeKind::SecurityChanged { change, inherited } => {
-            let mut details = JsonDetails(change.details());
+            let mut entries = change.details();
             if *inherited {
-                details.0.insert("inherited".into(), json!(true));
+                entries.insert("inherited".into(), json!(true));
             }
             if let Some(reason) = super::fail_closed_of(kind) {
-                details
-                    .0
-                    .insert("fail_closed".into(), json!(reason.as_str()));
+                entries.insert("fail_closed".into(), json!(reason.as_str()));
             }
-            (JsonChangeKind::SecurityChanged, details)
+            (
+                JsonChangeKind::SecurityChanged,
+                JsonDetails(Arc::new(entries)),
+            )
         }
         ChangeKind::RequestSchemaChanged {
             media_type,
@@ -937,6 +974,8 @@ pub(crate) enum CanonicalField<'a> {
     U64(u64),
     /// Any JSON value, its object keys sorted on the way out.
     Value(&'a Value),
+    /// The same for a JSON object.
+    Object(&'a serde_json::Map<String, Value>),
 }
 
 /// [`sha256_hex`] of [`canonical_json`] of the object with `entries`, which
@@ -951,15 +990,7 @@ pub(crate) fn canonical_object_sha256_hex(entries: &[(&str, CanonicalField<'_>)]
     impl Serialize for Canonical<'_> {
         fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
             match self.0 {
-                Value::Object(map) => {
-                    let mut entries: Vec<(&String, &Value)> = map.iter().collect();
-                    entries.sort_by(|a, b| a.0.cmp(b.0));
-                    let mut out = serializer.serialize_map(Some(entries.len()))?;
-                    for (key, value) in entries {
-                        out.serialize_entry(key, &Canonical(value))?;
-                    }
-                    out.end()
-                }
+                Value::Object(map) => CanonicalObject(map).serialize(serializer),
                 Value::Array(items) => {
                     let mut out = serializer.serialize_seq(Some(items.len()))?;
                     for item in items {
@@ -971,6 +1002,18 @@ pub(crate) fn canonical_object_sha256_hex(entries: &[(&str, CanonicalField<'_>)]
             }
         }
     }
+    struct CanonicalObject<'v>(&'v serde_json::Map<String, Value>);
+    impl Serialize for CanonicalObject<'_> {
+        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            let mut entries: Vec<(&String, &Value)> = self.0.iter().collect();
+            entries.sort_by(|a, b| a.0.cmp(b.0));
+            let mut out = serializer.serialize_map(Some(entries.len()))?;
+            for (key, value) in entries {
+                out.serialize_entry(key, &Canonical(value))?;
+            }
+            out.end()
+        }
+    }
     struct Object<'e, 'a>(&'e [(&'e str, CanonicalField<'a>)]);
     impl Serialize for Object<'_, '_> {
         fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -980,6 +1023,9 @@ pub(crate) fn canonical_object_sha256_hex(entries: &[(&str, CanonicalField<'_>)]
                     CanonicalField::Str(text) => out.serialize_entry(key, text)?,
                     CanonicalField::U64(number) => out.serialize_entry(key, number)?,
                     CanonicalField::Value(value) => out.serialize_entry(key, &Canonical(value))?,
+                    CanonicalField::Object(map) => {
+                        out.serialize_entry(key, &CanonicalObject(map))?;
+                    }
                 }
             }
             out.end()
@@ -1463,7 +1509,7 @@ mod tests {
                 path: "/widgets".to_string(),
             },
             kind: JsonChangeKind::EndpointAdded,
-            details: JsonDetails(serde_json::Map::new()),
+            details: JsonDetails(Arc::default()),
             severity: JsonSeverity::Breaking,
             accepted: false,
             accept_reason: None,
@@ -1472,7 +1518,7 @@ mod tests {
             id: String::new(),
             endpoint: with_breaking.endpoint.clone(),
             kind: JsonChangeKind::EndpointAdded,
-            details: JsonDetails(serde_json::Map::new()),
+            details: JsonDetails(Arc::default()),
             severity: JsonSeverity::Review,
             accepted: false,
             accept_reason: None,
@@ -1612,7 +1658,7 @@ mod tests {
         let expected_order: Vec<String> = diff
             .changes
             .iter()
-            .flat_map(json_records)
+            .flat_map(|change| json_records(change, &mut SharedDetails::default()))
             .map(|record| record.id)
             .collect();
         let actual_order: Vec<String> = document.changes.iter().map(|c| c.id.clone()).collect();

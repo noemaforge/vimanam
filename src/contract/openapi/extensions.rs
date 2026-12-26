@@ -78,7 +78,8 @@ pub(super) fn extension_facts(
                     "pointer": pointer,
                     "before": side(before),
                     "after": side(after)
-                }),
+                })
+                .into(),
                 uses: Vec::new(),
                 same_edit_as: Vec::new(),
                 extensions: None,

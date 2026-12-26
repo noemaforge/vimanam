@@ -947,28 +947,266 @@ fn details_tell_apart_what_the_rest_of_the_document_decides() {
 }
 
 /// Over all the documents of the oracle: one set of details has one verdict, so
-/// that an accepted ID never stands for a worse change.
+/// that an accepted ID never stands for a worse change. Then again with
+/// requirements so long that the details have only hashes of them.
 #[test]
 fn details_decide_the_verdict() {
+    use super::formal_oracle::{ELSEWHERE, security_document, surface};
+
+    /// Long names of more schemes.
+    fn more() -> impl Iterator<Item = String> {
+        (0..16).map(|i| format!("{}{i:02}", "p".repeat(40)))
+    }
+
+    /// Asks for all of them in every alternative of `security`.
+    fn padded(security: &Value) -> Value {
+        let mut security = security.clone();
+        if security.as_array().is_none_or(Vec::is_empty) {
+            security = json!([{}]);
+        }
+        for alternative in security.as_array_mut().unwrap() {
+            for name in more() {
+                alternative[name] = json!([]);
+            }
+        }
+        security
+    }
+
     let vectors: Value =
         serde_json::from_str(include_str!("../../formal/oracle/Security.json")).unwrap();
-    let mut verdicts = std::collections::HashMap::new();
-    let mut seen = 0;
-    for case in vectors["functions"][0]["cases"].as_array().unwrap() {
-        let input = &case["input"];
-        let surface = super::formal_oracle::surface(&input[0]);
-        let [old, new] =
-            [1, 2].map(|side| super::formal_oracle::security_document(surface, &input[side]));
-        for change in diff(&old, &new).changes {
-            let details = super::json::json_kind_and_details(&change.kind).1;
-            let key = (surface, super::json::canonical_json(&json!(details)));
-            let level = severity(&change);
+    for long in [false, true] {
+        let mut verdicts = std::collections::HashMap::new();
+        let (mut seen, mut limited) = (0, 0);
+        for case in vectors["functions"][0]["cases"].as_array().unwrap() {
+            let mut input = case["input"].clone();
+            if long {
+                for side in 1..=2 {
+                    let side = &mut input[side];
+                    let own = !side["operation"].is_null();
+                    let key = if own { "operation" } else { "document" };
+                    side[key] = padded(&side[key]);
+                    for name in more() {
+                        side["schemes"][name] = json!({"type": "mutualTLS"});
+                    }
+                }
+            }
+            let surface = surface(&input[0]);
+            let [old, new] = [1, 2].map(|side| security_document(surface, &input[side]));
+            let mut changes = diff(&old, &new).changes;
+            changes.retain(|change| change.endpoint.path != ELSEWHERE);
+            let found = changes.first().map(severity);
+            // What both sides ask for besides makes no difference.
+            let expected = case["output"].as_str().map(|name| match name {
+                "breaking" => Severity::Breaking,
+                "non_breaking" => Severity::NonBreaking,
+                "review" => Severity::Review,
+                other => panic!("{other}"),
+            });
+            let details = changes
+                .first()
+                .map(|change| json!(super::json::json_kind_and_details(&change.kind).1));
+            // The flows of many schemes, too many to write out.
+            if details
+                .as_ref()
+                .is_some_and(|it| it.get("fail_closed").is_some())
+            {
+                assert!(long, "{}", case["input"]);
+                limited += 1;
+                continue;
+            }
+            assert_eq!(found, expected, "{}", case["input"]);
+            let (Some(level), Some(details)) = (found, details) else {
+                continue;
+            };
+            for part in ["before", "after", "schemes"] {
+                let hashed = details[part].get("sha256").is_some();
+                assert_eq!(hashed, long, "{details}");
+            }
+            let key = (surface, super::json::canonical_json(&details));
             seen += 1;
             let first = verdicts.entry(key).or_insert(level);
-            assert_eq!(*first, level, "{input}");
+            assert_eq!(*first, level, "{}", case["input"]);
         }
+        assert!(seen > 1_500 && verdicts.len() < seen, "{seen}");
+        assert!(limited < 50, "{limited}");
     }
-    assert!(seen > 1_500 && verdicts.len() < seen, "{seen}");
+}
+
+/// What the hash of long details is made of: everything that the short ones
+/// say.
+#[test]
+fn hashed_details_tell_apart_what_short_ones_do() {
+    // Sixty schemes that both requirements ask for besides.
+    let long = |schemes: Value, security: Value, elsewhere: Value| {
+        let mut spec = document(schemes, json!(null), security);
+        for i in 0..60 {
+            let name = format!("p{i:02}");
+            spec["components"]["securitySchemes"][&name] = json!({"type": "mutualTLS"});
+            spec["paths"]["/x"]["get"]["security"][0][name] = json!([]);
+        }
+        spec["paths"]["/y"] = json!({"get": {"security": elsewhere, "responses": {}}});
+        spec
+    };
+    let hash = |old: &Value, new: &Value| {
+        let mut found = changes(old, new);
+        found.retain(|change| change.endpoint.path == "/x");
+        let details = json!(super::json::json_kind_and_details(&found[0].kind).1);
+        assert!(details["schemes"]["sha256"].is_string(), "{details}");
+        (severity(&found[0]), details["schemes"].clone())
+    };
+    let bearer = |note: &str| json!({"type": "http", "scheme": "bearer", "x-note": note});
+    let old = |elsewhere: Value| {
+        long(
+            json!({"user": bearer("a")}),
+            json!([{"user": ["r"]}]),
+            elsewhere,
+        )
+    };
+    let new = |schemes: Value, elsewhere: Value| long(schemes, json!([{"admin": []}]), elsewhere);
+    let renamed = new(json!({"admin": bearer("a")}), json!([]));
+    let others = [
+        // Another scheme.
+        new(
+            json!({"admin": bearer("a"), "user": bearer("a")}),
+            json!([]),
+        ),
+        // Perhaps renamed, for three reasons that JSON tells apart.
+        new(json!({"admin": bearer("b")}), json!([])),
+        new(json!({"admin": bearer("c")}), json!([])),
+        new(json!({"admin": bearer("a"), "k": bearer("a")}), json!([])),
+        new(json!({"admin": bearer("a")}), json!([{"user": []}])),
+    ];
+    let mut seen = vec![hash(&old(json!([])), &renamed)];
+    assert_eq!(seen[0].0, Severity::NonBreaking);
+    seen.extend(others.iter().map(|new| hash(&old(json!([])), new)));
+    seen.push(hash(&old(json!([{"admin": []}])), &renamed));
+    let levels: Vec<Severity> = seen.iter().map(|(level, _)| *level).collect();
+    assert_eq!(levels[1], Severity::Breaking);
+    assert!(levels[2..].iter().all(|level| *level == Severity::Review));
+    for (at, (_, hashed)) in seen.iter().enumerate() {
+        assert!(seen[..at].iter().all(|(_, other)| other != hashed), "{at}");
+    }
+
+    // The definitions, understood or not.
+    let old = old(json!([]));
+    let define = |definition: Value| {
+        long(
+            json!({"user": definition}),
+            json!([{"user": ["r"]}]),
+            json!([]),
+        )
+    };
+    let key = |name: Value| define(json!({"type": "apiKey", "in": "header", "name": name}));
+    let list = hash(&old, &key(json!(["X"])));
+    let text = hash(&old, &key(json!("[\"X\"]")));
+    let other = hash(&old, &key(json!("Y")));
+    assert_eq!(
+        [list.0, text.0, other.0],
+        [Severity::Review, Severity::Breaking, Severity::Breaking]
+    );
+    assert!(list.1 != text.1 && text.1 != other.1 && list.1 != other.1);
+}
+
+/// The hash is part of change IDs, which accept files keep. Whatever goes into
+/// it, a new formula gives every long change a new ID.
+#[test]
+fn hashed_details_keep_their_hash() {
+    let key = |name: &str, note: &str| json!({"type": "apiKey", "in": "header", "name": name, "x-note": note});
+    let side = |names: [&str; 3], note: &str, unreadable: &str, scope: &str| {
+        let [renamed, noted, used] = names;
+        let mut schemes = json!({
+            renamed: key("A", ""), noted: key("B", note), used: key("C", ""),
+            "unreadable": {"type": "http", "scheme": [unreadable]}
+        });
+        let mut all = json!({renamed: [scope], noted: [], used: [], "unreadable": []});
+        for i in 0..16 {
+            schemes[format!("s{i}")] = json!({"type": "mutualTLS"});
+            all[format!("s{i}")] = json!([]);
+        }
+        let mut spec = document(schemes, json!(null), json!([all]));
+        spec["paths"]["/y"] = json!({"get": {"security": [{"new3": []}], "responses": {}}});
+        spec
+    };
+    let old = side(["old1", "old2", "old3"], "a", "x", "r");
+    let new = side(["new1", "new2", "new3"], "b", "y", "w");
+    let mut found = changes(&old, &new);
+    found.retain(|change| change.endpoint.path == "/x");
+    let ChangeKind::SecurityChanged { change, .. } = &found[0].kind else {
+        panic!("{found:?}");
+    };
+    let text = super::describe_security_change(change, &|text| text.to_string());
+    assert!(text.contains("renamed: new1 is old1; perhaps renamed: old2 → new2 (x-note a → b) and old3 → new3 (the old spec uses new3 too)"), "{text}");
+    let details = json!(super::json::json_kind_and_details(&found[0].kind).1);
+    assert_eq!(
+        details["schemes"],
+        json!({"count": 23, "sha256": "3dfe15c05bad534591442e24a7200323f1ea4250f9d96a38417c6889c041d007"})
+    );
+}
+
+/// What is not understood is compared as it is written, and says so in the
+/// details.
+#[test]
+fn a_value_of_another_type_is_not_its_text() {
+    let side = |scheme: Value| document(json!({"s": scheme}), json!(null), json!([{"s": []}]));
+    let flow = |url: Value| json!({"type": "oauth2", "flows": {"password": {"tokenUrl": url}}});
+    for (row, old, field) in [
+        (
+            "name",
+            json!({"type": "apiKey", "in": "query", "name": "X"}),
+            "name",
+        ),
+        (
+            "in",
+            json!({"type": "apiKey", "in": "query", "name": "X"}),
+            "in",
+        ),
+        (
+            "scheme",
+            json!({"type": "http", "scheme": "basic"}),
+            "scheme",
+        ),
+        ("type", json!({"type": "http", "scheme": "basic"}), "type"),
+    ] {
+        let with = |value: Value| {
+            let mut new = old.clone();
+            new[field] = value;
+            side(new)
+        };
+        let old = side(old.clone());
+        let list = with(json!(["X"]));
+        let text = with(json!("[\"X\"]"));
+        assert_eq!(verdict(&old, &list), REVIEW, "{row}");
+        assert_eq!(
+            details(&old, &list)["schemes"][0]["not_understood"],
+            json!(["after"])
+        );
+        assert_ne!(details(&old, &list), details(&old, &text), "{row}");
+        assert_eq!(verdict(&list, &text), REVIEW, "{row}");
+        assert_eq!(verdict(&list, &list), None, "{row}");
+        assert_eq!(verdict(&list, &with(json!(["Y"]))), REVIEW, "{row}");
+    }
+    let understood = details(
+        &side(json!({"type": "apiKey", "in": "query", "name": "X"})),
+        &side(json!({"type": "apiKey", "in": "query", "name": "[\"X\"]"})),
+    );
+    assert_eq!(understood["schemes"][0].get("not_understood"), None);
+
+    // The same for a URL of a flow, and for a whole definition of Swagger 2.
+    let (list, text) = (flow(json!(["u"])), flow(json!("[\"u\"]")));
+    assert_eq!(verdict(&side(list.clone()), &side(text.clone())), REVIEW);
+    let old = side(flow(json!("t")));
+    assert_ne!(details(&old, &side(list)), details(&old, &side(text)));
+    let swagger = |definition: Value| {
+        json!({
+            "swagger": "2.0", "info": {"title": "T", "version": "1"},
+            "securityDefinitions": {"s": definition},
+            "paths": {"/x": {"get": {"security": [{"s": []}], "responses": {}}}}
+        })
+    };
+    assert_eq!(verdict(&swagger(json!("a")), &swagger(json!("b"))), REVIEW);
+    let one = swagger(json!({"type": "oauth2", "flow": ["password"], "tokenUrl": "t"}));
+    let other = swagger(json!({"type": "oauth2", "flow": ["implicit"], "tokenUrl": "t"}));
+    assert_eq!(verdict(&one, &other), REVIEW);
 }
 
 #[test]
@@ -986,6 +1224,26 @@ fn scheme_references_are_resolved() {
     query["components"]["securitySchemes"]["c/d"]["in"] = json!("query");
     assert_eq!(verdict(&by_ref, &query), BREAKING);
 
+    // To anywhere in the document.
+    let elsewhere = |scheme: Value| {
+        let mut spec = side(json!({"s": {"$ref": "#/x-auth/0/a%20b~1c"}}));
+        spec["x-auth"] = json!([{"a b/c": scheme}]);
+        spec
+    };
+    assert_eq!(verdict(&inline, &elsewhere(key.clone())), None);
+    assert_eq!(
+        verdict(&elsewhere(key.clone()), &elsewhere(bearer())),
+        BREAKING
+    );
+
+    // The map of the document's version counts.
+    let mut both = inline.clone();
+    both["securityDefinitions"] = json!({"s": bearer()});
+    assert_eq!(verdict(&inline, &both), None);
+    let mut changed = both.clone();
+    changed["components"]["securitySchemes"]["s"] = json!({"type": "mutualTLS"});
+    assert_eq!(verdict(&both, &changed), BREAKING);
+
     // A reference that leads nowhere, or round in a circle, is a scheme that
     // is not defined.
     for unresolved in [
@@ -997,6 +1255,152 @@ fn scheme_references_are_resolved() {
         assert_eq!(verdict(&unresolved, &unresolved), None);
         assert_eq!(verdict(&inline, &unresolved), REVIEW);
     }
+}
+
+/// Fields beside any `$ref` on the way tell renames apart, the nearest first.
+#[test]
+fn fields_beside_every_reference_tell_renames_apart() {
+    let side = |name: &str, first: Value, second: Value| {
+        let mut schemes = json!({"end": bearer()});
+        let reference = |to: &str, beside: Value| {
+            let mut written = beside;
+            written["$ref"] = json!(format!("#/components/securitySchemes/{to}"));
+            written
+        };
+        schemes[name] = reference("middle", first);
+        // Not a name of its own that could have been renamed.
+        schemes["middle"] = reference("end", second);
+        let mut spec = document(schemes, json!(null), json!([{name: []}]));
+        spec["paths"]["/y"] = json!({"get": {
+            "security": [{"middle": [], "end": []}], "responses": {}
+        }});
+        spec
+    };
+    let none = || json!({});
+    let note = |text: &str| json!({"x-note": text});
+    let old = |first: Value, second: Value| side("a", first, second);
+    let new = |first: Value, second: Value| side("b", first, second);
+    assert_eq!(verdict(&old(none(), none()), &new(none(), none())), None);
+    for (row, old, new, expected) in [
+        (
+            "beside the first",
+            (note("1"), none()),
+            (note("2"), none()),
+            REVIEW,
+        ),
+        (
+            "beside the second",
+            (none(), note("1")),
+            (none(), note("2")),
+            REVIEW,
+        ),
+        (
+            "only on one side",
+            (none(), note("1")),
+            (none(), none()),
+            REVIEW,
+        ),
+        (
+            "the first covers the second",
+            (note("1"), note("2")),
+            (note("1"), note("3")),
+            None,
+        ),
+        (
+            "either place",
+            (note("1"), none()),
+            (none(), note("1")),
+            None,
+        ),
+    ] {
+        let (old, new) = (side("a", old.0, old.1), side("b", new.0, new.1));
+        assert_eq!(verdict(&old, &new), expected, "{row}");
+    }
+}
+
+/// Two operations that end up with one requirement and came from different
+/// ones, and the other way round.
+#[test]
+fn operations_that_share_one_side_are_compared_by_themselves() {
+    let side = |securities: [Value; 3]| {
+        let mut spec = document(schemes(), json!([{"user": []}]), json!(null));
+        for (path, security) in ["/a", "/b", "/c"].into_iter().zip(securities) {
+            spec["paths"][path] = json!({"get": {"security": security, "responses": {}}});
+        }
+        spec["paths"].as_object_mut().unwrap().shift_remove("/x");
+        spec
+    };
+    let key = || json!([{"key": []}]);
+    let one = side([key(), json!([]), json!([{"key": []}, {"user": []}])]);
+    let other = side([key(), key(), key()]);
+    let found = |old: &Value, new: &Value| -> Vec<(String, Severity)> {
+        let changes = changes(old, new);
+        let of = |change: &super::Change| (change.endpoint.path.clone(), severity(change));
+        changes.iter().map(of).collect()
+    };
+    let paths = |first, second| vec![("/b".to_string(), first), ("/c".to_string(), second)];
+    assert_eq!(
+        found(&one, &other),
+        paths(Severity::Breaking, Severity::Breaking)
+    );
+    assert_eq!(
+        found(&other, &one),
+        paths(Severity::NonBreaking, Severity::NonBreaking)
+    );
+}
+
+/// A name that a requirement uses is taken, though nothing declares it.
+#[test]
+fn a_name_in_use_is_not_a_rename() {
+    let side = |declared: &str, securities: [&str; 2], inherited: Value| {
+        let mut spec = document(json!({declared: bearer()}), inherited, json!(null));
+        for (path, name) in ["/p0", "/p1"].into_iter().zip(securities) {
+            spec["paths"][path] = json!({"get": {"security": [{name: []}], "responses": {}}});
+        }
+        spec["paths"]["/x"]["get"]["security"] = json!([]);
+        spec
+    };
+    let none = || json!(null);
+    let levels = |old: &Value, new: &Value| -> Vec<(String, Severity)> {
+        let changes = changes(old, new);
+        let of = |change: &super::Change| (change.endpoint.path.clone(), severity(change));
+        changes.iter().map(of).collect()
+    };
+    let review = |paths: &[&str]| -> Vec<(String, Severity)> {
+        let paths = paths.iter();
+        paths
+            .map(|path| (path.to_string(), Severity::Review))
+            .collect()
+    };
+    let renamed = side("admin", ["admin", "admin"], none());
+    // The old document has a scheme `admin` that it does not describe.
+    let mixed = side("user", ["user", "admin"], none());
+    assert_eq!(levels(&mixed, &renamed), review(&["/p0", "/p1"]));
+    assert_eq!(levels(&renamed, &mixed), review(&["/p0", "/p1"]));
+    let user = side("user", ["user", "user"], none());
+    assert_eq!(levels(&user, &renamed), []);
+    // In the document's requirement, which no operation inherits.
+    let inherited = side("user", ["user", "user"], json!([{"admin": []}]));
+    assert_eq!(levels(&inherited, &renamed), review(&["/p0", "/p1"]));
+
+    let entries = |old: &Value, new: &Value| {
+        let found = changes(old, new);
+        json!(super::json::json_kind_and_details(&found[0].kind).1)["schemes"].clone()
+    };
+    assert_eq!(
+        entries(&mixed, &renamed),
+        json!([
+            {"name": "admin", "after": bearer(), "perhaps_renamed": true, "used_by_both": true},
+            {"name": "user", "before": bearer(), "perhaps_renamed": true}
+        ])
+    );
+    assert_eq!(
+        entries(&renamed, &mixed),
+        json!([
+            {"name": "admin", "before": bearer(), "perhaps_renamed": true, "used_by_both": true},
+            {"name": "user", "after": bearer(), "perhaps_renamed": true}
+        ])
+    );
 }
 
 /// An operation's own requirement replaces the document's.

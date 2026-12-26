@@ -1,6 +1,6 @@
 //! `vimanam history` (#246): dated breaking-change timeline across Git refs.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::{BufWriter, Write};
 use std::num::NonZeroU32;
 use std::path::PathBuf;
@@ -94,6 +94,8 @@ struct PairResult {
     /// Names of the definitions compared as written on each side (OpenAPI).
     old_unparsed: Vec<String>,
     new_unparsed: Vec<String>,
+    /// Security schemes that could not be compared (OpenAPI).
+    unresolved: Vec<diff::UnresolvedSecurityScheme>,
 }
 
 #[derive(Serialize)]
@@ -327,6 +329,7 @@ fn pair_diff(
                 new_contract: new_side.contract,
                 old_unparsed: old_filtered.unparsed_schemas.keys().cloned().collect(),
                 new_unparsed: new_filtered.unparsed_schemas.keys().cloned().collect(),
+                unresolved: legacy.unresolved_security_schemes,
             })
         }
         (ParsedSpec::Protobuf(old_doc), ParsedSpec::Protobuf(new_doc)) => {
@@ -349,6 +352,7 @@ fn pair_diff(
                 new_contract: new_side.contract,
                 old_unparsed: Vec::new(),
                 new_unparsed: Vec::new(),
+                unresolved: Vec::new(),
             })
         }
         (ParsedSpec::Graphql(old_doc), ParsedSpec::Graphql(new_doc)) => {
@@ -372,6 +376,7 @@ fn pair_diff(
                 new_contract: new_side.contract,
                 old_unparsed: Vec::new(),
                 new_unparsed: Vec::new(),
+                unresolved: Vec::new(),
             })
         }
         _ => bail!("Cannot compare different contract formats"),
@@ -792,6 +797,8 @@ fn run_history_in<W: Write>(
     let mut first_seen_all: BTreeMap<String, FirstSeen> = BTreeMap::new();
     let mut baseline: Option<usize> = None;
     let mut compared = vec![false; points.len()];
+    // A snapshot is compared with the one before and the one after it.
+    let mut unresolved_warned: HashSet<(usize, String)> = HashSet::new();
     for i in 0..points.len() {
         notice(&format!(
             "vimanam: history: {}/{} {} ({})",
@@ -901,6 +908,15 @@ fn run_history_in<W: Write>(
                 if let Some(text) = unwarned[point].shift_remove(name) {
                     notice(&text);
                 }
+            }
+        }
+        for scheme in &pair.unresolved {
+            let point = if scheme.old { prev } else { i };
+            if unresolved_warned.insert((point, scheme.pointer.clone())) {
+                notice(&format!(
+                    "vimanam: history: {}: warning: {scheme}",
+                    points[point].meta.reference
+                ));
             }
         }
         for change in &pair.changes {
