@@ -14,5 +14,26 @@
    "checked": true
   }
  ],
- "ids": {}
+ "ids": {
+  "vc2_557acde40149feb03ec3e30e1865e1b1963d7e67820c291bb02931b3734f8b0c": {
+   "covers": [
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/scalapay/$ref"
+   ]
+  },
+  "vc2_55a8986ead6bb300fbf1fc2ab3e12325506afafdf3e39615aaad532661af8d2b": {
+   "covers": [
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/scalapay/$ref"
+   ]
+  },
+  "vc2_c4990b226217d5d77b29d22be27711930fcd16654256dbd1a25d8644ed10e4c4": {
+   "covers": [
+    "payments_primitives_payment_records_resource_payment_method_details@response/properties/scalapay/$ref"
+   ]
+  },
+  "vc2_e91a4f3b7ab30e47caa5b86fd9cb542b003f035a21fc5efd56903deb1401b963": {
+   "covers": [],
+   "label": "non-breaking",
+   "derived": "D1"
+  }
+ }
 }

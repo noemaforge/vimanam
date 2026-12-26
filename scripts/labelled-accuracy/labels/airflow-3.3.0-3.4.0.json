@@ -2021,7 +2021,7 @@
   },
   "vc2_1281bcfadb178a9e4e727de22d3fbb262fbf3c0ec15da15a4ddbf0f4bc7cbed6": {
    "covers": [
-    "DagWarningType@request/enum/duplicate dag id"
+    "DagWarningType@response/enum/duplicate dag id"
    ]
   },
   "vc2_12e6ed8047af75ddf36419ba26e9a0865da3d8b280cddbe7923b0c62b3a97683": {
@@ -2063,6 +2063,11 @@
   "vc2_177c846d4bad1d005a1e8d4c6d99a2324c56c1c325edcb9fbf4ceeb1e26fec36": {
    "covers": [
     "GET /api/v2/dags/{dag_id}/dagRuns/{dag_run_id}/taskInstances/{task_id}/tries ?query:region_index"
+   ]
+  },
+  "vc2_17dfa6433e1cd4a7ee6fc74c3cf582ccd7c2c7334ab1522c128ed68ef7d39324": {
+   "covers": [
+    "MaterializeAssetBody@request/properties/bundle_version"
    ]
   },
   "vc2_17dfeec2c3c178838ea7b92e5fb6c285d02a6dbae765f28e457545b22d75700c": {
@@ -3220,7 +3225,7 @@
   },
   "vc2_88901425355f33fdffb88443ade7c2c98ed28e7977166a5b4cb3a27f864d16f4": {
    "covers": [
-    "DagWarningType@request/enum/task group cycle"
+    "DagWarningType@response/enum/task group cycle"
    ]
   },
   "vc2_89eaa35eaebf7ea2a3b69c3d9b8a34a518347c5ead9a3bb736dc63be533971f4": {
@@ -3246,6 +3251,11 @@
   "vc2_8adeaac4477aa9a3da556a70df0faed51d4a620318fd48fc8f74e8459fca4561": {
    "covers": [
     "TaskInstanceResponse@response/properties/loop_iteration"
+   ]
+  },
+  "vc2_8bbf0975ba81a72513e17c1cf4cf0b611cd04f76f6fab4fbb161de7012e1b3c7": {
+   "covers": [
+    "MaterializeAssetBody@request/properties/drain_dag"
    ]
   },
   "vc2_8be070094617efa0a511a8a151daaf69db19d38ce6e4ffaa45746908cbbecb89": {

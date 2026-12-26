@@ -1,6 +1,13 @@
 {
  "pair": "memos-0.21.0-0.22.0",
  "labelled_by": "AI agent, no human review",
+ "outside_the_documents": [
+  {
+   "what": "The new list of memos, `GET /api/v1/memos`, returns 10 items unless the request sets `pageSize`. The old list, `GET /api/v1/memo`, returned all. The new document has the parameter and doesn't give the default. The old operation is labelled as removed.",
+   "label": "out-of-scope",
+   "link": "https://github.com/usememos/memos/blob/v0.22.0/server/router/api/v1/memo_service.go"
+  }
+ ],
  "entries": [
   {
    "coordinate": "GET /api/v1/idp",

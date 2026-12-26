@@ -177,7 +177,7 @@ def protobuf_field(index: Index, message: str, number, aspect: str = "") -> list
     return [c for c in index.under(at + "/") if "#option" not in c]
 
 
-def protobuf_element(index: Index, name: str, packages: dict) -> list[str]:
+def protobuf_element(index: Index, name: str) -> list[str]:
     values = {re.sub(r"\.[^.]+(\.[^.]+)$", r"\1", c): c for c in index.entries if re.search(r"\.[A-Z][A-Z0-9_]*$", c)}
     method = re.sub(r"\.([^.]+)$", r"/\1", name)
     for c in (name, method, values.get(name)):
@@ -188,52 +188,135 @@ def protobuf_element(index: Index, name: str, packages: dict) -> list[str]:
         owner = owner.rsplit(".", 1)[0]
         if owner in index.entries:
             return [owner]
-    if any(name == p or name.startswith(p + ".") for pair in packages.items() for p in pair):
-        return [c for c in index.entries if c.endswith("#package")]
     return []
 
 
-def vimanam_protobuf(index: Index, change: dict, packages: dict) -> list[str]:
+def entry_type(field: str) -> str:
+    """The message that `protoc` makes up for the entries of a map field."""
+    return "".join(w[:1].upper() + w[1:] for w in field.split("_")) + "Entry"
+
+
+class Rename:
+    """Records about a file whose package was renamed. One rule, the same for every tool.
+
+    Every full name in the file changes with the package, so a tool that compares full
+    names reports each element of the old package as deleted. Such a record names an
+    element and says that it is gone. If the element is still there under the new package,
+    the record is about the package line, and doesn't count for whatever else changed on
+    that element. If it is not there, the record counts for the edit that took it away.
+
+    A message, enum, service, method, oneof or map entry type is still there when the new
+    package has one of that name. A field is still there when the new message has a field
+    of that name, or has the same type under that number. An enum value is still there
+    when the new enum has that name or that number. Records about new elements follow the same
+    rule the other way round: one counts for an edit only when the old package had no such element.
+    """
+
+    def __init__(self, old: dict, new: dict):
+        """`old` and `new` map each path to the definitions that compare.Proto reads from it."""
+        self.packages = {old[p]["package"]: new[p]["package"] for p in old if p in new and old[p]["package"] != new[p]["package"]}
+        self.old, self.new = self.flat(old), self.flat(new)
+
+    @staticmethod
+    def flat(files: dict) -> dict:
+        messages = {n: m["fields"] for f in files.values() for n, m in f["messages"].items()}
+        enums = {n: e["values"] for f in files.values() for n, e in f["enums"].items()}
+        names = {*messages, *enums, *(n for f in files.values() for n in f["services"]),
+                 *(f"{n}.{m}" for f in files.values() for n, s in f["services"].items() for m in s["methods"]),
+                 *(f"{n}.{f['oneof']}" for n, fields in messages.items() for f in fields.values() if f["oneof"])}
+        entries = {f"{n}.{entry_type(f['name'])}": (n, number) for n, fields in messages.items()
+                   for number, f in fields.items() if f["type"].startswith("map<")}
+        return {"messages": messages, "enums": enums, "names": names | set(entries), "entries": entries}
+
+    def moved(self, name: str) -> str | None:
+        """The name under the new package, or None for a name that isn't in a renamed package."""
+        for was, now in self.packages.items():
+            if name == was or name.startswith(was + "."):
+                return now + name[len(was):]
+        return None
+
+    def package(self, index: Index) -> list[str]:
+        return [c for c in index.entries if c.endswith("#package")]
+
+    def gone(self, index: Index, name: str, number=None, value: bool = False) -> list[str]:
+        """What a record is about that says `name`, in the old package, was deleted."""
+        now = self.moved(name)
+        owner, _, last = now.rpartition(".")
+        if value:  # C++ scopes a value to the enum's parent, and Vimanam writes it that way.
+            enums = [e for e in self.old["enums"] if (e == name.rpartition(".")[0] or e.rpartition(".")[0] == name.rpartition(".")[0]) and last in self.old["enums"][e]]
+            for enum in map(self.moved, enums[:1]):
+                values = self.new["enums"].get(enum)
+                if values is None:
+                    return protobuf_element(index, enum) or self.package(index)
+                if last in values or any(v["number"] == number for v in values.values()):
+                    return self.package(index)
+                return [c for c in [f"{enum}.{last}"] if c in index.entries] or self.package(index)
+        elif number is not None:
+            if owner in self.new["messages"]:
+                at = f"{owner}#{number}"
+                still = any(f["name"] == last for f in self.new["messages"][owner].values())
+                return [at] if not still and at in index.entries and index.entries[at]["op"] in ("removed", "replaced") else self.package(index)
+            return self.gone(index, name.rpartition(".")[0])
+        elif now in self.new["names"] or name in self.packages:
+            return self.package(index)
+        elif name in self.old["entries"]:
+            message, field = self.old["entries"][name]
+            return protobuf_field(index, self.moved(message), field, "/name") or self.package(index)
+        return protobuf_element(index, now) or self.package(index)
+
+    def fresh(self, index: Index, name: str, number=None) -> list[str]:
+        """What a record is about that says `name`, in the new package, was added."""
+        owner, _, last = name.rpartition(".")
+        if name in self.new["entries"]:
+            owner, number = self.new["entries"][name]
+            last = self.new["messages"][owner][number]["name"]
+        found = [f"{owner}#{number}"] if number is not None else []
+        if not found or found[0] not in index.entries:
+            found = protobuf_element(index, name)
+        op = index.entries[found[0]]["op"] if found else ""
+        before = {f["name"] for n, fields in self.old["messages"].items() if self.moved(n) == owner for f in fields.values()}
+        return found if op == "added" or op == "replaced" and last not in before else self.package(index)
+
+
+def vimanam_protobuf(index: Index, change: dict, rename: Rename | None = None) -> list[str]:
     n, d, kind = change["native"], change.get("details") or {}, change["native_kind"]
-    full = n["full_name"]
-    renamed = full
-    for was, now in packages.items():
-        if full.startswith(was + "."):
-            renamed = now + full[len(was):]
-    message, _, _ = renamed.rpartition(".")
-    if n.get("number") is not None and not change["kind"].startswith("enum_value"):
+    name, number, value = n["full_name"], n.get("number"), change["kind"].startswith("enum_value")
+    if rename and change["kind"].endswith("_removed") and rename.moved(name):
+        return rename.gone(index, name, number, value)
+    if rename and change["kind"].endswith("_added") and any(f"{name}.".startswith(p + ".") for p in rename.packages.values()):
+        return rename.fresh(index, name, None if value else number)
+    if kind == "FILE_SAME_PACKAGE":
+        return [c for c in index.entries if c.endswith("#package")]
+    message, _, _ = name.rpartition(".")
+    if number is not None and not value:
         if str(d.get("pointer", "")).startswith("/options"):
-            if found := index.under(f"{message}#{n['number']}#option"):
+            if found := index.under(f"{message}#{number}#option"):
                 return found
         aspect = FIELD_ASPECT.get(kind) or ("/type" if "default" in str(d.get("pointer")) else "/label")
-        if found := protobuf_field(index, message, n["number"], aspect):
-            return found
-        return protobuf_element(index, message, packages)
-    if change["kind"].startswith("enum_value") and not protobuf_element(index, renamed, {}):
+        return protobuf_field(index, message, number, aspect) or protobuf_element(index, message)
+    if value and not protobuf_element(index, name):
         # Vimanam scopes a value to the enum's parent, as C++ does.
         op = change["kind"].rsplit("_", 1)[1]
         owners = [c for c, e in index.entries.items() if e["op"] == op and re.fullmatch(re.escape(message) + r"\.[A-Z]\w*[a-z]\w*", c)]
         if len(owners) == 1:
             return owners
-    return protobuf_element(index, renamed, packages)
+    return protobuf_element(index, name)
 
 
 def vimanam(index: Index, fmt: str, change: dict, context: dict) -> list[str]:
     if fmt == "openapi":
         return vimanam_openapi(index, change, context["names"])
-    return vimanam_graphql(index, change) if fmt == "graphql" else vimanam_protobuf(index, change, context["packages"])
+    return vimanam_graphql(index, change) if fmt == "graphql" else vimanam_protobuf(index, change, context.get("rename"))
 
 
-def context(changes: list[dict]) -> dict:
-    """Old names of components and packages, from the records that state a rename."""
-    names, packages = {}, {}
+def context(changes: list[dict], rename: Rename | None = None) -> dict:
+    """Old names of components, from the records that state a rename."""
+    names = {}
     for c in changes:
         d = c.get("details") or {}
         if d.get("old_component"):
             names[d["old_component"]] = d["component"]
-        if c["native_kind"] == "FILE_SAME_PACKAGE":
-            packages[d["before"]] = d["after"]
-    return {"names": names, "packages": packages}
+    return {"names": names, "rename": rename}
 
 
 # --------------------------------------------------------------- baselines
@@ -429,6 +512,14 @@ def oasdiff(index: Index, item: dict, walker: Walker) -> list[str]:
     if not found:
         return []
     component, pointer = found
+    if not segments:
+        # A statement about the body as a whole is about the body before the component that it names,
+        # and never about every edit inside that component.
+        suffix = next((x for k, x in KEYWORD if k in kind), "/type")
+        if own := index.attach(where, suffix):
+            return own
+        if component and value is None:
+            return index.attach(f"{component}@{'response' if status else 'request'}", suffix)
     here = "/type" if not segments else f"/properties/{esc(segments[0])}"
     return oasdiff_schema(index, kind, component, pointer, where, status, bool(added or removed), value) or index.attach(where, here)
 
@@ -478,18 +569,41 @@ def inspector(index: Index, message: str) -> list[str]:
     return []
 
 
-def buf(index: Index, item: dict, package: str, map_fields: dict) -> list[str]:
-    """`map_fields` gives the number of each old map field by its entry type, `Message.FieldEntry`."""
+def buf_across_rename(index: Index, text: str, rename: Rename, was: str) -> list[str]:
+    """The old element that a deletion names. buf leaves the package out of the name."""
+    if m := re.search(r'field "(\d+)"(?: with name "([^"]+)")? on message "([^"]+)"', text, re.I):
+        message, number = f"{was}.{m[3]}", int(m[1])
+        name = m[2] or rename.old["messages"].get(message, {}).get(number, {}).get("name", "")
+        return rename.gone(index, f"{message}.{name}", number)
+    if m := re.search(r'enum value "(\d+)"(?: with name "([^"]+)")? on enum "([^"]+)"', text, re.I):
+        enum, number = f"{was}.{m[3]}", int(m[1])
+        name = m[2] or next((n for n, v in rename.old["enums"].get(enum, {}).items() if v["number"] == number), "")
+        return rename.gone(index, f"{enum}.{name}", number, value=True)
+    if m := re.search(r'RPC "([^"]+)" on service "([^"]+)"', text, re.I):
+        return rename.gone(index, f"{was}.{m[2]}.{m[1]}")
+    if m := re.search(r'oneof "([^"]+)" on message "([^"]+)"', text, re.I):
+        return rename.gone(index, f"{was}.{m[2]}.{m[1]}")
+    m = re.search(r'(?:message|enum|service) "([^"]+)"', text)
+    return rename.gone(index, f"{was}.{m[1]}") if m else []
+
+
+def buf(index: Index, item: dict, package: str, map_fields: dict, rename: Rename | None = None, was: str = "") -> list[str]:
+    """`map_fields` gives the number of each old map field by its entry type, `Message.FieldEntry`.
+
+    `package` is the file's package on the new side and `was` on the old side.
+    """
     text, kind = item["message"], item["type"]
     if kind == "FILE_SAME_PACKAGE":
         return [c for c in index.entries if c.endswith("#package")]
+    if rename and "_NO_DELETE" in kind and rename.moved(was):
+        return buf_across_rename(index, text, rename, was)
     m = re.search(r'field "(\d+)".* on message "([^"]+)"', text, re.I)
     if m:
         return protobuf_field(index, f"{package}.{m[2]}", m[1], FIELD_ASPECT.get(kind, ""))
     m = re.search(r'(?:message|enum|service) "([^"]+)"', text)
     if m:
         name = f"{package}.{m[1]}"
-        found = protobuf_element(index, name, {})
+        found = protobuf_element(index, name)
         if m[1] in map_fields:
             message, _, _ = name.rpartition(".")
             found = protobuf_field(index, message, map_fields[m[1]]) or found
@@ -531,6 +645,7 @@ def score(rows: list[tuple[str, str | None]]) -> dict:
     review_called = n[("needs-review", "breaking")]
     real = sum(v for (label, _), v in n.items() if label == "breaking")
     surfaced = n[("breaking", "needs-review")]
+    sent = {k: n[(k, "needs-review")] for k in ("breaking", "needs-review", "non-breaking")}
     return {
         "labels": {k: sum(v for (label, _), v in n.items() if label == k) for k in ("breaking", "needs-review", "non-breaking")},
         "true_positives": tp,
@@ -544,7 +659,54 @@ def score(rows: list[tuple[str, str | None]]) -> dict:
         "precision_strict": ratio(tp, tp + fp + review_called),
         "recall": ratio(tp, real),
         "surfaced": ratio(tp + surfaced, real),
+        "sent_to_review": {"labels": sent, "real_breaks": ratio(surfaced, sum(sent.values()))},
     }
+
+
+def edit_kind(fmt: str, coordinate: str, op: str) -> str:
+    """A name for the kind of edit, such as `response property removed`, from the coordinate alone."""
+    def last(text: str) -> str:
+        parts = re.sub(r"~\d+$", "", text).split("/")
+        named = {"properties": "property", "required": "required property", "enum": "enum value", "anyOf": "union member", "oneOf": "union member", "allOf": "allOf member"}
+        if len(parts) > 2 and parts[-2] in named and not (parts[-2] in ("required", "enum") and parts[-1] in SHAPE and parts[-3] == "properties"):
+            return named[parts[-2]]
+        return "reference" if parts[-1] == "$ref" else parts[-1]
+
+    if fmt == "openapi":
+        if m := re.fullmatch(r"([^ ]+)@(request|response|unused)(/.*)?", coordinate):
+            return f"{m[2]} {last(m[3]) if m[3] else 'schema'} {op}"
+        if coordinate.startswith("#"):
+            return f"document {coordinate[1:]} {op}"
+        # `[webhook ]METHOD /path`, then one place in the operation, `#aspect` or nothing.
+        m = re.match(r"(webhook )?[A-Z]+ [^ ]*?(?: ([?<>~])(.*)|#(\w+))?$", coordinate)
+        if not m or not m[2]:
+            return f"operation {m[4] + ' ' if m and m[4] else ''}{op}"
+        mark, rest = m[2], re.sub(r"\[[^\]]+\]", "[]", m[3])
+        side = {"?": "parameter", "<": "response", ">": "request", "~": "callback"}[mark]
+        if m[1]:  # the consumer reads what a webhook sends
+            side = {"response": "request", "request": "response"}.get(side, side)
+        if mark == "~":
+            return f"callback {op}"
+        if aspect := re.search(r"#(\w+)(?::.*)?$", rest):
+            return f"{side} {aspect[1]} {op}"
+        if rest.endswith("[]"):
+            return f"{side} media type {op}"
+        if mark == "<" and rest.endswith("}") and "{" in rest:
+            return f"response header {op}"
+        head, slash, pointer = rest.partition("/")
+        whole = {"?": "", "<": " status", ">": " body"}[mark]
+        return f"{side} {last('/' + pointer)} {op}" if slash else f"{side}{whole} {op}"
+    base, _, aspect = coordinate.partition("#")
+    if fmt == "graphql":
+        what = ("argument" if base.endswith(":)") else "directive" if base.startswith("@") else "union member" if "|" in base else "interface" if "&" in base
+                else "enum value" if re.search(r"\.[A-Z][A-Z0-9_]*$", base) else "field" if "." in base else "type")
+        return f"{what} {aspect + ' ' if aspect else ''}{op}"
+    if base.startswith("file:"):
+        return f"file {aspect.split(':')[0].split(' ')[0]} {op}".replace("  ", " ")
+    if m := re.match(r"\d+(?:/(\w+)|#(option).*)?$", aspect):
+        return f"field {m[1] or m[2] or ''} {op}".replace("  ", " ")
+    what = "method" if "/" in base else "enum value" if re.search(r"\.[A-Z][A-Z0-9_]*$", base) else "definition"
+    return f"{what} {aspect.split(':')[0] + ' ' if aspect else ''}{op}"
 
 
 def average(values: list[float | None]) -> dict:

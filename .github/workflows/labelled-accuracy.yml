@@ -1,10 +1,11 @@
 name: labelled-accuracy
 
-# Compares the breaking verdicts of `vimanam diff` with the labels in
-# scripts/labelled-accuracy/. Fails when a labelled real break is no longer
-# reported as breaking, when precision falls below the committed results, or
-# when a change has no label. The inputs are pinned to commits and checked
-# against their SHA-256; nothing in them is executed.
+# Compares the verdicts of `vimanam diff` on pinned real version pairs with
+# scripts/labelled-accuracy/expected.json. Fails on any difference, better or
+# worse, and names each one. A deliberate change is accepted with
+# `update-expected`; see scripts/README.md. The published results of a release
+# play no part here. The inputs are pinned to commits and checked against their
+# SHA-256; nothing in them is executed.
 on:
   push:
     branches: [main]
@@ -13,7 +14,6 @@ on:
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'scripts/benchmark-labelled-accuracy.py'
-      - 'scripts/benchmark-labelled-accuracy-*.json'
       - 'scripts/labelled-accuracy/**'
       - '.github/workflows/labelled-accuracy.yml'
   pull_request:
@@ -68,5 +68,5 @@ jobs:
 
       - run: cargo build --locked --release
 
-      - name: Compare verdicts with the labels
+      - name: Compare verdicts with the expected ones
         run: python3 -I scripts/benchmark-labelled-accuracy.py gate --cache "$RUNNER_TEMP/labelled-accuracy" --binary target/release/vimanam

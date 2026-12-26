@@ -6,25 +6,37 @@
    "coordinate": "AgentActivity.sourceMetadata#type",
    "op": "changed",
    "label": "breaking",
-   "reason": "The scalar changed from `JSON` to `JSONObject`, so generated types and scalar settings no longer match. The value sent may well be the same."
+   "reason": "The scalar changed from `JSON` to `JSONObject`, so generated types and scalar settings no longer match. The value sent may well be the same.",
+   "tags": [
+    "scalar-name"
+   ]
   },
   {
    "coordinate": "AgentSession.context#type",
    "op": "changed",
    "label": "breaking",
-   "reason": "The scalar changed from `JSON` to `JSONObject`, so generated types and scalar settings no longer match. The value sent may well be the same."
+   "reason": "The scalar changed from `JSON` to `JSONObject`, so generated types and scalar settings no longer match. The value sent may well be the same.",
+   "tags": [
+    "scalar-name"
+   ]
   },
   {
    "coordinate": "AgentSession.plan#type",
    "op": "changed",
    "label": "breaking",
-   "reason": "The scalar changed from `JSON` to `JSONObject`, so generated types and scalar settings no longer match. The value sent may well be the same."
+   "reason": "The scalar changed from `JSON` to `JSONObject`, so generated types and scalar settings no longer match. The value sent may well be the same.",
+   "tags": [
+    "scalar-name"
+   ]
   },
   {
    "coordinate": "AgentSession.sourceMetadata#type",
    "op": "changed",
    "label": "breaking",
-   "reason": "The scalar changed from `JSON` to `JSONObject`, so generated types and scalar settings no longer match. The value sent may well be the same."
+   "reason": "The scalar changed from `JSON` to `JSONObject`, so generated types and scalar settings no longer match. The value sent may well be the same.",
+   "tags": [
+    "scalar-name"
+   ]
   },
   {
    "coordinate": "CustomView.filterTimezone",
