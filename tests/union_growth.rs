@@ -150,3 +150,43 @@ fn memory_grows_with_the_files_in_every_format() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// `nullable: false` beside a `$ref` is left out of the comparison. Leaving it out
+/// must not copy what is beneath, once more at each level (third review of #287).
+#[test]
+fn what_says_nothing_beside_a_reference_is_not_paid_for() {
+    let _alone = ALONE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    const LEVELS: usize = 40;
+    let nested = |keyword: &str, min_length: usize, idle: bool| {
+        let leaf = json!({"default": vec![json!({"a": 0}); 1000], "minLength": min_length});
+        let schema = (0..LEVELS).fold(leaf, |inner, _| {
+            let mut outer = r("X");
+            outer[keyword] = json!([inner]);
+            if idle {
+                outer["nullable"] = json!(false);
+            }
+            outer
+        });
+        document(&schema, json!({"X": {"type": "string"}}))
+    };
+    let mut wrong = Vec::new();
+    for keyword in ["anyOf", "oneOf", "allOf"] {
+        for format in FORMATS {
+            let [with, without] = [true, false].map(|idle| {
+                let [old, new] = [1, 2].map(|length| nested(keyword, length, idle));
+                cost(&old, &new, format)
+            });
+            let ratio = |with: usize, without: usize| with as f64 / without as f64;
+            let ratios = [
+                ratio(with.allocated, without.allocated),
+                ratio(with.peak, without.peak),
+            ];
+            if ratios.iter().any(|ratio| *ratio >= 1.1) {
+                wrong.push(format!("{keyword}, {format:?}: {ratios:.2?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
