@@ -30,6 +30,7 @@
 
 [[model]]
 lean = "formal/VimanamProofs/Severity.lean"
+read_against = "1c56f3413c2f"
 read_digest = "v1:sha256:430720eaf4b84be357059e7a4637236cf9faa648512f941609b029f3b815432c"
 rust = [
   "src/cli/removal_policy.rs#CalendarDate",
@@ -88,6 +89,7 @@ rust = [
 # replayed on whole documents by `lake exe oracle`.
 [[model]]
 lean = "formal/VimanamProofs/Security.lean"
+read_against = "1c56f3413c2f"
 read_digest = "v1:sha256:5541f1c7dd9db24b3493c05be3b619508737f8dec0b0a1fc7bd121c5e3f0ba69"
 rust = [
   "src/diff/security.rs",
@@ -340,6 +342,7 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffViews.lean"
+read_against = "1c56f3413c2f"
 read_digest = "v1:sha256:5c515dee89ae0455fd9387551fc5db80b79bf490e90667cbc8aab5f2ea8b7b01"
 rust = [
   "src/diff/json.rs#json_kind_and_details",
@@ -363,6 +366,7 @@ rust = []
 # `adapt` decide which attributes a fragment change touches.
 [[model]]
 lean = "formal/VimanamProofs/Protobuf.lean"
+read_against = "1c56f3413c2f"
 read_digest = "v1:sha256:a9a6b8eb088b30bfebc174931ca569ed51e3d2ae4476b9639ff117b675d2206c"
 rust = [
   "src/cli/removal_policy.rs#NumberedRemoval",
