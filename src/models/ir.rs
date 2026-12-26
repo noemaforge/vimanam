@@ -76,6 +76,19 @@ impl<'de> Deserialize<'de> for SecurityRequirement {
     }
 }
 
+/// A security scheme as the source defines it (an entry of `securitySchemes`
+/// or `securityDefinitions`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SecurityDefinition {
+    /// The definition, that of the scheme it leads to for a local `$ref`. All
+    /// references to one scheme share it.
+    pub definition: Arc<serde_json::Value>,
+    /// For such a `$ref`: the name of the scheme it names, which may be a
+    /// reference too, and the fields written beside it. They don't change what
+    /// the scheme is (OAS 3.1.1 §4.8.23), but can say whose it is.
+    pub reference: Option<(String, serde_json::Map<String, serde_json::Value>)>,
+}
+
 /// An operation normalized across OpenAPI versions.
 #[derive(Debug, Clone)]
 pub struct Endpoint {
@@ -515,10 +528,8 @@ pub struct ApiDocumentation {
     pub servers: Vec<String>,
     /// Authentication scheme descriptions keyed by name.
     pub security_schemes: IndexMap<String, String>,
-    /// The same schemes as the source defines them (`securitySchemes` or
-    /// `securityDefinitions` entries). A local `$ref` to another scheme shares
-    /// that scheme's definition. `diff` compares them.
-    pub security_definitions: IndexMap<String, Arc<serde_json::Value>>,
+    /// The same schemes as the source defines them. `diff` compares them.
+    pub security_definitions: IndexMap<String, SecurityDefinition>,
     /// The document's own `security`: the alternatives an operation without
     /// [`Endpoint::security`] accepts.
     pub security: Option<Vec<SecurityRequirement>>,

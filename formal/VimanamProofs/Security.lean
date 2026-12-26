@@ -1,7 +1,8 @@
 /-
 # Security requirements (#280)
 
-Models `src/diff/security.rs`: how `diff` compares what two versions of an
+Models `src/diff/security.rs`, with `Scheme` of `src/diff/security/scheme.rs` and
+`normalized` of `src/diff/security/requirement.rs`: how `diff` compares what two versions of an
 operation require of their caller, and proves the verdicts of the security rows
 (`Severity.securitySeverity`) against the meaning of a requirement.
 
@@ -20,8 +21,11 @@ one.
 * `other_name_refused`: a name that either document declares beside the other one
   is another scheme, whatever its definition.
 * `origin_justified`: a rename pairs one name that only the old document declares
-  with one that only the new one does, both completely defined and the same, and
-  no third name fits.
+  with one that only the new one does, both completely defined and the same in
+  every field, and no third name fits.
+* `unclear_iff`, `unclear_length`: an alternative counts as perhaps met only when
+  each scheme that it asks for can have one of its own among those that the
+  caller sends. One credential never stands for two.
 * `fareSides_accepted_iff`, `fareSides_back_accepted_iff`: the comparison answers
   `accepted` exactly when every caller that satisfies the one requirement
   satisfies the other.
@@ -34,7 +38,8 @@ one.
 * `webhook_nonBreaking_sound`, `webhook_inherited_not_breaking`: the webhook
   column reads old and new swapped, because the API provider is the caller.
 * `drop_absorbed_old`, `drop_absorbed_new`: an alternative that asks for more
-  than another one can be dropped on either side (`normalized`).
+  than another one can be dropped on either side (`normalized`). Alternatives are
+  objects, so none has a scheme twice (`Distinct`, `expand_distinct`).
 * `fareSides_eq`: the Rust compares scheme by scheme, which gives the same answer
   as comparing with every combination of flows written out.
 * `satisfies_expand`: writing an OAuth 2.0 scheme out per flow (`expand`) keeps
@@ -49,6 +54,11 @@ one.
 * The URLs a flow needs are one number, `none` when one is missing: they are
   compared alike.
 * An unknown definition is a number, or `none` for an undeclared scheme.
+* All fields that are not compared (`description`, `x-*`, unknown ones, the
+  scopes a flow offers) are one number, `rest`. Only whether they are the same
+  matters, and only for a rename.
+* `assignable` tries every choice where the Rust looks for augmenting paths. A
+  Rust test holds that search to the same definition.
 
 ## Boundary
 
@@ -133,10 +143,31 @@ abbrev Alt := List Need
 /-- What a caller sends. -/
 abbrev Caller := List Need
 
-/-- How a caller that sends `held` fares with an alternative, credential by
-credential. -/
-def altMeets (same : Nat → Nat → Acceptance) (held asked : Alt) : Acceptance :=
+/-- How a caller that sends `held` fares with the schemes of an alternative,
+credential by credential, without regard to one that is counted twice. -/
+def eachMet (same : Nat → Nat → Acceptance) (held asked : Alt) : Acceptance :=
   worst (fun need => best (fun sent => meets same sent need) held) asked
+
+/-- Each member of a list with the others. -/
+def picks {α : Type} : List α → List (α × List α)
+  | [] => []
+  | x :: xs => (x, xs) :: (picks xs).map fun p => (p.1, x :: p.2)
+
+/-- `Assignment::exists`, by trying every choice: whether each of `asked` can
+have one of `held` of its own that may meet it. -/
+def assignable {α β : Type} (may : α → β → Bool) : List α → List β → Bool
+  | _, [] => true
+  | held, b :: asked => (picks held).any fun p => may p.1 b && assignable may p.2 asked
+
+/-- The answer for an alternative: that of its schemes one by one, unless it is
+only perhaps met and no scheme that is held can be left for each of them. -/
+def assigned (each : Acceptance) (possible : Bool) : Acceptance :=
+  if each = .unclear ∧ possible = false then .refused else each
+
+/-- How a caller that sends `held` fares with an alternative. -/
+def altMeets (same : Nat → Nat → Acceptance) (held asked : Alt) : Acceptance :=
+  assigned (eachMet same held asked)
+    (assignable (fun sent need => meets same sent need != .refused) held asked)
 
 /-- The worst off caller of `held`, by the alternative of `asked` that suits it
 best. This is the specification of `fareWritten`, which is the Rust. -/
@@ -148,41 +179,59 @@ def fare (same : Nat → Nat → Acceptance) (held asked : List Alt) : Acceptanc
 /-- A requirement as written: alternatives of (scheme name, scopes). -/
 abbrev Req := List (List (Nat × List Nat))
 
-/-- One document and the operation compared in it. A scheme without credentials
-is not declared. -/
+/-- What a document declares under a name: what is compared, and one number for
+all the fields that are not (`description`, `x-*`, unknown ones, the scopes that
+a flow offers). A scheme without credentials is not declared. -/
+structure Scheme where
+  credentials : List Cred
+  rest : Nat
+  deriving DecidableEq, Repr
+
+/-- A scheme without other fields. -/
+def Scheme.of (credentials : List Cred) : Scheme := ⟨credentials, 0⟩
+
+/-- One document and the operation compared in it. -/
 structure Side where
-  schemes : List (List Cred)
+  schemes : List Scheme
   document : Option Req
   operation : Option Req
   deriving Repr
 
 /-- `Side::scheme`. -/
-def credentials (schemes : List (List Cred)) (name : Nat) : List Cred :=
+def credentials (schemes : List Scheme) (name : Nat) : List Cred :=
   match schemes[name]? with
-  | some (c :: cs) => c :: cs
+  | some ⟨c :: cs, _⟩ => c :: cs
   | _ => [.unknown none]
 
-/-- The document declares the scheme. -/
-def declared (schemes : List (List Cred)) (name : Nat) : Bool :=
+/-- `uncompared`. -/
+def otherFields (schemes : List Scheme) (name : Nat) : Nat :=
   match schemes[name]? with
-  | some (_ :: _) => true
+  | some scheme => scheme.rest
+  | none => 0
+
+/-- The document declares the scheme. -/
+def declared (schemes : List Scheme) (name : Nat) : Bool :=
+  match schemes[name]? with
+  | some ⟨_ :: _, _⟩ => true
   | _ => false
 
 /-- The names that only `here` declares, with this definition: one entry of
 `candidates` in `renames`. -/
-def candidates (here there : List (List Cred)) (definition : List Cred) : List Nat :=
+def candidates (here there : List Scheme) (definition : List Cred) : List Nat :=
   (List.range here.length).filter fun n =>
     declared here n && !declared there n && credentials here n == definition
 
 /-- `Name::is`, with `renames`: whether the scheme that `here` calls `m` is the
-one that `there` calls `n`. -/
-def sameScheme (here there : List (List Cred)) (m n : Nat) : Acceptance :=
+one that `there` calls `n`. For certain only when no third name fits by what is
+compared, and all the other fields are the same too. -/
+def sameScheme (here there : List Scheme) (m n : Nat) : Acceptance :=
   if m = n then .accepted
   else if (credentials here m).all Cred.complete ∧
       m ∈ candidates here there (credentials here m) ∧
       n ∈ candidates there here (credentials here m) then
     if (candidates here there (credentials here m)).length = 1 ∧
-        (candidates there here (credentials here m)).length = 1 then .accepted
+        (candidates there here (credentials here m)).length = 1 ∧
+        otherFields here m = otherFields there n then .accepted
     else .unclear
   else .refused
 
@@ -197,11 +246,17 @@ one of its credentials. -/
 def needMet (same : Nat → Nat → Acceptance) (creds : Nat → List Cred) (sent : Caller) (need : Nat × List Nat) : Acceptance :=
   best (fun s => best (fun c => meets same s ⟨need.1, c, need.2⟩) (creds need.1)) sent
 
+/-- How a caller fares with an alternative as it is written. -/
+def writtenMeets (same : Nat → Nat → Acceptance) (creds : Nat → List Cred) (sent : Caller)
+    (alt : List (Nat × List Nat)) : Acceptance :=
+  assigned (worst (needMet same creds sent) alt)
+    (assignable (fun s need => needMet same creds [s] need != .refused) sent alt)
+
 /-- The Rust's `fare`: only the callers are written out per credential, so that
 the work does not grow with the square of the combinations. -/
 def fareWritten (same : Nat → Nat → Acceptance) (creds : Nat → List Cred)
     (callers : List Caller) (asked : Req) : Acceptance :=
-  worst (fun sent => best (fun alt => worst (needMet same creds sent) alt) asked) callers
+  worst (fun sent => best (writtenMeets same creds sent) asked) callers
 
 /-- The effective requirement: the operation's, else the document's; without
 one a caller may send nothing. -/
@@ -245,7 +300,7 @@ def Satisfies (c : Caller) (r : List Alt) : Prop :=
 
 /-- The old name of the scheme that the new document calls `n`: another name if
 the scheme was renamed, else `n`. -/
-def origin (old new : List (List Cred)) (n : Nat) : Nat :=
+def origin (old new : List Scheme) (n : Nat) : Nat :=
   ((List.range old.length).find? fun m => m != n && sameScheme old new m n == .accepted).getD n
 
 /-- The requirement with its schemes called what `name` calls them. -/
@@ -314,16 +369,208 @@ theorem best_flatMap {α β : Type} (f : β → Acceptance) (g : α → List β)
   have b := key (rank (best (fun x => best f (g x)) xs))
   omega
 
+/-! ## One scheme for each -/
+
+theorem mem_picks {α : Type} (held : List α) (a : α) (h : a ∈ held) :
+    ∃ rest, (a, rest) ∈ picks held ∧ ∀ x ∈ held, x ≠ a → x ∈ rest := by
+  induction held with
+  | nil => simp at h
+  | cons y ys ih =>
+    by_cases hay : a = y
+    · subst hay
+      refine ⟨ys, by simp [picks], fun x hx hne => ?_⟩
+      exact (List.mem_cons.mp hx).resolve_left hne
+    · obtain ⟨rest, hrest, hmem⟩ := ih ((List.mem_cons.mp h).resolve_left hay)
+      refine ⟨y :: rest, ?_, fun x hx hne => ?_⟩
+      · simp only [picks, List.mem_cons, List.mem_map]
+        exact Or.inr ⟨_, hrest, rfl⟩
+      · rcases List.mem_cons.mp hx with rfl | hx
+        · exact List.mem_cons_self
+        · exact List.mem_cons_of_mem _ (hmem x hx hne)
+
+theorem picks_perm {α : Type} (held : List α) (p : α × List α) (h : p ∈ picks held) :
+    (p.1 :: p.2).Perm held := by
+  induction held generalizing p with
+  | nil => simp [picks] at h
+  | cons y ys ih =>
+    simp only [picks, List.mem_cons, List.mem_map] at h
+    rcases h with rfl | ⟨q, hq, rfl⟩
+    · exact List.Perm.refl _
+    · exact (List.Perm.swap _ _ _).trans ((ih q hq).cons _)
+
+/-- A choice that uses nothing twice is one that `assignable` finds. -/
+theorem assignable_of_choice {α β : Type} (may : α → β → Bool) (chosen held : List α)
+    (asked : List β) (hl : chosen.length = asked.length)
+    (hmay : ∀ p ∈ chosen.zip asked, may p.1 p.2 = true) (hsub : ∀ a ∈ chosen, a ∈ held)
+    (hdistinct : chosen.Nodup) : assignable may held asked = true := by
+  induction asked generalizing chosen held with
+  | nil => simp [assignable]
+  | cons b asked ih =>
+    cases chosen with
+    | nil => simp at hl
+    | cons a chosen =>
+      simp only [List.zip_cons_cons, List.forall_mem_cons] at hmay hsub
+      obtain ⟨hnot, hdistinct⟩ := List.nodup_cons.mp hdistinct
+      obtain ⟨rest, hrest, hmem⟩ := mem_picks held a hsub.1
+      simp only [assignable, List.any_eq_true, Bool.and_eq_true]
+      refine ⟨_, hrest, hmay.1, ih chosen rest (by simpa using hl) hmay.2 ?_ hdistinct⟩
+      exact fun x hx => hmem x (hsub.2 x hx) fun h => hnot (h ▸ hx)
+
+/-- What `assignable` finds uses nothing twice, by any key that tells the held
+ones apart. -/
+theorem choice_of_assignable {α β γ : Type} (may : α → β → Bool) (key : α → γ) (held : List α)
+    (asked : List β) (h : assignable may held asked = true) (hd : (held.map key).Nodup) :
+    ∃ chosen : List α, chosen.length = asked.length ∧
+      (∀ p ∈ chosen.zip asked, may p.1 p.2 = true) ∧ (∀ a ∈ chosen, a ∈ held) ∧
+      (chosen.map key).Nodup := by
+  induction asked generalizing held with
+  | nil => exact ⟨[], by simp⟩
+  | cons b asked ih =>
+    simp only [assignable, List.any_eq_true, Bool.and_eq_true] at h
+    obtain ⟨⟨a, rest⟩, hp, hmay, hrest⟩ := h
+    have hperm := picks_perm held _ hp
+    have hd' := (hperm.map key).nodup_iff.mpr hd
+    obtain ⟨hnot, hd'⟩ := List.nodup_cons.mp hd'
+    obtain ⟨chosen, hl, hall, hsub, hdistinct⟩ := ih rest hrest hd'
+    refine ⟨a :: chosen, by simp [hl], ?_, ?_, ?_⟩
+    · simp only [List.zip_cons_cons, List.forall_mem_cons]
+      exact ⟨hmay, hall⟩
+    · simp only [List.forall_mem_cons]
+      exact ⟨hperm.mem_iff.mp List.mem_cons_self,
+        fun x hx => hperm.mem_iff.mp (List.mem_cons_of_mem _ (hsub x hx))⟩
+    · simp only [List.map_cons, List.nodup_cons]
+      refine ⟨fun hin => hnot ?_, hdistinct⟩
+      obtain ⟨x, hx, hk⟩ := List.mem_map.mp hin
+      exact hk ▸ List.mem_map_of_mem (hsub x hx)
+
+theorem assignable_length {α β : Type} (may : α → β → Bool) (held : List α) (asked : List β)
+    (h : assignable may held asked = true) : asked.length ≤ held.length := by
+  induction asked generalizing held with
+  | nil => simp
+  | cons b asked ih =>
+    simp only [assignable, List.any_eq_true, Bool.and_eq_true] at h
+    obtain ⟨p, hp, _, hrest⟩ := h
+    have := (picks_perm held p hp).length_eq
+    have := ih p.2 hrest
+    simp only [List.length_cons] at *
+    omega
+
+/-- Each scheme of an assignment is met, so that asking for one never helps. -/
+theorem assignable_each {α β : Type} (may : α → β → Bool) (held : List α) (asked : List β)
+    (h : assignable may held asked = true) : ∀ b ∈ asked, ∃ a ∈ held, may a b = true := by
+  induction asked generalizing held with
+  | nil => simp
+  | cons b asked ih =>
+    simp only [assignable, List.any_eq_true, Bool.and_eq_true] at h
+    obtain ⟨p, hp, hmay, hrest⟩ := h
+    have hmem := fun x (hx : x ∈ p.1 :: p.2) => (picks_perm held p hp).mem_iff.mp hx
+    simp only [List.forall_mem_cons]
+    refine ⟨⟨p.1, hmem _ List.mem_cons_self, hmay⟩, fun b' hb' => ?_⟩
+    obtain ⟨a, ha, h'⟩ := ih p.2 hrest b' hb'
+    exact ⟨a, hmem _ (List.mem_cons_of_mem _ ha), h'⟩
+
+theorem not_refused (a : Acceptance) : (a != .refused) = true ↔ 1 ≤ rank a := by
+  cases a <;> decide
+
+theorem assigned_accepted (each : Acceptance) (possible : Bool) :
+    assigned each possible = .accepted ↔ each = .accepted := by
+  cases each <;> cases possible <;> decide
+
+theorem assigned_possible (each : Acceptance) (possible : Bool)
+    (h : possible = true → 1 ≤ rank each) :
+    1 ≤ rank (assigned each possible) ↔ each = .accepted ∨ possible = true := by
+  cases each <;> cases possible <;> simp_all [assigned, rank]
+
+theorem altMeets_possible (same : Nat → Nat → Acceptance) (held asked : Alt) :
+    1 ≤ rank (altMeets same held asked) ↔ eachMet same held asked = .accepted ∨
+      assignable (fun sent need => meets same sent need != .refused) held asked = true := by
+  refine assigned_possible _ _ fun h => ?_
+  refine (le_worst _ _ 1 (by omega)).mpr fun need hneed => ?_
+  obtain ⟨sent, hsent, hmay⟩ := assignable_each _ _ _ h need hneed
+  exact (le_best _ _ 1 (by omega)).mpr ⟨sent, hsent, (not_refused _).mp hmay⟩
+
+theorem writtenMeets_possible (same : Nat → Nat → Acceptance) (creds : Nat → List Cred)
+    (sent : Caller) (alt : List (Nat × List Nat)) :
+    1 ≤ rank (writtenMeets same creds sent alt) ↔
+      worst (needMet same creds sent) alt = .accepted ∨
+        assignable (fun s need => needMet same creds [s] need != .refused) sent alt = true := by
+  refine assigned_possible _ _ fun h => ?_
+  refine (le_worst _ _ 1 (by omega)).mpr fun need hneed => ?_
+  obtain ⟨s, hs, hmay⟩ := assignable_each _ _ _ h need hneed
+  obtain ⟨_, hs', h1⟩ := (le_best _ _ 1 (by omega)).mp ((not_refused _).mp hmay)
+  exact (le_best _ _ 1 (by omega)).mpr ⟨s, hs, List.mem_singleton.mp hs' ▸ h1⟩
+
+/-- An alternative is perhaps met exactly when each scheme that it asks for can
+have one of its own among those that the caller sends, no two the same one:
+`held` has each scheme once, as an object of the document has. -/
+theorem unclear_iff (same : Nat → Nat → Acceptance) (held asked : Alt) (hd : held.Nodup) :
+    altMeets same held asked = .unclear ↔ altMeets same held asked ≠ .accepted ∧
+      ∃ chosen : Alt, chosen.length = asked.length ∧
+        (∀ p ∈ chosen.zip asked, meets same p.1 p.2 ≠ .refused) ∧
+        (∀ sent ∈ chosen, sent ∈ held) ∧ chosen.Nodup := by
+  have key := altMeets_possible same held asked
+  have hassign : assignable (fun sent need => meets same sent need != .refused) held asked = true ↔
+      ∃ chosen : Alt, chosen.length = asked.length ∧
+        (∀ p ∈ chosen.zip asked, meets same p.1 p.2 ≠ .refused) ∧
+        (∀ sent ∈ chosen, sent ∈ held) ∧ chosen.Nodup := by
+    constructor
+    · intro h
+      simpa using choice_of_assignable _ id held asked h (by simpa using hd)
+    · rintro ⟨chosen, hl, hmay, hsub, hdistinct⟩
+      exact assignable_of_choice _ chosen held asked hl (by simpa using hmay) hsub hdistinct
+  rw [← hassign]
+  have hacc : altMeets same held asked = .accepted ↔ eachMet same held asked = .accepted :=
+    assigned_accepted _ _
+  rw [← hacc] at key
+  cases h : altMeets same held asked <;> simp_all [rank]
+
+/-- So a caller with one token has none for two schemes that it may be renamed
+to. -/
+theorem unclear_length (same : Nat → Nat → Acceptance) (held asked : Alt)
+    (h : altMeets same held asked = .unclear) : asked.length ≤ held.length := by
+  have hp := (altMeets_possible same held asked).mp (by simp [h, rank])
+  rcases hp with hp | hp
+  · rw [altMeets, (assigned_accepted _ _).mpr hp] at h
+    simp at h
+  · exact assignable_length _ _ _ hp
+
+/-- Writing an alternative out per credential finds the same assignments. -/
+theorem assignable_expand (same : Nat → Nat → Acceptance) (creds : Nat → List Cred)
+    (sent : Caller) (alt : List (Nat × List Nat)) :
+    assignable (fun s need => needMet same creds [s] need != .refused) sent alt = true ↔
+      ∃ out ∈ expand creds alt,
+        assignable (fun s need => meets same s need != .refused) sent out = true := by
+  induction alt generalizing sent with
+  | nil => simp [expand, assignable]
+  | cons head rest ih =>
+    obtain ⟨name, scopes⟩ := head
+    have met : ∀ s, (needMet same creds [s] (name, scopes) != .refused) = true ↔
+        ∃ c ∈ creds name, 1 ≤ rank (meets same s ⟨name, c, scopes⟩) := by
+      intro s
+      simp only [not_refused, needMet, le_best _ _ 1 (by omega : 0 < 1), List.mem_singleton,
+        exists_eq_left]
+    simp only [assignable, List.any_eq_true, Bool.and_eq_true, ih, met, expand, List.mem_flatMap,
+      List.mem_map]
+    constructor
+    · rintro ⟨p, hp, ⟨c, hc, h1⟩, out, hout, h2⟩
+      refine ⟨_, ⟨c, hc, out, hout, rfl⟩, ?_⟩
+      simp only [assignable, List.any_eq_true, Bool.and_eq_true, not_refused]
+      exact ⟨p, hp, h1, h2⟩
+    · rintro ⟨_, ⟨c, hc, out, hout, rfl⟩, h⟩
+      simp only [assignable, List.any_eq_true, Bool.and_eq_true, not_refused] at h
+      obtain ⟨p, hp, h1, h2⟩ := h
+      exact ⟨p, hp, ⟨c, hc, h1⟩, out, hout, h2⟩
+
 /-- The Rust's shortcut is exact: meeting a scheme through its best credential
 is meeting the best of the alternatives it is written out to. -/
 theorem needs_met_eq (same : Nat → Nat → Acceptance) (creds : Nat → List Cred) (sent : Caller) (alt : List (Nat × List Nat)) :
-    worst (needMet same creds sent) alt = best (altMeets same sent) (expand creds alt) := by
+    worst (needMet same creds sent) alt = best (eachMet same sent) (expand creds alt) := by
   apply rank_injective
   have key : ∀ t, 0 < t → t ≤ 2 → (t ≤ rank (worst (needMet same creds sent) alt) ↔
-      t ≤ rank (best (altMeets same sent) (expand creds alt))) := by
+      t ≤ rank (best (eachMet same sent) (expand creds alt))) := by
     intro t ht ht2
     rw [le_worst _ _ _ ht2, le_best _ _ _ ht]
-    simp only [altMeets, le_worst _ _ _ ht2, needMet, le_best _ _ _ ht]
+    simp only [eachMet, le_worst _ _ _ ht2, needMet, le_best _ _ _ ht]
     induction alt with
     | nil => simp [expand]
     | cons head rest ih =>
@@ -343,15 +590,38 @@ theorem needs_met_eq (same : Nat → Nat → Acceptance) (creds : Nat → List C
         obtain ⟨⟨s, hs, h1⟩, h2⟩ := h
         exact ⟨⟨s, hs, c, hc, h1⟩, tail, htail, h2⟩
   have a := key (rank (worst (needMet same creds sent) alt))
-  have b := key (rank (best (altMeets same sent) (expand creds alt)))
+  have b := key (rank (best (eachMet same sent) (expand creds alt)))
   have := rank_le_two (worst (needMet same creds sent) alt)
+  have := rank_le_two (best (eachMet same sent) (expand creds alt))
+  omega
+
+/-- And so it is for the alternative as a whole. -/
+theorem writtenMeets_eq (same : Nat → Nat → Acceptance) (creds : Nat → List Cred) (sent : Caller)
+    (alt : List (Nat × List Nat)) :
+    writtenMeets same creds sent alt = best (altMeets same sent) (expand creds alt) := by
+  apply rank_injective
+  have two : 2 ≤ rank (writtenMeets same creds sent alt) ↔
+      2 ≤ rank (best (altMeets same sent) (expand creds alt)) := by
+    rw [← rank_accepted, ← rank_accepted, writtenMeets, assigned_accepted, needs_met_eq,
+      best_accepted, best_accepted]
+    simp only [altMeets, assigned_accepted]
+  have one : 1 ≤ rank (writtenMeets same creds sent alt) ↔
+      1 ≤ rank (best (altMeets same sent) (expand creds alt)) := by
+    rw [writtenMeets_possible, le_best _ _ 1 (by omega), needs_met_eq, best_accepted,
+      assignable_expand]
+    simp only [altMeets_possible, and_or_left, exists_or]
+  have := rank_le_two (writtenMeets same creds sent alt)
   have := rank_le_two (best (altMeets same sent) (expand creds alt))
   omega
 
 theorem fareSides_eq (held asked : Side) :
     fareSides held asked =
       fare (sameScheme held.schemes asked.schemes) held.alternatives asked.alternatives := by
-  simp only [fareSides, fareWritten, fare, Side.alternatives, best_flatMap, needs_met_eq]
+  have key : ∀ sent, writtenMeets (sameScheme held.schemes asked.schemes)
+      (credentials asked.schemes) sent = fun alt =>
+        best (altMeets (sameScheme held.schemes asked.schemes) sent)
+          (expand (credentials asked.schemes) alt) := fun sent => funext (writtenMeets_eq _ _ sent)
+  simp only [fareSides, fareWritten, fare, Side.alternatives, best_flatMap, key]
 
 /-! ## `Covers` is reflexive and transitive -/
 
@@ -389,18 +659,18 @@ theorem meets_accepted (same : Nat → Nat → Acceptance) (a b : Need) :
 theorem altMeets_accepted (same : Nat → Nat → Acceptance) (held asked : Alt) :
     altMeets same held asked = .accepted ↔
       ∀ need ∈ asked, ∃ sent ∈ held, meets same sent need = .accepted := by
-  simp [altMeets, worst_accepted, best_accepted]
+  simp [altMeets, assigned_accepted, eachMet, worst_accepted, best_accepted]
 
 /-! ## Renames -/
 
-theorem mem_candidates (here there : List (List Cred)) (definition : List Cred) (n : Nat) :
+theorem mem_candidates (here there : List Scheme) (definition : List Cred) (n : Nat) :
     n ∈ candidates here there definition ↔
       n < here.length ∧ declared here n = true ∧ declared there n = false ∧
         credentials here n = definition := by
   simp [candidates, and_assoc]
 
 /-- What `sameScheme` says of two different names. -/
-theorem sameScheme_other (here there : List (List Cred)) (m n : Nat) (hne : m ≠ n)
+theorem sameScheme_other (here there : List Scheme) (m n : Nat) (hne : m ≠ n)
     (h : sameScheme here there m n ≠ .refused) :
     (credentials here m).all Cred.complete = true ∧
       m ∈ candidates here there (credentials here m) ∧
@@ -412,7 +682,7 @@ theorem sameScheme_other (here there : List (List Cred)) (m n : Nat) (hne : m �
   · exact absurd rfl h
 
 /-- It does not matter which document is read first. -/
-theorem sameScheme_comm (here there : List (List Cred)) (m n : Nat) :
+theorem sameScheme_comm (here there : List Scheme) (m n : Nat) :
     sameScheme here there m n = sameScheme there here n m := by
   by_cases hne : m = n
   · simp [sameScheme, hne]
@@ -420,7 +690,8 @@ theorem sameScheme_comm (here there : List (List Cred)) (m n : Nat) :
     by_cases h : n ∈ candidates there here (credentials here m)
     · have hc : credentials there n = credentials here m := ((mem_candidates _ _ _ _).mp h).2.2.2
       simp only [sameScheme, hne, hne', ite_false, hc]
-      simp only [and_comm (a := m ∈ _), and_comm (a := (candidates here there _).length = 1)]
+      simp only [and_comm (a := m ∈ _), and_left_comm (a := (candidates here there _).length = 1),
+        eq_comm (a := otherFields here m)]
     · have h' : ¬ m ∈ candidates here there (credentials there n) ∨
           ¬ n ∈ candidates there here (credentials there n) := by
         by_cases h1 : m ∈ candidates here there (credentials there n)
@@ -435,7 +706,7 @@ theorem sameScheme_comm (here there : List (List Cred)) (m n : Nat) :
 
 /-- A name that either document declares beside the other one is another scheme:
 a client of `user` is no client of `admin`, though both are bearer tokens. -/
-theorem other_name_refused (old new : List (List Cred)) (m n : Nat) (hne : m ≠ n)
+theorem other_name_refused (old new : List Scheme) (m n : Nat) (hne : m ≠ n)
     (h : declared new m = true ∨ declared old n = true) : sameScheme old new m n = .refused := by
   apply Classical.byContradiction
   intro hr
@@ -450,21 +721,22 @@ theorem eq_of_length_one {l : List Nat} (h : l.length = 1) {a b : Nat} (ha : a �
   simp_all
 
 /-- Two different names are one scheme for certain only through a rename. -/
-theorem sameScheme_renamed (old new : List (List Cred)) (m n : Nat) (hne : m ≠ n)
+theorem sameScheme_renamed (old new : List Scheme) (m n : Nat) (hne : m ≠ n)
     (h : sameScheme old new m n = .accepted) :
     (credentials old m).all Cred.complete = true ∧
       m ∈ candidates old new (credentials old m) ∧
       n ∈ candidates new old (credentials old m) ∧
       (candidates old new (credentials old m)).length = 1 ∧
-      (candidates new old (credentials old m)).length = 1 := by
+      (candidates new old (credentials old m)).length = 1 ∧
+      otherFields old m = otherFields new n := by
   have hs := sameScheme_other old new m n hne (by simp [h])
   unfold sameScheme at h
   simp only [hne, ite_false, hs, and_self, ite_true] at h
   split at h
-  · rename_i h1; exact ⟨hs.1, hs.2.1, hs.2.2, h1.1, h1.2⟩
+  · rename_i h1; exact ⟨hs.1, hs.2.1, hs.2.2, h1.1, h1.2.1, h1.2.2⟩
   · simp at h
 
-theorem origin_cases (old new : List (List Cred)) (n : Nat) :
+theorem origin_cases (old new : List Scheme) (n : Nat) :
     origin old new n = n ∨
       (origin old new n ≠ n ∧ sameScheme old new (origin old new n) n = .accepted) := by
   unfold origin
@@ -477,24 +749,25 @@ theorem origin_cases (old new : List (List Cred)) (n : Nat) :
 
 /-- When a new name stands for another old one: only the old document declares
 the one and only the new one the other, their definitions are complete and the
-same, and no third name on either side fits. -/
-theorem origin_justified (old new : List (List Cred)) (n : Nat) (h : origin old new n ≠ n) :
+same in every field, and no third name on either side fits. -/
+theorem origin_justified (old new : List Scheme) (n : Nat) (h : origin old new n ≠ n) :
     declared old (origin old new n) = true ∧ declared new (origin old new n) = false ∧
       declared new n = true ∧ declared old n = false ∧
       credentials new n = credentials old (origin old new n) ∧
+      otherFields new n = otherFields old (origin old new n) ∧
       (credentials new n).all Cred.complete = true ∧
       (∀ m ∈ candidates old new (credentials new n), m = origin old new n) ∧
       (∀ k ∈ candidates new old (credentials new n), k = n) := by
   have hs := ((origin_cases old new n).resolve_left h).2
-  obtain ⟨hc, hm, hn, hl, hr⟩ := sameScheme_renamed old new _ n h hs
+  obtain ⟨hc, hm, hn, hl, hr, ho⟩ := sameScheme_renamed old new _ n h hs
   have hm' := (mem_candidates _ _ _ _).mp hm
   have hn' := (mem_candidates _ _ _ _).mp hn
-  refine ⟨hm'.2.1, hm'.2.2.1, hn'.2.1, hn'.2.2.1, hn'.2.2.2, ?_, ?_, ?_⟩
+  refine ⟨hm'.2.1, hm'.2.2.1, hn'.2.1, hn'.2.2.1, hn'.2.2.2, ho.symm, ?_, ?_, ?_⟩
   · rw [hn'.2.2.2]; exact hc
   · rw [hn'.2.2.2]; exact fun m hmm => eq_of_length_one hl hmm hm
   · rw [hn'.2.2.2]; exact fun k hk => eq_of_length_one hr hk hn
 
-theorem undeclared_credentials (schemes : List (List Cred)) (n : Nat)
+theorem undeclared_credentials (schemes : List Scheme) (n : Nat)
     (h : declared schemes n = false) : credentials schemes n = [.unknown none] := by
   unfold declared at h
   unfold credentials
@@ -502,7 +775,7 @@ theorem undeclared_credentials (schemes : List (List Cred)) (n : Nat)
 
 /-- For credentials that match, two names are one scheme exactly when they have
 one origin. -/
-theorem sameScheme_iff_origin (old new : List (List Cred)) (m n : Nat) (c d : Cred)
+theorem sameScheme_iff_origin (old new : List Scheme) (m n : Nat) (c d : Cred)
     (hc : c ∈ credentials old m) (hd : d ∈ credentials new n)
     (h : credMeets c d = .accepted ∨ credMeets d c = .accepted) :
     sameScheme old new m n = .accepted ↔ m = origin old new n := by
@@ -512,7 +785,7 @@ theorem sameScheme_iff_origin (old new : List (List Cred)) (m n : Nat) (c d : Cr
     apply Classical.byContradiction
     intro ho
     have ho : origin old new m ≠ m := fun h => ho h.symm
-    obtain ⟨_, _, _, hold, _, hcomplete, _⟩ := origin_justified old new m ho
+    obtain ⟨_, _, _, hold, _, _, hcomplete, _⟩ := origin_justified old new m ho
     rw [undeclared_credentials old m hold] at hc
     have hd := List.all_eq_true.mp hcomplete d hd
     simp at hc
@@ -534,7 +807,7 @@ theorem sameScheme_iff_origin (old new : List (List Cred)) (m n : Nat) (c d : Cr
           have := List.find?_some hf
           simp at this
           simpa using this.1
-      have hu := (origin_justified old new n ho).2.2.2.2.2.2.1 m
+      have hu := (origin_justified old new n ho).2.2.2.2.2.2.2.1 m
       rw [hn'] at hu
       exact hu hm
     · intro ho
@@ -708,32 +981,183 @@ theorem meets_less_asked (same : Nat → Nat → Acceptance) (sent n m : Need) (
     exact Nat.le_refl _
   · rw [ite_eq_right h]; exact Nat.zero_le _
 
-theorem altMeets_more_held (same : Nat → Nat → Acceptance) (less more asked : Alt) (h : AsksLess less more) :
-    rank (altMeets same less asked) ≤ rank (altMeets same more asked) := by
-  by_cases h0 : rank (altMeets same less asked) = 0
+theorem eachMet_more_held (same : Nat → Nat → Acceptance) (less more asked : Alt) (h : AsksLess less more) :
+    rank (eachMet same less asked) ≤ rank (eachMet same more asked) := by
+  by_cases h0 : rank (eachMet same less asked) = 0
   · omega
   · refine (le_worst _ asked _ (rank_le_two _)).mpr fun need hneed => ?_
-    have h1 := (le_worst _ asked _ (rank_le_two (altMeets same less asked))).mp (Nat.le_refl _) need hneed
+    have h1 := (le_worst _ asked _ (rank_le_two (eachMet same less asked))).mp (Nat.le_refl _) need hneed
     rw [le_best _ _ _ (by omega)] at h1 ⊢
     obtain ⟨n, hn, hle⟩ := h1
     obtain ⟨m, hm, hs, hc, hx⟩ := h n hn
     exact ⟨m, hm, Nat.le_trans hle (meets_more_held same n m need hs hc hx)⟩
 
-theorem altMeets_less_asked (same : Nat → Nat → Acceptance) (sent less more : Alt) (h : AsksLess less more) :
-    rank (altMeets same sent more) ≤ rank (altMeets same sent less) := by
-  by_cases h0 : rank (altMeets same sent more) = 0
+theorem eachMet_less_asked (same : Nat → Nat → Acceptance) (sent less more : Alt) (h : AsksLess less more) :
+    rank (eachMet same sent more) ≤ rank (eachMet same sent less) := by
+  by_cases h0 : rank (eachMet same sent more) = 0
   · omega
   · refine (le_worst _ less _ (rank_le_two _)).mpr fun n hn => ?_
     obtain ⟨m, hm, hs, hc, hx⟩ := h n hn
-    have h1 := (le_worst _ more _ (rank_le_two (altMeets same sent more))).mp (Nat.le_refl _) m hm
+    have h1 := (le_worst _ more _ (rank_le_two (eachMet same sent more))).mp (Nat.le_refl _) m hm
     rw [le_best _ _ _ (by omega)] at h1 ⊢
     obtain ⟨s, hs', hle⟩ := h1
     exact ⟨s, hs', Nat.le_trans hle (meets_less_asked same s n m hs hc hx)⟩
 
+/-- The alternative has each scheme once. It is an object of the document. -/
+def Distinct (alt : Alt) : Prop := (alt.map Need.scheme).Nodup
+
+theorem nodup_of_map {α β : Type} (f : α → β) (l : List α) (h : (l.map f).Nodup) : l.Nodup := by
+  induction l with
+  | nil => simp
+  | cons x xs ih =>
+    simp only [List.map_cons, List.nodup_cons] at h ⊢
+    exact ⟨fun hx => h.1 (List.mem_map_of_mem hx), ih h.2⟩
+
+theorem eq_of_map_nodup {α β : Type} (f : α → β) (l : List α) (h : (l.map f).Nodup) (a b : α)
+    (ha : a ∈ l) (hb : b ∈ l) (hf : f a = f b) : a = b := by
+  induction l with
+  | nil => simp at ha
+  | cons x xs ih =>
+    simp only [List.map_cons, List.nodup_cons] at h
+    rcases List.mem_cons.mp ha with rfl | ha' <;> rcases List.mem_cons.mp hb with rfl | hb'
+    · rfl
+    · exact absurd (hf ▸ List.mem_map_of_mem hb') h.1
+    · exact absurd (hf ▸ List.mem_map_of_mem (f := f) ha') h.1
+    · exact ih h.2 ha' hb'
+
+theorem nodup_map {α β : Type} (f : α → β) (l : List α) (h : l.Nodup)
+    (hinj : ∀ a ∈ l, ∀ b ∈ l, f a = f b → a = b) : (l.map f).Nodup := by
+  induction l with
+  | nil => simp
+  | cons x xs ih =>
+    simp only [List.map_cons, List.nodup_cons] at h ⊢
+    refine ⟨fun hin => ?_, ih h.2 fun a ha b hb =>
+      hinj a (List.mem_cons_of_mem _ ha) b (List.mem_cons_of_mem _ hb)⟩
+    obtain ⟨y, hy, hyx⟩ := List.mem_map.mp hin
+    exact h.1 (hinj y (List.mem_cons_of_mem _ hy) x List.mem_cons_self hyx ▸ hy)
+
+theorem mem_zip_map {α β : Type} (f : α → β) (l : List α) (p : β × α)
+    (h : p ∈ (l.map f).zip l) : ∃ x ∈ l, p = (f x, x) := by
+  induction l with
+  | nil => simp at h
+  | cons x xs ih =>
+    simp only [List.map_cons, List.zip_cons_cons, List.mem_cons] at h
+    rcases h with rfl | h
+    · exact ⟨x, List.mem_cons_self, rfl⟩
+    · obtain ⟨y, hy, h'⟩ := ih h
+      exact ⟨y, List.mem_cons_of_mem _ hy, h'⟩
+
+/-- Written out per credential, an alternative still has each scheme once. -/
+theorem expand_distinct (creds : Nat → List Cred) (alt : List (Nat × List Nat)) (out : Alt)
+    (h : out ∈ expand creds alt) : out.map Need.scheme = alt.map Prod.fst := by
+  induction alt generalizing out with
+  | nil => simp [expand] at h; simp [h]
+  | cons head rest ih =>
+    simp only [expand, List.mem_flatMap, List.mem_map] at h
+    obtain ⟨c, _, tail, htail, rfl⟩ := h
+    simp [ih tail htail]
+
+theorem assignable_more_held (same : Nat → Nat → Acceptance) (less more asked : Alt)
+    (h : AsksLess less more) (hd : Distinct less)
+    (ha : assignable (fun sent need => meets same sent need != .refused) less asked = true) :
+    assignable (fun sent need => meets same sent need != .refused) more asked = true := by
+  obtain ⟨chosen, hl, hmay, hsub, hdistinct⟩ := choice_of_assignable _ Need.scheme less asked ha hd
+  have hg : ∃ g : Need → Need, ∀ n ∈ less, g n ∈ more ∧ (g n).scheme = n.scheme ∧
+      (g n).cred = n.cred ∧ ∀ x ∈ n.scopes, x ∈ (g n).scopes := by
+    refine ⟨fun n => if hn : n ∈ less then (h n hn).choose else n, fun n hn => ?_⟩
+    simp only [hn, dite_true]
+    exact (h n hn).choose_spec
+  obtain ⟨g, hg⟩ := hg
+  refine assignable_of_choice _ (chosen.map g) more asked (by simpa using hl) ?_ ?_ ?_
+  · intro p hp
+    rw [List.zip_map_left, List.mem_map] at hp
+    obtain ⟨q, hq, rfl⟩ := hp
+    obtain ⟨_, hs, hc, hx⟩ := hg q.1 (hsub _ (List.of_mem_zip hq).1)
+    have := (not_refused _).mp (hmay q hq)
+    exact (not_refused _).mpr (Nat.le_trans this (meets_more_held same q.1 (g q.1) q.2 hs hc hx))
+  · intro a ha
+    obtain ⟨n, hn, rfl⟩ := List.mem_map.mp ha
+    exact (hg n (hsub n hn)).1
+  · apply nodup_of_map Need.scheme
+    have : (chosen.map g).map Need.scheme = chosen.map Need.scheme := by
+      rw [List.map_map]
+      exact List.map_congr_left fun n hn => (hg n (hsub n hn)).2.1
+    rwa [this]
+
+theorem assignable_less_asked (same : Nat → Nat → Acceptance) (sent less more : Alt)
+    (h : AsksLess less more) (hd : Distinct less) (hsent : Distinct sent)
+    (ha : assignable (fun sent need => meets same sent need != .refused) sent more = true) :
+    assignable (fun sent need => meets same sent need != .refused) sent less = true := by
+  obtain ⟨chosen, hl, hmay, hsub, hdistinct⟩ := choice_of_assignable _ Need.scheme sent more ha hsent
+  -- What the choice holds for a scheme of `less`, and for which one of `more`.
+  have hg : ∀ n ∈ less, ∃ p : Need × Need, p ∈ chosen.zip more ∧ p.2.scheme = n.scheme ∧
+      p.2.cred = n.cred ∧ ∀ x ∈ n.scopes, x ∈ p.2.scopes := by
+    intro n hn
+    obtain ⟨m, hm, hrest⟩ := h n hn
+    have : m ∈ (chosen.zip more).map Prod.snd := by
+      rwa [List.map_snd_zip (by omega)]
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.mp this
+    exact ⟨p, hp, hrest⟩
+  have hg : ∃ g : Need → Need × Need, ∀ n ∈ less, g n ∈ chosen.zip more ∧
+      (g n).2.scheme = n.scheme ∧ (g n).2.cred = n.cred ∧ ∀ x ∈ n.scopes, x ∈ (g n).2.scopes := by
+    refine ⟨fun n => if hn : n ∈ less then (hg n hn).choose else (n, n), fun n hn => ?_⟩
+    simp only [hn, dite_true]
+    exact (hg n hn).choose_spec
+  obtain ⟨g, hg⟩ := hg
+  refine assignable_of_choice _ (less.map fun n => (g n).1) sent less (by simp) ?_ ?_ ?_
+  · intro p hp
+    obtain ⟨n, hn, rfl⟩ := mem_zip_map _ _ _ hp
+    obtain ⟨hin, hs, hc, hx⟩ := hg n hn
+    have := (not_refused _).mp (hmay _ hin)
+    exact (not_refused _).mpr (Nat.le_trans this (meets_less_asked same (g n).1 n (g n).2 hs hc hx))
+  · intro a ha
+    obtain ⟨n, hn, rfl⟩ := List.mem_map.mp ha
+    exact hsub _ (List.of_mem_zip (hg n hn).1).1
+  · -- Two schemes of `less` with one choice would be one scheme of `more`.
+    have hfst : ((chosen.zip more).map Prod.fst).Nodup := by
+      rw [List.map_fst_zip (by omega)]
+      exact nodup_of_map Need.scheme _ hdistinct
+    refine nodup_map _ _ (nodup_of_map Need.scheme _ hd) fun a ha b hb hab => ?_
+    have := eq_of_map_nodup Prod.fst _ hfst _ _ (hg a ha).1 (hg b hb).1 hab
+    exact eq_of_map_nodup Need.scheme _ hd a b ha hb
+      ((hg a ha).2.1.symm.trans ((congrArg (·.2.scheme) this).trans (hg b hb).2.1))
+
+/-- One answer is as good as the other when it is accepted wherever the other
+is, and possible wherever the other is. -/
+theorem altMeets_mono (same : Nat → Nat → Acceptance) (a b c d : Alt)
+    (each : rank (eachMet same a b) ≤ rank (eachMet same c d))
+    (possible : assignable (fun sent need => meets same sent need != .refused) a b = true →
+      assignable (fun sent need => meets same sent need != .refused) c d = true) :
+    rank (altMeets same a b) ≤ rank (altMeets same c d) := by
+  have accepted : 2 ≤ rank (altMeets same a b) → 2 ≤ rank (altMeets same c d) := by
+    simp only [← rank_accepted, altMeets, assigned_accepted]
+    simp only [rank_accepted]
+    omega
+  have one : 1 ≤ rank (altMeets same a b) → 1 ≤ rank (altMeets same c d) := by
+    rw [altMeets_possible, altMeets_possible]
+    rintro (h | h)
+    · rw [rank_accepted] at h ⊢
+      omega
+    · exact Or.inr (possible h)
+  have := rank_le_two (altMeets same a b)
+  omega
+
+theorem altMeets_more_held (same : Nat → Nat → Acceptance) (less more asked : Alt)
+    (h : AsksLess less more) (hd : Distinct less) :
+    rank (altMeets same less asked) ≤ rank (altMeets same more asked) :=
+  altMeets_mono _ _ _ _ _ (eachMet_more_held same less more asked h)
+    (assignable_more_held same less more asked h hd)
+
+theorem altMeets_less_asked (same : Nat → Nat → Acceptance) (sent less more : Alt)
+    (h : AsksLess less more) (hd : Distinct less) (hsent : Distinct sent) :
+    rank (altMeets same sent more) ≤ rank (altMeets same sent less) :=
+  altMeets_mono _ _ _ _ _ (eachMet_less_asked same sent less more h)
+    (assignable_less_asked same sent less more h hd hsent)
+
 /-- On the old side, an alternative that asks for more than another one can be
 dropped. -/
 theorem drop_absorbed_old (same : Nat → Nat → Acceptance) (less more : Alt) (old new : List Alt) (hl : less ∈ old)
-    (h : AsksLess less more) : fare same (more :: old) new = fare same old new := by
+    (h : AsksLess less more) (hd : Distinct less) : fare same (more :: old) new = fare same old new := by
   apply rank_injective
   have key : ∀ t, t ≤ 2 → (t ≤ rank (fare same (more :: old) new) ↔ t ≤ rank (fare same old new)) := by
     intro t ht
@@ -746,26 +1170,26 @@ theorem drop_absorbed_old (same : Nat → Nat → Acceptance) (less more : Alt) 
       · omega
       · rw [le_best _ _ _ (by omega)] at h1 ⊢
         obtain ⟨to, hto, hle⟩ := h1
-        exact ⟨to, hto, Nat.le_trans hle (altMeets_more_held same less more to h)⟩
+        exact ⟨to, hto, Nat.le_trans hle (altMeets_more_held same less more to h hd)⟩
   have a := (key _ (rank_le_two _)).mp (Nat.le_refl _)
   have b := (key _ (rank_le_two _)).mpr (Nat.le_refl _)
   omega
 
 /-- On the new side likewise. -/
 theorem drop_absorbed_new (same : Nat → Nat → Acceptance) (less more : Alt) (old new : List Alt) (hl : less ∈ new)
-    (h : AsksLess less more) : fare same old (more :: new) = fare same old new := by
+    (h : AsksLess less more) (hd : Distinct less) (hold : ∀ sent ∈ old, Distinct sent) : fare same old (more :: new) = fare same old new := by
   apply rank_injective
   have key : ∀ t, t ≤ 2 → (t ≤ rank (fare same old (more :: new)) ↔ t ≤ rank (fare same old new)) := by
     intro t ht
     rw [fare, fare, le_worst _ _ _ ht, le_worst _ _ _ ht]
-    refine forall_congr' fun sent => forall_congr' fun _ => ?_
+    refine forall_congr' fun sent => forall_congr' fun hsent => ?_
     by_cases h0 : t = 0
     · simp [h0]
     · rw [le_best _ _ _ (by omega), le_best _ _ _ (by omega)]
       simp only [List.mem_cons, exists_eq_or_imp]
       constructor
       · rintro (hm | hx)
-        · exact ⟨less, hl, Nat.le_trans hm (altMeets_less_asked same sent less more h)⟩
+        · exact ⟨less, hl, Nat.le_trans hm (altMeets_less_asked same sent less more h hd (hold sent hsent))⟩
         · exact hx
       · exact Or.inr
   have a := (key _ (rank_le_two _)).mp (Nat.le_refl _)
@@ -805,50 +1229,59 @@ none → a key; a key → a key or nothing; a scope added; a scope dropped; the
 key in another place under the same name; the scheme renamed; a flow's URL
 changed; a flow dropped. -/
 theorem security_rows :
-    let key : Side := ⟨[[.apiKey 0 0]], none, some [[(0, [])]]⟩
-    let none' : Side := ⟨[[.apiKey 0 0]], none, none⟩
+    let key : Side := ⟨[.of [.apiKey 0 0]], none, some [[(0, [])]]⟩
+    let none' : Side := ⟨[.of [.apiKey 0 0]], none, none⟩
     let withScopes (scopes : List Nat) : Side :=
-      ⟨[[.oauth2 0 (some 0) none]], none, some [[(0, scopes)]]⟩
-    let flows (cs : List Cred) : Side := ⟨[cs], none, some [[(0, [])]]⟩
+      ⟨[.of [.oauth2 0 (some 0) none]], none, some [[(0, scopes)]]⟩
+    let flows (cs : List Cred) : Side := ⟨[.of cs], none, some [[(0, [])]]⟩
     verdict .path none' key = some .breaking ∧
     verdict .path key none' = some .nonBreaking ∧
-    verdict .path key ⟨[[.apiKey 0 0]], none, some [[(0, [])], []]⟩ = some .nonBreaking ∧
+    verdict .path key ⟨[.of [.apiKey 0 0]], none, some [[(0, [])], []]⟩ = some .nonBreaking ∧
     verdict .path (withScopes [0]) (withScopes [0, 1]) = some .breaking ∧
     verdict .path (withScopes [0, 1]) (withScopes [0]) = some .nonBreaking ∧
-    verdict .path key ⟨[[.apiKey 1 0]], none, some [[(0, [])]]⟩ = some .breaking ∧
-    verdict .path key ⟨[[], [.apiKey 0 0]], none, some [[(1, [])]]⟩ = none ∧
+    verdict .path key ⟨[.of [.apiKey 1 0]], none, some [[(0, [])]]⟩ = some .breaking ∧
+    verdict .path key ⟨[.of [], .of [.apiKey 0 0]], none, some [[(1, [])]]⟩ = none ∧
     verdict .path (flows [.oauth2 0 (some 0) none]) (flows [.oauth2 0 (some 1) none])
       = some .review ∧
     verdict .path (flows [.oauth2 0 (some 0) none, .oauth2 1 (some 0) none])
       (flows [.oauth2 0 (some 0) none]) = some .breaking ∧
-    verdict .webhook none' ⟨[[.apiKey 0 0]], none, some []⟩ = none ∧
-    verdict .webhook key ⟨[[.apiKey 0 0]], none, some []⟩ = some .breaking ∧
-    verdict .webhook ⟨[[.apiKey 0 0]], none, some []⟩ key = some .nonBreaking := by
+    verdict .webhook none' ⟨[.of [.apiKey 0 0]], none, some []⟩ = none ∧
+    verdict .webhook key ⟨[.of [.apiKey 0 0]], none, some []⟩ = some .breaking ∧
+    verdict .webhook ⟨[.of [.apiKey 0 0]], none, some []⟩ key = some .nonBreaking := by
   decide
 
 /-- One definition under several names: the operation asks for another one; for
 one more; for one fewer; the first name goes and the second one was there
-before; the name goes and a new one comes; two go and one comes; one goes and
-two come; the name and the `bearerFormat` change; the name and the URL change;
+before; the name goes and a new one comes; the same, but another field differs;
+two go and one comes; one goes and two come, and both have the same other
+fields, or one of them has; the name goes and two come that are both asked for;
+back again; the name and the `bearerFormat` change; the name and the URL change;
 a name with an incomplete definition changes. -/
 theorem name_rows :
-    let bearer : List Cred := [.http 1 0]
-    let two (r : Req) : Side := ⟨[bearer, bearer], none, some r⟩
+    let bearer (rest : Nat) : Scheme := ⟨[.http 1 0], rest⟩
+    let two (r : Req) : Side := ⟨[bearer 0, bearer 0], none, some r⟩
     let only (names : List Nat) (r : Req) : Side :=
-      ⟨(List.range 4).map fun n => if n ∈ names then bearer else [], none, some r⟩
-    let one (n : Nat) (cs : List Cred) : Side :=
-      ⟨(List.range 2).map fun m => if m = n then cs else [], none, some [[(n, [])]]⟩
+      ⟨(List.range 4).map fun n => if n ∈ names then bearer 0 else .of [], none, some r⟩
+    let one (n : Nat) (scheme : Scheme) : Side :=
+      ⟨(List.range 2).map fun m => if m = n then scheme else .of [], none, some [[(n, [])]]⟩
     verdict .path (two [[(0, [])]]) (two [[(1, [])]]) = some .breaking ∧
     verdict .path (two [[(0, [])]]) (two [[(0, []), (1, [])]]) = some .breaking ∧
     verdict .path (two [[(0, [])], [(1, [])]]) (two [[(1, [])]]) = some .breaking ∧
     verdict .path (only [0, 1] [[(0, [])]]) (only [1] [[(1, [])]]) = some .breaking ∧
     verdict .path (only [0] [[(0, [])]]) (only [1] [[(1, [])]]) = none ∧
+    verdict .path (one 0 (bearer 1)) (one 1 (bearer 1)) = none ∧
+    verdict .path (one 0 (bearer 0)) (one 1 (bearer 1)) = some .review ∧
+    verdict .path (one 0 (bearer 0)) (one 0 (bearer 1)) = none ∧
     verdict .path (only [0, 1] [[(0, [])]]) (only [2] [[(2, [])]]) = some .review ∧
     verdict .path (only [0] [[(0, [])]]) (only [1, 2] [[(1, [])]]) = some .review ∧
+    verdict .path (only [0] [[(0, [])]])
+      ⟨[.of [], bearer 0, bearer 1], none, some [[(1, [])]]⟩ = some .review ∧
+    verdict .path (only [0] [[(0, [])]]) (only [1, 2] [[(1, []), (2, [])]]) = some .breaking ∧
+    verdict .path (only [1, 2] [[(1, []), (2, [])]]) (only [0] [[(0, [])]]) = some .review ∧
     verdict .path (only [0] [[(0, [])]]) (only [1, 2] []) = some .nonBreaking ∧
-    verdict .path (one 0 [.http 1 0]) (one 1 [.http 1 1]) = some .breaking ∧
-    verdict .path (one 0 [.openId 0]) (one 1 [.openId 1]) = some .breaking ∧
-    verdict .path (one 0 [.oauth2 0 none none]) (one 1 [.oauth2 0 none none])
+    verdict .path (one 0 (.of [.http 1 0])) (one 1 (.of [.http 1 1])) = some .breaking ∧
+    verdict .path (one 0 (.of [.openId 0])) (one 1 (.of [.openId 1])) = some .breaking ∧
+    verdict .path (one 0 (.of [.oauth2 0 none none])) (one 1 (.of [.oauth2 0 none none]))
       = some .breaking := by
   decide
 

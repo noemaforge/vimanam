@@ -76,7 +76,7 @@
 //! caller has to send for them, so one [`ChangeKind::SecurityChanged`] covers
 //! a changed requirement and a changed definition of a scheme it uses, and a
 //! reordered requirement is no change. A scheme's name is its identity, and
-//! only an unambiguous rename in the whole document is no change either (#280,
+//! only an unambiguous rename of an identical definition is no change either (#280,
 //! the `security` module). A document-level change is reported on the operations
 //! that inherit it. An added or removed operation has no security change.
 //!
@@ -157,10 +157,10 @@ pub(crate) use render::write_accepted_changes;
 pub use render::write_diff;
 #[cfg(feature = "cli")]
 pub(crate) use render::{
-    SECURITY_LIMIT, accepted_severity_label, describe_security_change, use_label, write_diff_v2,
-    write_removal_policy_diff,
+    SECURITY_LIMIT, accepted_severity_label, use_label, write_diff_v2, write_removal_policy_diff,
 };
-pub use security::{Acceptance, SecurityChange, SecuritySchemeUse};
+pub(crate) use security::describe_security_change;
+pub use security::{Acceptance, EffectiveRequirement, SecurityChange};
 pub use severity::severity;
 pub use unparsed::UnparsedDefinition;
 #[cfg_attr(not(feature = "cli"), allow(unused_imports))]
@@ -185,7 +185,7 @@ pub use crate::report::EndpointRef;
 use crate::resolve::PairResolver;
 use components::Components;
 use operations::{EndpointMove, diff_endpoint, endpoint_moves};
-use security::Security;
+use security::{Security, Sides};
 use unparsed::unparsed_definitions;
 
 // ── changes ─────────────────────────────────────────────────────────────────
@@ -707,7 +707,8 @@ pub(crate) fn diff_with_component_reach(
 ) -> (SpecDiff, Option<ComponentReach>) {
     let mut changes = Vec::new();
     let mut components = Components::new(resolver);
-    let security = Security::new(old, new);
+    let sides = Sides::new(old, new);
+    let security = Security::new(&sides);
 
     // Lookup tables only; iteration always follows the endpoint vectors so the
     // report order never depends on hashing.

@@ -26,6 +26,11 @@ path = "tests/cli/main.rs"
 required-features = ["cli"]
 
 [[test]]
+name = "security_growth"
+path = "tests/security_growth.rs"
+required-features = ["cli"]
+
+[[test]]
 name = "split"
 path = "tests/split.rs"
 required-features = ["cli"]

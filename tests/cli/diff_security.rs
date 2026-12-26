@@ -423,6 +423,118 @@ fn renames_are_named() {
     }
 }
 
+/// Amazon API Gateway exports every authorizer as an API key in
+/// `Authorization` and tells them apart by an extension alone.
+#[test]
+fn a_rename_with_other_fields_is_to_review_and_says_which() {
+    let side = |name: &str, kind: &str| {
+        json!({
+            "swagger": "2.0",
+            "info": {"title": "T", "version": "1"},
+            "securityDefinitions": {name: {
+                "type": "apiKey", "name": "Authorization", "in": "header",
+                "x-amazon-apigateway-authtype": kind
+            }},
+            "paths": {"/pets": {"get": {"security": [{name: []}], "responses": {}}}}
+        })
+    };
+    let old = side("sigv4", "awsSigv4");
+    let new = side("cognito", "cognito_user_pools");
+    for (format, report) in reports(&old, &new) {
+        assert!(
+            report.contains(
+                "\"sigv4\" → \"cognito\"; perhaps renamed: \"sigv4\" → \"cognito\" \
+                 (\"x-amazon-apigateway-authtype\" \"awsSigv4\" → \"cognito_user_pools\")"
+            ),
+            "{format}\n{report}"
+        );
+    }
+
+    let dir = TempDir::new().unwrap();
+    let old = write_spec(&dir, "old.json", &old);
+    let review = write_spec(&dir, "new.json", &new);
+    let same = write_spec(&dir, "same.json", &side("cognito", "awsSigv4"));
+    for contract in ["1", "2"] {
+        let args = [&old, &review, "--contract", contract];
+        let found = changes(&args);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0]["severity"], "review");
+        let args = [&old, &same, "--contract", contract];
+        assert_eq!(changes(&args), Vec::<Value>::new());
+    }
+}
+
+/// Names and scopes that begin alike are shown from where they do not.
+#[test]
+fn long_names_and_scopes_are_told_apart() {
+    let long = format!("https://api.example.com/{}", "a".repeat(80));
+    let bearer = json!({"type": "http", "scheme": "bearer"});
+    let side = |name: &str, security: Value| {
+        one_operation(json!({name: bearer, "kept": bearer}), security)
+    };
+    let told_apart = |old: &Value, new: &Value, only_old: &str, only_new: &str| {
+        for (format, report) in reports(old, new) {
+            let line = report
+                .lines()
+                .find(|line| line.contains(only_old))
+                .unwrap_or_else(|| panic!("{format}: no {only_old} in\n{report}"));
+            let (before, after) = line.split_once(" → ").unwrap();
+            assert!(
+                before.contains(only_old) && !before.contains(only_new) && after.contains(only_new),
+                "{format}\n{line}"
+            );
+        }
+    };
+
+    let scope = |end: &str| side("a", json!([{"kept": [format!("{long}{end}")]}]));
+    told_apart(
+        &scope(".read"),
+        &scope(".admin"),
+        "aaa.read\"",
+        "aaa.admin\"",
+    );
+    let name = |end: &str| {
+        let name = format!("{long}{end}");
+        side(&name, json!([{&name: ["w"]}, {"kept": []}]))
+    };
+    let other = side(
+        &format!("{long}.admin"),
+        json!([{format!("{long}.admin"): ["w", "x"]}, {"kept": []}]),
+    );
+    told_apart(&name(".user"), &other, "aaa.user\"", "aaa.admin\"");
+    // A rename, and one that needs a scope.
+    let renamed = format!("{long}.new");
+    let renamed = side(&renamed, json!([{&renamed: []}, {"kept": []}]));
+    for (format, report) in reports(&renamed, &name(".old")) {
+        let note = report.split_once("renamed: ").unwrap().1;
+        let (old, new) = note.split_once(" is ").unwrap();
+        assert!(
+            new.contains("aaa.new\"") && old.contains("aaa.old\""),
+            "{format}\n{report}"
+        );
+    }
+
+    // Among many that are alike, the ones that are new come first.
+    let scopes = |last: &str| {
+        let mut scopes: Vec<String> = (10..40).map(|i| format!("{long}.{i}")).collect();
+        scopes.push(format!("{long}.{last}"));
+        side("a", json!([{"kept": scopes}]))
+    };
+    told_apart(
+        &scopes("read"),
+        &scopes("write"),
+        "aaa.read\"",
+        "aaa.write\"",
+    );
+    let names = |last: &str| {
+        let names = (10..40).map(|i| format!("{long}.{i}"));
+        let names = names.chain([format!("{long}.{last}")]);
+        let security: Vec<Value> = names.map(|name| json!({name: []})).collect();
+        side("a", security.into())
+    };
+    told_apart(&names("user"), &names("vip"), "aaa.user\"", "aaa.vip\"");
+}
+
 /// Cutting a long value or list never hides what is different.
 #[test]
 fn what_changed_is_shown_however_long_the_rest_is() {
@@ -457,15 +569,13 @@ fn what_changed_is_shown_however_long_the_rest_is() {
         &side(&format!("https://a.example/{long}?v=2"), "z"),
         &format!("refreshUrl\" \"…{0}?v=1\" → \"…{0}?v=2\"", "p".repeat(17)),
     );
-    // Too long for a record too: the length and the hash tell the two apart.
+    // One that only goes on.
     let longer = "p".repeat(400);
-    for (format, report) in reports(&side(&format!("{longer}1"), "z"), &side(&longer, "z")) {
-        assert!(
-            report.contains("… (401 characters, sha256 ")
-                && report.contains("… (400 characters, sha256 "),
-            "{format}\n{report}"
-        );
-    }
+    shown(
+        &side(&format!("{longer}1"), "z"),
+        &side(&longer, "z"),
+        &format!("refreshUrl\" \"…{0}1\" → \"…{0}\"", "p".repeat(20)),
+    );
     shown(
         &side("a", "y"),
         &side("a", "z"),

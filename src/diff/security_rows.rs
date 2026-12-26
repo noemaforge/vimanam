@@ -457,7 +457,8 @@ fn rename_rows() {
             (&["a", "b"][..], json!([{"a": [], "b": []}])),
             (&["c"][..], json!([{"c": []}])),
             REVIEW,
-            REVIEW,
+            // `c` is one of them at most.
+            BREAKING,
         ),
         (
             "merged, with a role added",
@@ -511,7 +512,7 @@ fn a_rename_needs_two_equal_and_complete_definitions() {
         ("same", bearer(), bearer(), None),
         (
             "written another way",
-            json!({"type": "http", "scheme": "Bearer", "description": "a", "x-a": 1}),
+            json!({"type": "http", "scheme": "Bearer"}),
             bearer(),
             None,
         ),
@@ -606,6 +607,261 @@ fn a_rename_needs_two_equal_and_complete_definitions() {
     let old = named(&["a"], &key, json!([{"b": []}]));
     let new = named(&["b"], &key, json!([{"b": []}]));
     assert_eq!(verdict(&old, &new), REVIEW);
+}
+
+/// Fields that are not compared under one name still tell two names apart: they
+/// are all that says whose key this is.
+#[test]
+fn a_silent_rename_needs_the_whole_definition() {
+    let with = |mut definition: Value, field: &str, value: Value| {
+        definition[field] = value;
+        definition
+    };
+    let flow = |scopes: Value| json!({"type": "oauth2", "flows": {"password": {"tokenUrl": "t", "scopes": scopes}}});
+    let authorizer = |kind: &str| {
+        json!({
+            "type": "apiKey", "name": "Authorization", "in": "header",
+            "x-amazon-apigateway-authtype": kind
+        })
+    };
+    for (row, old, new, fields) in [
+        (
+            "Amazon API Gateway",
+            authorizer("awsSigv4"),
+            authorizer("cognito_user_pools"),
+            [
+                json!({"x-amazon-apigateway-authtype": "awsSigv4"}),
+                json!({"x-amazon-apigateway-authtype": "cognito_user_pools"}),
+            ],
+        ),
+        (
+            "description",
+            with(bearer(), "description", json!("A user key")),
+            with(bearer(), "description", json!("An administrator key")),
+            [
+                json!({"description": "A user key"}),
+                json!({"description": "An administrator key"}),
+            ],
+        ),
+        (
+            "on one side",
+            bearer(),
+            with(bearer(), "x-a/b", json!(null)),
+            [json!({}), json!({"x-a~1b": null})],
+        ),
+        (
+            "of a later version",
+            with(flow(json!({})), "oauth2MetadataUrl", json!("a")),
+            with(flow(json!({})), "oauth2MetadataUrl", json!("b")),
+            [
+                json!({"oauth2MetadataUrl": "a"}),
+                json!({"oauth2MetadataUrl": "b"}),
+            ],
+        ),
+        (
+            "the scopes a flow offers",
+            flow(json!({"r": ""})),
+            flow(json!({"w": ""})),
+            [
+                json!({"flows/password/scopes": "{\"r\":\"\"}"}),
+                json!({"flows/password/scopes": "{\"w\":\"\"}"}),
+            ],
+        ),
+        (
+            "of another type",
+            with(bearer(), "name", json!("a")),
+            with(bearer(), "name", json!("b")),
+            [json!({"name": "a"}), json!({"name": "b"})],
+        ),
+        (
+            "a number and its text",
+            with(bearer(), "x-a", json!(1)),
+            with(bearer(), "x-a", json!("1")),
+            [json!({"x-a": 1}), json!({"x-a": "1"})],
+        ),
+        (
+            "a flow's own extension",
+            json!({"type": "oauth2", "flows": {"password": {"tokenUrl": "t", "x-a": true}}}),
+            json!({"type": "oauth2", "flows": {"password": {"tokenUrl": "t"}, "x-b": 1}}),
+            [json!({"flows/password/x-a": true}), json!({"flows/x-b": 1})],
+        ),
+    ] {
+        let side = |name: &str, definition: &Value| named(&[name], definition, json!([{name: []}]));
+        assert_eq!(verdict(&side("a", &old), &side("b", &old)), None, "{row}");
+        let (old, new) = (side("a", &old), side("b", &new));
+        assert_eq!(verdict(&old, &new), REVIEW, "{row}");
+        assert_eq!(verdict(&new, &old), REVIEW, "{row}, back");
+        let schemes = details(&old, &new)["schemes"].clone();
+        for (side, fields) in fields.iter().enumerate() {
+            assert_eq!(schemes[side]["perhaps_renamed"], true, "{row}");
+            assert_eq!(schemes[side]["other_fields"], *fields, "{row}");
+        }
+        // Under one name they are not compared.
+        let mut kept = new.clone();
+        let schemes = &mut kept["components"]["securitySchemes"];
+        *schemes = json!({"a": schemes["b"]});
+        kept["paths"]["/x"]["get"]["security"] = json!([{"a": []}]);
+        assert_eq!(verdict(&old, &kept), None, "{row}, one name");
+    }
+
+    // What stands beside a reference belongs to the name that it defines.
+    let by_ref = |name: &str, description: &str| {
+        let schemes = json!({
+            "shared": bearer(),
+            name: {"$ref": "#/components/securitySchemes/shared", "description": description}
+        });
+        document(schemes, json!(null), json!([{name: []}]))
+    };
+    assert_eq!(
+        verdict(&by_ref("a", "A user"), &by_ref("b", "A user")),
+        None
+    );
+    assert_eq!(
+        verdict(&by_ref("a", "A user"), &by_ref("b", "An administrator")),
+        REVIEW
+    );
+
+    // Swagger 2 says the same in other places.
+    let swagger = |name: &str, definition: Value| {
+        json!({
+            "swagger": "2.0",
+            "info": {"title": "T", "version": "1"},
+            "securityDefinitions": {name: definition},
+            "paths": {"/x": {"get": {"security": [{name: []}], "responses": {}}}}
+        })
+    };
+    let old = json!({
+        "type": "oauth2", "flow": "application", "tokenUrl": "t", "scopes": {"r": ""}
+    });
+    let new = |scopes: Value| {
+        named(
+            &["b"],
+            &json!({"type": "oauth2", "flows": {
+                "clientCredentials": {"tokenUrl": "t", "scopes": scopes}
+            }}),
+            json!([{"b": []}]),
+        )
+    };
+    let old = swagger("a", old);
+    assert_eq!(verdict(&old, &new(json!({"r": ""}))), None);
+    assert_eq!(verdict(&old, &new(json!({"w": ""}))), REVIEW);
+}
+
+/// With several schemes to choose from nothing is certain, though one of them
+/// be the same in every field: a description may have moved.
+#[test]
+fn several_candidates_are_never_silent() {
+    let described = |text: &str| {
+        let mut definition = bearer();
+        definition["description"] = json!(text);
+        definition
+    };
+    let old = document(
+        json!({"a": described("A user")}),
+        json!(null),
+        json!([{"a": []}]),
+    );
+    for name in ["b", "c"] {
+        let new = document(
+            json!({"b": described("A user"), "c": described("An administrator")}),
+            json!(null),
+            json!([{name: []}]),
+        );
+        assert_eq!(verdict(&old, &new), REVIEW, "{name}");
+        assert_eq!(verdict(&new, &old), REVIEW, "{name}, back");
+        assert_eq!(
+            details(&old, &new)["schemes"][1],
+            json!({"name": name, "after": bearer(), "perhaps_renamed": true})
+        );
+    }
+}
+
+/// A scheme can be renamed to one other at most.
+#[test]
+fn one_credential_is_not_two() {
+    let side = |names: &[&str], security: Value| named(names, &bearer(), security);
+    let user = side(&["user"], json!([{"user": []}]));
+    let both = side(
+        &["client", "partner"],
+        json!([{"client": [], "partner": []}]),
+    );
+    assert_eq!(verdict(&user, &both), BREAKING);
+    // Whoever sent both still sends the one of them that is `user`.
+    assert_eq!(verdict(&both, &user), REVIEW);
+
+    // One of two alternatives is enough.
+    let either = side(
+        &["client", "partner"],
+        json!([{"client": []}, {"partner": []}]),
+    );
+    assert_eq!(verdict(&user, &either), REVIEW);
+
+    let two = |names: [&str; 2], scopes: [Value; 2]| {
+        side(&names, json!([{names[0]: scopes[0], names[1]: scopes[1]}]))
+    };
+    let held = two(["a", "b"], [json!(["r", "w"]), json!([])]);
+    // `a` has every scope, so either name could be `a`, but not both.
+    let split = two(["c", "d"], [json!(["r"]), json!(["w"])]);
+    assert_eq!(verdict(&held, &split), BREAKING);
+    let one = two(["c", "d"], [json!(["r", "w"]), json!([])]);
+    assert_eq!(verdict(&held, &one), REVIEW);
+    let one = two(["c", "d"], [json!([]), json!(["w"])]);
+    assert_eq!(verdict(&held, &one), REVIEW);
+
+    // `k`, which both documents declare, stands for itself alone.
+    let kept = side(&["a", "k"], json!([{"a": [], "k": []}]));
+    let gone = side(&["c", "d", "k"], json!([{"c": [], "d": []}]));
+    assert_eq!(verdict(&kept, &gone), BREAKING);
+}
+
+/// Any field may matter to a scheme that is not understood, so none changes
+/// without a word but those that never matter.
+#[test]
+fn definitions_that_are_not_understood_are_compared_whole() {
+    let side =
+        |definition: Value| document(json!({"s": definition}), json!(null), json!([{"s": []}]));
+    let flow = |fields: Value| side(json!({"type": "oauth2", "flows": {"later": fields}}));
+    for (row, old, new, expected) in [
+        (
+            "a field",
+            side(json!({"type": "later", "url": "a"})),
+            side(json!({"type": "later", "url": "b"})),
+            REVIEW,
+        ),
+        (
+            "a field that is no text",
+            side(json!({"type": "later", "url": ["a"]})),
+            side(json!({"type": "later", "url": ["b"]})),
+            REVIEW,
+        ),
+        (
+            "description and extension",
+            side(json!({"type": "later", "description": "a"})),
+            side(json!({"type": "later", "x-a": 1})),
+            None,
+        ),
+        (
+            "a flow of a later version",
+            flow(json!({"laterUrl": "a"})),
+            flow(json!({"laterUrl": "b"})),
+            REVIEW,
+        ),
+        (
+            "its scopes",
+            flow(json!({"laterUrl": "a", "scopes": {}})),
+            flow(json!({"laterUrl": "a", "scopes": {"r": ""}})),
+            None,
+        ),
+        (
+            "a URL that is no text",
+            side(json!({"type": "openIdConnect", "openIdConnectUrl": ["a"]})),
+            side(json!({"type": "openIdConnect", "openIdConnectUrl": ["b"]})),
+            REVIEW,
+        ),
+    ] {
+        assert_eq!(verdict(&old, &new), expected, "{row}");
+        assert_eq!(verdict(&new, &old), expected, "{row}, back");
+    }
 }
 
 fn details(old: &Value, new: &Value) -> Value {
@@ -976,7 +1232,7 @@ fn shared_requirements_and_definitions_are_kept_once() {
     assert!(
         definitions
             .values()
-            .all(|definition| std::sync::Arc::ptr_eq(definition, &definitions["big"]))
+            .all(|it| std::sync::Arc::ptr_eq(&it.definition, &definitions["big"].definition))
     );
 
     let found = changes(&old, &new);
@@ -990,16 +1246,21 @@ fn shared_requirements_and_definitions_are_kept_once() {
     assert_eq!(shared.len(), 4);
     assert!(std::sync::Arc::ptr_eq(shared[0], shared[1]));
     assert!(std::sync::Arc::ptr_eq(shared[2], shared[3]));
-    let definition = |scheme: usize| shared[0].schemes[scheme].old.as_ref().unwrap();
-    assert!(std::sync::Arc::ptr_eq(definition(0), definition(199)));
 
     let text = |change: &super::Change| {
         json!(super::json::json_kind_and_details(&change.kind).1).to_string()
     };
-    assert!(text(&found[0]).len() < 7_000, "{}", text(&found[0]).len());
+    assert!(text(&found[0]).len() < 2_100, "{}", text(&found[0]).len());
     assert!(text(&found[0]).contains(r#""schemes":{"count":200,"sha256":""#));
-    let own = text(&found[2]);
-    assert!(own.len() < 3_000, "{}", own.len());
+    // Two long definitions on either side are past the limit, one is not.
+    assert!(text(&found[2]).contains(r#""schemes":{"count":2,"sha256":""#));
+    let security = json!([{"s1": []}]);
+    let [old, new] = [old, new].map(|mut side| {
+        side["paths"]["/z"]["get"]["security"] = security.clone();
+        side
+    });
+    let own = text(&changes(&old, &new)[2]);
+    assert!(own.len() < 1_100, "{}", own.len());
     assert!(own.contains("uuu… (40001 characters, sha256 "), "{own}");
 }
 

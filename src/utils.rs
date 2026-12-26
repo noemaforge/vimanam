@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::models::{
     ApiDocumentation, OpenApiSpec, Parameter, PathItem, RequestBody, Response, Schema,
-    TYPE_UNION_SEPARATOR,
+    SecurityDefinition, TYPE_UNION_SEPARATOR,
 };
 
 /// Decodes the escape sequences in a JSON Pointer reference token: `~1` → `/`
@@ -622,15 +622,16 @@ const MAX_REFERENCED_TEXT: usize = 200;
 /// the `## Authentication` section.
 ///
 /// A local `$ref` to another scheme shares its definition, and its description
-/// unless the reference has one (OAS 3.1.1 §4.8.23). A `$ref` that names no
-/// declared scheme, or leads back to itself, stays as written.
+/// unless the reference has one (OAS 3.1.1 §4.8.23). What else stands beside the
+/// `$ref` is kept apart. A `$ref` that names no declared scheme, or leads back
+/// to itself, stays as written.
 ///
 /// Both maps keep the order of the document, so that output is deterministic.
 #[allow(clippy::type_complexity)]
 pub(crate) fn extract_security_schemes(
     spec: &OpenApiSpec,
 ) -> (
-    IndexMap<String, Arc<serde_json::Value>>,
+    IndexMap<String, SecurityDefinition>,
     IndexMap<String, String>,
 ) {
     let components = spec
@@ -643,9 +644,9 @@ pub(crate) fn extract_security_schemes(
         .and_then(|definitions| definitions.as_object());
     let entry = |reference: &str| {
         if let Some(name) = reference.strip_prefix("#/components/securitySchemes/") {
-            components?.get(&*decode_json_pointer_token(name))
+            components?.get_key_value(&*decode_json_pointer_token(name))
         } else if let Some(name) = reference.strip_prefix("#/securityDefinitions/") {
-            definitions?.get(&*decode_json_pointer_token(name))
+            definitions?.get_key_value(&*decode_json_pointer_token(name))
         } else {
             None
         }
@@ -681,7 +682,7 @@ pub(crate) fn extract_security_schemes(
             match at.get("$ref").and_then(|reference| reference.as_str()) {
                 None => break (Some(Arc::new(at.clone())), None),
                 Some(reference) => match lookup(reference) {
-                    Some(next) => at = next,
+                    Some((_, next)) => at = next,
                     None => break (None, None),
                 },
             }
@@ -691,6 +692,15 @@ pub(crate) fn extract_security_schemes(
             targets.insert(step, (target.clone(), description));
         }
         let (target, description) = targets[&std::ptr::from_ref(written)].clone();
+        let named = target
+            .is_some()
+            .then(|| written.get("$ref")?.as_str().and_then(lookup))
+            .flatten();
+        let reference = named.map(|(name, _)| {
+            let mut beside = written.as_object().cloned().unwrap_or_default();
+            beside.shift_remove("$ref");
+            (name.clone(), beside)
+        });
         let definition = target.unwrap_or_else(|| Arc::new(written.clone()));
         let text = |key: &str, value: Option<&serde_json::Value>, default: &str| {
             let text = value.and_then(scalar_text).unwrap_or(default.into());
@@ -703,7 +713,13 @@ pub(crate) fn extract_security_schemes(
         let description = text("description", description, "");
         let kind = text("type", definition.get("type"), "unknown");
         lines.insert(name.clone(), format!("{description} ({kind})"));
-        schemes.insert(name.clone(), definition);
+        schemes.insert(
+            name.clone(),
+            SecurityDefinition {
+                definition,
+                reference,
+            },
+        );
     }
     (schemes, lines)
 }

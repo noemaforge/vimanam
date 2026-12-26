@@ -14,8 +14,8 @@ mod spec;
 pub(crate) use ir::SourceSyntax;
 pub use ir::{
     ApiDocumentation, DetailLevel, DocConfig, Endpoint, GroupBy, OperationRef, OperationSelector,
-    OperationSurface, SecurityRequirement, Service, SortMethod, SourceText, TokenEstimator,
-    UnparsedSchema,
+    OperationSurface, SecurityDefinition, SecurityRequirement, Service, SortMethod, SourceText,
+    TokenEstimator, UnparsedSchema,
 };
 pub(crate) use ir::{GRAPHQL_OPERATION_METHODS, SplitMode, is_proto_source};
 pub(crate) use schema::TYPE_UNION_SEPARATOR;

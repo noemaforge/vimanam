@@ -34,8 +34,6 @@ use crate::diff::{self, ChangeKind, SecurityChange, SpecDiff};
 const MAX_QUOTE: usize = 200;
 /// Longest list of remaining details in a message, in characters.
 const MAX_DETAILS: usize = 600;
-/// Longest description of a security change, in characters.
-const MAX_SECURITY: usize = 2_000;
 /// Named uses kept per change (`properties.usedBy` in SARIF).
 const MAX_USES: usize = 20;
 /// Named uses in a message.
@@ -583,8 +581,7 @@ pub(super) fn openapi_security(
             .entry(Arc::as_ptr(change))
             .or_insert_with(|| {
                 let quoted = |text: &str| json_text(&text.into());
-                let text = diff::describe_security_change(change, &quoted);
-                cut(text.into(), MAX_SECURITY)
+                diff::describe_security_change(change, &quoted)
             })
             .clone();
         if *inherited {

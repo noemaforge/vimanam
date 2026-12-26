@@ -14,42 +14,58 @@
 //! several names for different audiences (a user's and an administrator's
 //! bearer token). [`renames`] is the one exception. It pairs the names that
 //! only one document declares, by definition, over the whole document, so that
-//! every operation reads a rename the same way.
+//! every operation reads a rename the same way. Two names are one scheme for
+//! certain only when their whole definitions are the same, `description` and
+//! `x-*` fields included: often nothing else says whose key it is.
 //!
 //! For one scheme, the definition says what a caller sends: each is read
 //! through the document's `components.securitySchemes` or
 //! `securityDefinitions` into the [`Credential`]s that satisfy it. An OAuth 2.0
 //! scheme is satisfied through any of its flows, so it stands for one
-//! alternative per flow. `description`, `x-*` fields and the list of scopes a
-//! flow offers are not compared, and `bearerFormat`, a hint about the token,
-//! only for renames.
+//! alternative per flow. Of a scheme that keeps its name, `description`,
+//! `bearerFormat`, `x-*` and other fields and the list of scopes a flow offers
+//! are not compared.
 //!
 //! # Comparison
 //!
 //! [`fare`] says how the callers of one requirement get on with the other:
 //! each alternative they may rely on has to meet some alternative of the other
 //! side, which it does when everything asked for there is among what they
-//! send. `formal/VimanamProofs/Security.lean` models it and proves that
+//! send. Where only possible renames make it so, no scheme that they hold can
+//! stand for two that are asked for ([`Assignment`]).
+//! `formal/VimanamProofs/Security.lean` models it and proves that
 //! [`Acceptance::Accepted`] leaves no caller behind.
 //!
 //! # Size
 //!
-//! A document of 100 KB can hold a requirement of 500 alternatives and 3,000
-//! operations that inherit it. Operations with the same pair of requirements
-//! share one [`SecurityChange`], equal definitions one [`Scheme`], and what a
-//! record repeats is bounded (`super::json::security_details`).
+//! A document of 100 KB can hold a requirement of 5,000 alternatives and 3,000
+//! operations that inherit it, each compared with a requirement of its own. So
+//! what takes the whole of a requirement is done once per requirement
+//! ([`EffectiveRequirement`], [`Reading`]). What is done per change starts from
+//! the smaller side, or stops after as many entries as a report shows.
+//! Operations with the same pair of requirements share one [`SecurityChange`],
+//! equal definitions one [`Scheme`], and what a record repeats is bounded
+//! ([`details`]).
 
-use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+mod details;
+mod requirement;
+mod scheme;
+mod text;
+
+use std::cell::{OnceCell, RefCell};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use crate::models::{ApiDocumentation, Endpoint, OperationSurface, SecurityRequirement};
-use crate::utils::scalar_text;
 
-use super::json::{bounded, canonical_json, security_details};
 use super::{Change, ChangeKind, EndpointRef};
+use details::work;
+pub use requirement::EffectiveRequirement;
+use scheme::{Credential, DefinitionChange, OtherFields, Scheme, other_fields};
+use text::Few;
+pub(crate) use text::describe_security_change;
 
 /// How the callers that met one side's security requirement fare with the
 /// other side's.
@@ -59,7 +75,7 @@ pub enum Acceptance {
     Refused,
     /// The documents do not say whether a credential that callers already have
     /// is still good: it now comes from another URL, a scheme is not (fully)
-    /// defined, or several schemes with one definition were renamed at once.
+    /// defined, or a scheme may have been renamed, or not.
     Unclear,
     /// Every caller sends what the other side asks for.
     Accepted,
@@ -68,14 +84,10 @@ pub enum Acceptance {
 /// A changed security requirement.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SecurityChange {
-    /// The old effective requirement, normalized: alternatives, schemes and
-    /// scopes sorted, without duplicates or alternatives that ask for more
-    /// than another one. Empty when a caller may send nothing.
-    pub old: Arc<[SecurityRequirement]>,
-    /// The new effective requirement, normalized likewise.
-    pub new: Arc<[SecurityRequirement]>,
-    /// The schemes either requirement uses, by name.
-    pub schemes: Vec<SecuritySchemeUse>,
+    /// The old effective requirement.
+    pub old: Arc<EffectiveRequirement>,
+    /// The new effective requirement.
+    pub new: Arc<EffectiveRequirement>,
     /// How callers of the old requirement fare with the new one.
     pub old_callers: Acceptance,
     /// How callers of the new requirement fare with the old one, which is what
@@ -84,45 +96,59 @@ pub struct SecurityChange {
     /// Whether a side was too large to compare, so that the change counts as
     /// refused both ways.
     pub limited: bool,
-    /// What a JSON record says of all this but `limited`.
-    pub(super) details: Map<String, Value>,
+    /// What a report says of the schemes.
+    notes: Notes,
+    /// What a JSON record says of them.
+    schemes: Value,
 }
 
-#[cfg(test)]
 impl SecurityChange {
+    /// What a JSON record says of the change but `limited`.
+    pub(super) fn details(&self) -> Map<String, Value> {
+        [
+            ("before", &self.old.json),
+            ("after", &self.new.json),
+            ("schemes", &self.schemes),
+        ]
+        .into_iter()
+        .map(|(key, value)| (key.to_string(), value.clone()))
+        .collect()
+    }
+
     /// A change with nothing but what its severity depends on.
+    #[cfg(test)]
     pub(super) fn rated(old_callers: Acceptance, new_callers: Acceptance) -> Arc<Self> {
+        let none = Arc::new(EffectiveRequirement::new(&[]));
         Arc::new(SecurityChange {
-            old: Arc::new([]),
-            new: Arc::new([]),
-            schemes: Vec::new(),
+            old: none.clone(),
+            new: none,
             old_callers,
             new_callers,
             limited: false,
-            details: Map::new(),
+            notes: Notes::default(),
+            schemes: json!([]),
         })
     }
 }
 
-/// A security scheme that a compared requirement uses, with what each document
-/// says a caller has to send for it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SecuritySchemeUse {
-    /// The scheme's name in the Security Requirement Object.
-    pub name: String,
-    /// The compared fields of its definition in the old document: `None` when
-    /// the old requirement does not use it, `null` when it is not declared.
-    pub old: Option<Arc<Value>>,
-    /// The same for the new document.
-    pub new: Option<Arc<Value>>,
-    /// Whether both requirements use the scheme and a caller has to send
-    /// something else for it.
-    pub changed: bool,
-    /// The scheme of the old requirement that this is under a new name.
-    pub renamed_from: Option<String>,
-    /// Whether this and a scheme of the other requirement with the same
-    /// definition may be one, or not: several such schemes were renamed.
-    pub perhaps_renamed: bool,
+/// The schemes of a change that the two requirements alone do not explain, the
+/// first few of each kind. Names are the numbers that
+/// [`EffectiveRequirement::name`] has for them.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Notes {
+    /// The old and the new name.
+    renamed: Few<(usize, usize)>,
+    perhaps_renamed: Few<PossibleRename>,
+    /// Schemes of both requirements that ask for something else now, by the
+    /// number of the old name.
+    redefined: Few<(usize, Arc<DefinitionChange>)>,
+}
+
+/// Old and new names of which some may be one scheme.
+#[derive(Debug, Clone, PartialEq)]
+struct PossibleRename {
+    names: [Few<usize>; 2],
+    other_fields: Option<Arc<OtherFields>>,
 }
 
 /// Most schemes plus scopes compared on one side of an operation, after every
@@ -131,301 +157,74 @@ pub struct SecuritySchemeUse {
 /// reported as refused in both directions, which is Breaking.
 pub(super) const REQUIREMENT_LIMIT: usize = 512;
 
-/// One credential that satisfies a scheme.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-enum Credential {
-    /// An API key, where and under which name (lowercase for a header, whose
-    /// name is case-insensitive).
-    ApiKey { location: String, name: String },
-    /// An HTTP authentication scheme, lowercase (RFC 9110 §11.1).
-    Http { scheme: String },
-    /// A client certificate.
-    MutualTls,
-    /// A token of the OpenID provider at this discovery URL.
-    OpenIdConnect { url: String },
-    /// A token obtained through one OAuth 2.0 flow, with the flow's URLs.
-    OAuth2 {
-        flow: String,
-        urls: BTreeMap<&'static str, String>,
-    },
-    /// Not declared (`None`), or not understood: the fields that are written.
-    Unknown { definition: Option<String> },
-}
-
-/// A scheme as one document defines it. Texts are [`bounded`].
-#[derive(Debug)]
-struct Scheme {
-    /// Every credential that satisfies it, sorted; never empty.
-    credentials: Vec<Credential>,
-    /// Not compared, except to tell a rename.
-    bearer_format: Option<String>,
-    /// The fields that are read, as the document writes them; `null` when it
-    /// does not declare the scheme.
-    definition: Arc<Value>,
-}
-
-/// The fields of a definition that say what a caller sends, in the order they
-/// are reported.
-const SCHEME_FIELDS: [&str; 6] = ["$ref", "type", "in", "name", "scheme", "openIdConnectUrl"];
-
-/// The URLs of an OAuth 2.0 flow, in the order they are reported.
-const FLOW_URLS: [&str; 4] = [
-    "authorizationUrl",
-    "deviceAuthorizationUrl",
-    "tokenUrl",
-    "refreshUrl",
-];
-
-/// The flows of OpenAPI 3.2 and earlier, with the URLs they need. A scheme with
-/// any other is not understood, which also bounds how many credentials one
-/// scheme can have.
-const FLOWS: [(&str, &[&str]); 5] = [
-    ("authorizationCode", &["authorizationUrl", "tokenUrl"]),
-    ("clientCredentials", &["tokenUrl"]),
-    (
-        "deviceAuthorization",
-        &["deviceAuthorizationUrl", "tokenUrl"],
-    ),
-    ("implicit", &["authorizationUrl"]),
-    ("password", &["tokenUrl"]),
-];
-
-impl Scheme {
-    fn undeclared() -> Self {
-        Scheme {
-            credentials: vec![Credential::Unknown { definition: None }],
-            bearer_format: None,
-            definition: Arc::new(Value::Null),
-        }
-    }
-
-    fn read(written: &Value) -> Self {
-        let text = |key: &str| {
-            let text = scalar_text(written.get(key)?)?;
-            Some(bounded(&text).into_owned())
-        };
-        let mut definition: Map<String, Value> = SCHEME_FIELDS
-            .iter()
-            .filter_map(|key| Some(((*key).to_string(), text(key)?.into())))
-            .collect();
-        let kind = text("type");
-        let flows = (kind.as_deref() == Some("oauth2")).then(|| Flows::read(written));
-        if let Some(flows) = &flows {
-            definition.extend(flows.written.clone().map(|flows| ("flows".into(), flows)));
-        }
-        let known = match kind.as_deref() {
-            _ if definition.contains_key("$ref") => None,
-            Some("apiKey") => text("in").zip(text("name")).map(|(location, name)| {
-                let name = if location == "header" {
-                    name.to_ascii_lowercase()
-                } else {
-                    name
-                };
-                vec![Credential::ApiKey { location, name }]
-            }),
-            // Swagger 2's name for `type: http`, `scheme: basic`.
-            Some("basic") => Some(vec![Credential::Http {
-                scheme: "basic".into(),
-            }]),
-            Some("http") => text("scheme").map(|scheme| {
-                vec![Credential::Http {
-                    scheme: scheme.to_ascii_lowercase(),
-                }]
-            }),
-            Some("mutualTLS") => Some(vec![Credential::MutualTls]),
-            Some("openIdConnect") => {
-                text("openIdConnectUrl").map(|url| vec![Credential::OpenIdConnect { url }])
-            }
-            _ => flows.and_then(|flows| flows.understood),
-        };
-        let credentials = known.unwrap_or_else(|| {
-            // A definition without a single field that is read says as much as
-            // none at all.
-            let written =
-                (!definition.is_empty()).then(|| canonical_json(&definition.clone().into()));
-            vec![Credential::Unknown {
-                definition: written,
-            }]
-        });
-        let bearer_format = text("bearerFormat");
-        if let Some(format) = &bearer_format {
-            definition.insert("bearerFormat".into(), format.as_str().into());
-        }
-        Scheme {
-            credentials,
-            bearer_format,
-            definition: Arc::new(definition.into()),
-        }
-    }
-
-    /// Whether the definition is complete, so that another scheme can be told
-    /// to be the same.
-    fn is_complete(&self) -> bool {
-        self.credentials.iter().all(|credential| match credential {
-            Credential::Unknown { .. } => false,
-            Credential::OAuth2 { flow, urls } => FLOWS
-                .iter()
-                .find(|(name, _)| name == flow)
-                .is_some_and(|(_, needed)| needed.iter().all(|url| urls.contains_key(url))),
-            _ => true,
-        })
-    }
-}
-
-/// The flows of an OAuth 2.0 scheme, under their OpenAPI 3 names. Swagger 2
-/// declares one flow, on the scheme itself.
-struct Flows {
-    /// The flows with their URLs, as they are reported. What is not an object
-    /// is kept as its JSON text.
-    written: Option<Value>,
-    /// One credential per flow, `None` unless all of them are understood.
-    understood: Option<Vec<Credential>>,
-}
-
-impl Flows {
-    fn read(written: &Value) -> Self {
-        let flows: BTreeMap<&str, &Value> = match written.get("flows") {
-            Some(Value::Object(flows)) => flows
-                .iter()
-                .filter(|(name, _)| !name.starts_with("x-"))
-                .map(|(name, flow)| (name.as_str(), flow))
-                .collect(),
-            Some(other) => {
-                return Flows {
-                    written: Some(bounded(&canonical_json(other)).into()),
-                    understood: None,
-                };
-            }
-            None => written
-                .get("flow")
-                .and_then(Value::as_str)
-                .map(|flow| match flow {
-                    "application" => "clientCredentials",
-                    "accessCode" => "authorizationCode",
-                    same => same,
-                })
-                .map(|flow| (flow, written))
-                .into_iter()
-                .collect(),
-        };
-        let mut reported = Map::new();
-        let mut understood = Some(Vec::new());
-        for (name, flow) in flows {
-            if !flow.is_object() {
-                understood = None;
-                reported.insert(name.into(), bounded(&canonical_json(flow)).into());
-                continue;
-            }
-            let urls: BTreeMap<&'static str, String> = FLOW_URLS
-                .into_iter()
-                .filter_map(|key| {
-                    let url = scalar_text(flow.get(key)?)?;
-                    Some((key, bounded(&url).into_owned()))
-                })
-                .collect();
-            let shown: Map<String, Value> = FLOW_URLS
-                .iter()
-                .filter_map(|key| Some(((*key).to_string(), urls.get(key)?.as_str().into())))
-                .collect();
-            reported.insert(name.into(), shown.into());
-            if !FLOWS.iter().any(|(known, _)| *known == name) {
-                understood = None;
-            }
-            if let Some(understood) = &mut understood {
-                understood.push(Credential::OAuth2 {
-                    flow: name.into(),
-                    urls,
-                });
-            }
-        }
-        Flows {
-            understood: understood.filter(|flows| !flows.is_empty()),
-            written: (!reported.is_empty()).then(|| reported.into()),
-        }
-    }
-}
-
-impl Credential {
-    /// Whether a caller that sends `self` for a scheme sends what `asked` calls
-    /// for, when the two are one scheme.
-    fn meets(&self, asked: &Credential) -> Acceptance {
-        match (self, asked) {
-            (held, asked) if held == asked => Acceptance::Accepted,
-            (
-                Credential::OAuth2 {
-                    flow: held,
-                    urls: old,
-                },
-                Credential::OAuth2 {
-                    flow: asked,
-                    urls: new,
-                },
-            ) if held == asked => {
-                // A caller cannot rely on a refresh URL that it was not given.
-                let same = FLOW_URLS.iter().all(|key| {
-                    old.get(key) == new.get(key) || (*key == "refreshUrl" && !old.contains_key(key))
-                });
-                if same {
-                    Acceptance::Accepted
-                } else {
-                    Acceptance::Unclear
-                }
-            }
-            (Credential::OpenIdConnect { .. }, Credential::OpenIdConnect { .. })
-            | (Credential::Unknown { .. }, _)
-            | (_, Credential::Unknown { .. }) => Acceptance::Unclear,
-            _ => Acceptance::Refused,
-        }
-    }
-}
-
 /// A scheme that only one of the documents declares, and that the other one
-/// has under another name.
+/// has, or may have, under another name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Rename<'a> {
     /// The other document's name for it.
     To(&'a str),
-    /// One of several names, there or here; those that may be one scheme share
-    /// the number.
+    /// The number of its [`Group`].
     Unclear(usize),
+}
+
+/// The schemes with one compared definition that only one of the documents
+/// declares, where that leaves open which is which.
+#[derive(Debug)]
+struct Group {
+    /// For one scheme on either side: what else differs in their definitions.
+    /// `None` when there are several to choose from.
+    other_fields: Option<Arc<OtherFields>>,
 }
 
 type Renames<'a> = HashMap<&'a str, Rename<'a>>;
 
 /// The schemes that were renamed, by their name in the old and in the new
-/// document. Two names are one scheme only when nothing else explains them:
-/// each document declares its name and not the other one, the definitions are
-/// complete and the same, and no third scheme fits. With several to choose
-/// from, no choice is made.
-fn renames<'a>(
-    old: &HashMap<&'a str, Arc<Scheme>>,
-    new: &HashMap<&'a str, Arc<Scheme>>,
-) -> [Renames<'a>; 2] {
+/// document, and the groups of those that may have been. Two names are one
+/// scheme only when nothing else explains them: each document declares its name
+/// and not the other one, the definitions are complete and the same in every
+/// field, and no third scheme fits by what is compared. With several to choose
+/// from, no choice is made, not even when one of them has the same description.
+fn renames<'a>(old: &Side<'a>, new: &Side<'a>) -> ([Renames<'a>; 2], Vec<Group>) {
     type Definition<'s> = (&'s [Credential], Option<&'s str>);
     let mut candidates: HashMap<Definition<'_>, [Vec<&'a str>; 2]> = HashMap::new();
     for (side, (here, there)) in [(old, new), (new, old)].into_iter().enumerate() {
-        for (name, scheme) in here {
-            if !there.contains_key(name) && scheme.is_complete() {
+        for (name, scheme) in &here.schemes {
+            if !there.schemes.contains_key(name) && scheme.is_complete() {
                 let definition = (&scheme.credentials[..], scheme.bearer_format.as_deref());
                 candidates.entry(definition).or_default()[side].push(name);
             }
         }
     }
     let mut renames = [Renames::new(), Renames::new()];
-    for (number, names) in candidates.values().enumerate() {
-        match names {
-            [old, new] if old.len() == 1 && new.len() == 1 => {
-                renames[0].insert(old[0], Rename::To(new[0]));
-                renames[1].insert(new[0], Rename::To(old[0]));
-            }
-            _ => {
-                for (renames, names) in renames.iter_mut().zip(names) {
-                    renames.extend(names.iter().map(|&name| (name, Rename::Unclear(number))));
+    let mut groups = Vec::new();
+    for names in candidates.values() {
+        let other_fields = match &names.each_ref().map(|names| &names[..]) {
+            [[], _] | [_, []] => continue,
+            [[from], [to]] => {
+                match other_fields(
+                    (from, &old.doc.security_definitions),
+                    (to, &new.doc.security_definitions),
+                ) {
+                    Some(other) => Some(Arc::new(other)),
+                    None => {
+                        renames[0].insert(from, Rename::To(to));
+                        renames[1].insert(to, Rename::To(from));
+                        continue;
+                    }
                 }
             }
+            _ => None,
+        };
+        for (renames, names) in renames.iter_mut().zip(names) {
+            renames.extend(
+                names
+                    .iter()
+                    .map(|&name| (name, Rename::Unclear(groups.len()))),
+            );
         }
+        groups.push(Group { other_fields });
     }
-    renames
+    (renames, groups)
 }
 
 /// A name that a requirement uses.
@@ -467,6 +266,7 @@ struct Need<'a> {
 
 impl Need<'_> {
     fn met_by(&self, sent: &Sent<'_>) -> Acceptance {
+        work(1);
         let same_scheme = sent.name.is(self.name);
         if same_scheme == Acceptance::Refused
             || !self
@@ -509,68 +309,102 @@ fn worst<T>(items: &[T], answer: impl Fn(&T) -> Acceptance) -> Acceptance {
 /// each by the alternative that suits it best, for which it has to send
 /// everything.
 fn fare(callers: &[Vec<Sent<'_>>], asked: &[Vec<Need<'_>>]) -> Acceptance {
-    worst(callers, |sent| {
-        best(asked, |alternative| {
-            worst(alternative, |need| best(sent, |sent| need.met_by(sent)))
-        })
-    })
+    let mut assignment = Assignment::default();
+    let mut worst_off = Acceptance::Accepted;
+    for sent in callers {
+        let mut found = Acceptance::Refused;
+        for alternative in asked {
+            let answer = worst(alternative, |need| best(sent, |sent| need.met_by(sent)));
+            // Accepted needs no assignment: a scheme that certainly is another
+            // one is no third one.
+            if answer > found
+                && (answer == Acceptance::Accepted || assignment.exists(sent, alternative))
+            {
+                found = answer;
+                if found >= worst_off {
+                    break;
+                }
+            }
+        }
+        worst_off = worst_off.min(found);
+        if worst_off == Acceptance::Refused {
+            break;
+        }
+    }
+    worst_off
 }
 
-/// `written` in the one form equal requirements share: scopes and alternatives
-/// sorted, without duplicates and without an alternative that asks for more
-/// than another one does. Empty when a caller may send nothing.
-fn normalized(written: &[SecurityRequirement]) -> Arc<[SecurityRequirement]> {
-    let alternatives: BTreeSet<SecurityRequirement> = written
-        .iter()
-        .map(|alternative| {
-            alternative
-                .iter()
-                .map(|(name, scopes)| {
-                    let scopes: BTreeSet<&String> = scopes.iter().collect();
-                    (name.clone(), scopes.into_iter().cloned().collect())
-                })
-                .collect()
-        })
-        .collect();
-    if alternatives
-        .iter()
-        .any(|alternative| alternative.is_empty())
-    {
-        return Arc::new([]);
-    }
-    let size: usize = alternatives.iter().map(size_of).sum();
-    if size > REQUIREMENT_LIMIT {
-        return alternatives.into_iter().collect();
-    }
-    let asks_less = |less: &SecurityRequirement, more: &SecurityRequirement| {
-        less.len() <= more.len()
-            && less.iter().all(|(name, scopes)| {
-                more.iter().any(|(other, all)| {
-                    name == other && scopes.iter().all(|scope| all.binary_search(scope).is_ok())
-                })
-            })
-            && less != more
-    };
-    alternatives
-        .iter()
-        .filter(|more| !alternatives.iter().any(|less| asks_less(less, more)))
-        .cloned()
-        .collect()
+/// Finds a scheme for each one that is asked for, among those that a caller
+/// sends and that may meet it, and none for two. A scheme is renamed to one
+/// other at most, so a caller with one token has none for two schemes that both
+/// may be its new name.
+///
+/// This is a bipartite matching, found by augmenting paths. Either side has at
+/// most [`REQUIREMENT_LIMIT`] schemes. The lists are kept from one search to
+/// the next only to allocate them once.
+#[derive(Default)]
+struct Assignment {
+    sent: usize,
+    /// For each need, whether each scheme sent may meet it.
+    meets: Vec<bool>,
+    /// The need that each scheme sent is for.
+    taken_by: Vec<Option<usize>>,
+    /// The schemes that were tried for one need.
+    tried: Vec<bool>,
 }
 
-/// Schemes plus scopes of an alternative.
-fn size_of(alternative: &SecurityRequirement) -> usize {
-    alternative.iter().map(|(_, scopes)| 1 + scopes.len()).sum()
+impl Assignment {
+    fn exists(&mut self, sent: &[Sent<'_>], needs: &[Need<'_>]) -> bool {
+        if needs.len() > sent.len() {
+            return false;
+        }
+        self.sent = sent.len();
+        self.meets.clear();
+        for need in needs {
+            let meets = sent.iter().map(|sent| need.met_by(sent));
+            self.meets
+                .extend(meets.map(|answer| answer != Acceptance::Refused));
+        }
+        self.taken_by.clear();
+        self.taken_by.resize(sent.len(), None);
+        (0..needs.len()).all(|need| {
+            self.tried.clear();
+            self.tried.resize(self.sent, false);
+            self.find(need)
+        })
+    }
+
+    /// Finds a scheme for `need`, giving others another one if that frees one.
+    fn find(&mut self, need: usize) -> bool {
+        let row = need * self.sent;
+        work(self.sent);
+        let free = (0..self.sent).find(|at| self.meets[row + at] && self.taken_by[*at].is_none());
+        if let Some(at) = free {
+            self.taken_by[at] = Some(need);
+            return true;
+        }
+        for at in 0..self.sent {
+            if !self.meets[row + at] || std::mem::replace(&mut self.tried[at], true) {
+                continue;
+            }
+            if self.taken_by[at].is_none_or(|other| self.find(other)) {
+                self.taken_by[at] = Some(need);
+                return true;
+            }
+        }
+        false
+    }
 }
 
 /// One document's schemes and its own requirement.
 struct Side<'a> {
+    doc: &'a ApiDocumentation,
     schemes: HashMap<&'a str, Arc<Scheme>>,
     renames: Renames<'a>,
     /// Stands for every name the document does not declare.
-    undeclared: Arc<Scheme>,
-    /// The document's `security`, normalized.
-    inherited: Arc<[SecurityRequirement]>,
+    undeclared: Scheme,
+    /// The document's `security`.
+    inherited: Arc<EffectiveRequirement>,
 }
 
 impl<'a> Side<'a> {
@@ -578,29 +412,118 @@ impl<'a> Side<'a> {
         // References to one scheme share its definition.
         let mut read: HashMap<*const Value, Arc<Scheme>> = HashMap::new();
         Side {
+            doc,
             schemes: doc
                 .security_definitions
                 .iter()
                 .map(|(name, written)| {
                     let scheme = read
-                        .entry(Arc::as_ptr(written))
-                        .or_insert_with(|| Arc::new(Scheme::read(written)));
+                        .entry(Arc::as_ptr(&written.definition))
+                        .or_insert_with(|| Arc::new(Scheme::read(&written.definition)));
                     (name.as_str(), scheme.clone())
                 })
                 .collect(),
             renames: Renames::new(),
-            undeclared: Arc::new(Scheme::undeclared()),
-            inherited: normalized(doc.security.as_deref().unwrap_or_default()),
+            undeclared: Scheme::undeclared(),
+            inherited: Arc::new(EffectiveRequirement::new(
+                doc.security.as_deref().unwrap_or_default(),
+            )),
         }
     }
 
     fn scheme(&self, name: &str) -> &Scheme {
-        self.schemes.get(name).unwrap_or(&self.undeclared)
+        self.schemes.get(name).map_or(&self.undeclared, |it| it)
+    }
+}
+
+/// A scheme that a requirement uses, as its document has it.
+#[derive(Clone, Copy)]
+struct Use<'r> {
+    scheme: &'r Scheme,
+    rename: Option<Rename<'r>>,
+}
+
+/// A requirement in its document.
+struct Reading<'r> {
+    requirement: &'r Arc<EffectiveRequirement>,
+    /// Every scheme that it uses, by the number of its name.
+    uses: Vec<Use<'r>>,
+    /// The numbers of the names in each [`Group`].
+    groups: BTreeMap<usize, Vec<usize>>,
+    /// The alternatives, and what each caller of the requirement may send: one
+    /// entry per alternative and choice of OAuth 2.0 flows. `None` past
+    /// [`REQUIREMENT_LIMIT`].
+    compared: Option<Alternatives<'r>>,
+    digest: OnceCell<String>,
+}
+
+struct Alternatives<'r> {
+    needs: Vec<Vec<Need<'r>>>,
+    callers: Vec<Vec<Sent<'r>>>,
+}
+
+impl<'r> Reading<'r> {
+    fn new(requirement: &'r Arc<EffectiveRequirement>, side: &'r Side<'_>) -> Self {
+        let uses: Vec<Use<'r>> = (0..requirement.names.len())
+            .map(|index| {
+                let name = requirement.name(index);
+                Use {
+                    scheme: side.scheme(name),
+                    rename: side.renames.get(name).copied(),
+                }
+            })
+            .collect();
+        work(uses.len());
+        let mut groups: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for (index, scheme) in uses.iter().enumerate() {
+            if let Some(Rename::Unclear(group)) = scheme.rename {
+                groups.entry(group).or_default().push(index);
+            }
+        }
+        Reading {
+            compared: Alternatives::new(requirement, side),
+            requirement,
+            uses,
+            groups,
+            digest: OnceCell::new(),
+        }
     }
 
-    /// The alternatives of a normalized requirement.
-    fn needs<'r>(&'r self, requirement: &'r [SecurityRequirement]) -> Vec<Vec<Need<'r>>> {
-        requirement
+    /// The SHA-256 of the names, the definitions and what the document says of
+    /// renames.
+    fn digest(&self) -> &str {
+        self.digest.get_or_init(|| {
+            let uses = self.uses.iter().zip(&self.requirement.json_names);
+            let uses = uses.map(|(scheme, name)| {
+                let rename = match scheme.rename {
+                    None => "",
+                    Some(Rename::To(_)) => "renamed",
+                    Some(Rename::Unclear(_)) => "perhaps_renamed",
+                };
+                json!([name, scheme.scheme.json_digest, rename])
+            });
+            details::digest(&uses.collect())
+        })
+    }
+}
+
+impl<'r> Alternatives<'r> {
+    fn new(requirement: &'r EffectiveRequirement, side: &'r Side<'_>) -> Option<Self> {
+        let mut size = 0usize;
+        for alternative in requirement.iter() {
+            let mut choices = 1usize;
+            let mut written = 0usize;
+            for (name, scopes) in alternative.iter() {
+                work(1);
+                choices = choices.checked_mul(side.scheme(name).credentials.len())?;
+                written += 1 + scopes.len();
+            }
+            size = choices
+                .checked_mul(written)
+                .and_then(|more| size.checked_add(more))
+                .filter(|&size| size <= REQUIREMENT_LIMIT)?;
+        }
+        let needs: Vec<Vec<Need<'r>>> = requirement
             .iter()
             .map(|alternative| {
                 alternative
@@ -608,80 +531,87 @@ impl<'a> Side<'a> {
                     .map(|(name, scopes)| Need {
                         name: Name {
                             text: name,
-                            rename: self.renames.get(name.as_str()).copied(),
+                            rename: side.renames.get(name.as_str()).copied(),
                         },
-                        credentials: &self.scheme(name).credentials,
+                        credentials: &side.scheme(name).credentials,
                         scopes,
                     })
                     .collect()
             })
-            .collect()
-    }
-
-    /// What each caller of a requirement may send: one entry per alternative
-    /// and choice of OAuth 2.0 flows; `None` past [`REQUIREMENT_LIMIT`].
-    fn callers<'r>(alternatives: &[Vec<Need<'r>>]) -> Option<Vec<Vec<Sent<'r>>>> {
+            .collect();
         let mut callers = Vec::new();
-        let mut size = 0usize;
-        for needs in alternatives {
-            let choices = needs.iter().try_fold(1usize, |product, need| {
-                product.checked_mul(need.credentials.len())
-            })?;
-            let written: usize = needs.iter().map(|need| 1 + need.scopes.len()).sum();
-            size = choices
-                .checked_mul(written)
-                .and_then(|more| size.checked_add(more))
-                .filter(|&size| size <= REQUIREMENT_LIMIT)?;
-            let mut chosen: Vec<Vec<Sent<'r>>> = vec![Vec::new()];
-            for need in needs {
-                chosen = chosen
-                    .iter()
-                    .flat_map(|sent| {
-                        need.credentials.iter().map(move |credential| {
-                            let mut sent = sent.clone();
-                            sent.push(Sent {
-                                name: need.name,
-                                credential,
-                                scopes: need.scopes,
-                            });
-                            sent
-                        })
-                    })
-                    .collect();
-            }
-            callers.extend(chosen);
+        for needs in &needs {
+            let choices: usize = needs.iter().map(|need| need.credentials.len()).product();
+            // Every choice of one credential for each scheme, as the digits of
+            // a number.
+            callers.extend((0..choices).map(|mut choice| {
+                let sent = needs.iter().map(|need| {
+                    let credential = &need.credentials[choice % need.credentials.len()];
+                    choice /= need.credentials.len();
+                    Sent {
+                        name: need.name,
+                        credential,
+                        scopes: need.scopes,
+                    }
+                });
+                sent.collect::<Vec<_>>()
+            }));
         }
-        Some(callers)
+        Some(Alternatives { needs, callers })
+    }
+}
+
+/// The security schemes and requirements of both documents, read once for the
+/// whole diff.
+pub(super) struct Sides<'a> {
+    old: Side<'a>,
+    new: Side<'a>,
+    groups: Vec<Group>,
+    /// How the schemes that do not ask for the same in both documents changed,
+    /// by name.
+    redefined: HashMap<&'a str, Arc<DefinitionChange>>,
+}
+
+impl<'a> Sides<'a> {
+    pub(super) fn new(old: &'a ApiDocumentation, new: &'a ApiDocumentation) -> Self {
+        let (mut old, mut new) = (Side::new(old), Side::new(new));
+        let (renames, groups) = renames(&old, &new);
+        [old.renames, new.renames] = renames;
+        let mut redefined = HashMap::new();
+        for &name in old.schemes.keys().chain(new.schemes.keys()) {
+            let (before, after) = (old.scheme(name), new.scheme(name));
+            if before.credentials != after.credentials {
+                redefined
+                    .entry(name)
+                    .or_insert_with(|| Arc::new(DefinitionChange::new(before, after)));
+            }
+        }
+        Sides {
+            old,
+            new,
+            groups,
+            redefined,
+        }
     }
 }
 
 /// The old and the new `security` of an operation, `None` where it inherits.
 type Written<'a> = [Option<&'a [SecurityRequirement]>; 2];
 
-/// The security schemes and requirements of both documents, read once for the
-/// whole diff.
+/// Compares the operations of both documents.
 pub(super) struct Security<'a> {
-    old: Side<'a>,
-    new: Side<'a>,
-    /// Whether every scheme asks for the same in both documents.
-    same_schemes: bool,
+    sides: &'a Sides<'a>,
+    /// The documents' own requirements.
+    inherited: [Reading<'a>; 2],
     /// The changes found, by what the operation declares.
     compared: RefCell<HashMap<Written<'a>, Option<Arc<SecurityChange>>>>,
 }
 
 impl<'a> Security<'a> {
-    pub(super) fn new(old: &'a ApiDocumentation, new: &'a ApiDocumentation) -> Self {
-        let (mut old, mut new) = (Side::new(old), Side::new(new));
-        [old.renames, new.renames] = renames(&old.schemes, &new.schemes);
+    pub(super) fn new(sides: &'a Sides<'a>) -> Self {
         Security {
-            same_schemes: old.schemes.len() == new.schemes.len()
-                && old.schemes.iter().all(|(name, scheme)| {
-                    new.schemes
-                        .get(name)
-                        .is_some_and(|other| scheme.credentials == other.credentials)
-                }),
-            old,
-            new,
+            sides,
+            inherited: [&sides.old, &sides.new].map(|side| Reading::new(&side.inherited, side)),
             compared: RefCell::default(),
         }
     }
@@ -695,7 +625,7 @@ impl<'a> Security<'a> {
         changes: &mut Vec<Change>,
     ) {
         let written = [old.security.as_deref(), new.security.as_deref()];
-        if self.same_schemes && written[0].is_some() && written[0] == written[1] {
+        if self.sides.redefined.is_empty() && written[0].is_some() && written[0] == written[1] {
             return;
         }
         let change = self
@@ -703,11 +633,13 @@ impl<'a> Security<'a> {
             .borrow_mut()
             .entry(written)
             .or_insert_with(|| {
-                let own = |side: usize, inherited: &Arc<[SecurityRequirement]>| {
-                    written[side].map_or_else(|| inherited.clone(), normalized)
-                };
-                self.compare(own(0, &self.old.inherited), own(1, &self.new.inherited))
-                    .map(Arc::new)
+                let own =
+                    written.map(|own| own.map(|own| Arc::new(EffectiveRequirement::new(own))));
+                let [old, new] = [(&own[0], &self.sides.old), (&own[1], &self.sides.new)]
+                    .map(|(own, side)| own.as_ref().map(|own| Reading::new(own, side)));
+                let old = old.as_ref().unwrap_or(&self.inherited[0]);
+                let new = new.as_ref().unwrap_or(&self.inherited[1]);
+                self.compare(old, new).map(Arc::new)
             })
             .clone();
         changes.extend(change.map(|change| Change {
@@ -719,103 +651,89 @@ impl<'a> Security<'a> {
         }));
     }
 
-    /// The change between two normalized requirements, `None` when callers of
-    /// each meet the other.
-    fn compare(
-        &self,
-        old: Arc<[SecurityRequirement]>,
-        new: Arc<[SecurityRequirement]>,
-    ) -> Option<SecurityChange> {
-        let schemes = self.schemes(&old, &new);
+    /// The change between two requirements, `None` when callers of each meet
+    /// the other.
+    fn compare(&self, old: &Reading<'_>, new: &Reading<'_>) -> Option<SecurityChange> {
+        // From the side with fewer names; the numbers are of the old name and
+        // the new one.
+        let swap = new.uses.len() < old.uses.len();
+        let (few, many) = if swap { (new, old) } else { (old, new) };
+        work(few.uses.len());
+        let ordered = |here: usize, there: usize| if swap { (there, here) } else { (here, there) };
+        let shared: Vec<(usize, usize)> = (0..few.uses.len())
+            .filter_map(|index| {
+                let there = many.requirement.find(few.requirement.name(index))?;
+                Some(ordered(index, there))
+            })
+            .collect();
+        let redefined: Vec<(usize, &Arc<DefinitionChange>)> = shared
+            .iter()
+            .filter_map(|&(at, _)| Some((at, self.sides.redefined.get(old.requirement.name(at))?)))
+            .collect();
         // Holds past the limit too, where nothing else is compared.
-        if old == new && schemes.iter().all(|scheme| !scheme.changed) {
+        if redefined.is_empty() && old.requirement == new.requirement {
             return None;
         }
         let mut limited = false;
-        let (old_callers, new_callers) = match (old.is_empty(), new.is_empty()) {
-            (_, true) => (Acceptance::Accepted, Acceptance::Refused),
-            (true, _) => (Acceptance::Refused, Acceptance::Accepted),
+        let empty = (old.requirement.is_empty(), new.requirement.is_empty());
+        let (old_callers, new_callers) = match (empty, &old.compared, &new.compared) {
+            ((_, true), ..) => (Acceptance::Accepted, Acceptance::Refused),
+            ((true, _), ..) => (Acceptance::Refused, Acceptance::Accepted),
+            (_, Some(old), Some(new)) => (
+                fare(&old.callers, &new.needs),
+                fare(&new.callers, &old.needs),
+            ),
             _ => {
-                let (old, new) = (self.old.needs(&old), self.new.needs(&new));
-                match (Side::callers(&old), Side::callers(&new)) {
-                    (Some(old_callers), Some(new_callers)) => {
-                        (fare(&old_callers, &new), fare(&new_callers, &old))
-                    }
-                    _ => {
-                        limited = true;
-                        (Acceptance::Refused, Acceptance::Refused)
-                    }
-                }
+                limited = true;
+                (Acceptance::Refused, Acceptance::Refused)
             }
         };
         if (old_callers, new_callers) == (Acceptance::Accepted, Acceptance::Accepted) {
             return None;
         }
+
+        let mut renamed: Vec<(usize, usize)> = (0..few.uses.len())
+            .filter_map(|index| match few.uses[index].rename {
+                Some(Rename::To(name)) => Some(ordered(index, many.requirement.find(name)?)),
+                _ => None,
+            })
+            .collect();
+        renamed.sort_by_key(|&(_, to)| to);
+        let mut groups: Vec<(usize, &Group)> = few
+            .groups
+            .keys()
+            .filter(|group| many.groups.contains_key(group))
+            .map(|&group| (group, &self.sides.groups[group]))
+            .collect();
+        // The numbers of the groups are not the same on every run.
+        groups.sort_by_key(|(group, _)| old.groups[group][0]);
         Some(SecurityChange {
-            details: security_details(&old, &new, &schemes),
-            old,
-            new,
-            schemes,
+            schemes: details::schemes(old, new, shared.len(), &renamed, &groups),
+            notes: Notes {
+                perhaps_renamed: Few::of(
+                    groups.len(),
+                    groups.iter().map(|(number, group)| PossibleRename {
+                        names: [old, new].map(|side| {
+                            let names = &side.groups[number];
+                            Few::of(names.len(), names.iter().copied())
+                        }),
+                        other_fields: group.other_fields.clone(),
+                    }),
+                ),
+                redefined: Few::of(
+                    redefined.len(),
+                    redefined.iter().map(|&(at, change)| (at, change.clone())),
+                ),
+                renamed: Few::of(renamed.len(), renamed),
+            },
+            old: old.requirement.clone(),
+            new: new.requirement.clone(),
             old_callers,
             new_callers,
             limited,
         })
     }
-
-    /// The schemes either requirement uses, by name.
-    fn schemes(
-        &self,
-        old: &[SecurityRequirement],
-        new: &[SecurityRequirement],
-    ) -> Vec<SecuritySchemeUse> {
-        fn names(requirement: &[SecurityRequirement]) -> BTreeSet<&str> {
-            requirement
-                .iter()
-                .flat_map(|alternative| alternative.iter().map(|(name, _)| name.as_str()))
-                .collect()
-        }
-        fn unclear(names: &BTreeSet<&str>, renames: &Renames<'_>) -> BTreeSet<usize> {
-            names
-                .iter()
-                .filter_map(|name| match renames.get(name) {
-                    Some(&Rename::Unclear(number)) => Some(number),
-                    _ => None,
-                })
-                .collect()
-        }
-        let (old, new) = (names(old), names(new));
-        let unclear = [
-            unclear(&old, &self.old.renames),
-            unclear(&new, &self.new.renames),
-        ];
-        let rename = |used: bool, side: &Side<'a>, name: &str| {
-            side.renames.get(name).copied().filter(|_| used)
-        };
-        old.union(&new)
-            .map(|&name| {
-                let before = old.contains(name).then(|| self.old.scheme(name));
-                let after = new.contains(name).then(|| self.new.scheme(name));
-                let was = rename(before.is_some(), &self.old, name);
-                let is = rename(after.is_some(), &self.new, name);
-                SecuritySchemeUse {
-                    name: name.to_string(),
-                    changed: before
-                        .zip(after)
-                        .is_some_and(|(before, after)| before.credentials != after.credentials),
-                    old: before.map(|scheme| scheme.definition.clone()),
-                    new: after.map(|scheme| scheme.definition.clone()),
-                    renamed_from: match is {
-                        Some(Rename::To(from)) if old.contains(from) => Some(from.to_string()),
-                        _ => None,
-                    },
-                    perhaps_renamed: [was, is].into_iter().flatten().any(|rename| match rename {
-                        Rename::Unclear(number) => {
-                            unclear.iter().all(|numbers| numbers.contains(&number))
-                        }
-                        Rename::To(_) => false,
-                    }),
-                }
-            })
-            .collect()
-    }
 }
+
+#[cfg(all(test, feature = "openapi"))]
+mod tests;

@@ -93,6 +93,8 @@ read_against = "2d03a66b7073"
 read_digest = "v1:sha256:187aa7768dc781ddeaf72bb05a109c2757ab0d96f8265615998ee760dc367dcf"
 rust = [
   "src/diff/security.rs",
+  "src/diff/security/requirement.rs#normalized",
+  "src/diff/security/scheme.rs",
 ]
 
 [[model]]
