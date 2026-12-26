@@ -111,7 +111,7 @@ Keeping the Lean build around 10 seconds means scoping out parts of the codebase
 
 - **Parsers and serializers**: Rust integration tests and `protoc` parity checks test `serde_json`, `serde-saphyr`, `protox`, `prost-reflect`, and `apollo-parser` outside Lean.
 - **GraphQL rules and heuristics**: The GraphQL rule table (`src/contract/graphql.rs`), pagination inference, and operation move pairing (`EndpointMatching::Moves`) have no Lean models today.
-- **Surface and Markdown plumbing**: Entity surface assembly, `ve2_` and `vc2_` SHA-256 formatting, and Markdown rendering rely on golden-ID tests, `1,242` `compare-baseline.sh` cases, and 72 SHA-256 corpus checks.
+- **Surface and Markdown plumbing**: Entity surface assembly, `ve2_` and `vc2_` SHA-256 formatting, and Markdown rendering rely on golden-ID tests, `1,450` `compare-baseline.sh` cases, and 72 SHA-256 corpus checks.
 - **Open proof candidates**: Differential fuzzing checks `PairResolver::schemas_equal` and total (non-`partial`) completeness properties for `RefDiff.lean` today rather than formal proofs.
 
 <Aside type="tip" title="How responsibilities split">
