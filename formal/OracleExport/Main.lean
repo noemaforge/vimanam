@@ -9,6 +9,7 @@ through the real Rust and asserts the same outputs. See formal/README.md,
 -/
 import OracleExport.Gen
 import OracleExport.Severity
+import OracleExport.Security
 import OracleExport.Protobuf
 import OracleExport.Removal
 
@@ -17,6 +18,7 @@ open Vimanam.Oracle
 
 def allVectors : List Vectors := [
   Severity.vectors,
+  Security.vectors,
   Protobuf.vectors,
   Removal.vectors
 ]

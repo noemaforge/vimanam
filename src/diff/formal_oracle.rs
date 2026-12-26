@@ -13,7 +13,8 @@ use serde_json::{Value, json};
 use super::severity::severity_on;
 use super::test_support::change;
 use super::{
-    ChangeKind, ComponentRef, Direction, MoveRule, Severity, ValueChange, ValueChangeKind, severity,
+    Acceptance, ChangeKind, ComponentRef, Direction, MoveRule, Severity, ValueChange,
+    ValueChangeKind, severity,
 };
 use super::{diff_values, locate, under_not};
 use crate::diff::value::{Location, schema_position};
@@ -56,6 +57,7 @@ variants!(
     ResponseRemoved,
     OperationIdChanged,
     DeprecatedChanged,
+    SecurityChanged,
     RequestSchemaChanged,
     ResponseSchemaChanged,
     ComponentSchemaChanged,
@@ -225,7 +227,54 @@ fn structural(input: &Value) -> ChangeKind {
             status: "200".into(),
             media_type: "application/xml".into(),
         },
+        "security_changed" => {
+            let acceptance = |index: usize| match parts[index].as_str().expect("acceptance") {
+                "refused" => Acceptance::Refused,
+                "unclear" => Acceptance::Unclear,
+                "accepted" => Acceptance::Accepted,
+                other => panic!("unknown acceptance {other}"),
+            };
+            ChangeKind::SecurityChanged {
+                old: Vec::new(),
+                new: Vec::new(),
+                schemes: Vec::new(),
+                old_callers: acceptance(1),
+                new_callers: acceptance(2),
+                inherited: flag(3),
+            }
+        }
         other => panic!("unknown change {other}"),
+    }
+}
+
+/// The document one side of a `Security.json` case stands for: an operation
+/// without anything but its `security`.
+#[cfg(feature = "openapi")]
+fn security_document(surface: OperationSurface, side: &Value) -> crate::ApiDocumentation {
+    let mut operation = json!({"responses": {}});
+    let mut spec = json!({
+        "openapi": "3.1.0",
+        "info": {"title": "T", "version": "1"},
+        "components": {"securitySchemes": side["schemes"]},
+    });
+    if !side["operation"].is_null() {
+        operation["security"] = side["operation"].clone();
+    }
+    if !side["document"].is_null() {
+        spec["security"] = side["document"].clone();
+    }
+    match surface {
+        OperationSurface::Path => spec["paths"] = json!({"/x": {"get": operation}}),
+        OperationSurface::Webhook => spec["webhooks"] = json!({"x": {"post": operation}}),
+    }
+    crate::parse_openapi_bytes(&serde_json::to_vec(&spec).unwrap(), "json", None).unwrap()
+}
+
+fn surface(name: &Value) -> OperationSurface {
+    match name.as_str().expect("surface") {
+        "path" => OperationSurface::Path,
+        "webhook" => OperationSurface::Webhook,
+        other => panic!("unknown surface {other}"),
     }
 }
 
@@ -403,12 +452,23 @@ fn replay(rust: &str, cases: &[Value], seen: &mut BTreeSet<&'static str>) -> Vec
                 };
                 json!(severity_name(rate(kind, seen)))
             }
-            "diff::severity_on" => {
-                let surface = match input[0].as_str().expect("surface") {
-                    "path" => OperationSurface::Path,
-                    "webhook" => OperationSurface::Webhook,
-                    other => panic!("unknown surface {other}"),
+            // Without the parser there is no document to compare.
+            #[cfg(not(feature = "openapi"))]
+            "diff::diff on an operation's security" => expected.clone(),
+            #[cfg(feature = "openapi")]
+            "diff::diff on an operation's security" => {
+                let surface = surface(&input[0]);
+                let [old, new] = [1, 2].map(|side| security_document(surface, &input[side]));
+                let changes = crate::diff::diff(&old, &new).changes;
+                let rated = |change: &crate::diff::Change| {
+                    assert_eq!(variant(&change.kind), "SecurityChanged");
+                    severity_name(severity(change))
                 };
+                assert!(changes.len() <= 1, "{input}: {changes:?}");
+                json!(changes.first().map(rated))
+            }
+            "diff::severity_on" => {
+                let surface = surface(&input[0]);
                 let body = &input[1];
                 let tag = body[0].as_str().expect("change tag");
                 let kind = match tag {
@@ -461,7 +521,7 @@ fn replay(rust: &str, cases: &[Value], seen: &mut BTreeSet<&'static str>) -> Vec
 
 #[test]
 fn oracle() {
-    let replayed = ["Severity.json"];
+    let replayed = ["Severity.json", "Security.json"];
     // Replayed by contract::protobuf::formal_oracle, and by the removal
     // policy's CLI harness and cli::removal_policy::tests, respectively.
     let elsewhere = ["Protobuf.json", "Removal.json"];

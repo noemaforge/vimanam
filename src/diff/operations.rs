@@ -11,6 +11,7 @@ use super::body::diff_request_body;
 use super::components::Components;
 use super::render::required_member_pointer;
 use super::responses::diff_responses;
+use super::security::Security;
 use super::value::{Location, ValueChange, ValueChangeKind, diff_values, locate};
 use super::{Change, ChangeKind, EndpointRef, FailClosed, MoveRule, SchemaUse, UseLocation};
 
@@ -142,6 +143,7 @@ pub(crate) fn version_normalized_path(path: &str) -> Option<String> {
 pub(super) fn diff_endpoint(
     old_endpoint: &Endpoint,
     new_endpoint: &Endpoint,
+    security: &Security<'_>,
     components: &mut Components,
     changes: &mut Vec<Change>,
 ) {
@@ -168,6 +170,7 @@ pub(super) fn diff_endpoint(
         });
     }
 
+    security.diff_endpoint(&endpoint, old_endpoint, new_endpoint, changes);
     diff_parameters(&endpoint, old_endpoint, new_endpoint, components, changes);
     diff_request_body(&endpoint, old_endpoint, new_endpoint, components, changes);
     diff_responses(&endpoint, old_endpoint, new_endpoint, components, changes);
@@ -458,6 +461,7 @@ mod tests {
             parameters: Vec::new(),
             responses: IndexMap::new(),
             deprecated: false,
+            security: None,
             untagged: false,
             extensions: IndexMap::new(),
         }
@@ -475,6 +479,8 @@ mod tests {
             endpoints,
             servers: Vec::new(),
             security_schemes: IndexMap::new(),
+            security_definitions: IndexMap::new(),
+            security: None,
             schemas: IndexMap::new(),
             unparsed_schemas: IndexMap::new(),
             pointer_targets: IndexMap::new(),

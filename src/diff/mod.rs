@@ -69,6 +69,16 @@
 //! Media types are visited in spec order (`IndexMap`): old order for matched
 //! and removed ones, then new order for added ones.
 //!
+//! # Security requirements
+//!
+//! Each operation's effective requirement (its own `security`, else the
+//! document's) is compared as alternatives of schemes with scopes, by what a
+//! caller has to send for them, so one [`ChangeKind::SecurityChanged`] covers
+//! a changed requirement and a changed definition of a scheme it uses, and a
+//! reordered requirement or a renamed scheme is no change (#280, the
+//! `security` module). A document-level change is reported on the operations
+//! that inherit it. An added or removed operation has no security change.
+//!
 //! # Moved operations
 //!
 //! [`diff`] matches by exact `(METHOD, path)` only. [`diff_with`] with
@@ -105,6 +115,9 @@ mod operations;
 mod references;
 mod render;
 mod responses;
+mod security;
+#[cfg(all(test, feature = "openapi"))]
+mod security_rows;
 mod severity;
 #[cfg(all(test, feature = "openapi"))]
 pub(crate) mod shared_pair;
@@ -145,6 +158,7 @@ pub use render::write_diff;
 pub(crate) use render::{
     accepted_severity_label, use_label, write_diff_v2, write_removal_policy_diff,
 };
+pub use security::{Acceptance, SecuritySchemeUse};
 pub use severity::severity;
 pub use unparsed::UnparsedDefinition;
 #[cfg_attr(not(feature = "cli"), allow(unused_imports))]
@@ -163,11 +177,12 @@ use std::collections::{HashMap, HashSet};
 
 use indexmap::IndexSet;
 
-use crate::models::{ApiDocumentation, Endpoint, OperationSurface};
+use crate::models::{ApiDocumentation, Endpoint, OperationSurface, SecurityRequirement};
 pub use crate::report::EndpointRef;
 use crate::resolve::PairResolver;
 use components::Components;
 use operations::{EndpointMove, diff_endpoint, endpoint_moves};
+use security::Security;
 use unparsed::unparsed_definitions;
 
 // ── changes ─────────────────────────────────────────────────────────────────
@@ -287,6 +302,27 @@ pub enum ChangeKind {
     DeprecatedChanged {
         /// Whether the endpoint is deprecated in the new spec.
         now: bool,
+    },
+    /// What a caller has to send to be authorized changed (#280): the
+    /// effective `security` of the operation, or the definition of a scheme
+    /// it uses (see the module docs, "Security requirements").
+    SecurityChanged {
+        /// The old effective requirement, normalized: alternatives, schemes
+        /// and scopes sorted, without duplicates or alternatives that ask for
+        /// more than another one. Empty when a caller may send nothing.
+        old: Vec<SecurityRequirement>,
+        /// The new effective requirement, normalized likewise.
+        new: Vec<SecurityRequirement>,
+        /// The schemes either requirement uses, by name.
+        schemes: Vec<SecuritySchemeUse>,
+        /// How callers of the old requirement fare with the new one.
+        old_callers: Acceptance,
+        /// How callers of the new requirement fare with the old one, which is
+        /// what counts for a webhook: there the API provider is the caller.
+        new_callers: Acceptance,
+        /// Whether this is a webhook and either requirement is the document's,
+        /// not the operation's own.
+        inherited: bool,
     },
     /// A field-level change in the resolved request body schema.
     RequestSchemaChanged {
@@ -670,6 +706,7 @@ pub(crate) fn diff_with_component_reach(
 ) -> (SpecDiff, Option<ComponentReach>) {
     let mut changes = Vec::new();
     let mut components = Components::new(resolver);
+    let security = Security::new(old, new);
 
     // Lookup tables only; iteration always follows the endpoint vectors so the
     // report order never depends on hashing.
@@ -692,7 +729,13 @@ pub(crate) fn diff_with_component_reach(
     for (index, old_endpoint) in old.endpoints.iter().enumerate() {
         let key = (old_endpoint.method.as_str(), old_endpoint.path.as_str());
         if let Some(new_endpoint) = new_by_key.get(&key) {
-            diff_endpoint(old_endpoint, new_endpoint, &mut components, &mut changes);
+            diff_endpoint(
+                old_endpoint,
+                new_endpoint,
+                &security,
+                &mut components,
+                &mut changes,
+            );
         } else if let Some(pair) = moved_from[index] {
             let new_endpoint = &new.endpoints[pair.new];
             changes.push(Change {
@@ -704,7 +747,13 @@ pub(crate) fn diff_with_component_reach(
                     new_operation_id: new_endpoint.operation_id.clone(),
                 },
             });
-            diff_endpoint(old_endpoint, new_endpoint, &mut components, &mut changes);
+            diff_endpoint(
+                old_endpoint,
+                new_endpoint,
+                &security,
+                &mut components,
+                &mut changes,
+            );
         } else {
             changes.push(Change {
                 endpoint: EndpointRef::from(old_endpoint),

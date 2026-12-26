@@ -10,8 +10,8 @@ use crate::models::{
     RequestBody, Response, Schema, Service, SourceSyntax, SourceText, UnparsedSchema,
 };
 use crate::utils::{
-    extract_security_schemes, extract_servers, resolve_parameter_ref, resolve_path_item_ref,
-    resolve_request_body_ref, resolve_response_ref,
+    describe_security_schemes, extract_security_definitions, extract_servers,
+    resolve_parameter_ref, resolve_path_item_ref, resolve_request_body_ref, resolve_response_ref,
 };
 
 /// Parses an OpenAPI 2.0/3.0 file (JSON or YAML) into the spec-version-agnostic
@@ -110,7 +110,8 @@ pub(crate) fn parse_openapi_bytes_observed(
     debug!("Extracted {} server URLs", servers.len());
 
     // Extract security schemes
-    let security_schemes = extract_security_schemes(&spec);
+    let security_definitions = extract_security_definitions(&spec);
+    let security_schemes = describe_security_schemes(&security_definitions);
     debug!("Extracted {} security schemes", security_schemes.len());
 
     // Extraction consumes the parsed spec from here on: its path items,
@@ -143,6 +144,8 @@ pub(crate) fn parse_openapi_bytes_observed(
         endpoints,
         servers,
         security_schemes,
+        security_definitions,
+        security: spec.security,
         schemas,
         unparsed_schemas,
         pointer_targets,
@@ -620,6 +623,7 @@ fn extract_item_endpoints(
                 parameters,
                 responses: resolved_responses,
                 deprecated: operation.deprecated.unwrap_or(false),
+                security: operation.security,
                 untagged,
                 extensions,
             });

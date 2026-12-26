@@ -13,6 +13,7 @@ mod diff_json;
 mod diff_moves;
 mod diff_recursive;
 mod diff_refs;
+mod diff_security;
 mod diff_verdicts;
 mod exclude_extension;
 mod history;

@@ -2234,6 +2234,7 @@ pub fn documentation(doc: &Document) -> crate::ApiDocumentation {
                     .options
                     .as_ref()
                     .is_some_and(|o| o.deprecated()),
+                security: None,
                 untagged: false,
                 extensions: IndexMap::new(),
             });
@@ -2242,7 +2243,7 @@ pub fn documentation(doc: &Document) -> crate::ApiDocumentation {
     services.sort_by(|a, b| a.name.cmp(&b.name));
     endpoints.sort_by(|a, b| a.path.cmp(&b.path));
     let declared_services = services.iter().map(|s| s.name.clone()).collect();
-    crate::ApiDocumentation{title:"Protocol Buffers / gRPC".into(),version:String::new(),summary:None,license:None,json_schema_dialect:None,pointer_targets:IndexMap::new(),description:Some("Native Protocol Buffers contract. RPC selectors use fully qualified method names; schemas use fully qualified type names.".into()),services,endpoints,servers:vec![],security_schemes:IndexMap::new(),schemas,unparsed_schemas:IndexMap::new(),examples:IndexMap::new(),declared_services,source:Default::default()}
+    crate::ApiDocumentation{title:"Protocol Buffers / gRPC".into(),version:String::new(),summary:None,license:None,json_schema_dialect:None,pointer_targets:IndexMap::new(),description:Some("Native Protocol Buffers contract. RPC selectors use fully qualified method names; schemas use fully qualified type names.".into()),services,endpoints,servers:vec![],security_schemes:IndexMap::new(),security_definitions:IndexMap::new(),security:None,schemas,unparsed_schemas:IndexMap::new(),examples:IndexMap::new(),declared_services,source:Default::default()}
 }
 /// Human-readable diff containing native rules and compatibility dimensions.
 pub fn write_diff(

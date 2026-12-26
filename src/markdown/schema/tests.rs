@@ -364,6 +364,8 @@ fn reachable_component_count_stops_past_cap() {
         endpoints: Vec::new(),
         servers: Vec::new(),
         security_schemes: IndexMap::new(),
+        security_definitions: IndexMap::new(),
+        security: None,
         schemas: IndexMap::new(),
         unparsed_schemas: IndexMap::new(),
         pointer_targets: IndexMap::new(),

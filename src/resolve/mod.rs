@@ -781,6 +781,8 @@ mod tests {
             endpoints: Vec::new(),
             servers: Vec::new(),
             security_schemes: IndexMap::new(),
+            security_definitions: IndexMap::new(),
+            security: None,
             schemas: schemas
                 .iter()
                 .map(|(name, value)| ((*name).to_string(), schema(value.clone())))

@@ -202,6 +202,8 @@ pub enum ChangeKind {
     EnumValueRemoved,
     /// Deprecation changed.
     DeprecatedChanged,
+    /// What a caller has to send to be authorized changed (OpenAPI).
+    SecurityChanged,
     /// A default changed.
     DefaultChanged,
     /// Pagination shape/controls changed.
@@ -248,6 +250,7 @@ impl ChangeKind {
             ChangeKind::EnumValueAdded => "enum_value_added",
             ChangeKind::EnumValueRemoved => "enum_value_removed",
             ChangeKind::DeprecatedChanged => "deprecated_changed",
+            ChangeKind::SecurityChanged => "security_changed",
             ChangeKind::DefaultChanged => "default_changed",
             ChangeKind::PaginationChanged => "pagination_changed",
             ChangeKind::DescriptionChanged => "description_changed",
@@ -1014,6 +1017,7 @@ mod tests {
             ChangeKind::EnumValueAdded,
             ChangeKind::EnumValueRemoved,
             ChangeKind::DeprecatedChanged,
+            ChangeKind::SecurityChanged,
             ChangeKind::DefaultChanged,
             ChangeKind::PaginationChanged,
             ChangeKind::DescriptionChanged,

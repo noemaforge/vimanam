@@ -589,49 +589,89 @@ pub(crate) fn extract_servers(spec: &OpenApiSpec) -> Vec<String> {
     servers
 }
 
-/// Extracts security schemes from the OpenAPI spec.
+/// The document's security schemes: `components.securitySchemes`, then
+/// Swagger 2's `securityDefinitions`, as written but with a local `$ref` to
+/// another scheme resolved. A `$ref` that names no declared scheme (or leads
+/// back to itself) stays as written.
 ///
 /// Returns an [`IndexMap`] so the `## Authentication` section is emitted in a
 /// stable order, preserving the output-determinism invariant.
-pub(crate) fn extract_security_schemes(spec: &OpenApiSpec) -> IndexMap<String, String> {
+pub(crate) fn extract_security_definitions(
+    spec: &OpenApiSpec,
+) -> IndexMap<String, serde_json::Value> {
+    fn resolved<'a>(
+        written: &'a serde_json::Value,
+        lookup: &dyn Fn(&str) -> Option<&'a serde_json::Value>,
+        entries: usize,
+    ) -> serde_json::Value {
+        let mut target = written;
+        // A chain of distinct entries is no longer than the map.
+        for _ in 0..=entries {
+            let Some(reference) = target.get("$ref").and_then(|r| r.as_str()) else {
+                let mut scheme = target.clone();
+                // A Reference Object's description overrides its target's
+                // (OAS 3.1.1 §4.8.23).
+                if let (Some(description), Some(scheme)) =
+                    (written.get("description"), scheme.as_object_mut())
+                {
+                    scheme.insert("description".into(), description.clone());
+                }
+                return scheme;
+            };
+            let Some(next) = lookup(reference) else { break };
+            target = next;
+        }
+        written.clone()
+    }
+
+    let components = spec
+        .components
+        .as_ref()
+        .and_then(|components| components.security_schemes.as_ref());
+    let definitions = spec
+        .extensions
+        .get("securityDefinitions")
+        .and_then(|definitions| definitions.as_object());
+    let entry = |reference: &str| {
+        if let Some(name) = reference.strip_prefix("#/components/securitySchemes/") {
+            components?.get(&*decode_json_pointer_token(name))
+        } else if let Some(name) = reference.strip_prefix("#/securityDefinitions/") {
+            definitions?.get(&*decode_json_pointer_token(name))
+        } else {
+            None
+        }
+    };
+    let lookup = |reference: &str| entry(reference).or_else(|| entry(&percent_decoded(reference)?));
+    let entries = components.map_or(0, IndexMap::len) + definitions.map_or(0, |map| map.len());
+
     let mut schemes = IndexMap::new();
-
-    // OpenAPI 3.0+: components.securitySchemes
-    if let Some(components) = &spec.components
-        && let Some(security_schemes) = &components.security_schemes
-    {
-        for (name, scheme) in security_schemes {
-            let desc = format!(
-                "{} ({})",
-                scheme.description.as_deref().unwrap_or(""),
-                scheme.security_type
-            );
-            schemes.insert(name.clone(), desc);
+    for (name, written) in components.into_iter().flatten() {
+        schemes.insert(name.clone(), resolved(written, &lookup, entries));
+    }
+    for (name, written) in definitions.into_iter().flatten() {
+        if written.is_object() {
+            schemes.insert(name.clone(), resolved(written, &lookup, entries));
         }
     }
-
-    // OpenAPI 2.0: securityDefinitions
-    if let Some(security_defs) = spec.extensions.get("securityDefinitions")
-        && let Some(defs_map) = security_defs.as_object()
-    {
-        for (name, def) in defs_map {
-            if let Some(def_obj) = def.as_object() {
-                let type_str = def_obj
-                    .get("type")
-                    .and_then(|t| t.as_str())
-                    .unwrap_or("unknown");
-
-                let desc = def_obj
-                    .get("description")
-                    .and_then(|d| d.as_str())
-                    .unwrap_or("");
-
-                schemes.insert(name.clone(), format!("{} ({})", desc, type_str));
-            }
-        }
-    }
-
     schemes
+}
+
+/// The `## Authentication` line of each security scheme.
+pub(crate) fn describe_security_schemes(
+    definitions: &IndexMap<String, serde_json::Value>,
+) -> IndexMap<String, String> {
+    definitions
+        .iter()
+        .map(|(name, definition)| {
+            let text = |key: &str| definition.get(key).and_then(|value| value.as_str());
+            let line = format!(
+                "{} ({})",
+                text("description").unwrap_or(""),
+                text("type").unwrap_or("unknown")
+            );
+            (name.clone(), line)
+        })
+        .collect()
 }
 
 /// Cleans a string for use as an ID or anchor in Markdown.
@@ -726,6 +766,8 @@ mod tests {
             endpoints: Vec::new(),
             servers: Vec::new(),
             security_schemes: IndexMap::new(),
+            security_definitions: IndexMap::new(),
+            security: None,
             schemas: schemas
                 .iter()
                 .map(|(name, value)| {

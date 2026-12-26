@@ -1,5 +1,7 @@
 //! The spec-version-agnostic intermediate representation the generator reads.
 
+use std::collections::BTreeMap;
+
 use indexmap::{IndexMap, IndexSet};
 
 use super::schema::Schema;
@@ -26,6 +28,11 @@ pub enum OperationSurface {
     /// response and its responses as a request.
     Webhook,
 }
+
+/// A Security Requirement Object: the names of the security schemes a caller
+/// has to satisfy together, each with the scopes (or, since OpenAPI 3.1, the
+/// roles) it needs. Empty when the caller may send nothing.
+pub type SecurityRequirement = BTreeMap<String, Vec<String>>;
 
 /// An operation normalized across OpenAPI versions.
 #[derive(Debug, Clone)]
@@ -57,6 +64,10 @@ pub struct Endpoint {
     pub responses: IndexMap<String, Response>,
     /// Whether the operation is marked deprecated.
     pub deprecated: bool,
+    /// The operation's own `security`, whose alternatives replace those of
+    /// [`ApiDocumentation::security`]; an empty list asks for nothing. `None`
+    /// when the operation inherits the document's.
+    pub security: Option<Vec<SecurityRequirement>>,
     // True when the operation declared no usable tags and the parser attributed
     // it to the default service. `services` alone can't reveal this: the default
     // is the first declared tag, so an untagged endpoint looks identical to one
@@ -462,6 +473,13 @@ pub struct ApiDocumentation {
     pub servers: Vec<String>,
     /// Authentication scheme descriptions keyed by name.
     pub security_schemes: IndexMap<String, String>,
+    /// The same schemes as the source defines them (`securitySchemes` or
+    /// `securityDefinitions` entries), with local `$ref`s resolved. `diff`
+    /// compares them.
+    pub security_definitions: IndexMap<String, serde_json::Value>,
+    /// The document's own `security`: the alternatives an operation without
+    /// [`Endpoint::security`] accepts.
+    pub security: Option<Vec<SecurityRequirement>>,
     /// Reusable schemas keyed by name in declaration order.
     pub schemas: IndexMap<String, Schema>,
     /// `definitions` entries that do not deserialise as a [`Schema`] (#188),

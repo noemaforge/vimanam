@@ -243,6 +243,7 @@ pub(super) fn compare_aligned(
             K::EndpointRemoved { .. } => ChangeKind::OperationRemoved,
             K::OperationIdChanged { .. } => ChangeKind::OperationRenamed,
             K::DeprecatedChanged { .. } => ChangeKind::DeprecatedChanged,
+            K::SecurityChanged { .. } => ChangeKind::SecurityChanged,
             K::ParameterAdded { name, location, .. }
             | K::ParameterRemoved { name, location }
             | K::ParameterRequiredChanged { name, location, .. }

@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
+use super::ir::SecurityRequirement;
 use super::schema::Schema;
 
 /// One entry in the Paths Object. Extensions stay in the serialized OpenAPI
@@ -168,7 +169,7 @@ pub(crate) struct OpenApiSpec {
     pub components: Option<Components>,
 
     // Optional security field
-    pub security: Option<Vec<HashMap<String, Vec<String>>>>,
+    pub security: Option<Vec<SecurityRequirement>>,
 
     // Capture all other fields we don't explicitly model
     #[serde(flatten, serialize_with = "sorted_extensions")]
@@ -325,7 +326,7 @@ pub(crate) struct Operation {
     pub responses: IndexMap<String, Response>,
     pub deprecated: Option<bool>,
     #[serde(rename = "security", skip_serializing_if = "Option::is_none")]
-    pub security: Option<Vec<HashMap<String, Vec<String>>>>,
+    pub security: Option<Vec<SecurityRequirement>>,
     #[serde(flatten, serialize_with = "sorted_extensions")]
     pub extensions: HashMap<String, serde_json::Value>,
 }
@@ -426,8 +427,11 @@ pub(crate) struct Components {
     pub request_bodies: Option<HashMap<String, RequestBody>>,
     pub headers: Option<HashMap<String, Header>>,
     // IndexMap preserves spec order so the Authentication section is deterministic
+    // Kept as written: an entry may be a `$ref`, and an incomplete definition
+    // must not reject the document (Swagger 2's `securityDefinitions` never
+    // did).
     #[serde(rename = "securitySchemes")]
-    pub security_schemes: Option<IndexMap<String, SecurityScheme>>,
+    pub security_schemes: Option<IndexMap<String, serde_json::Value>>,
     pub links: Option<HashMap<String, Link>>,
     pub callbacks: Option<HashMap<String, Callback>>,
     #[serde(flatten, serialize_with = "sorted_extensions")]
@@ -522,46 +526,6 @@ pub struct Header {
     pub description: Option<String>,
     /// Declared schema for this value.
     pub schema: Option<Schema>,
-}
-
-// SecurityScheme struct
-#[derive(Debug, Deserialize, Serialize, Clone)]
-pub(crate) struct SecurityScheme {
-    #[serde(rename = "type")]
-    pub security_type: String,
-    pub description: Option<String>,
-    pub name: Option<String>,
-    #[serde(rename = "in")]
-    pub location: Option<String>,
-    pub scheme: Option<String>,
-    #[serde(rename = "bearerFormat")]
-    pub bearer_format: Option<String>,
-    pub flows: Option<OAuthFlows>,
-    #[serde(rename = "openIdConnectUrl")]
-    pub open_id_connect_url: Option<String>,
-}
-
-// OAuthFlows struct
-#[derive(Debug, Deserialize, Serialize, Clone)]
-pub(crate) struct OAuthFlows {
-    pub implicit: Option<OAuthFlow>,
-    pub password: Option<OAuthFlow>,
-    #[serde(rename = "clientCredentials")]
-    pub client_credentials: Option<OAuthFlow>,
-    #[serde(rename = "authorizationCode")]
-    pub authorization_code: Option<OAuthFlow>,
-}
-
-// OAuthFlow struct
-#[derive(Debug, Deserialize, Serialize, Clone)]
-pub(crate) struct OAuthFlow {
-    #[serde(rename = "authorizationUrl")]
-    pub authorization_url: Option<String>,
-    #[serde(rename = "tokenUrl")]
-    pub token_url: Option<String>,
-    #[serde(rename = "refreshUrl")]
-    pub refresh_url: Option<String>,
-    pub scopes: HashMap<String, String>,
 }
 
 // Link struct

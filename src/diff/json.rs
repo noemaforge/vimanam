@@ -204,6 +204,8 @@ pub enum JsonChangeKind {
     OperationIdChanged,
     /// An operation changed its deprecation flag.
     DeprecatedChanged,
+    /// What a caller has to send to be authorized changed.
+    SecurityChanged,
     /// A request-body schema has a field-level change.
     RequestSchemaChanged,
     /// A response schema has a field-level change.
@@ -235,6 +237,7 @@ impl JsonChangeKind {
             JsonChangeKind::ResponseRemoved => "response_removed",
             JsonChangeKind::OperationIdChanged => "operation_id_changed",
             JsonChangeKind::DeprecatedChanged => "deprecated_changed",
+            JsonChangeKind::SecurityChanged => "security_changed",
             JsonChangeKind::RequestSchemaChanged => "request_schema_changed",
             JsonChangeKind::ResponseSchemaChanged => "response_schema_changed",
             JsonChangeKind::RequestMediaTypeAdded => "request_media_type_added",
@@ -714,6 +717,35 @@ pub(crate) fn json_kind_and_details(kind: &ChangeKind) -> (JsonChangeKind, JsonD
             JsonChangeKind::DeprecatedChanged,
             details(vec![("now", json!(now))]),
         ),
+        // Everything the verdict depends on is here, so one ID never stands
+        // for two verdicts: `schemes` lists the unchanged ones too.
+        ChangeKind::SecurityChanged {
+            old,
+            new,
+            schemes,
+            inherited,
+            old_callers: _,
+            new_callers: _,
+        } => {
+            let schemes: Vec<Value> = schemes
+                .iter()
+                .map(|scheme| {
+                    let mut entries = vec![("name", json!(scheme.name))];
+                    entries.extend(scheme.old.iter().map(|old| ("before", old.clone())));
+                    entries.extend(scheme.new.iter().map(|new| ("after", new.clone())));
+                    json!(details(entries))
+                })
+                .collect();
+            let mut entries = vec![
+                ("before", json!(old)),
+                ("after", json!(new)),
+                ("schemes", schemes.into()),
+            ];
+            if *inherited {
+                entries.push(("inherited", json!(true)));
+            }
+            (JsonChangeKind::SecurityChanged, details(entries))
+        }
         ChangeKind::RequestSchemaChanged {
             media_type,
             change,

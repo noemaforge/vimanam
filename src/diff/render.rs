@@ -7,9 +7,11 @@ use serde_json::Value;
 
 use indexmap::{IndexMap, IndexSet};
 
+use crate::models::SecurityRequirement;
+
 use super::{
-    Change, ChangeKind, ComponentRef, Deltas, Location, MoveRule, SchemaUse, Severity, SpecDiff,
-    UseLocation, ValueChange, ValueChangeKind, locate, severity,
+    Change, ChangeKind, ComponentRef, Deltas, Location, MoveRule, SchemaUse, SecuritySchemeUse,
+    Severity, SpecDiff, UseLocation, ValueChange, ValueChangeKind, locate, severity,
 };
 
 /// Writes the diff as Markdown: a title, a one-line summary, one table per
@@ -638,6 +640,7 @@ fn change_label(kind: &ChangeKind) -> &'static str {
         ChangeKind::OperationIdChanged { .. } => "operationId changed",
         ChangeKind::DeprecatedChanged { now: true } => "Marked deprecated",
         ChangeKind::DeprecatedChanged { now: false } => "Deprecation removed",
+        ChangeKind::SecurityChanged { .. } => "Security requirement changed",
         ChangeKind::RequestSchemaChanged { .. } => "Request schema changed",
         ChangeKind::ResponseSchemaChanged { .. } => "Response schema changed",
         ChangeKind::RequestMediaTypeAdded { .. } => "Request media type added",
@@ -711,6 +714,9 @@ fn plain_detail(kind: &ChangeKind) -> String {
             format!("{} → {}", operation_id(old), operation_id(new))
         }
         ChangeKind::DeprecatedChanged { .. } => "-".to_string(),
+        ChangeKind::SecurityChanged {
+            old, new, schemes, ..
+        } => describe_security_change(old, new, schemes),
         ChangeKind::RequestSchemaChanged {
             media_type: None,
             change,
@@ -769,6 +775,84 @@ fn operation_id(id: &Option<String>) -> String {
     }
 }
 
+/// `` none → `api_key` or `oauth` (`read`, `write`) ``, then what changed in the
+/// definition of each scheme both sides use.
+fn describe_security_change(
+    old: &[SecurityRequirement],
+    new: &[SecurityRequirement],
+    schemes: &[SecuritySchemeUse],
+) -> String {
+    let mut parts = Vec::new();
+    if old != new {
+        parts.push(format!("{} → {}", requirement(old), requirement(new)));
+    }
+    let shown = |definition: &Option<Value>| match definition {
+        Some(Value::Object(fields)) if fields.is_empty() => "no definition".to_string(),
+        Some(Value::Null) | None => "not declared".to_string(),
+        Some(definition) => format!("`{}`", cut(&definition.to_string(), MAX_SECURITY_CHARS)),
+    };
+    let changed: Vec<String> = schemes
+        .iter()
+        .filter(|scheme| scheme.changed)
+        .map(|scheme| {
+            format!(
+                "scheme `{}`: {} → {}",
+                scheme.name,
+                shown(&scheme.old),
+                shown(&scheme.new)
+            )
+        })
+        .collect();
+    if !changed.is_empty() {
+        parts.push(listed(&changed, "; "));
+    }
+    // Callers of two requirements written alike can only differ by a scheme.
+    parts.join("; ")
+}
+
+/// Longest scheme definition in the detail column, in characters.
+const MAX_SECURITY_CHARS: usize = 200;
+
+/// Most alternatives, schemes, scopes or definitions shown in one list.
+const MAX_SECURITY_ITEMS: usize = 10;
+
+/// `` `api_key` and `user` or `oauth` (`read`) ``; `none` for a requirement
+/// that asks for nothing.
+fn requirement(alternatives: &[SecurityRequirement]) -> String {
+    if alternatives.is_empty() {
+        return "none".to_string();
+    }
+    let scheme = |(name, scopes): (&String, &Vec<String>)| {
+        if scopes.is_empty() {
+            return format!("`{name}`");
+        }
+        let scopes: Vec<String> = scopes.iter().map(|scope| format!("`{scope}`")).collect();
+        format!("`{name}` ({})", listed(&scopes, ", "))
+    };
+    let alternatives: Vec<String> = alternatives
+        .iter()
+        .map(|alternative| listed(&alternative.iter().map(scheme).collect::<Vec<_>>(), " and "))
+        .collect();
+    listed(&alternatives, " or ")
+}
+
+/// The first [`MAX_SECURITY_ITEMS`] of `items`, and how many more there are.
+fn listed(items: &[String], separator: &str) -> String {
+    let shown = items.len().min(MAX_SECURITY_ITEMS);
+    let mut out = items[..shown].join(separator);
+    if items.len() > shown {
+        out.push_str(&format!("{separator}{} more", items.len() - shown));
+    }
+    out
+}
+
+fn cut(text: &str, max_chars: usize) -> String {
+    match text.char_indices().nth(max_chars) {
+        Some((end, _)) => format!("{}…", &text[..end]),
+        None => text.to_string(),
+    }
+}
+
 /// A short rendering of a JSON value for the detail column: bare strings,
 /// compact JSON for everything else, truncated when long.
 fn brief(value: &Value) -> String {
@@ -777,12 +861,7 @@ fn brief(value: &Value) -> String {
         Value::String(text) => text.clone(),
         other => other.to_string(),
     };
-    if text.chars().count() > MAX_CHARS {
-        let cut: String = text.chars().take(MAX_CHARS).collect();
-        format!("{cut}…")
-    } else {
-        text
-    }
+    cut(&text, MAX_CHARS)
 }
 
 fn display_pointer(pointer: &str) -> &str {

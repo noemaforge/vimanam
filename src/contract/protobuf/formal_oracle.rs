@@ -69,6 +69,7 @@ variants!(
     EnumValueAdded,
     EnumValueRemoved,
     DeprecatedChanged,
+    SecurityChanged,
     DefaultChanged,
     PaginationChanged,
     DescriptionChanged,

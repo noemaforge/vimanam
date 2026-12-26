@@ -30,8 +30,7 @@
 
 [[model]]
 lean = "formal/VimanamProofs/Severity.lean"
-read_against = "aa5fa99786fe"
-read_digest = "v1:sha256:aec70029b55030d0afb84991d39d0e5cd04ccd90db761c95f73cebbb11dac111"
+read_digest = "v1:sha256:430720eaf4b84be357059e7a4637236cf9faa648512f941609b029f3b815432c"
 rust = [
   "src/cli/removal_policy.rs#CalendarDate",
   "src/cli/removal_policy.rs#Notice",
@@ -69,6 +68,8 @@ rust = [
   "src/models/ir.rs#OperationSurface",
   "src/diff/severity.rs#severity",
   "src/diff/severity.rs#severity_on",
+  "src/diff/severity.rs#security_severity",
+  "src/diff/security.rs#Acceptance",
   "src/diff/severity.rs#became",
   "src/diff/severity.rs#at_default",
   "src/diff/severity.rs#request_schema_severity",
@@ -80,6 +81,16 @@ rust = [
   "src/diff/value.rs#Node",
   "src/diff/value.rs#locate",
   "src/diff/value.rs#under_not",
+]
+
+# What an operation requires of its caller (#280): the comparison of two
+# effective `security` requirements, proved against what lets a caller in and
+# replayed on whole documents by `lake exe oracle`.
+[[model]]
+lean = "formal/VimanamProofs/Security.lean"
+read_digest = "v1:sha256:5541f1c7dd9db24b3493c05be3b619508737f8dec0b0a1fc7bd121c5e3f0ba69"
+rust = [
+  "src/diff/security.rs",
 ]
 
 [[model]]
@@ -329,8 +340,7 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffViews.lean"
-read_against = "aa5fa99786fe"
-read_digest = "v1:sha256:22338e7d547a7b6218d5c85b73e437d526e5c467d7424b13e49e566dc55b3f6b"
+read_digest = "v1:sha256:5c515dee89ae0455fd9387551fc5db80b79bf490e90667cbc8aab5f2ea8b7b01"
 rust = [
   "src/diff/json.rs#json_kind_and_details",
   "src/diff/severity.rs#fail_closed",
@@ -353,8 +363,7 @@ rust = []
 # `adapt` decide which attributes a fragment change touches.
 [[model]]
 lean = "formal/VimanamProofs/Protobuf.lean"
-read_against = "b0e9c114d117"
-read_digest = "v1:sha256:42f01a3f2f0e5f83bd9294e417857ebd5e45029ec26ce77000da7310f17cd787"
+read_digest = "v1:sha256:a9a6b8eb088b30bfebc174931ca569ed51e3d2ae4476b9639ff117b675d2206c"
 rust = [
   "src/cli/removal_policy.rs#NumberedRemoval",
   "src/cli/removal_policy.rs#protobuf_removal",

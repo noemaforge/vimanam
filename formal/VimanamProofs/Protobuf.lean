@@ -62,9 +62,10 @@ rule-table definitions here mirror the adapter functions' wildcard behavior for
 `PROTOBUF_SURFACE_CHANGED`), not that dedicated pass; the oracle vectors still
 classify each new kind through the model.
 
-`extensionChanged` (`--include-extensions`) comes from the OpenAPI adapter only;
-the protobuf adapter never emits it. It is listed because the kinds are shared,
-and the vectors record what the wildcard rules would say of it.
+`extensionChanged` (`--include-extensions`) and `securityChanged` (#280) come
+from the OpenAPI adapter only; the protobuf adapter never emits them. They are
+listed because the kinds are shared, and the vectors record what the wildcard
+rules would say of them.
 
 The CLI accept-file overlay (`--accept`, `--strict-accept`) is post-processing
 outside adapter fact classification: `cli::run_diff` excludes accepted facts
@@ -121,6 +122,7 @@ inductive ChangeKind
   | descriptionChanged
   | enumValueDescriptionChanged
   | extensionChanged
+  | securityChanged
   | wireIdentityChanged
   | resultAdded
   | resultRemoved
