@@ -289,8 +289,8 @@ rust = [
 # (#281, #283).
 [[model]]
 lean = "formal/VimanamProofs/RefDiffAlign.lean"
-read_against = "ad014a203cb3"
-read_digest = "v1:sha256:2e37bbdacba0b7a7a122353869a0269551e6098fb0e32ab807168b5cca7f5233"
+read_against = "582765ed8c59"
+read_digest = "v1:sha256:4fcade837ce10ad498f1c4f1beaab1da7acf385a7d4159ddc51aa67e36cc6f74"
 rust = [
   "src/diff/align.rs",
   "src/diff/align/says.rs",
