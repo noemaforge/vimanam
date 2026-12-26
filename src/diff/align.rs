@@ -14,6 +14,7 @@
 //! `formal/VimanamProofs/RefDiffAlign.lean` is the reference model of this
 //! file; the refdiff harness holds the two together.
 
+#[cfg(any(test, feature = "openapi"))]
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
@@ -140,13 +141,12 @@ pub(crate) fn members<'v>(key: &str, value: &'v Value) -> Vec<(Option<Member>, &
     }
 }
 
+/// The two sides of an aligned list.
+type Keyed<'v> = (&'v Map<String, Value>, &'v Map<String, Value>);
+
 /// A side of an aligned list with no members is an empty object, which is what
 /// an aligned list is not: the other side's keys say what it is.
-fn aligned_pair<'v>(
-    key: &str,
-    old: &'v Value,
-    new: &'v Value,
-) -> Option<(&'v Map<String, Value>, &'v Map<String, Value>)> {
+fn aligned_pair<'v>(key: &str, old: &'v Value, new: &'v Value) -> Option<Keyed<'v>> {
     let (left, right) = (old.as_object()?, new.as_object()?);
     let fits =
         |value: &Value, map: &Map<String, Value>| map.is_empty() || aligned(key, value).is_some();
@@ -195,9 +195,11 @@ pub(crate) struct Known {
 }
 
 /// A document whose references are not known.
+#[cfg(any(test, feature = "openapi"))]
 #[derive(Default)]
 pub(crate) struct NoTargets(Known);
 
+#[cfg(any(test, feature = "openapi"))]
 impl Targets for NoTargets {
     fn declared(&self, _: &str) -> Option<Rc<Value>> {
         None
@@ -1112,7 +1114,7 @@ pub(crate) fn align_lists<'v>(
 /// The keyword of `union`'s that stands for the whole schema: its one `anyOf` or
 /// `oneOf`, or an `allOf` with one member, beside which nothing asserts but
 /// `nullable` and `discriminator`. Those are compared on their own.
-fn whole_keyword<'v>(union: &'v Map<String, Value>, keys: &[&'static str]) -> Option<&'static str> {
+fn whole_keyword(union: &Map<String, Value>, keys: &[&'static str]) -> Option<&'static str> {
     let key = *keys.iter().find(|key| union.contains_key(**key))?;
     let members = union.get(key)?.as_array()?;
     let fits = !members.is_empty() && (key != "allOf" || members.len() == 1);
@@ -1471,7 +1473,15 @@ mod tests {
         let mut sorted = keys.clone();
         sorted.sort();
         assert!(sorted.is_sorted_by_key(|(_, place)| place), "{sorted:?}");
-        for other in ["", "0", "a", "\0", "\x001", "\04000000000", "\0100000000z"] {
+        for other in [
+            "",
+            "0",
+            "a",
+            "\0",
+            "\x001",
+            "\x004000000000",
+            "\x00100000000z",
+        ] {
             assert_eq!(Member::of(other), None, "{other:?}");
         }
     }

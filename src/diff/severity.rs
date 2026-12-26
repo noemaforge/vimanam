@@ -139,7 +139,7 @@ use crate::models::OperationSurface;
 /// Types are compared as sets (#282): `integer` is part of `number`, and a name
 /// that is not a JSON Schema type is Breaking either way. `format` keeps its own
 /// row. Members of `allOf`, `anyOf` and `oneOf` are first paired with each other
-/// ([`super::align`], #283), so these rows are about members that no member of the
+/// (`diff::align`, #283), so these rows are about members that no member of the
 /// other side matches. A schema that became one member of a union, or was one,
 /// is compared with that member, and the other members were added or removed
 /// (#281). An `allOf` member that constrains nothing is Non-breaking either way.
