@@ -225,7 +225,11 @@ Schema's conjunction, not a claim that the two semantics are identical.
   reported as the masked key's own change at the reference. Each overlaid
   sibling is compared at the reference with its effective value (the sibling's,
   else the target's); a change in the target under an overlaid top-level key is
-  not reported for a use that reaches it only through that overlay. Annotation
+  not reported for a use that reaches it only through that overlay.
+  `nullable: false` is the exception: beside a `$ref` it is read as if it were not
+  written. OpenAPI 3.0 ignores it and 3.1 does not know the keyword, so it does not
+  forbid the `null` that the target accepts; `nullable: true` does override.
+  Annotation
   siblings (`description`, `title`, `example`, `deprecated`, `x-*`; `$schema`
   is also ignored) are stripped before the walk and produce no fact by default.
   With `--report-descriptions`, description sibling/overlay changes (for example
@@ -1234,8 +1238,8 @@ more can make the union accept less. A member is taken to overlap another one
 unless it can be shown not to: the two accept different types (`integer` and
 `number` overlap, a missing `type` is every type), are written out as different
 values (`enum`, `const`), or are objects, and every member that accepts objects
-requires one property and gives it different values. That is read through `$ref`, `allOf` and nested unions. A row
-that is Non-breaking in one column only is Review for a member that may overlap, and
+requires one property and gives it different values. That is read through `$ref`,
+`allOf` and nested unions. A row that is Non-breaking in one column only is Review for a member that may overlap, and
 the change says `may_overlap: true` in its details, so that no change ID stands for
 two verdicts. `discriminator` is not evidence: it names a property, and what tells
 the members apart are the values they give it.
@@ -1266,7 +1270,9 @@ keyword that reads them. The keyword is looked for in the whole document, not on
 beside the `allOf`: any schema that refers to this one may hold it. [D]
 
 `formal/VimanamProofs/RefDiffAlign.lean` is the model of the pairing, and
-`Alignment.lean` has the theorems about the verdicts.
+`Alignment.lean` has the theorems about the verdicts. `RefDiffAlignProofs.lean` proves
+that two members told apart share no value, given that what is read from each one
+is an upper bound of what it accepts. That last step is tested, not proved.
 
 ## Components, references and fail-closed
 
@@ -1400,7 +1406,7 @@ is not read as a guarantee:
 | `nullable: true` | `type: ["T", "null"]` | **unified**: the parser folds a `"null"` member into `nullable: true`, so the two spellings compare equal and the `nullable` rows apply. This is the one translation Vimanam performs, and it is why nullability verdicts are stable across versions. |
 | `nullable: true` + `allOf: [T]` | `anyOf: [T, {"type": "null"}]` | the `nullable` keyword is **not** reported when both sides of the schema object positively admit `null` (#266): a side does when it writes `nullable: true`, or when it writes an `anyOf` with a branch that is exactly `{"type": "null"}` and no keyword beside it that could still reject `null` (`type`, `enum`, `const`, `allOf`, `oneOf`, `not`, `$ref`, `if`). The rewrite of `allOf: [T]` to `anyOf: [T, null]` is not reported either: both are `T` (see [Unions and other compositions](#unions-and-other-compositions)). A `oneOf` branch is as good a witness when no other branch can admit `null`, and a weaker one otherwise, because `oneOf` rejects `null` when another branch admits it too: then, when only one side has the branch and nothing else beside the `oneOf` could reject `null`, the `nullable` keyword is not rated either way and the branch that came or went is the Review verdict, with `null_on_both_sides: true` in its details. Otherwise the `nullable` rows apply as before. Both rules, and the `enum`/`const` one, describe the object in force: at the root of a component reached through a `$ref` with sibling keywords, a sibling `enum` or `const` voids the `enum`/`const` rule for that use, and a sibling that decides or can reject `null` (`nullable`, `anyOf`, `type`, `enum`, `const`, `allOf`, `oneOf`, `not`, `if`) voids the nullable rules; that use then sees the component's own `enum`, `const` or `nullable` compared keyword by keyword. This follows the reading Vimanam's `nullable` rows have always used (`nullable: true` makes the schema nullable). OAS 3.0.3 is stricter: `nullable` only adds `null` to a `type` in the same Schema Object, so the 3.0 wrapper admits `null` only if `T` does; under that reading the migration can be a widening, which is not reported. `formal/VimanamProofs/NullBranch.lean` proves both statements. |
 | `example: X` | `examples: [X]` | `example` is an annotation and `examples` is compared, so the two spellings are *not* equal: a 3.0 `example` edit is silent while a 3.1 `examples` edit is Review. |
-| `$ref` is terminal | `$ref` is an applicator | siblings beside a `$ref` are always honoured, so a 3.0 document carrying an invalid sibling is read with 3.1 semantics. This is leniency, not conformance. |
+| `$ref` is terminal | `$ref` is an applicator | siblings beside a `$ref` are always honoured, but for `nullable: false` (see [Reference Objects and `$ref` siblings](#reference-objects-and-ref-siblings)), so a 3.0 document carrying an invalid sibling is read with 3.1 semantics. This is leniency, not conformance. |
 
 `items` being required for arrays in 3.0 and optional in 3.1 has no comparison
 effect: an absent `items` is an absent key on that side either way.

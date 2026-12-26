@@ -80,8 +80,9 @@ keyword gives it. Properties have no direction there. A table theorem then says,
 `effect` calls a narrowing is Breaking on the request side.
 
 `effect` gives a direction to those changes only. Every other change has
-none. The tables rate `type` changes and property additions/removals by
-convention (a `patternProperties` entry counts as a property); everything
+none. The tables rate a whole `type` keyword that came or went and property
+additions/removals by convention (a `patternProperties` entry counts as a
+property), and so an `allOf` member that declares properties; everything
 else falls through to Review (`Location::Other`, `_ => Review`), even where
 JSON Schema would call it a narrowing or a widening. For example:
 `maxLength`, `minLength`, `minimum`, `maximum`, `exclusiveMinimum`,
@@ -89,9 +90,10 @@ JSON Schema would call it a narrowing or a widening. For example:
 `maxItems`, `uniqueItems`, `minProperties`, `maxProperties`, `readOnly`,
 `writeOnly`, `prefixItems`, `contains`, `propertyNames`,
 `dependentRequired`, `if`/`then`/`else`, `unevaluated*`,
-`additionalProperties` between a boolean and a schema, `items` shape,
-`allOf`/`oneOf`/`anyOf` variants, `const`, `default`, and `type`. The parser
-normalises a 3.1 `type` array before comparison: `type: ["string"]` folds to
+`additionalProperties` between a boolean and a schema, `items` shape, a whole
+`allOf`/`oneOf`/`anyOf` that came or went where no member stands for the schema,
+and `default`. A `const` has rows of its own, which `EnumConst.lean` justifies.
+The parser normalises a 3.1 `type` array before comparison: `type: ["string"]` folds to
 `"string"` and reports nothing, while adding `"null"` folds to
 `nullable: true`, which the `nullable` rows (and `effect`) rate Non-breaking
 for a request and Breaking for a response. So "every narrowing" in a theorem
@@ -106,17 +108,17 @@ to pointers through `locate` and `under_not`; nothing uses `native_decide`.
 
 ## What is proved
 
-**440 theorems, and they are not one kind of guarantee.** A reader deciding
+**448 theorems, and they are not one kind of guarantee.** A reader deciding
 whether the model covers their concern needs to know which is which, so the
 count is always split:
 
 | Kind | Count | What it is |
 | --- | --- | --- |
-| Specification theorems | 174 | A property stated from *outside* the code: the direction guarantees over `effect` and `boolSchemaEffect` (requests are contravariant, responses covariant, no narrowing silently accepted), `EnumReport`'s reporting of an `enum` keyword, the protobuf wire and source hazards, the removal overlay, the pointer analogue of `component_matches_inline`, what a security requirement lets in (`Security.lean`), what a set of types and a composition accept (`Alignment.lean`), that the pairing of members compares none twice (`RefDiffAlignProofs.lean`), and the inlining limit of the `$ref` model (sound, exact below the limit, bounded). These can be false, and that is the point: they are written from JSON Schema or protobuf semantics, not from the table. |
+| Specification theorems | 176 | A property stated from *outside* the code: the direction guarantees over `effect` and `boolSchemaEffect` (requests are contravariant, responses covariant, no narrowing silently accepted), `EnumReport`'s reporting of an `enum` keyword, the protobuf wire and source hazards, the removal overlay, the pointer analogue of `component_matches_inline`, what a security requirement lets in (`Security.lean`), what a set of types and a composition accept (`Alignment.lean`), that the pairing of members compares none twice and that members told apart share no value (`RefDiffAlignProofs.lean`), and the inlining limit of the `$ref` model (sound, exact below the limit, bounded). These can be false, and that is the point: they are written from JSON Schema or protobuf semantics, not from the table. |
 | Table pins | 29 | A `decide`-proved restatement of a row of a rule table: `removal_breaking_addition_not`, `parameter_schema_is_request`, `parameter_required_like_schema_required`, `operation_id`, the four media-type rows and their swap, `named_type_issue204`, `doc_rows`, `security_rows`, `name_rows`, and nine rows for types and members in `Alignment.lean`. A pin fails when the row moves, which is worth having, but it cannot disagree with the table, because it *is* the table. |
 | Findings | 11 | `History.lean`: statements about a superseded table that the current one violates (#169, #175, #184), and the two in `NullBranch.lean` (#266: `migration_was_breaking`, and `firstRule_unsound`, the rule as first written for that fix). They are the evidence that the guarantees above are not vacuous. |
-| Proof lemmas | 226 | The machinery: membership over the finite tables (`forall_of_check`, `forall_of_check_at`), the pointer-grammar append lemmas, the class-table facts the direction theorems split on, the protobuf fragment's well-formedness, the choice behind `assignable`, and the induction behind the inlining certificate. |
-| **Total** | **440** | |
+| Proof lemmas | 232 | The machinery: membership over the finite tables (`forall_of_check`, `forall_of_check_at`), the pointer-grammar append lemmas, the class-table facts the direction theorems split on, the protobuf fragment's well-formedness, the choice behind `assignable`, and the induction behind the inlining certificate. |
+| **Total** | **448** | |
 
 `Direction.lean`, over the table in `Severity.lean` (`diff::severity`, `request_schema_severity`,
 `response_schema_severity`, `locate`, `under_not`, `schema_position`):
@@ -265,6 +267,7 @@ values, so these say what the rows rest on, not what the Rust finds in a schema:
 | `pairs_matching` | No member is compared twice. |
 | `equal_first` | The first pairs are of equal members, and come before every other rule. |
 | `left_over` | Two members left without a partner are neither equal nor the same `$ref`, and one of them is `{"type": "null"}`. |
+| `isolated_sound`, `isolated_apart` | A `oneOf` member that the overlap test finds to be alone (`isolated`) leaves no room for a value that another member leaves room for. So, when every shape is an upper bound of what its member accepts, it is `Apart` from the others, which is what `oneOf_add_widens` and `oneOf_member_widens` suppose. **That `Side.shape` is such an upper bound is not proved**: the models do not define what a schema accepts. The harness holds the shapes to the Rust, and `align.rs` tests them row by row. |
 
 ## Findings
 
@@ -378,9 +381,11 @@ harness cases `formal/refdiff/cases/r12-*` pin them in both directions:
 
 `EnumConst.lean` and `NullBranch.lean` prove the two rules against the meaning
 of the keywords (see the theorem tables above); the walk transcribes them.
-`Severity.lean`'s tables are unchanged: these rules decide which records exist,
-not how a record is rated, and `EnumReport.lean`'s boundary (no `const` on
-either side) is where the first rule never applies.
+Those two decide which records exist, not how a record is rated: `Severity.lean`
+has no row for them. For members it has rows of its own (`alternative` and
+`conjunct`), which read what the walk found out about a member
+(`Evidence`); `Alignment.lean` has the theorems about them. `EnumReport.lean`'s
+boundary (no `const` on either side) is where the first rule never applies.
 
 A webhook (#167) is an operation whose identity is `webhooks/NAME` and whose
 direction is inverted: `severityOn .webhook` swaps the three schema tables and
@@ -735,7 +740,14 @@ Two schemas are compared as `diff_values` compares them (objects key by key,
 reported whole, `anyOf`, `oneOf` and `allOf` member by member as paired, other
 arrays by index, scalars by equality; a `required`
 member removed together with its property is not reported, within one
-comparison), with three rules at a schema position holding a `$ref`:
+comparison), with three rules at a schema position holding a `$ref`. In all of
+them, and outside the grammar, a `nullable: false` beside the `$ref` of a declared
+component is read as if it were not written (`siblings`, `isSibling`;
+`resolve::is_idle`): OpenAPI 3.0 ignores what is beside a `$ref`, 3.1 does not know
+the keyword, and laid over the target it would hide that the target accepts
+`null` (cases `r20-nullable-false-*`). It stays as written in a reference that is
+not followed: one to nothing, an `enum` member, or where inlining stops at a
+recursion. There it can only add to what is reported.
 
 1. **Hop.** Both sides reference a declared component, `X` (old) and `Y`
    (new). The `$ref` keys are not compared. The *mask* is the set of keys a
@@ -752,7 +764,8 @@ comparison), with three rules at a schema position holding a `$ref`:
    the other side is an inline object (including an undeclared `$ref`
    object): the reference is replaced by its target with its siblings merged
    over it (siblings win; a `true` target leaves the siblings without `$ref`,
-   and a `false` target stays `false`, #167 B-4), and the walk continues at
+   and a `false` target stays `false`, #167 B-4; a target that is no schema, such
+   as a `definitions` entry `"s"`, stands for itself, `laidUnder`), and the walk continues at
    the same position. Two sides can keep
    expanding against each other's inline content forever; the walk is a
    function of the value pair it compares, so where a pair produced by an

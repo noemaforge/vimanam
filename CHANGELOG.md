@@ -28,6 +28,9 @@ different (#281, #282, #283):
   went and accepts `null`), and `declares_properties`, `feeds_unevaluated` and
   `asserts_nothing` (an `allOf` member that came or went). They have a new ID also at
   the same place.
+- Changes at a `$ref` with `nullable: false` beside it: the keyword counts as not
+  written. Adding or removing it is no longer a change, and a change to or from
+  `nullable: true` there has the value of the referenced schema on the other side.
 - An empty `anyOf` or `oneOf` that gained members, or one that lost them all: one
   change of the whole union, where there was one per member.
 - Changed descriptions of such members (`--report-descriptions`): the members are
@@ -122,11 +125,14 @@ them. An accepted ID that stays may have another severity now.
 - `nullable: true` with a one-member `allOf`, rewritten as `anyOf` or `oneOf` with a
   `null` member, is no change when the other member is known not to accept `null`,
   and for `anyOf` in any case. The rewrite used to need review. (#281)
-- `null` that a component starts or stops accepting is reported where the component
-  is used as `{"$ref": ..., "nullable": false}`. `nullable: false` beside a `$ref`
-  forbids nothing in OpenAPI 3.0 or 3.1, but it hid such a change, also when
-  nothing else in the component changed. A response that can newly be `null` is
-  Breaking, so **`--fail-on-breaking` can fail where 2.9.0 passed**. (#283)
+- `{"$ref": ..., "nullable": false}` is compared as the same reference without
+  `nullable: false`, which forbids nothing beside a `$ref` in OpenAPI 3.0 or 3.1. It
+  hid `null` that the referenced schema accepts: when that schema changed, and when
+  an inline schema became such a reference or was one. A response that can newly be
+  `null` is Breaking, so **`--fail-on-breaking` can fail where 2.9.0 passed**. (#283)
+- A `$ref` with a `description` to a `definitions` entry that is no schema, such as
+  `"s"`, is Breaking when an inline schema replaces it, as one without a
+  `description` is. Only the warning told of it. (#283)
 - `vimanam diff --format json` (contract v2) now lists GraphQL duplicate members
   in `warnings`, as `duplicate_graphql_member` with `spec` `old` or `new`. They
   were printed to stderr only, although the contract documents the code. Output
