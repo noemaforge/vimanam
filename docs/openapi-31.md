@@ -612,6 +612,10 @@ to their own types.
   MAY contain a list of role names which are required for the execution";
   they are compared like scopes. The rules are in
   [Security requirements](../site/src/content/docs/diff.mdx#security-requirements). [D]
+- **PARSE** — An entry of `components.securitySchemes` may be a Reference Object
+  to anywhere in the document. One that leads out of it, nowhere or round in a
+  circle is kept and has no known type: `(unknown)` with `--include-auth`, and a
+  warning in a diff of operations that use it. [D]
 - Security schemes are not entities in the neutral contract surface and carry no
   neutral attributes (see [Known limitations](#known-limitations)).
 

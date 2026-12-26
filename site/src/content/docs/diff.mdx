@@ -171,6 +171,7 @@ Vimanam compares what each operation requires of its caller: its own `security`,
 | Scheme [renamed](#renamed-schemes) together with a change of its definition | `breaking` |
 | Scheme renamed while a field that is not compared changed too, such as its `description` or an `x-*` field | `review` |
 | Several schemes with one definition renamed, merged or split at once | `review` |
+| Scheme renamed while a requirement already used the new name, or still uses the old one | `review` |
 | Two schemes required together where a caller has only one that may be either | `breaking` |
 | Scheme with another `type`, API key with another `in` or `name`, HTTP authentication with another `scheme` | `breaking` |
 | OAuth 2.0 flow removed or replaced by another | `breaking` |
@@ -187,7 +188,7 @@ These are not changes:
 - Alternatives, schemes or scopes in another order or written twice, and an alternative that asks for more than another one.
 - A scheme that was only [renamed](#renamed-schemes).
 - `description`, `bearerFormat` (a hint about the token), `x-*` fields and the list of scopes that a flow offers, in a scheme that keeps its name. Neither is any other field that Vimanam does not read, such as the `oauth2MetadataUrl` of OpenAPI 3.2.
-- An operation that writes out what it inherited, or a scheme that moves behind a `$ref`.
+- An operation that writes out what it inherited, or a scheme that moves behind a `$ref` to another place in the document.
 - Swagger 2 `securityDefinitions` written the OpenAPI 3 way: `type: basic` is `http` with `basic`, and the `application` and `accessCode` flows are `clientCredentials` and `authorizationCode`.
 
 ### Renamed schemes
@@ -196,7 +197,7 @@ The name of a scheme says which credential it is. Specs often declare one defini
 
 A new name is the same scheme only when nothing else explains it. All of this has to hold over the whole document, whether or not an operation uses the schemes:
 
-- The old spec declares the old name and not the new one, and the new spec the new name and not the old one.
+- The old spec declares the old name, and neither declares nor uses the new one. The new spec declares the new name, and neither declares nor uses the old one. A name is used when any `security` in the spec has it, the document's or an operation's.
 - The definitions are the same in every field, and complete: `in` and `name` for an API key, `scheme` for `http`, every required URL for OpenID Connect and each OAuth 2.0 flow.
 - No other scheme that only one of the specs declares has this definition, whatever its `description` and other fields that are not compared.
 
@@ -206,6 +207,7 @@ A new name is the same scheme only when nothing else explains it. All of this ha
 | `user` became `client`, and its `description`, an `x-*` field, the scopes that a flow offers or an unknown field changed too | `review` |
 | `user` became `client`, and its token URL or `bearerFormat` changed too | `breaking` |
 | `user` was removed, and `client` was there before | `breaking` |
+| `user` became `client`, but an operation of the old spec already required `client`, or one of the new spec still requires `user`, without a definition | `review` |
 | `user` and `admin` became `client`, or `user` became `client` and `partner` | `review` |
 | The same, and an operation that required `user` now requires `client` and `partner` together | `breaking` |
 
@@ -214,6 +216,8 @@ The second row is there because such a field is often all that says whose key it
 With several schemes to choose from, the change is never silent, not even when one of them has the same `description` too: the text may have moved. `user` can have become one of them at most, so it does not stand for two that are required together.
 
 The fourth row also covers a merge into a scheme that stays: a user's token may not be good for it. For the third row, make the two changes in two releases, or [accept](#accepting-known-breaking-changes) the change. An operation that drops the renamed scheme altogether is rated like any other that drops a scheme. A row that is still reported names the rename: `user` → `client` (`write`); renamed: `client` is `user`.
+
+In the fifth row, a name without a definition is still the name of some scheme, which need not be this one. The row then says which spec uses the name too.
 
 ### How security changes are reported
 
@@ -225,6 +229,10 @@ A changed document-level `security` is reported on every operation that inherits
 
 - **The spec can be late.** A row says that the spec changed. If the server always required the key and the spec now says so, no client breaks. [Accept](#accepting-known-breaking-changes) such a change.
 - **Two descriptions of one credential** count as two. An API key in the `Authorization` header that becomes `http` with `bearer`, or `bearer` that becomes `oauth2`, is `breaking`.
+- **A `$ref` that Vimanam cannot follow** hides what is behind it: one to another file or URL, to nothing, round in a circle, or to something that is not a security scheme. Only the reference is compared then, so the definition can change without a row. When an operation that both specs have uses such a scheme, the report starts with a warning, stderr has it too, and v2 JSON lists it in `warnings` as `unresolved_security_scheme`. Bundle the spec into one file to compare these schemes. A `$ref` to anywhere in the same document is followed, also in the place of `flows` or of one flow.
+- **A scheme that is only named** is compared by its name. That is one that the spec does not declare, and one that OpenAPI 3.2 requirements name by a URI, whose target Vimanam does not read.
+- **Only operations that Vimanam reads** are compared: the methods of OpenAPI 3.1 under `paths` and `webhooks`. The `query` method and the `additionalOperations` of OpenAPI 3.2, `callbacks`, and a path item whose `$ref` leads out of the document have no rows.
+- **An OpenAPI 3 document that also has Swagger 2 `securityDefinitions`**, or the other way round: the schemes of its own version count. The others are used only for names that these do not declare.
 - **Very large requirements** are not compared. The limit is 512 schemes and scopes on each side, with an alternative counted once for each combination of OAuth 2.0 flows that satisfies it. Past it any difference is `breaking`, and the row says `fails closed: comparison limit reached` (`fail_closed: "requirement_limit"` in JSON). A side that requires nothing needs no comparison, so dropping such a requirement is still `non-breaking`.
 - **Long values are shortened.** Markdown and CI reports show ten entries of a list, starting with those that the other side does not have, and fewer when they are long. A name, scope or value of more than 100 characters is cut to the parts around where it stops being like the ones it has to be told from. JSON has everything up to 200 characters per name, scope or value, 512 bytes for each of `before` and `after`, 1,024 bytes for `schemes` and 512 bytes for the `other_fields` of a scheme, and otherwise [a count and a SHA-256](../json-contracts/#stable-entity-and-change-identities), so different changes keep different IDs.
 

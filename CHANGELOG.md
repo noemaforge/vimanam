@@ -35,10 +35,16 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
 
 ### Changed
 
-- Library API break: `Endpoint` has a new public field `security`, and
-  `ApiDocumentation` has `security` and `security_definitions` (of the new type
-  `SecurityDefinition`), for code that builds these structs itself. Both `ChangeKind` enums have a new variant,
-  `SecurityChanged`. (#280)
+- Library API break, for code that builds these values itself: `Endpoint` has a
+  new public field `security`, and `ApiDocumentation` has `security` and
+  `security_definitions`, of the new types `SecurityRequirement` and
+  `SecurityDefinition` (with `SchemeReference`, `UnresolvedReference` and
+  `UnresolvedReason`). `SpecDiff` has a new field `unresolved_security_schemes`,
+  and both `ChangeKind` enums have a new variant, `SecurityChanged`. (#280)
+- Library API break: `contract::Change::details` is a `contract::Details`, which
+  reads like the `serde_json::Value` that it was and shares it when it is cloned.
+  Building one needs `.into()`. `diff::json::JsonDetails` holds its map in an
+  `Arc`. The JSON is the same. (#280)
 
 ### Security
 
@@ -67,7 +73,10 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
   credentials. Reordering a requirement is not a change, and neither is renaming
   a scheme when nothing else explains the new name and its definition stays the
   same in every field. If only a field such as `description` or
-  `x-amazon-apigateway-authtype` differs, the rename needs review. **`--fail-on-breaking` can
+  `x-amazon-apigateway-authtype` differs, or a requirement already used the new
+  name, the rename needs review. A scheme behind a `$ref` that cannot be
+  followed, such as one to another file, is a warning in the report, on stderr
+  and in v2 JSON (`unresolved_security_scheme`). **`--fail-on-breaking` can
   therefore fail where 2.9.0 passed.** The change is one new `security_changed`
   record per operation in every format, v1 JSON included. No existing ID
   changes, and specs without such a change give the same output. (#280)
