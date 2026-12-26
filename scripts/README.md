@@ -512,7 +512,8 @@ python3 scripts/benchmark-labelled-accuracy.py update-expected --cache /tmp/labe
 Use the first form when the record is about a labelled change. Use the second when it is
 about none. Such a record needs a label. It counts in the figures per record, not in
 those per change, and `run` prints how many there are. Always give a reason: it marks the
-entry as written by hand. `bind` and `run` keep those, and never an entry without one.
+entry as written by hand. `bind` and `run` keep those as long as they can't place the
+record themselves, and never keep an entry without a reason.
 
 ### What changes the published results
 

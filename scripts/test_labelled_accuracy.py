@@ -844,7 +844,7 @@ class Published(unittest.TestCase):
         for version, counts in (("98.9.9", False), ("99.0.0", True), ("99.0.1", True)):  # the release that `since` names counts
             self.assertEqual("later" in [p["id"] for p in bench.corpus_of(f"vimanam {version}", bench.corpus())], counts, version)
         self.setUp()
-        self.assertEqual(len(self.edit("corpus.json", lambda c: c["pairs"].pop())), 1)
+        self.assertEqual(len(self.edit("corpus.json", lambda c: c["pairs"].pop(0))), 1)
 
 
 class ScoreAgain(unittest.TestCase):
