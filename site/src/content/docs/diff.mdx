@@ -169,7 +169,9 @@ Vimanam compares what each operation requires of its caller: its own `security`,
 | `security` removed or emptied, alternative added, scheme or scope dropped | `non-breaking` |
 | Another scheme in place of one, also when its definition is the same | `breaking` |
 | Scheme [renamed](#renamed-schemes) together with a change of its definition | `breaking` |
+| Scheme renamed while a field that is not compared changed too, such as its `description` or an `x-*` field | `review` |
 | Several schemes with one definition renamed, merged or split at once | `review` |
+| Two schemes required together where a caller has only one that may be either | `breaking` |
 | Scheme with another `type`, API key with another `in` or `name`, HTTP authentication with another `scheme` | `breaking` |
 | OAuth 2.0 flow removed or replaced by another | `breaking` |
 | OAuth 2.0 flow added | `non-breaking` |
@@ -184,7 +186,7 @@ These are not changes:
 
 - Alternatives, schemes or scopes in another order or written twice, and an alternative that asks for more than another one.
 - A scheme that was only [renamed](#renamed-schemes).
-- `description`, `bearerFormat` (a hint about the token), `x-*` fields and the list of scopes that a flow offers.
+- `description`, `bearerFormat` (a hint about the token), `x-*` fields and the list of scopes that a flow offers, in a scheme that keeps its name. Neither is any other field that Vimanam does not read, such as the `oauth2MetadataUrl` of OpenAPI 3.2.
 - An operation that writes out what it inherited, or a scheme that moves behind a `$ref`.
 - Swagger 2 `securityDefinitions` written the OpenAPI 3 way: `type: basic` is `http` with `basic`, and the `application` and `accessCode` flows are `clientCredentials` and `authorizationCode`.
 
@@ -195,17 +197,23 @@ The name of a scheme says which credential it is. Specs often declare one defini
 A new name is the same scheme only when nothing else explains it. All of this has to hold over the whole document, whether or not an operation uses the schemes:
 
 - The old spec declares the old name and not the new one, and the new spec the new name and not the old one.
-- The definitions are the same, `bearerFormat` included, and complete: `in` and `name` for an API key, `scheme` for `http`, every required URL for OpenID Connect and each OAuth 2.0 flow.
-- No other scheme that only one of the specs declares has this definition.
+- The definitions are the same in every field, and complete: `in` and `name` for an API key, `scheme` for `http`, every required URL for OpenID Connect and each OAuth 2.0 flow.
+- No other scheme that only one of the specs declares has this definition, whatever its `description` and other fields that are not compared.
 
 | What happened to the schemes with one definition | Operation that used the old name and now uses a new one |
 |---|---|
 | `user` became `client` | no change |
+| `user` became `client`, and its `description`, an `x-*` field, the scopes that a flow offers or an unknown field changed too | `review` |
 | `user` became `client`, and its token URL or `bearerFormat` changed too | `breaking` |
 | `user` was removed, and `client` was there before | `breaking` |
 | `user` and `admin` became `client`, or `user` became `client` and `partner` | `review` |
+| The same, and an operation that required `user` now requires `client` and `partner` together | `breaking` |
 
-The third row also covers a merge into a scheme that stays: a user's token may not be good for it. For the second row, make the two changes in two releases, or [accept](#accepting-known-breaking-changes) the change. An operation that drops the renamed scheme altogether is rated like any other that drops a scheme. A row that is still reported names the rename: `user` → `client` (`write`); renamed: `client` is `user`.
+The second row is there because such a field is often all that says whose key it is. Amazon API Gateway exports every authorizer as an API key in `Authorization` and tells them apart by `x-amazon-apigateway-authtype` alone. The row then says what differs: `sigv4` → `cognito`; perhaps renamed: `sigv4` → `cognito` (`x-amazon-apigateway-authtype` `awsSigv4` → `cognito_user_pools`).
+
+With several schemes to choose from, the change is never silent, not even when one of them has the same `description` too: the text may have moved. `user` can have become one of them at most, so it does not stand for two that are required together.
+
+The fourth row also covers a merge into a scheme that stays: a user's token may not be good for it. For the third row, make the two changes in two releases, or [accept](#accepting-known-breaking-changes) the change. An operation that drops the renamed scheme altogether is rated like any other that drops a scheme. A row that is still reported names the rename: `user` → `client` (`write`); renamed: `client` is `user`.
 
 ### How security changes are reported
 
@@ -218,7 +226,7 @@ A changed document-level `security` is reported on every operation that inherits
 - **The spec can be late.** A row says that the spec changed. If the server always required the key and the spec now says so, no client breaks. [Accept](#accepting-known-breaking-changes) such a change.
 - **Two descriptions of one credential** count as two. An API key in the `Authorization` header that becomes `http` with `bearer`, or `bearer` that becomes `oauth2`, is `breaking`.
 - **Very large requirements** are not compared. The limit is 512 schemes and scopes on each side, with an alternative counted once for each combination of OAuth 2.0 flows that satisfies it. Past it any difference is `breaking`, and the row says `fails closed: comparison limit reached` (`fail_closed: "requirement_limit"` in JSON). A side that requires nothing needs no comparison, so dropping such a requirement is still `non-breaking`.
-- **Long values are shortened.** Markdown and CI reports show ten entries of a list, starting with those that the other side does not have, and long texts from where they differ. JSON has everything up to 200 characters per name, scope or URL and 2,048 bytes for each of `before`, `after` and `schemes`, and otherwise [a count and a SHA-256](../json-contracts/#stable-entity-and-change-identities), so different changes keep different IDs.
+- **Long values are shortened.** Markdown and CI reports show ten entries of a list, starting with those that the other side does not have, and fewer when they are long. A name, scope or value of more than 100 characters is cut to the parts around where it stops being like the ones it has to be told from. JSON has everything up to 200 characters per name, scope or value, 512 bytes for each of `before` and `after`, 1,024 bytes for `schemes` and 512 bytes for the `other_fields` of a scheme, and otherwise [a count and a SHA-256](../json-contracts/#stable-entity-and-change-identities), so different changes keep different IDs.
 
 ## OpenAPI vendor extensions (`x-internal` filtering & metadata)
 
