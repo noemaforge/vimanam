@@ -1413,11 +1413,6 @@
    "label": "non-breaking",
    "derived": "D1"
   },
-  "vc2_2b265bb38ee2b0b590ce17202136d9209e70524521809e3cc06e814e5393f195": {
-   "covers": [
-    "v1User@response/properties/rowStatus/$ref"
-   ]
-  },
   "vc2_2b7784ee33fa3b104f2ad8b4de6968c15e2a004fb8042e3a6b026d9c2c7ac5e5": {
    "covers": [],
    "label": "needs-review",
@@ -1442,6 +1437,11 @@
    "covers": [],
    "label": "non-breaking",
    "derived": "D1"
+  },
+  "vc2_2e2d60280652869359ecea0d427a0aebf48330a8afcc2b086a83b0bcc11b870e": {
+   "covers": [
+    "v1RowStatus@response/default"
+   ]
   },
   "vc2_2e45a699064fc5648fc4a084293f18aba78f6cd6e2adea45d6cdd15a239cb2d5": {
    "covers": [],
@@ -1536,6 +1536,11 @@
   "vc2_3cf520733b76b0cccc80bd02ebdc4a406ad50fb7866a7e3516c5cf3f15a838af": {
    "covers": [
     "v1User@response/properties/description"
+   ]
+  },
+  "vc2_3e58650e73157265cdfa7acd7411dd06940f64d24b20d39528f4a684dd7bd18b": {
+   "covers": [
+    "v1RowStatus@response/enum/ROW_STATUS_UNSPECIFIED"
    ]
   },
   "vc2_400a0279b1062bfd33277f1cd469f10889fb02be871b4178337afc75a7a9299e": {
@@ -1883,6 +1888,11 @@
    "label": "non-breaking",
    "derived": "D1"
   },
+  "vc2_6bd716a1cb1ab80ed58f2aa3964aac35d46b9123d4590c5d4178aa2583c43289": {
+   "covers": [
+    "v1RowStatus@response/enum/ACTIVE"
+   ]
+  },
   "vc2_6c116a63bb3d854cd3e79fc2f7c204dea9562651df71f54a48958ea8deb543b3": {
    "covers": [],
    "label": "needs-review",
@@ -1907,11 +1917,6 @@
    "covers": [],
    "label": "non-breaking",
    "derived": "D1"
-  },
-  "vc2_6e7caa176a746a166d9ff061e082faa6caaefe8f5134a9c3824a73ce3661ff14": {
-   "covers": [
-    "v1User@response/properties/rowStatus/$ref"
-   ]
   },
   "vc2_7092d3163710b9ff7b7d4101465270d2a9df9221a34c99eb4d49914969fa9a1f": {
    "covers": [],
@@ -1968,11 +1973,6 @@
   "vc2_781efe70d092dae90010f44d047a36df1a42d279ce4d2010971770bd882af51c": {
    "covers": [
     "POST /api/v1/auth/signin/sso <401"
-   ]
-  },
-  "vc2_78546f500fc04856c3662e58990d832b8152dc749db23724b3d313ea25cd9d68": {
-   "covers": [
-    "v1User@response/properties/rowStatus/$ref"
    ]
   },
   "vc2_78aaff571311c03e349b1918dd34a617813c36514bf1b74c0419e33b3f302782": {
@@ -2110,6 +2110,11 @@
     "DELETE /api/v1/memo/{memoId}/relation/{relatedMemoId}/type/{relationType}"
    ]
   },
+  "vc2_8536cbaf5b8c910ee831144bac63c010988b54bf818dcd04ec205714d5481735": {
+   "covers": [
+    "v1User@response/properties/rowStatus/$ref"
+   ]
+  },
   "vc2_861d6b2afbac874c8143f9993625b120b83e1102b37b44c7705d869b691d3247": {
    "covers": [
     "POST /api/v1/auth/status"
@@ -2153,11 +2158,6 @@
   "vc2_8add6e5eb553d870b06c9f2197ac778211e7f729746f048c9988ec88d23d5ca3": {
    "covers": [
     "POST /api/v1/tag"
-   ]
-  },
-  "vc2_8c0cab354100b15caac245d7663df8dfd75926dd33a0d74d0da6ab3d090ccd27": {
-   "covers": [
-    "v1User@response/properties/rowStatus/$ref"
    ]
   },
   "vc2_8e6aa5fb1e92b104c01449b6ad993a69bc69e19dfd815b53fb2e7439780a602a": {
@@ -2904,6 +2904,11 @@
    "covers": [],
    "label": "non-breaking",
    "derived": "D1"
+  },
+  "vc2_fe254d8c3046d1938f7e3985c94e60c43297d8f87ab0edbcce14177e50bd6d30": {
+   "covers": [
+    "v1RowStatus@response/enum/NORMAL"
+   ]
   },
   "vc2_fe2d660b3780502c5dd6bd72a7e4ddc2b549674095fad2a02e142c67c6e88ed9": {
    "covers": [],
