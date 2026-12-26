@@ -5,8 +5,12 @@ Facts about `pairs` (`align::pairs`) that the comparison relies on. A member tha
 was compared twice would have its changes reported twice, one lost between two
 rules would have them reported nowhere, and two equal members left without a
 partner would be reported as one member removed and another added.
+
+And that the overlap test is right about the shapes it reads (`isolated_apart`),
+which is what the theorems about `oneOf` in `Alignment.lean` suppose.
 -/
 import VimanamProofs.RefDiffAlign
+import VimanamProofs.Alignment
 
 namespace Vimanam.RefDiff
 
@@ -116,5 +120,151 @@ theorem equal_first (old new : List Marks) :
       rest.foldl link ((candidates old new fun a b => a.text == b.text).foldl link []) := by
   refine ⟨((rules old new).drop 1).flatten, ?_⟩
   simp [pairs, rules, List.foldl_append]
+
+/-! ## Members told apart do not overlap (#283)
+
+`isolated` is the test behind every Non-breaking verdict in a `oneOf`, and
+`Apart` is what the theorems of `Alignment.lean` about `oneOf` suppose. -/
+
+open Vimanam.Severity (Instance)
+
+/-- What a shape can tell of a JSON value: its type, its text, and the text of
+each of its properties that has one. -/
+structure Seen where
+  type : Instance
+  text : String
+  prop : String → Option String
+
+/-- Whether a shape leaves room for a value (what `Shape`'s fields mean). A
+property is only spoken of in an object. -/
+def Shape.admits (s : Shape) (v : Seen) : Prop :=
+  v.type ∈ s.types ∧ (∀ vs, s.values = some vs → v.text ∈ vs) ∧
+    (v.type = .object → ∀ name tag, (name, tag) ∈ s.tags → tag.required = true →
+      ∃ x, v.prop name = some x ∧ x ∈ tag.values)
+
+theorem mem_of_lookup {β : Type} {k : String} {b : β} :
+    {l : List (String × β)} → l.lookup k = some b → (k, b) ∈ l
+  | [], h => by simp at h
+  | (k', b') :: rest, h => by
+    simp only [List.lookup_cons] at h
+    split at h
+    · rename_i hk; cases h; cases eq_of_beq hk; exact List.mem_cons_self
+    · exact List.mem_cons_of_mem _ (mem_of_lookup h)
+
+/-- Two members that `p` holds of are two that it is counted for. -/
+theorem two_counted {l : List Shape} {p : Shape → Bool} {i j : Nat} (hi : i < l.length)
+    (hj : j < l.length) (hij : i ≠ j) (pi : p l[i] = true) (pj : p l[j] = true) :
+    2 ≤ (l.filter p).length := by
+  induction l generalizing i j with
+  | nil => simp at hi
+  | cons a l ih =>
+    have some_counted : {n : Nat} → (hn : n < l.length) → p l[n] = true →
+        1 ≤ (l.filter p).length := fun hn h =>
+      List.length_pos_iff_exists_mem.mpr ⟨_, List.mem_filter.mpr ⟨List.getElem_mem hn, h⟩⟩
+    cases i with
+    | zero =>
+      cases j with
+      | zero => exact absurd rfl hij
+      | succ j =>
+        simp only [List.getElem_cons_zero, List.getElem_cons_succ] at pi pj
+        have := some_counted (by simpa using hj) pj
+        simp only [List.filter_cons, pi, ite_true, List.length_cons]; omega
+    | succ i =>
+      cases j with
+      | zero =>
+        simp only [List.getElem_cons_zero, List.getElem_cons_succ] at pi pj
+        have := some_counted (by simpa using hi) pi
+        simp only [List.filter_cons, pj, ite_true, List.length_cons]; omega
+      | succ j =>
+        have := ih (i := i) (j := j) (by simpa using hi) (by simpa using hj)
+          (fun h => hij (by rw [h])) (by simpa using pi) (by simpa using pj)
+        simp only [List.filter_cons]
+        split
+        · simp only [List.length_cons]; omega
+        · exact this
+
+/-- **`isolated` is right**: a member it answers yes for leaves no room for a value
+that another member leaves room for. -/
+theorem isolated_sound {l : List Shape} {i j : Nat} (hi : i < l.length) (hj : j < l.length)
+    (hij : i ≠ j) (h : (isolated l)[i]? = some true) (v : Seen)
+    (vi : l[i].admits v) (vj : l[j].admits v) : False := by
+  obtain ⟨ti, wi, pi⟩ := vi
+  obtain ⟨tj, wj, pj⟩ := vj
+  unfold isolated at h
+  dsimp only at h
+  split at h
+  · simp [hi] at h
+  · simp only [List.getElem?_map, List.getElem?_eq_getElem hi, Option.map_some,
+      Option.some.injEq, Bool.and_eq_true, List.all_eq_true] at h
+    obtain ⟨types, values⟩ := h
+    have own := types _ ti
+    cases hv : l[i].values with
+    | none =>
+      rw [hv] at own
+      simp only [Bool.or_eq_true, beq_iff_eq, Bool.and_eq_true] at own
+      rcases own with one | ⟨object, apart⟩
+      · have := two_counted (p := (·.types.contains v.type)) hi hj hij
+          (by simpa using ti) (by simpa using tj)
+        unfold accepting at one; omega
+      · simp only [toldApart, List.any_eq_true, Bool.and_eq_true, List.all_eq_true] at apart
+        obtain ⟨⟨name, tag⟩, mem, ⟨required, every⟩, alone⟩ := apart
+        obtain ⟨x, hx, hm⟩ := pi object name tag mem required
+        have gives : ∀ n (hn : n < l.length), v.type ∈ l[n].types →
+            (v.type = .object → ∀ name tag, (name, tag) ∈ l[n].tags → tag.required = true →
+              ∃ x, v.prop name = some x ∧ x ∈ tag.values) →
+            (l[n].types.contains .object &&
+              (l[n].tags.lookup name).any (·.values.contains x)) = true := by
+          intro n hn t p
+          have ho : l[n].types.contains .object = true := by rw [← object]; simpa using t
+          have := every l[n] (List.mem_filter.mpr ⟨List.getElem_mem hn, ho⟩)
+          cases hl : l[n].tags.lookup name with
+          | none => rw [hl] at this; simp at this
+          | some other =>
+            rw [hl] at this
+            obtain ⟨y, hy, hmem⟩ := p object name other (mem_of_lookup hl) (by simpa using this)
+            rw [hx] at hy; cases hy
+            rw [ho]; simpa using hmem
+        have := two_counted
+          (p := fun o => o.types.contains .object &&
+            (o.tags.lookup name).any (·.values.contains x)) hi hj hij (gives i hi ti pi) (gives j hj tj pj)
+        have only := alone x hm
+        rw [List.filter_filter] at only
+        simp only [beq_iff_eq] at only
+        have swap : (l.filter fun o => (o.tags.lookup name).any (·.values.contains x) &&
+            o.types.contains .object) =
+            l.filter fun o => o.types.contains .object &&
+              (o.tags.lookup name).any (·.values.contains x) := by
+          congr 1; funext o; exact Bool.and_comm _ _
+        rw [swap] at only
+        omega
+    | some vs =>
+      rw [hv] at own
+      simp only [beq_iff_eq] at own
+      cases hw : l[j].values with
+      | none =>
+        have : l[j] ∈ l.filter fun s => s.types.contains v.type && s.values.isNone :=
+          List.mem_filter.mpr ⟨List.getElem_mem hj, by simp [hw]; exact tj⟩
+        have := List.length_pos_iff_exists_mem.mpr ⟨_, this⟩
+        unfold openTo at own; omega
+      | some ws =>
+        have only := values v.text (by rw [hv]; exact wi vs hv)
+        have := two_counted (p := fun o => (o.values.getD []).contains v.text) hi hj hij
+          (by simp only [hv, Option.getD_some]; simpa using wi vs hv)
+          (by simp only [hw, Option.getD_some]; simpa using wj ws hw)
+        simp only [beq_iff_eq] at only
+        omega
+
+/-- **What the `oneOf` theorems suppose.** When every shape is an upper bound of
+what its member accepts, a member that `isolated` answers yes for is `Apart` from
+every other one, which is the hypothesis of `oneOf_add_widens` and
+`oneOf_member_widens`. That `Side.shape` is such a bound is not proved here. -/
+theorem isolated_apart {l : List Shape} {accepts : Nat → Seen → Bool}
+    (bound : ∀ n (hn : n < l.length) v, accepts n v = true → l[n].admits v)
+    {i j : Nat} (hi : i < l.length) (hj : j < l.length) (hij : i ≠ j)
+    (h : (isolated l)[i]? = some true) : Vimanam.Severity.Apart (accepts i) (accepts j) := by
+  intro v ha
+  cases hb : accepts j v with
+  | false => rfl
+  | true => exact (isolated_sound hi hj hij h v (bound i hi v ha) (bound j hj v hb)).elim
 
 end Vimanam.RefDiff

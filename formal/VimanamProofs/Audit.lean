@@ -464,6 +464,10 @@ import VimanamProofs
 #print axioms Vimanam.RefDiff.mem_candidates
 #print axioms Vimanam.RefDiff.left_over
 #print axioms Vimanam.RefDiff.equal_first
+#print axioms Vimanam.RefDiff.mem_of_lookup
+#print axioms Vimanam.RefDiff.two_counted
+#print axioms Vimanam.RefDiff.isolated_sound
+#print axioms Vimanam.RefDiff.isolated_apart
 
 #print axioms Vimanam.Severity.requestSeverity_plain
 #print axioms Vimanam.Severity.responseSeverity_plain
