@@ -177,8 +177,8 @@ def Side.declRef? (s : Side) (j : J) : Option (String × List (String × J)) :=
 /-- The value resolution gives `key` at the top of component `name`
 (`DocResolver::resolved_key`): its own key (one of its `siblings`, if it is a
 reference), else, while the component is a `$ref` to another declared component or
-pointer target, that target's, hop by hop; `none` at a cycle, an undeclared target or after `maxResolveDepth` hops,
-where resolution leaves the reference literal. -/
+pointer target, that target's, hop by hop; `none` at a cycle, an undeclared target
+or after `maxResolveDepth` hops, where resolution leaves the reference literal. -/
 partial def Side.resolvedKey (s : Side) (name key : String) : Option J :=
   let rec loop (seen : List String) (cur : J) : Option J :=
     let own := match s.declRef? cur with
