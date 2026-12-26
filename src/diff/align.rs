@@ -14,6 +14,7 @@
 //! `formal/VimanamProofs/RefDiffAlign.lean` is the reference model of this
 //! file; the refdiff harness holds the two together.
 
+#[cfg(any(test, feature = "openapi"))]
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
