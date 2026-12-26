@@ -95,6 +95,7 @@ use crate::models::OperationSurface;
 /// | `allOf` member added that only declares optional properties | Review |
 /// | `allOf` member removed | Non-breaking |
 /// | `allOf` member removed that declares properties | Review |
+/// | `allOf` member removed whose properties or items an `unevaluated*` keyword may read | Review |
 /// | `enum` member removed | Breaking |
 /// | `enum` member added | Non-breaking |
 /// | `enum` keyword added where none existed (narrows accepted values) | Breaking |
@@ -117,8 +118,9 @@ use crate::models::OperationSurface;
 /// | `type` keyword added or removed | Breaking |
 /// | `anyOf`/`oneOf` member removed | Non-breaking |
 /// | `anyOf`/`oneOf` member added | Review |
-/// | `anyOf`/`oneOf` member added that accepts `null`, which was not accepted before | Breaking |
+/// | `anyOf`/`oneOf` member added that accepts `null`, or may, which was not accepted before | Breaking |
 /// | `allOf` member added | Non-breaking |
+/// | `allOf` member added whose properties or items an `unevaluated*` keyword may read | Review |
 /// | `allOf` member removed | Breaking |
 /// | `enum` member removed (the server returns a subset of what clients already handle) | Non-breaking |
 /// | `enum` member added (strictly typed clients reject unknown values) | Review |
@@ -142,7 +144,9 @@ use crate::models::OperationSurface;
 /// (`diff::align`, #283), so these rows are about members that no member of the
 /// other side matches. A schema that became one member of a union, or was one,
 /// is compared with that member, and the other members were added or removed
-/// (#281). An `allOf` member that constrains nothing is Non-breaking either way.
+/// (#281). An `allOf` member that constrains nothing, itself or through a `$ref`, is
+/// Non-breaking either way. What a member says through references is found out when
+/// the members are paired, and is part of the change ([`super::Evidence`]).
 ///
 /// `oneOf` refuses a value that matches two of its members. Where a member may
 /// overlap another one ([`super::Evidence::may_overlap`]), what widens it can refuse

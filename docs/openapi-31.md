@@ -1049,11 +1049,11 @@ in a row falls through to Review.
 | `const` added | Breaking | Non-breaking | `const` |
 | `const` removed | Non-breaking | Review | `const` |
 | `const` value changed | Breaking | Review | `const` |
-| `anyOf` / `oneOf` member added | Non-breaking | Review; Breaking if it accepts `null` and the old schema did not | `alternative` |
+| `anyOf` / `oneOf` member added | Non-breaking | Review; Breaking if it accepts `null`, or may, and the old schema did not | `alternative` |
 | `anyOf` / `oneOf` member removed | Breaking; Review for a `null` member while the new schema may accept `null` another way | Non-breaking | `alternative` |
-| `allOf` member added | Breaking; Review if all it does is declare optional properties | Non-breaking | `conjunct` |
-| `allOf` member removed | Non-breaking; Review if it declares properties | Breaking | `conjunct` |
-| `allOf` member added or removed that constrains nothing | Non-breaking | Non-breaking | `conjunct` |
+| `allOf` member added | Breaking; Review if all it does is declare optional properties | Non-breaking; Review if an `unevaluated*` keyword may read what it evaluates | `conjunct` |
+| `allOf` member removed | Non-breaking; Review if it declares properties, or if an `unevaluated*` keyword may read what it evaluates | Breaking | `conjunct` |
+| `allOf` member added or removed that constrains nothing, itself or through a `$ref` | Non-breaking | Non-breaking | `conjunct` |
 | in or being a `oneOf` member that may overlap another member: a row above or below that is Non-breaking in this column and not in the other | Review | Review | any |
 | whole `allOf` / `anyOf` / `oneOf` written or dropped where no member can stand for the schema, or a union that became or was empty | Review | Review | `other` |
 | schema position: *any* respelled as *any* with equal canonical forms (`true` ↔ `{}`, `{"description": …}` → `{}`) | no default fact; with `--report-descriptions`, a removed/changed description on paired schema nodes emits opt-in description facts | same | schema position |
@@ -1186,7 +1186,8 @@ that are left, and in the order they are written:
 
 1. the same schema, but for annotations, the order of keys and of nested members,
    and an `allOf` around a single member;
-2. a reference to the same component;
+2. a reference to the same component; then `{"type": "null"}`, written there or
+   behind a `$ref`;
 3. the same discriminating value, a `const` or an `enum` with one value, of the
    same property (or of the member itself), when one member of each list has it;
    then the same `title`, on the same condition;
@@ -1211,6 +1212,17 @@ The same holds for `anyOf` that became `oneOf`, for a schema without constraints
 that became a union, and for a component that a `$ref` with constraining siblings
 uses.
 
+**`null`.** An added member lets `null` into a response however it says so: with
+`type`, `nullable: true`, `const: null` or a `null` in `enum`, in a union or an
+`allOf` of its own, behind any number of `$ref`s, or because it says nothing about
+types (`{}`, `true`, `{"minLength": 1}`). Every part of an `allOf` must accept it,
+and so must the schema around the union: beside `type: object` no member lets it
+in. Where that is not known (a `$ref` to nothing, `if`, a constraint beside a
+`$ref`, more than 6 references or nested unions), the member counts as accepting
+`null`. A change whose member does not write `null` itself says `accepts_null: true`.
+`null` that the old schema certainly accepted is not new: Review. `{"type": "null"}`
+is paired with a `$ref` to it.
+
 **Pointers.** A change names a member by its index in the **new** list. A member
 that only the old side has is named by its index in the **old** list. When a union
 was reduced to one of its members, changes inside that member are at the pointer of
@@ -1230,15 +1242,28 @@ the members apart are the values they give it.
 
 **Limits.** Past 6 references or nested unions, 256 values of an `enum`, 64 values
 of one property, 32 such properties of one schema or 2^18 written values in one
-list, a member is taken to overlap every other one. Pairing takes time about
-linear in the size of the two lists.
+list, a member is taken to overlap every other one. An `enum` that is too long is
+not read, and what a component writes out is worked out once, however many members
+and properties refer to it. Pairing takes time about linear in the size of the two
+lists.
 
 **`allOf` and properties.** Two rows keep an older convention where it disagrees
 with validation. A member that only declares optional properties narrows a
 request, but adding an optional property is Non-breaking elsewhere: it is Review.
 Dropping a member widens a request, but removing a property is Breaking
-elsewhere: it is Review when the member declares any. Those changes say
-`declares_properties: true`.
+elsewhere: it is Review when the member declares any, or may: in `if`, `then`,
+`else` or `dependentSchemas`, or by a keyword Vimanam does not know. Those changes
+say `declares_properties: true`.
+
+**`allOf` and `unevaluated*`.** `unevaluatedProperties` and `unevaluatedItems` leave
+alone what the members of an `allOf` evaluate ([N] JSCORE §11), so with a member
+less they can refuse a request that was valid, and with one more a response can
+return more. Both are Review, and the change says `feeds_unevaluated: true`, when
+the member evaluates properties or items (`properties`, `patternProperties`,
+`additionalProperties`, `prefixItems`, `items`, `contains`, in any in-place
+applicator, or by a keyword Vimanam does not know) and either document writes the
+keyword that reads them. The keyword is looked for in the whole document, not only
+beside the `allOf`: any schema that refers to this one may hold it. [D]
 
 `formal/VimanamProofs/RefDiffAlign.lean` is the model of the pairing, and
 `Alignment.lean` has the theorems about the verdicts.

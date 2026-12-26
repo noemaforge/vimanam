@@ -127,20 +127,25 @@ A changed `type` is compared as a set of types. `integer` counts as part of `num
 
 A `type` keyword that is added or removed altogether is `breaking` in both. `format` is compared on its own, so `integer`/`int64` to `number`/`float` also has a `review` row for the format.
 
-The members of `anyOf`, `oneOf` and `allOf` have no order. `diff` first pairs them: members that are the same, then those with the same `$ref`, then those that give the same property the same single value (`const`, or an `enum` with one value) or have the same `title`, then by position what is left. Two members that are paired are compared with each other. A member without a partner is one row:
+The members of `anyOf`, `oneOf` and `allOf` have no order. `diff` first pairs them: members that are the same, then those with the same `$ref`, then `null` with a `$ref` to it, then those that give the same property the same single value (`const`, or an `enum` with one value) or have the same `title`, then by position what is left. Two members that are paired are compared with each other. A member without a partner is one row:
 
 | Change | In a request | In a response |
 |---|---|---|
 | `anyOf` or `oneOf` member added | `non-breaking` | `review` |
-| The same, and it accepts `null`, which was not accepted before | `non-breaking` | `breaking` |
+| The same, and it accepts `null`, or may, which was not accepted before | `non-breaking` | `breaking` |
 | `anyOf` or `oneOf` member removed | `breaking` | `non-breaking` |
 | `allOf` member added | `breaking` | `non-breaking` |
 | `allOf` member added that only declares optional properties | `review` | `non-breaking` |
 | `allOf` member removed | `non-breaking` | `breaking` |
 | `allOf` member removed that declares properties | `review` | `breaking` |
+| `allOf` member removed whose properties or items an `unevaluated*` keyword may read | `review` | `breaking` |
+| `allOf` member added whose properties or items an `unevaluated*` keyword may read | `breaking`, or `review` if it only declares optional properties | `review` |
+| `allOf` member added or removed that accepts everything (`{}`, `true`, or a `$ref` to one) | `non-breaking` | `non-breaking` |
 | Members in another order | no change | no change |
 
 A schema that becomes one member of a union is compared with that member, and the other members were added. When a union is reduced to one member, the others were removed. So a request property that goes from `{"type": "boolean"}` to `{"anyOf": [{"type": "boolean"}, {"type": "null"}]}`, which FastAPI writes for an optional field, is one `non-breaking` row, and the same edit in a response is `breaking`. A union with one member is the same as that member.
+
+A member accepts `null` however it says so: with `type`, `nullable`, `const` or `enum`, in a union of its own, behind a `$ref`, or because it does not restrict types at all, such as `{}`. When `diff` cannot tell, for example behind a `$ref` that leads nowhere, it assumes that the member does.
 
 A row names a member by its position in the new spec, counted from 0. A removed member is named by its position in the old spec, so `/anyOf/1` removed and `/anyOf/1` added can be next to each other.
 
@@ -162,7 +167,7 @@ Some edits change how a schema is written without changing what it accepts. `dif
 
 One rewrite is left for you to judge. When another member of the `oneOf` may accept `null` too, for example one without a `type`, `oneOf` rejects `null`. The `null` member that came or went is then a `review` row that says `both versions accept null somewhere in this schema`.
 
-These rules read the schema as it applies. Where a `$ref` has sibling keywords, the schema in force is the two merged, so a sibling can void a rule for that use: a sibling `enum` or `const` voids the first, and a sibling that decides or can reject `null` (`nullable`, `anyOf`, or one of the keywords listed above) voids the second. The referenced schema's own `enum`, `const` or `nullable` is then compared keyword by keyword for that use, as in 2.7.
+These rules read the schema as it applies. Where a `$ref` has sibling keywords, the schema in force is the two merged, so a sibling can void a rule for that use: a sibling `enum` or `const` voids the first, and a sibling that decides or can reject `null` (`nullable: true`, `anyOf`, or one of the keywords listed above) voids the second. The referenced schema's own `enum`, `const` or `nullable` is then compared keyword by keyword for that use, as in 2.7. `nullable: false` beside a `$ref` forbids nothing, so `null` that the referenced schema starts or stops accepting is reported.
 
 ## Every media type is compared
 

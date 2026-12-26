@@ -22,11 +22,12 @@ different (#281, #282, #283):
 - Changes of a schema that became one member of a union or was one, and of a
   schema and an `allOf` around it: the added or removed keywords and the whole
   added or removed `anyOf`, `oneOf` or `allOf`.
-- Changes whose severity depends on one of three things that are now part of the
-  change: `may_overlap` (in a `oneOf` member that may overlap another one, or
-  that member itself), `null_on_both_sides` (a `null` member that came or went)
-  and `declares_properties` (an `allOf` member that came or went). They have a new
-  ID also at the same place.
+- Changes whose severity depends on something that is now part of the change:
+  `may_overlap` (in a `oneOf` member that may overlap another one, or that member
+  itself), `null_on_both_sides` and `accepts_null` (a member of a union that came or
+  went and accepts `null`), and `declares_properties`, `feeds_unevaluated` and
+  `asserts_nothing` (an `allOf` member that came or went). They have a new ID also at
+  the same place.
 - An empty `anyOf` or `oneOf` that gained members, or one that lost them all: one
   change of the whole union, where there was one per member.
 - Changed descriptions of such members (`--report-descriptions`): the members are
@@ -104,12 +105,16 @@ them. An accepted ID that stays may have another severity now.
     request and Non-breaking in a response. In `allOf`, an added one is Breaking in a
     request and Non-breaking in a response, and a removed one the reverse. An
     `allOf` member that declares properties needs review where that rule and the
-    one for single properties disagree. (#283)
+    one for single properties disagree, and so does one whose properties or items
+    an `unevaluatedProperties` or `unevaluatedItems` may read. One that accepts
+    everything, itself or through a `$ref`, is Non-breaking either way. (#283)
   - A schema that became one member of a union, or was one, is compared with that
     member, and the other members were added or removed. So `T` to `anyOf: [T,
     {"type": "null"}]`, which FastAPI writes for every optional field, is
     Non-breaking in a request, and a union with one member is that member. `null`
-    that is newly returned, or no longer accepted, stays Breaking. (#281)
+    that is newly returned, or no longer accepted, stays Breaking. A member lets
+    `null` in however it says so: through a `$ref`, `const`, `enum`, a union of its
+    own, or by not restricting types at all. (#281)
   - `oneOf` refuses a value that matches two members. What is Non-breaking in only
     one direction needs review in a member that may overlap another one. **Such
     changes were Non-breaking until now**, for example an added `enum` value in a
@@ -117,6 +122,11 @@ them. An accepted ID that stays may have another severity now.
 - `nullable: true` with a one-member `allOf`, rewritten as `anyOf` or `oneOf` with a
   `null` member, is no change when the other member is known not to accept `null`,
   and for `anyOf` in any case. The rewrite used to need review. (#281)
+- `null` that a component starts or stops accepting is reported where the component
+  is used as `{"$ref": ..., "nullable": false}`. `nullable: false` beside a `$ref`
+  forbids nothing in OpenAPI 3.0 or 3.1, but it hid such a change, also when
+  nothing else in the component changed. A response that can newly be `null` is
+  Breaking, so **`--fail-on-breaking` can fail where 2.9.0 passed**. (#283)
 - `vimanam diff --format json` (contract v2) now lists GraphQL duplicate members
   in `warnings`, as `duplicate_graphql_member` with `spec` `old` or `new`. They
   were printed to stderr only, although the contract documents the code. Output
