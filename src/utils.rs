@@ -996,6 +996,7 @@ mod tests {
 
     /// Both hold from OpenAPI 3.1 on. Before that nobody says so, and the table keeps
     /// what the target says.
+    #[cfg(feature = "openapi")]
     #[test]
     fn a_type_beside_a_reference_decides_null_from_3_1_on() {
         use crate::models::{SourceSyntax, SourceText};
