@@ -590,11 +590,8 @@ fn class_verdicts_for_pair(
 /// numbers compare mathematically, so `1` and `1.0` are one number, and arrays
 /// and objects compare structurally with that same rule at every depth.
 ///
-/// The residual is precision, not respelling: `serde_json` holds an `i64`/`u64`
-/// or an `f64`, so two literals whose `f64` representations coincide are equal
-/// here even when they are not mathematically equal
-/// (`1.0000000000000001` and `1`). Keeping the original text would need the
-/// `arbitrary_precision` feature, which changes how every number is serialized.
+/// JSON numbers are compared with all the digits that were written. A YAML number
+/// with a fraction was rounded to an `f64` when it was read.
 pub(crate) fn values_equal(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Number(x), Value::Number(y)) => numbers_equal(x, y),
@@ -634,10 +631,34 @@ fn numbers_equal(a: &serde_json::Number, b: &serde_json::Number) -> bool {
     if let (Some(x), Some(y)) = (a.as_u64(), b.as_u64()) {
         return x == y;
     }
+    // The same number is the same `f64`, so the digits are looked at only when two
+    // numbers are as close as that.
     match (a.as_f64(), b.as_f64()) {
-        (Some(x), Some(y)) => x == y,
-        _ => a == b,
+        (Some(x), Some(y)) if x != y => false,
+        _ => a == b || digits_of(a).is_some_and(|digits| digits_of(b) == Some(digits)),
     }
+}
+
+/// The sign, the digits without zeros around them, and the power of ten they are
+/// multiplied by: the same for `1`, `1.0` and `10e-1`.
+fn digits_of(number: &serde_json::Number) -> Option<(bool, String, i64)> {
+    let text = number.to_string();
+    let (mantissa, power) = match text.split_once(['e', 'E']) {
+        Some((mantissa, power)) => (mantissa, power.parse::<i64>().ok()?),
+        None => (text.as_str(), 0),
+    };
+    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    let digits = format!("{}{fraction}", whole.trim_start_matches('-'));
+    let digits = digits.trim_start_matches('0');
+    if digits.is_empty() {
+        return Some((false, String::new(), 0));
+    }
+    let short = digits.trim_end_matches('0');
+    let zeros = i64::try_from(digits.len() - short.len()).ok()?;
+    let power = power
+        .checked_sub(i64::try_from(fraction.len()).ok()?)?
+        .checked_add(zeros)?;
+    Some((whole.starts_with('-'), short.to_string(), power))
 }
 
 /// The value to compare `present` against when the key for `child` exists on
@@ -1845,6 +1866,25 @@ mod tests {
     fn numbers_equal_mathematically() {
         assert!(values_equal(&json!(1), &json!(1.0)));
         assert!(values_equal(&json!(100), &json!(1e2)));
+        // Where a float cannot tell two numbers apart, or holds neither.
+        let equal = |a: &str, b: &str| {
+            let [a, b] = [a, b].map(|text| serde_json::from_str(text).unwrap());
+            values_equal(&a, &b)
+        };
+        for (a, b, same) in [
+            ("0.1234567890123456789", "0.1234567890123456780", false),
+            ("18446744073709551620", "18446744073709551617", false),
+            ("18446744073709551620", "1844674407370955162e1", true),
+            ("1.0000000000000001", "1", false),
+            ("-0.0", "0", true),
+            ("-0.10", "-1E-1", true),
+            ("1e400", "10e399", true),
+            ("1e400", "1e401", false),
+            ("1e99999999999999999999", "1e99999999999999999998", false),
+        ] {
+            assert_eq!(equal(a, b), same, "{a} {b}");
+            assert_eq!(equal(b, a), same, "{b} {a}");
+        }
         assert!(!values_equal(&json!(1.5), &json!(1)));
         assert!(values_equal(
             &json!({"a": [1, 2.5]}),
