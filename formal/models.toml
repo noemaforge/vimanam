@@ -32,8 +32,8 @@
 
 [[model]]
 lean = "formal/VimanamProofs/Severity.lean"
-read_against = "28212714e411"
-read_digest = "v1:sha256:bf2c4071de31f17cbad9958707f0969dce019cb7b343168fa5bd50488906f34d"
+read_against = "8fb1217aea44"
+read_digest = "v1:sha256:774e55a1fc97227a57de6232ea400d982f14b0fa85ac677f0897c9983d0707a6"
 rust = [
   "src/cli/removal_policy.rs#CalendarDate",
   "src/cli/removal_policy.rs#Notice",
@@ -143,8 +143,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/NullBranch.lean"
-read_against = "4a2ef524dbe9"
-read_digest = "v1:sha256:830d05399475f2cd691bfb3bf70f5e2bb7c9fca59a43ed48a0ba61756a607db5"
+read_against = "8fb1217aea44"
+read_digest = "v1:sha256:669ce670ad21b170019d30a3b05de654f498c152faeca2eeee792f04c1aa7f37"
 rust = [
   "src/diff/value.rs#diff_nodes",
   "src/diff/value.rs#diff_aligned",
@@ -225,8 +225,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffRefs.lean"
-read_against = "28212714e411"
-read_digest = "v1:sha256:dda6c71dce5f1e79d4f9e9ddcc6201079c8b5a7fcbe6dceaa9162f8e916e1ac9"
+read_against = "8fb1217aea44"
+read_digest = "v1:sha256:92faaebde8a6c72df32eee67a3be16e65660200904e856f47b3fa0688446d6f5"
 rust = [
   "src/resolve/refname.rs#reference_name",
   "src/resolve/refname.rs#reference_name_cow",
@@ -260,8 +260,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffInline.lean"
-read_against = "28212714e411"
-read_digest = "v1:sha256:0130ecafe287c2aafb0c3b0bf7f30b68cab8aa26881f12376efb6cb7bcc49f09"
+read_against = "8fb1217aea44"
+read_digest = "v1:sha256:45699660b4a5f3288c76e274b50d18b0d6c921141e65050d4819458bd9a92e12"
 rust = [
   "src/resolve/certify.rs",
   "src/resolve/inspect.rs#contains_ref",
@@ -288,8 +288,8 @@ rust = [
 # (#284).
 [[model]]
 lean = "formal/VimanamProofs/Bounds.lean"
-read_against = "28212714e411"
-read_digest = "v1:sha256:7f9b8e2b1f95cae48d0406300d40b903136d03f6fa7cf517d5ec19a479d00b63"
+read_against = "8fb1217aea44"
+read_digest = "v1:sha256:6ad571dbcb764b735c4f5d10c36f1441a8a585bb7f34dcaba02a6651e48e7b94"
 rust = [
   "src/diff/bounds.rs",
   "src/diff/severity.rs#bound_move",
@@ -298,12 +298,24 @@ rust = [
 # The bounds of two schema objects in the walk, and what an overlay leaves of them.
 [[model]]
 lean = "formal/VimanamProofs/RefDiffBounds.lean"
-read_against = "28212714e411"
-read_digest = "v1:sha256:4d5848a1305ddc0e8db28b7ef4d6c60b0bcede13ac0d431f7cbee1f3f09897ed"
+read_against = "8fb1217aea44"
+read_digest = "v1:sha256:7386386c5164aee63ab04e195d6692c3c1fc343436dcda85105839bcb15cfbd8"
 rust = [
   "src/diff/bounds.rs",
   "src/diff/value.rs#admitted_values",
   "src/diff/align.rs#types_of_keyword",
+]
+
+# When what is in force beside a `$ref` is not certain (#284).
+[[model]]
+lean = "formal/VimanamProofs/RefDiffOverlay.lean"
+read_against = "8fb1217aea44"
+read_digest = "v1:sha256:989b7e28ebe30ead0f68d2f4f5fb0f886aa2985fef98fc39aec66b02f21e331c"
+rust = [
+  "src/resolve/overlay.rs",
+  "src/diff/bounds.rs#unreported",
+  "src/resolve/doc.rs#DocResolver",
+  "src/resolve/pair.rs#first_written",
 ]
 
 # How the members of `anyOf`, `oneOf` and `allOf` are paired, when a schema is
@@ -324,8 +336,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffWalk.lean"
-read_against = "28212714e411"
-read_digest = "v1:sha256:cf2db41c5c1b3cd96bff15f13f544637ae70fea5224b0d831beec6a854522a95"
+read_against = "8fb1217aea44"
+read_digest = "v1:sha256:8d1fde35d72033083600ee1b78a447b422058e1e628a3d236768bedad3eb8a68"
 rust = [
   "src/diff/operations.rs#value_changes",
   "src/diff/render.rs#required_member_pointer",
@@ -408,8 +420,8 @@ rust = [
 
 [[model]]
 lean = "formal/VimanamProofs/RefDiffViews.lean"
-read_against = "db3734fdd229"
-read_digest = "v1:sha256:3adea092f1582bcd10cf7918df4d65a0fd6872d3e20e0557d1a53fd45481e962"
+read_against = "8fb1217aea44"
+read_digest = "v1:sha256:51688fc9d5fe7e21fbb33d761f6d3f2c15e5e834c210ed55598723001460b6b9"
 rust = [
   "src/diff/json.rs#json_kind_and_details",
   "src/diff/severity.rs#fail_closed",

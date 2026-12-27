@@ -37,8 +37,8 @@ different (#281, #282, #283, #284):
 - Changes of a bound (`minimum`, `maxLength`, `pattern`, ...) that do not move the
   limit in force are gone, as are those of the keywords beside the one that says
   what became of it. A change has a new ID where its severity depends on something
-  that is now part of it: `refuses_nothing`, `tightens_bound`, `loosens_bound`, or
-  `may_overlap` in a `oneOf`.
+  that is now part of it: `refuses_nothing`, `tightens_bound`, `loosens_bound`,
+  `siblings_unclear` (beside a `$ref`), or `may_overlap` in a `oneOf`.
 - Changes of a bound beside a `$ref`: the values are those of the stricter of the two
   bounds, and one that is no stricter than the referenced schema's is not reported.
 - Changes of a bound of a Swagger 2 parameter outside the body: v2 JSON reports them
@@ -155,6 +155,10 @@ them. An accepted ID that stays may have another severity now.
     referenced schema is compared. A bound that became stricter in the referenced
     schema was hidden when the same keyword stood beside the `$ref`: v1 JSON and
     Markdown did not report it for that use.
+  - Where a `type`, `format`, `enum`, `const` or `nullable` beside a `$ref` replaces a
+    different one of the referenced schema, a changed bound that is not Breaking still
+    needs review, since what is in force is not certain. `{"$ref": A, "nullable": true}`
+    in OpenAPI 3.0 does not count as that, unless `A` says `nullable: false`.
   - Bounds beside the `type` of a Swagger 2 parameter outside the body are compared
     in every format. Markdown and v1 JSON left them out, and v2 JSON reported eight of the
     keywords, always for review.

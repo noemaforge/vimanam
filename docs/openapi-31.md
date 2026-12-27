@@ -1245,7 +1245,8 @@ stricter one is compared, through a chain of references too. OpenAPI 3.1 says th
 both are in force. So `minimum: 10` that became `8` beside a component whose
 `minimum` went from 5 to 20 is Breaking for a request, from 10 to 20, and a sibling
 that did not change does not hide a target that became stricter. A sibling that is
-no stricter than its target says nothing: dropping it is no change.
+no stricter than its target says nothing: dropping it is no change, unless one of the
+keywords below is replaced.
 
 - A component is compared once, so its record holds for the uses whose siblings
   write neither `type`, `format`, `enum`, `const` nor a keyword of that end. For a
@@ -1253,6 +1254,22 @@ no stricter than its target says nothing: dropping it is no change.
   which can be stricter than the schema in force: `minimum: 1` rewritten as
   `exclusiveMinimum: 0` in an integer component is Breaking for a request that
   writes `type: integer` beside the `$ref`.
+- A sibling `type`, `format`, `enum`, `const` or `nullable` that replaces a different
+  one of the target, directly or along a chain, leaves open what is in force. A bound
+  there is not Non-breaking: it is Review, with `siblings_unclear`, and a bound that is
+  written differently is reported as Review also where the comparison finds no change.
+  Breaking stays Breaking. This holds for a reference that meets an inline schema, and
+  for two references that do not say the same throughout. Beneath such a reference it
+  holds for the components it reaches.
+  - A sibling that says what the target says, or something the target does not write,
+    replaces nothing.
+  - Before 3.1 `nullable: true` beside a `$ref` whose target has a `type` and no
+    `nullable` replaces nothing either: that is how a nullable reference is written.
+    From 3.1 on it does, since the `type` of the target still refuses `null`.
+  - A narrower `type` counts as a different one: `integer` beside a target with
+    `number`.
+  - Before 3.1 a target that changes one of these keywords behind a sibling is
+    treated in the same way.
 - Before 3.1 the siblings of a `$ref` are to be ignored, though many tools read them.
   Where that would give another verdict, the use sees the component's own record as
   well, and the worse one decides. So a component that goes from `minimum: 5` to `7`
@@ -1262,14 +1279,16 @@ no stricter than its target says nothing: dropping it is no change.
   force and no keyword says so. The record is about one of them, and the use sees the
   component's own change too. Between an inline schema and a reference it is Review
   for a `pattern`. For a `multipleOf` the one that says more of a change is compared.
-- `exclusiveMinimum: true` or `exclusiveMaximum: true` beside a `$ref` applies to the
-  target's `minimum` or `maximum`, as if the two were written in one schema.
+- `exclusiveMinimum: true` or `exclusiveMaximum: true` beside a `$ref` may be about the
+  target's `minimum` or `maximum`, or about nothing, since it stands in another schema
+  object. It is read both ways, so it does not hide what became of the target's limit.
 - For a reference that became an inline schema, or was one, there is one record per
   end. Before 3.1 it is about the target's keyword alone where that says more of the
   change: a stricter limit goes before a looser one, and that before none. So a
-  response can be Non-breaking where one of the two readings loosened the limit and
-  the other made it stricter. A target without a keyword of that end counts as the
-  sibling says.
+  response is Review, with `siblings_unclear`, where one of the two readings loosened
+  the limit and the other made it stricter. Where the target has no keyword of that end,
+  the limit is the sibling's, and what ignoring the sibling would do is not shown unless
+  the two readings contradict each other or the sibling says that nothing changed.
 - Outside the schema grammar (`if`, `$defs`, `default`, ...) a sibling replaces the
   target's keyword, as any other sibling does. All changes there are Review.
 - A target's `enum` or `const` with more than about 250 values is not looked at when

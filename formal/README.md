@@ -50,6 +50,7 @@ python3 -I scripts/formal/check-model-drift.py
 | `VimanamProofs/RefDiffAlign.lean` | How the members of a composition are paired, when a schema is compared with one member of a union, and which members of a `oneOf` overlap no other (#281, #283). |
 | `VimanamProofs/RefDiffAlignProofs.lean` | The theorems over the pairing. Reads no Rust of its own. |
 | `VimanamProofs/RefDiffBounds.lean` | The bounds of two schema objects as the walk reads them: numbers, types, formats, and what an overlay or an open `$ref` leaves of the comparison (#284). |
+| `VimanamProofs/RefDiffOverlay.lean` | When a keyword beside a `$ref` replaces a different one of its target, so that it is not certain what is in force, and which bounds are then reported although the comparison says nothing of them (#284). The Rust is `src/resolve/overlay.rs`. |
 | `VimanamProofs/RefDiffWalk.lean` | `Ch`, `Hop`, `Out` and the three-rule comparison walk `go`, with `plain`, `setCmp`, `expand` and `suppress`. |
 | `VimanamProofs/RefDiffUses.lean` | Endpoint matching over the Paths Object and the Webhooks Object (#167), parameter pairing, bodies, responses, the direction inversion a webhook needs, and media-type matching (#154). |
 | `VimanamProofs/RefDiffViews.lean` | `Rec` and its verdict, the grouped and per-path views, the removal overlay, and `pointer_matches_inline` (the `$ref` pointer analogue of `component_matches_inline`, which is why it imports `Direction.lean`). |
@@ -108,17 +109,17 @@ to pointers through `locate` and `under_not`; nothing uses `native_decide`.
 
 ## What is proved
 
-**488 theorems, and they are not one kind of guarantee.** A reader deciding
+**493 theorems, and they are not one kind of guarantee.** A reader deciding
 whether the model covers their concern needs to know which is which, so the
 count is always split:
 
 | Kind | Count | What it is |
 | --- | --- | --- |
-| Specification theorems | 191 | A property stated from *outside* the code: the direction guarantees over `effect` and `boolSchemaEffect` (requests are contravariant, responses covariant, no narrowing silently accepted), `EnumReport`'s reporting of an `enum` keyword, the protobuf wire and source hazards, the removal overlay, the pointer analogue of `component_matches_inline`, what a security requirement lets in (`Security.lean`), what a set of types and a composition accept (`Alignment.lean`), what a bound accepts and that a report says so (`Bounds.lean`), that the pairing of members compares none twice and that members told apart share no value (`RefDiffAlignProofs.lean`), and the inlining limit of the `$ref` model (sound, exact below the limit, bounded) and what it leaves out of a schema and of data. These can be false, and that is the point: they are written from JSON Schema or protobuf semantics, not from the table. |
-| Table pins | 34 | A `decide`-proved restatement of a row of a rule table: `removal_breaking_addition_not`, `parameter_schema_is_request`, `parameter_required_like_schema_required`, `operation_id`, the four media-type rows and their swap, `named_type_issue204`, `doc_rows`, `security_rows`, `name_rows`, nine rows for types and members in `Alignment.lean`, and in `Bounds.lean` four rows and `bound_keywords`. A pin fails when the row moves, which is worth having, but it cannot disagree with the table, because it *is* the table. |
+| Specification theorems | 195 | A property stated from *outside* the code: the direction guarantees over `effect` and `boolSchemaEffect` (requests are contravariant, responses covariant, no narrowing silently accepted), `EnumReport`'s reporting of an `enum` keyword, the protobuf wire and source hazards, the removal overlay, the pointer analogue of `component_matches_inline`, what a security requirement lets in (`Security.lean`), what a set of types and a composition accept (`Alignment.lean`), what a bound accepts and that a report says so (`Bounds.lean`), that the pairing of members compares none twice and that members told apart share no value (`RefDiffAlignProofs.lean`), and the inlining limit of the `$ref` model (sound, exact below the limit, bounded) and what it leaves out of a schema and of data. These can be false, and that is the point: they are written from JSON Schema or protobuf semantics, not from the table. |
+| Table pins | 35 | A `decide`-proved restatement of a row of a rule table: `removal_breaking_addition_not`, `parameter_schema_is_request`, `parameter_required_like_schema_required`, `operation_id`, the four media-type rows and their swap, `named_type_issue204`, `doc_rows`, `security_rows`, `name_rows`, `nullable_reference`, nine rows for types and members in `Alignment.lean`, and in `Bounds.lean` four rows and `bound_keywords`. A pin fails when the row moves, which is worth having, but it cannot disagree with the table, because it *is* the table. |
 | Findings | 11 | `History.lean`: statements about a superseded table that the current one violates (#169, #175, #184), and the two in `NullBranch.lean` (#266: `migration_was_breaking`, and `firstRule_unsound`, the rule as first written for that fix). They are the evidence that the guarantees above are not vacuous. |
 | Proof lemmas | 252 | The machinery: membership over the finite tables (`forall_of_check`, `forall_of_check_at`), the pointer-grammar append lemmas, the class-table facts the direction theorems split on, the protobuf fragment's well-formedness, the choice behind `assignable`, and the induction behind the inlining certificate. |
-| **Total** | **488** | |
+| **Total** | **493** | |
 
 `Direction.lean`, over the table in `Severity.lean` (`diff::severity`, `request_schema_severity`,
 `response_schema_severity`, `locate`, `under_not`, `schema_position`):
@@ -254,6 +255,7 @@ values, so these say what the rows rest on, not what the Rust finds in a schema:
 | `overlap_not_nonBreaking` | Where members may overlap and that matters, no verdict is Non-breaking. |
 | `overlap_never_milder` | Overlap never turns Breaking into something milder. |
 | `overlap_recorded_when_it_matters` | Where the Rust leaves `may_overlap` out of the record the verdict is the same with it. |
+| `unclear_not_nonBreaking`, `unclear_recorded_when_it_matters` | The same two for `siblings_unclear`: a bound beside a `$ref` where it is not certain what is in force. |
 | `requestRule_narrows_evidence`, `responseRule_widens_evidence` | No evidence makes a narrowing Non-breaking for a request, or a widening for a response, but that a member of an `allOf` accepts everything after all. |
 | `null_member_added`, `null_member_removed`, `member_removed` | A `null` that is newly returned, or may no longer be sent, is Breaking, unless the other side accepts it too (Review). |
 | `null_accepting_member_added` | It is Breaking however the added member comes to accept `null` (`acceptsNull`). |
@@ -274,7 +276,12 @@ is a number, or the length or size of one:
 | `nothing_is_review` | A bound that refuses nothing is Review in both directions, and any other record keeps its move. |
 | `old_format_spec` | A limit that is no stricter than the old side's own together with its integer `format` refuses nothing that the old side accepted. |
 | `strictest_spec` | What is chosen of the keywords beside a `$ref` and those of its target accepts what all of them accept. |
+| `chosen_all` | Where the Rust says that what it chose is all there is (`is_all`), the instances it accepts are those that the siblings and the target accept. |
 | `bound_keywords` | The severity table and the ends name the same keywords. |
+
+`RefDiffOverlay.lean` has `replaces_self` (a sibling that says what its target says
+replaces nothing) and `nullable_reference` (nor does the nullable reference of OpenAPI
+3.0). That the four other keywords are read rightly is only replayed by the harness.
 
 Not proved: that a `pattern` or a count is read like a number (the oracle replays
 both), and anything about two different limits together, such as a `maximum` that a
@@ -398,7 +405,9 @@ harness cases `formal/refdiff/cases/r12-*` pin them in both directions:
   strictest of the siblings, the target's keywords and both merged, and `boundPair`
   says whether the use sees the component's own record as well (`r23-bounds-beside-*`,
   in 3.0 and 3.1). Where a `$ref` that is not followed leaves open whether a keyword is in
-  force (`leavesOpen`), the keywords are rated one by one.
+  force (`leavesOpen`), the keywords are rated one by one. `isUnclear` and `areUnclear`
+  (`RefDiffOverlay.lean`) say where a sibling replaces something else of its target, and
+  `r25-siblings-unclear-*` pin that in both directions.
 - **`null` beside a `$ref` (#284).** A sibling `type` without `null` takes the target's
   `nullable` away (`excludesNull`, in `resolvedKey`, `laidUnder` and the case of two
   references in `go`). The cases `r24-null-beside-*` pin it in 3.0 and 3.1.

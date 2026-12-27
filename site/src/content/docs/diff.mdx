@@ -179,6 +179,8 @@ A new bound is `review`, and says `the limit refuses nothing that was accepted b
 
 Beside a `$ref`, the stricter of the bound written there and the one of the referenced schema is compared. OpenAPI 3.0 ignores what is written beside a `$ref`, so for 3.0 and Swagger 2.0 you can also get a row for the referenced schema's own bound, when that alone would give another verdict.
 
+When a `type`, `format`, `enum`, `const` or `nullable` beside the `$ref` differs from the one in the referenced schema, `diff` cannot tell for certain what a changed bound does. It is then `review` instead of `non-breaking`, and says `what is in force beside a $ref is not certain`. The usual `$ref` with `nullable: true` of OpenAPI 3.0 is not such a case when the referenced schema has a `type` and no `nullable`.
+
 **A stricter bound fails `--fail-on-breaking`, where 2.9.0 left it to review.** Sometimes only the document was wrong: the server refused those values before. A spec cannot show that. [Accept](#accepting-known-breaking-changes) such a change by its ID.
 
 ## Equivalent spellings are not changes
