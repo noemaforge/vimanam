@@ -1104,7 +1104,7 @@ impl PairResolver<'_> {
 
     /// The `ends` that the siblings of two references write a keyword of, as they are in
     /// force on each side ([`in_force`]). Nothing of the targets' own is said by them if
-    /// the edge hides it (`boundsInForce` in RefDiffWalk.lean).
+    /// the edge hides it (`boundPair` in RefDiffBounds.lean).
     #[inline(never)]
     fn bounds_in_force(
         &self,

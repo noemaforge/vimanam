@@ -108,17 +108,17 @@ to pointers through `locate` and `under_not`; nothing uses `native_decide`.
 
 ## What is proved
 
-**485 theorems, and they are not one kind of guarantee.** A reader deciding
+**488 theorems, and they are not one kind of guarantee.** A reader deciding
 whether the model covers their concern needs to know which is which, so the
 count is always split:
 
 | Kind | Count | What it is |
 | --- | --- | --- |
-| Specification theorems | 189 | A property stated from *outside* the code: the direction guarantees over `effect` and `boolSchemaEffect` (requests are contravariant, responses covariant, no narrowing silently accepted), `EnumReport`'s reporting of an `enum` keyword, the protobuf wire and source hazards, the removal overlay, the pointer analogue of `component_matches_inline`, what a security requirement lets in (`Security.lean`), what a set of types and a composition accept (`Alignment.lean`), what a bound accepts and that a report says so (`Bounds.lean`), that the pairing of members compares none twice and that members told apart share no value (`RefDiffAlignProofs.lean`), and the inlining limit of the `$ref` model (sound, exact below the limit, bounded) and what it leaves out of a schema and of data. These can be false, and that is the point: they are written from JSON Schema or protobuf semantics, not from the table. |
+| Specification theorems | 191 | A property stated from *outside* the code: the direction guarantees over `effect` and `boolSchemaEffect` (requests are contravariant, responses covariant, no narrowing silently accepted), `EnumReport`'s reporting of an `enum` keyword, the protobuf wire and source hazards, the removal overlay, the pointer analogue of `component_matches_inline`, what a security requirement lets in (`Security.lean`), what a set of types and a composition accept (`Alignment.lean`), what a bound accepts and that a report says so (`Bounds.lean`), that the pairing of members compares none twice and that members told apart share no value (`RefDiffAlignProofs.lean`), and the inlining limit of the `$ref` model (sound, exact below the limit, bounded) and what it leaves out of a schema and of data. These can be false, and that is the point: they are written from JSON Schema or protobuf semantics, not from the table. |
 | Table pins | 34 | A `decide`-proved restatement of a row of a rule table: `removal_breaking_addition_not`, `parameter_schema_is_request`, `parameter_required_like_schema_required`, `operation_id`, the four media-type rows and their swap, `named_type_issue204`, `doc_rows`, `security_rows`, `name_rows`, nine rows for types and members in `Alignment.lean`, and in `Bounds.lean` four rows and `bound_keywords`. A pin fails when the row moves, which is worth having, but it cannot disagree with the table, because it *is* the table. |
 | Findings | 11 | `History.lean`: statements about a superseded table that the current one violates (#169, #175, #184), and the two in `NullBranch.lean` (#266: `migration_was_breaking`, and `firstRule_unsound`, the rule as first written for that fix). They are the evidence that the guarantees above are not vacuous. |
-| Proof lemmas | 251 | The machinery: membership over the finite tables (`forall_of_check`, `forall_of_check_at`), the pointer-grammar append lemmas, the class-table facts the direction theorems split on, the protobuf fragment's well-formedness, the choice behind `assignable`, and the induction behind the inlining certificate. |
-| **Total** | **485** | |
+| Proof lemmas | 252 | The machinery: membership over the finite tables (`forall_of_check`, `forall_of_check_at`), the pointer-grammar append lemmas, the class-table facts the direction theorems split on, the protobuf fragment's well-formedness, the choice behind `assignable`, and the induction behind the inlining certificate. |
+| **Total** | **488** | |
 
 `Direction.lean`, over the table in `Severity.lean` (`diff::severity`, `request_schema_severity`,
 `response_schema_severity`, `locate`, `under_not`, `schema_position`):

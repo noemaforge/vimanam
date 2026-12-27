@@ -1262,6 +1262,8 @@ no stricter than its target says nothing: dropping it is no change.
   force and no keyword says so. The record is about one of them, and the use sees the
   component's own change too. Between an inline schema and a reference it is Review
   for a `pattern`. For a `multipleOf` the one that says more of a change is compared.
+- `exclusiveMinimum: true` or `exclusiveMaximum: true` beside a `$ref` applies to the
+  target's `minimum` or `maximum`, as if the two were written in one schema.
 - For a reference that became an inline schema, or was one, there is one record per
   end. Before 3.1 it is about the target's keyword alone where that says more of the
   change: a stricter limit goes before a looser one, and that before none. So a
