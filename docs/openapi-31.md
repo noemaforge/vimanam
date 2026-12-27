@@ -220,7 +220,8 @@ bound (`minimum`, `maxLength`, `pattern`, ...) `diff` does not approximate: see
   (overlay) schema at the use site, with the same rows: the sibling `required`,
   `properties`, `enum`, `type` and `description` are shown there. A bare or
   annotation-only `$ref` keeps its one-row link in linked mode (and expands
-  under `--inline-schemas`). [I]
+  under `--inline-schemas`). From 3.1 on, a sibling `type` without `"null"` also
+  takes the target's `null` away, so the row does not say `nullable`. [I]
 - **DIFF** — Non-annotation siblings of a schema `$ref` are compared, because
   they override the referenced schema's top-level keys: `{"$ref":
   "#/components/schemas/Pet"}` gaining `"required": ["id"]` is a real narrowing,
@@ -232,7 +233,16 @@ bound (`minimum`, `maxLength`, `pattern`, ...) `diff` does not approximate: see
   is compared. `nullable: false` is another exception: beside a schema `$ref` to something the
   document declares, it is read as if it were not written. OpenAPI 3.0 ignores it and
   3.1 does not know the keyword, so it does not forbid the `null` that the target
-  accepts; `nullable: true` does override. In data, such as an `enum` member, a
+  accepts; `nullable: true` does override. A `type` beside the `$ref` decides
+  `null` too: `[string, "null"]` is read as `string` with `nullable: true`, so
+  `type: string` beside a `$ref` to such a component replaces both. `{"$ref": A}`
+  that gains `type: string`, or an inline `[string, "null"]` that becomes such a
+  reference, no longer accepts `null`: `/nullable` removed, and added the other way
+  round. OpenAPI 3.0 does not say whether the `type` counts, so there the side with
+  the `$ref` counts as the one that differs: against an inline schema without `null`
+  it may accept it. A component that starts or stops accepting `null` is reported for
+  such a use too, although in 3.1 nothing changes for it. Outside the schema grammar
+  (`if`, `$defs`, ...) the target's `nullable` stays. In data, such as an `enum` member, a
   `const` or a `default`, an object with a `$ref` is a value, and there
   `nullable: false` is compared like any other key.
   Annotation

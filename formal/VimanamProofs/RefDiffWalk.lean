@@ -599,7 +599,16 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
         if (sib.lookup k).isSome then none else (taken s name sib k).map (k, ·)
       ("$ref", .str "") :: if refused then sib
         else sib.filter (!isBound ·.1) ++ filled ++ bounds.flatMap bound
-    let (eo, en) := (eff os x so (·.old), eff ns y sn (·.new))
+    -- A sibling `type` without `null` beside a nullable target (`take_null_away`).
+    let exclusive := (excludesNull so, excludesNull sn)
+    let accepts (s : Side) (name : String) := s.resolvedKey name "nullable" == some (.bool true)
+    let both := accepts os x && accepts ns y
+    let setNull (excluded : Bool) (kvs : List (String × J)) :=
+      if refused || exclusive == (false, false) then kvs
+      else if excluded then kvs.filter (·.1 != "nullable")
+      else if both then kvs.filter (·.1 != "nullable") ++ [("nullable", .bool true)]
+      else kvs
+    let (eo, en) := (setNull exclusive.1 (eff os x so (·.old)), setNull exclusive.2 (eff ns y sn (·.new)))
     -- What the bounds are read beside, which is compared elsewhere (`bounds::note`).
     let context (s : Side) (name : String) (kvs : List (String × J)) :=
       besideKeys.filterMap fun k => match kvs.lookup k <|> s.resolvedKey name k with

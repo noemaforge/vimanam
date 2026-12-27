@@ -15,7 +15,7 @@ use crate::utils::KeywordForm;
 #[cfg(test)]
 use super::inspect::schema_json;
 use super::inspect::weight;
-use super::refname::{component_ref, is_idle, reference_name, sibling_keys};
+use super::refname::{component_ref, excludes_null, is_idle, reference_name, sibling_keys};
 #[cfg(test)]
 use super::walk::Walk;
 use super::{INLINE_LIMIT, MAX_RESOLVE_DEPTH};
@@ -307,6 +307,9 @@ impl DocResolver<'_> {
             {
                 return Some(value.clone());
             }
+            if !is_last && key == "nullable" && excludes_null(map) {
+                return None;
+            }
         }
         None
     }
@@ -401,8 +404,9 @@ impl DocResolver<'_> {
     /// but for what [`is_idle`]), or `None` when it is unresolvable. For a reference
     /// that meets the inline schema `other`: a target that is no schema (#188) stands
     /// there without the siblings, or nothing would be left that differs (`laidUnder` in
-    /// RefDiffRefs.lean). What the siblings do not win: a bound of the target that is
-    /// stricter stays ([`in_force`]).
+    /// RefDiffRefs.lean). Two things the siblings do not win: a bound of the target that
+    /// is stricter stays ([`in_force`]), and a `type` without `null` takes the target's
+    /// `nullable` away ([`excludes_null`]).
     pub(super) fn merge_target(
         &self,
         map: &Map<String, Value>,
@@ -421,6 +425,12 @@ impl DocResolver<'_> {
         let (Some(below), Value::Object(merged_map)) = (target.as_object(), &mut merged) else {
             return Some(merged);
         };
+        let nullable = |schema: &Map<String, Value>| schema.get("nullable") == Some(&true.into());
+        // OpenAPI 3.0 does not say whether the siblings hold. So there `null` is what
+        // differs from the other side.
+        if excludes_null(map) && nullable(below) && (self.siblings_apply || nullable(other)) {
+            merged_map.shift_remove("nullable");
+        }
         for end in End::all() {
             if !end.is_in(map) || !end.is_in(below) {
                 continue;

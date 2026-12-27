@@ -24,7 +24,7 @@ use super::inspect::{
     collect_refs, collect_schema_refs, contains_ref, schema_json, schema_refs_all_stable,
     schemas_identical, sorted_text, value_refs_all_stable,
 };
-use super::refname::{Role, component_ref, is_idle, overlay_keys, reference_name};
+use super::refname::{Role, component_ref, excludes_null, is_idle, overlay_keys, reference_name};
 use super::walk::{DiffInlined, Expansion, LocalWalk, RootUnion};
 
 /// One end of a bound where two references have siblings.
@@ -1049,6 +1049,13 @@ impl PairResolver<'_> {
                 side.extend(keywords);
             }
         }
+        if !refused {
+            self.take_null_away(
+                (&old_name, before),
+                (&new_name, after),
+                [&mut old_effective, &mut new_effective],
+            );
+        }
         // Same on both sides, so it is never a change. It keeps the object
         // asserting, and tells what reads it that more is said elsewhere.
         let differs = |key: &&str| old_effective.get(*key) != new_effective.get(*key);
@@ -1124,6 +1131,33 @@ impl PairResolver<'_> {
                 }
             })
             .collect()
+    }
+
+    /// Where one of two references has a `type` beside it that takes the `null` of its
+    /// target away ([`excludes_null`]) and the other side accepts it, writes that into the
+    /// `sides` that are compared. The edge hides nothing of it, since OpenAPI 3.0 does not
+    /// say that the siblings hold.
+    #[inline(never)]
+    fn take_null_away(
+        &self,
+        (old_name, before): (&str, &Map<String, Value>),
+        (new_name, after): (&str, &Map<String, Value>),
+        sides: [&mut Map<String, Value>; 2],
+    ) {
+        let excluded = [excludes_null(before), excludes_null(after)];
+        if excluded == [false; 2] {
+            return;
+        }
+        let accepts =
+            |doc: &DocResolver, name| doc.resolved_key(name, "nullable") == Some(Value::Bool(true));
+        let accepted = [accepts(&self.old, old_name), accepts(&self.new, new_name)];
+        for (index, side) in sides.into_iter().enumerate() {
+            if excluded[index] {
+                side.shift_remove("nullable");
+            } else if accepted == [true; 2] {
+                side.insert("nullable".to_string(), Value::Bool(true));
+            }
+        }
     }
 
     /// Continues after a one-sided expansion produced `(old, new)` (#187).

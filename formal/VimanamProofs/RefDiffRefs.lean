@@ -181,11 +181,43 @@ def Side.idle (s : Side) (kvs : List (String × J)) (k : String) : Bool :=
 def Side.asRead (s : Side) (kvs : List (String × J)) : List (String × J) :=
   kvs.filter (!s.idle kvs ·.1)
 
+def typeNamed (s : String) : Option Vimanam.Severity.TypeName :=
+  match s with
+  | "integer" => some .integer
+  | "number" => some .number
+  | "string" => some .string
+  | "boolean" => some .boolean
+  | "object" => some .object
+  | "array" => some .array
+  | "null" => some .null
+  | _ => none
+
+/-- The names a `type` keyword's value holds (`align::types_of_keyword`), `none`
+when one of them is not a type. -/
+def typeNames? : J → Option (List Vimanam.Severity.TypeName)
+  | .str s => (s.splitOn unionSep).mapM typeNamed
+  | .arr [] => none
+  | .arr xs => xs.mapM fun
+    | .str s => typeNamed s
+    | _ => none
+  | _ => none
+
+/-- Whether the siblings of a reference have a `type` that is not `null`, so that the
+target's `nullable: true` does not hold there (`refname::excludes_null`). A `type` of
+`[string, "null"]` is read as `string` with `nullable: true`, so `type` alone does not
+replace all that the target's said. -/
+def excludesNull (kvs : List (String × J)) : Bool :=
+  kvs.lookup "nullable" != some (.bool true) &&
+    match (kvs.lookup "type").bind typeNames? with
+    | some names => !names.contains .null
+    | none => false
+
 /-- The value resolution gives `key` at the top of component `name`
 (`DocResolver::resolved_key`): its own key (one of its `siblings`, if it is a
 reference), else, while the component is a `$ref` to another declared component or
 pointer target, that target's, hop by hop; `none` at a cycle, an undeclared target
-or after `maxResolveDepth` hops, where resolution leaves the reference literal. -/
+or after `maxResolveDepth` hops, where resolution leaves the reference literal. A
+`nullable` stops at siblings that exclude `null` (`excludesNull`). -/
 partial def Side.resolvedKey (s : Side) (name key : String) : Option J :=
   let rec loop (seen : List String) (cur : J) : Option J :=
     let own := match s.declRef? cur with
@@ -194,6 +226,7 @@ partial def Side.resolvedKey (s : Side) (name key : String) : Option J :=
     match own with
     | some v => some v
     | none =>
+      if key == "nullable" && (s.declRef? cur).any (excludesNull ·.2) then none else
       match cur.field? "$ref" with
       | some (.str r) =>
         match refKey? r with

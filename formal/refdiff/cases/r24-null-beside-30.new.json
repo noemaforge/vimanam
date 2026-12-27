@@ -1,0 +1,469 @@
+{
+ "openapi": "3.0.3",
+ "info": {
+  "title": "t",
+  "version": "1"
+ },
+ "paths": {
+  "/added": {
+   "post": {
+    "operationId": "added",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/A",
+        "type": "string"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/A",
+         "type": "string"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/dropped": {
+   "post": {
+    "operationId": "dropped",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/A"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/A"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/extracted": {
+   "post": {
+    "operationId": "extracted",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/A",
+        "type": "string"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/A",
+         "type": "string"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/inlined": {
+   "post": {
+    "operationId": "inlined",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "string",
+        "nullable": true
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "string",
+         "nullable": true
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/plainExtracted": {
+   "post": {
+    "operationId": "plainExtracted",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/A",
+        "type": "string"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/A",
+         "type": "string"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/plainInlined": {
+   "post": {
+    "operationId": "plainInlined",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "string"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/alias": {
+   "post": {
+    "operationId": "alias",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Alias",
+        "type": "string"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Alias",
+         "type": "string"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/typedAlias": {
+   "post": {
+    "operationId": "typedAlias",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Typed"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Typed"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/same": {
+   "post": {
+    "operationId": "same",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/A",
+        "type": "string"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/A",
+         "type": "string"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/gains": {
+   "post": {
+    "operationId": "gains",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Gains",
+        "type": "string"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Gains",
+         "type": "string"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/loses": {
+   "post": {
+    "operationId": "loses",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Loses",
+        "type": "string"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Loses",
+         "type": "string"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/written": {
+   "post": {
+    "operationId": "written",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/A",
+        "type": "string",
+        "nullable": true
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/A",
+         "type": "string",
+         "nullable": true
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/other": {
+   "post": {
+    "operationId": "other",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/A",
+        "type": "null"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/A",
+         "type": "null"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/nested": {
+   "post": {
+    "operationId": "nested",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "p": {
+          "$ref": "#/components/schemas/A",
+          "type": "string"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "p": {
+           "$ref": "#/components/schemas/A",
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/union": {
+   "post": {
+    "operationId": "union",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/A",
+          "type": "string"
+         },
+         {
+          "type": "boolean"
+         }
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/A",
+           "type": "string"
+          },
+          {
+           "type": "boolean"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "A": {
+    "type": "string",
+    "nullable": true
+   },
+   "Alias": {
+    "$ref": "#/components/schemas/A"
+   },
+   "Typed": {
+    "$ref": "#/components/schemas/A",
+    "type": "string"
+   },
+   "Gains": {
+    "type": "string",
+    "nullable": true
+   },
+   "Loses": {
+    "type": "string"
+   }
+  }
+ }
+}

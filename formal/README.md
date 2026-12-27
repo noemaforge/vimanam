@@ -399,6 +399,9 @@ harness cases `formal/refdiff/cases/r12-*` pin them in both directions:
   says whether the use sees the component's own record as well (`r23-bounds-beside-*`,
   in 3.0 and 3.1). Where a `$ref` that is not followed leaves open whether a keyword is in
   force (`leavesOpen`), the keywords are rated one by one.
+- **`null` beside a `$ref` (#284).** A sibling `type` without `null` takes the target's
+  `nullable` away (`excludesNull`, in `resolvedKey`, `laidUnder` and the case of two
+  references in `go`). The cases `r24-null-beside-*` pin it in 3.0 and 3.1.
 - **Overlays.** At the root of a component, a use that reaches it through a
   `$ref` with a sibling keyword a rule reads sees the root keywords compared
   one by one for that rule (`walkPlain`, `voidsSets`, `voidsNull`;

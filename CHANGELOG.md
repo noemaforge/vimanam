@@ -173,6 +173,12 @@ them. An accepted ID that stays may have another severity now.
   data (an `enum` member, a `const`, `default` or `examples`, or a keyword Vimanam
   does not know), and beside a `$ref` to nothing the document declares, the keyword
   is still compared and reported like any other. (#283)
+- A `type` beside a `$ref` decides `null` as well. `{"$ref": A}` that gains
+  `type: string`, where `A` is a nullable string, and an inline nullable string that
+  becomes that reference, refuse `null` now: Breaking for a request, where nothing was
+  reported, so **`--fail-on-breaking` can fail where 2.9.0 passed**. The opposite edits
+  are Breaking for a response. In the Markdown of an OpenAPI 3.1 document such a
+  reference is no longer shown as nullable. (#284)
 - A `$ref` with anything beside it, a `description` or another keyword, to a
   `definitions` entry that is no schema, such as `"s"`, is Breaking when an inline
   schema replaces it, as a bare one is. 2.9.0 gave only the warning when the

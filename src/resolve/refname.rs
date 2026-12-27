@@ -2,6 +2,7 @@
 
 use serde_json::{Map, Value};
 
+use crate::diff::align::{NULL, types_of_keyword};
 use crate::utils::decode_json_pointer_token;
 
 /// The decoded tokens of a same-document `$ref` (`#/a~1b/c` is
@@ -172,6 +173,18 @@ pub(crate) fn component_ref(map: &Map<String, Value>) -> Option<String> {
 /// it is a key like any other ([`super::doc::Reading`]).
 pub(crate) fn is_idle(map: &Map<String, Value>, key: &str) -> bool {
     key == "nullable" && map.get(key) == Some(&Value::Bool(false))
+}
+
+/// Whether the schema `map`, a reference, has a `type` beside it that is not `null`, so
+/// that a target's `nullable: true` does not hold there. `type: [string, "null"]` is
+/// read as `type: string` with `nullable: true`, so `type` alone does not replace all
+/// that the target's `type` said.
+pub(super) fn excludes_null(map: &Map<String, Value>) -> bool {
+    map.get("nullable") != Some(&Value::Bool(true))
+        && map
+            .get("type")
+            .and_then(types_of_keyword)
+            .is_some_and(|types| types & NULL == 0)
 }
 
 /// The keys beside `$ref` that are no annotations.

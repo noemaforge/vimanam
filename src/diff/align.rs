@@ -275,7 +275,7 @@ pub(crate) const STRING: Types = 1 << 2;
 const BOOLEAN: Types = 1 << 3;
 pub(crate) const OBJECT: Types = 1 << 4;
 pub(crate) const ARRAY: Types = 1 << 5;
-const NULL: Types = 1 << 6;
+pub(crate) const NULL: Types = 1 << 6;
 pub(crate) const ALL: Types = (1 << 7) - 1;
 
 fn type_named(name: &str) -> Option<Types> {

@@ -568,6 +568,54 @@ fn what_the_target_says_beside_a_bound() {
     }
 }
 
+/// `null` is no bound, but a `type` beside a `$ref` decides it in the same way.
+/// `type: [string, "null"]` is read as `string` with `nullable: true`, and the `type`
+/// beside the reference replaced only the first of the two.
+#[test]
+fn the_null_of_a_target_beside_another_type() {
+    let a = |mut beside: Value| {
+        beside["$ref"] = r("A")["$ref"].clone();
+        beside
+    };
+    let string = || json!({"type": "string"});
+    let of_30 = json!({"type": "string", "nullable": true});
+    let of_31 = json!({"type": ["string", "null"]});
+    for (version, nullable) in [("3.0.3", &of_30), ("3.1.0", &of_31)] {
+        let none = json!({});
+        let target = json!({"A": nullable, "Alias": r("A")});
+        let check = |old: &Value, new: &Value, lost: &[&str], back: &[&str]| {
+            for (old, new, expected) in [(old, new, lost), (new, old, back)] {
+                let mut found = verdicts(version, (old, &target), (new, &target));
+                // The reference names another component.
+                found.retain(|change| !change.ends_with("/$ref changed"));
+                assert_eq!(found, expected, "{version}: {old} -> {new}");
+            }
+        };
+        let removed = &["breaking /nullable removed"][..];
+        let added = &["non_breaking /nullable added"][..];
+        for old in [a(none.clone()), nullable.clone(), r("Alias")] {
+            check(&old, &a(string()), removed, added);
+        }
+        let mut alias = r("Alias");
+        alias["type"] = json!("string");
+        check(&a(none.clone()), &alias, removed, added);
+        // Without `null` on both sides, or with it on both.
+        check(&a(string()), &alias, &[], &[]);
+        check(&a(string()), &a(string()), &[], &[]);
+        let mut same = nullable.clone();
+        same["$ref"] = a(none)["$ref"].clone();
+        check(&same, &r("A"), &[], &[]);
+    }
+    // OpenAPI 3.0 does not say whether the `type` counts. When the other side refuses
+    // `null`, it may be new.
+    let target = json!({"A": of_30});
+    let found = verdicts("3.0.3", (&string(), &target), (&a(string()), &target));
+    assert_eq!(found, ["non_breaking /nullable added"]);
+    let target = json!({"A": of_31});
+    let found = verdicts("3.1.0", (&string(), &target), (&a(string()), &target));
+    assert_eq!(found, [""; 0]);
+}
+
 /// Nobody knows what the target of a foreign reference says, so a bound that refuses
 /// nothing may have replaced one that did.
 #[test]

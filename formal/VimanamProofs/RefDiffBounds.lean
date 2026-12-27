@@ -205,6 +205,10 @@ def Side.laidUnder (s : Side) (t : J) (sibs : List (String × J)) (other : J) (i
   let other := match other with | .obj kvs => kvs | _ => []
   match RefDiff.laidUnder t sibs, t with
   | .obj merged, .obj below =>
+    let nullable (kvs : List (String × J)) := kvs.lookup "nullable" == some (.bool true)
+    let merged :=
+      if excludesNull sibs && nullable below && (s.siblingsApply || nullable other)
+      then merged.filter (·.1 != "nullable") else merged
     .obj (allEnds.foldl (fun merged e =>
       if (endFields e sibs).isEmpty || (endFields e below).isEmpty then merged else
       let (kvs, all) := inForce e sibs below
