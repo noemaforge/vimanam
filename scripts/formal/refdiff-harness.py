@@ -874,7 +874,7 @@ def norm_value(v):
 # What a verdict depends on beside the values (#281, #283, #284), written only when true.
 EVIDENCE = ("may_overlap", "null_on_both_sides", "declares_properties", "accepts_null",
             "feeds_unevaluated", "asserts_nothing", "refuses_nothing", "tightens_bound",
-            "loosens_bound")
+            "loosens_bound", "siblings_unclear")
 
 
 def with_evidence(change: str, source: dict) -> str:

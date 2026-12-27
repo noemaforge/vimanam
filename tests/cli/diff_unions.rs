@@ -97,6 +97,7 @@ pub(crate) fn fact(change: &Value) -> String {
         "refuses_nothing",
         "tightens_bound",
         "loosens_bound",
+        "siblings_unclear",
     ] {
         // Written only when it holds.
         if let Some(value) = schema.get(evidence) {

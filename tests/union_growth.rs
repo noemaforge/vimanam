@@ -35,7 +35,7 @@ fn memory_grows_with_the_files_in_every_format() {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     type Shape = fn(usize) -> (String, String);
-    let shapes: [(&str, Shape); 8] = [
+    let shapes: [(&str, Shape); 9] = [
         ("properties that share an enumeration", |n| {
             let shared = json!({"E": {"enum": (0..2 * n).collect::<Vec<_>>()}});
             let properties: Map<String, Value> =
@@ -110,6 +110,20 @@ fn memory_grows_with_the_files_in_every_format() {
                 document(&json!({"allOf": members}), shared.clone()),
                 document(&json!({"allOf": [{"minLength": 1}]}), shared),
             )
+        }),
+        ("another enumeration beside each of them (#284)", |n| {
+            let shared = json!({"E": {"enum": (0..2 * n).collect::<Vec<_>>()}});
+            let side = |more: usize| {
+                let property = |i| {
+                    let mut schema = r("E");
+                    schema["enum"] = json!([i, i + 1 + more]);
+                    schema["minimum"] = json!(i + more);
+                    (format!("p{i}"), schema)
+                };
+                let properties: Map<String, Value> = (0..n).map(property).collect();
+                document(&json!({"properties": properties}), shared.clone())
+            };
+            (side(0), side(1))
         }),
         ("bounds beside references to one enumeration (#284)", |n| {
             let shared = json!({"E": {"enum": (0..2 * n).collect::<Vec<_>>()}});

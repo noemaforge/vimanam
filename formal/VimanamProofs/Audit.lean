@@ -458,6 +458,8 @@ import VimanamProofs
 #print axioms Vimanam.Severity.overlap_not_nonBreaking
 #print axioms Vimanam.Severity.overlap_never_milder
 #print axioms Vimanam.Severity.overlap_recorded_when_it_matters
+#print axioms Vimanam.Severity.unclear_not_nonBreaking
+#print axioms Vimanam.Severity.unclear_recorded_when_it_matters
 
 #print axioms Vimanam.Severity.real_child
 #print axioms Vimanam.Severity.requestRow_append_schema
@@ -511,4 +513,7 @@ import VimanamProofs
 #print axioms Vimanam.Bounds.nothing_is_review
 #print axioms Vimanam.Bounds.stricter_spec
 #print axioms Vimanam.Bounds.strictest_spec
+#print axioms Vimanam.Bounds.chosen_all
 #print axioms Vimanam.Bounds.old_format_spec
+#print axioms Vimanam.RefDiff.replaces_self
+#print axioms Vimanam.RefDiff.nullable_reference

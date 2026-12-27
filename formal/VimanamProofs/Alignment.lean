@@ -239,11 +239,12 @@ end Members
 
 def allEvidence : List Evidence :=
   allBools.flatMap fun a => allBools.flatMap fun b => allBools.flatMap fun c =>
-    allBools.flatMap fun d => allBools.flatMap fun f => allBools.map fun g => ⟨a, b, c, d, f, g⟩
+    allBools.flatMap fun d => allBools.flatMap fun f => allBools.flatMap fun g =>
+      allBools.map fun h => ⟨a, b, c, d, f, g, h⟩
 
 theorem mem_allEvidence (e : Evidence) : e ∈ allEvidence := by
-  rcases e with ⟨a, b, c, d, f, g⟩
-  cases a <;> cases b <;> cases c <;> cases d <;> cases f <;> cases g <;> decide
+  rcases e with ⟨a, b, c, d, f, g, h⟩
+  cases a <;> cases b <;> cases c <;> cases d <;> cases f <;> cases g <;> cases h <;> decide
 
 theorem forall_of_check_evidence {P : Evidence → Loc → Kind → Prop}
     [∀ e l k, Decidable (P e l k)]
@@ -349,5 +350,30 @@ theorem overlap_recorded_when_it_matters (p : Pointer) (k : Kind) (e : Evidence)
   simp only [requestSeverity, responseSeverity, unlessOverlap, overlapMatters, hq, hr] at *
   cases h1 : requestRow p k { e with mayOverlap := false } <;>
     cases h2 : responseRow p k { e with mayOverlap := false } <;> simp_all
+
+/-! ### Beside a `$ref` (#284) -/
+
+/-- **Where it is not certain what is in force beside a `$ref`, no bound is
+Non-breaking in one direction alone.** `overlap_never_milder` holds for this too. -/
+theorem unclear_not_nonBreaking (p : Pointer) (k : Kind) (e : Evidence)
+    (ho : e.siblingsUnclear = true) (hm : overlapMatters p k e = true) :
+    requestSeverity p k e ≠ .nonBreaking ∧ responseSeverity p k e ≠ .nonBreaking := by
+  simp only [requestSeverity, responseSeverity, unlessOverlap, overlapMatters, ho] at *
+  cases hq : requestRow p k e <;> cases hr : responseRow p k e <;> simp_all
+
+/-- Where it does not matter it changes nothing, so one ID keeps one verdict. -/
+theorem unclear_recorded_when_it_matters (p : Pointer) (k : Kind) (e : Evidence)
+    (hm : overlapMatters p k { e with siblingsUnclear := false } = false) :
+    requestSeverity p k { e with siblingsUnclear := true } =
+      requestSeverity p k { e with siblingsUnclear := false } ∧
+    responseSeverity p k { e with siblingsUnclear := true } =
+      responseSeverity p k { e with siblingsUnclear := false } := by
+  have hq : requestRow p k { e with siblingsUnclear := true } =
+      requestRow p k { e with siblingsUnclear := false } := rfl
+  have hr : responseRow p k { e with siblingsUnclear := true } =
+      responseRow p k { e with siblingsUnclear := false } := rfl
+  simp only [requestSeverity, responseSeverity, unlessOverlap, overlapMatters, hq, hr] at *
+  cases h1 : requestRow p k { e with siblingsUnclear := false } <;>
+    cases h2 : responseRow p k { e with siblingsUnclear := false } <;> simp_all
 
 end Vimanam.Severity

@@ -765,8 +765,18 @@ impl Bounds {
 pub(crate) struct InForce {
     pub(crate) keywords: Map<String, Value>,
     /// Whether they say all of it. Two patterns, or two divisors neither of which
-    /// divides the other, are both in force and no keyword says both.
+    /// divides the other, are both in force and no keyword says both. `exclusiveMinimum:
+    /// true` beside a `$ref` is about the target's `minimum` only if the two are read as
+    /// one schema.
     pub(crate) is_all: bool,
+    /// In that last case, the keywords that are in force if they are not.
+    pub(crate) apart: Option<Map<String, Value>>,
+}
+
+impl InForce {
+    pub(crate) fn apart(&self) -> &Map<String, Value> {
+        self.apart.as_ref().unwrap_or(&self.keywords)
+    }
 }
 
 /// What the siblings in `beside` and the keywords of `target` say together about
@@ -783,6 +793,7 @@ pub(crate) fn in_force(
             .filter_map(|(key, value)| Some((key.to_string(), Value::clone((*value)?))))
             .collect(),
         is_all,
+        apart: None,
     };
     match end {
         End::Lower | End::Upper => {
@@ -798,13 +809,20 @@ pub(crate) fn in_force(
             let (Ok(a), Ok(b), Ok(c)) = (read(laid), read(own), read(below)) else {
                 return of(&laid, false);
             };
-            let mut strictest = (laid, a);
-            for (values, threshold) in [(own, b), (below, c)] {
-                if relate(strictest.1, threshold) == Move::Tightened {
-                    strictest = (values, threshold);
-                }
+            let stricter = if relate(b, c) == Move::Tightened {
+                (below, c)
+            } else {
+                (own, b)
+            };
+            if relate(stricter.1, a) != Move::Tightened {
+                // Of two spellings of one limit the one laid over the target's is kept.
+                let is_laid = relate(stricter.1, a) == Move::Same;
+                return of(if is_laid { &laid } else { &stricter.0 }, true);
             }
-            of(&strictest.0, true)
+            InForce {
+                apart: Some(of(&stricter.0, true).keywords),
+                ..of(&laid, false)
+            }
         }
         End::Single(index) => {
             let key = KEYWORDS[index];
@@ -833,6 +851,58 @@ pub(crate) fn moves_of(end: End, old: &Map<String, Value>, new: &Map<String, Val
         };
         whole_move(end, &context, old, new)
     })
+}
+
+/// Whether two readings of one pair ([`moves_of`]) leave open what became of it: by one of
+/// them values were lost, or may have been, and by one of them others came.
+pub(crate) fn disagree(a: [Move; 2], b: [Move; 2]) -> bool {
+    let any = |moved: Move| {
+        let vague = |m: &Move| matches!(m, Move::Both | Move::Unknown);
+        a.iter().chain(&b).any(|m| *m == moved || vague(m))
+    };
+    a != b && any(Move::Tightened) && any(Move::Loosened)
+}
+
+/// The bounds that are written differently in `written`, each side as it writes them with
+/// what stands beside a `$ref` in place of the target's, where the comparison of `old` and
+/// `new` reports nothing of their end: for a schema at `at` of which it is not certain
+/// that these are what is in force ([`super::Evidence::siblings_unclear`]). None has a
+/// verdict of its own.
+pub(crate) fn unreported(
+    written: [&Map<String, Value>; 2],
+    old: &Map<String, Value>,
+    new: &Map<String, Value>,
+    at: &str,
+) -> Vec<ValueChange> {
+    let differs = |[old, new]: [&Map<String, Value>; 2], key: &str| {
+        let (old, new) = (old.get(key), new.get(key));
+        match (old, new) {
+            (Some(old), Some(new)) => !values_equal(old, new),
+            _ => old.is_some() || new.is_some(),
+        }
+    };
+    if !KEYWORDS.iter().any(|key| differs(written, key)) {
+        return Vec::new();
+    }
+    let bounds = Bounds::of(old, new);
+    let is_reported = |key: &str| differs([old, new], key) && bounds.at(key) != Report::Skipped;
+    End::all()
+        .filter(|end| !end.keywords().iter().any(|key| is_reported(key)))
+        .flat_map(|end| end.keywords())
+        .filter(|key| differs(written, key))
+        .filter_map(|key| {
+            let [before, after] = written.map(|side| side.get(*key).cloned());
+            let kind = match (before, after) {
+                (Some(old), Some(new)) => ValueChangeKind::Changed { old, new },
+                (Some(old), None) => ValueChangeKind::Removed(old),
+                (None, new) => ValueChangeKind::Added(new?),
+            };
+            let refuses = matches!(own_move(key, &kind), Move::Tightened | Move::Both);
+            let mut change = ValueChange::new(format!("{at}/{key}"), kind);
+            change.evidence.refuses_nothing = refuses;
+            Some(change)
+        })
+        .collect()
 }
 
 /// What [`Bounds::of`] reads beside the bounds.

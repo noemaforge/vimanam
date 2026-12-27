@@ -167,11 +167,13 @@ use crate::models::OperationSurface;
 /// `minLength: 0`. A bound about a type that the schema does not accept, that
 /// every value the old version lists passes, or that the old version's integer
 /// `format` was already, refuses nothing ([`super::Evidence::refuses_nothing`]).
-/// Beside a `$ref` the stricter of the bound there and the target's is compared. Where the values of a record do not say
+/// Beside a `$ref` the stricter of the bound there and the target's is compared. Where
+/// it is not certain what else is in force there, no bound is Non-breaking
+/// ([`super::Evidence::siblings_unclear`]). Where the values of a record do not say
 /// what became of the limit, the record does
 /// ([`super::Evidence::tightens_bound`], [`super::Evidence::loosens_bound`]).
-/// Numbers are compared with all the digits that were read. A changed `multipleOf` is Review where
-/// a side has more digits than are known exactly (15, but for integers).
+/// Numbers are compared with all the digits that were read. A changed `multipleOf` is
+/// Review where a side has more digits than are known exactly (15, but for integers).
 ///
 /// `oneOf` refuses a value that matches two of its members. Where a member may
 /// overlap another one ([`super::Evidence::may_overlap`]), what widens it can refuse
@@ -469,17 +471,16 @@ fn bound_move(evidence: &super::Evidence, pointer: &str, kind: &ValueChangeKind)
 /// values grew (requests) or shrank (responses). In a member of a `oneOf` that
 /// may overlap another one that is not so for the `oneOf`, which refuses a value
 /// that two members match, so the row is Review there. A row that is
-/// Non-breaking in both directions does not rest on a set of values.
+/// Non-breaking in both directions does not rest on a set of values. The same holds for
+/// a bound where what is in force beside a `$ref` is not certain
+/// ([`super::Evidence::siblings_unclear`]).
 fn schema_severities(change: &ValueChange) -> (Severity, Severity) {
     let rows = (request_row(change), response_row(change));
+    let is_open = change.evidence.may_overlap || change.evidence.siblings_unclear;
     match rows {
         (Severity::NonBreaking, Severity::NonBreaking) => rows,
-        (Severity::NonBreaking, response) if change.evidence.may_overlap => {
-            (Severity::Review, response)
-        }
-        (request, Severity::NonBreaking) if change.evidence.may_overlap => {
-            (request, Severity::Review)
-        }
+        (Severity::NonBreaking, response) if is_open => (Severity::Review, response),
+        (request, Severity::NonBreaking) if is_open => (request, Severity::Review),
         _ => rows,
     }
 }
@@ -489,6 +490,12 @@ fn schema_severities(change: &ValueChange) -> (Severity, Severity) {
 pub(crate) fn overlap_matters(change: &ValueChange) -> bool {
     let safe = |severity| severity == Severity::NonBreaking;
     safe(request_row(change)) != safe(response_row(change))
+}
+
+/// Whether `change` is one of a bound whose severity depends on whether it is certain what
+/// is in force around it ([`super::Evidence::siblings_unclear`]).
+pub(crate) fn siblings_matter(change: &ValueChange) -> bool {
+    locate(&change.pointer) == Location::Bound && overlap_matters(change)
 }
 
 fn request_schema_severity(change: &ValueChange) -> Severity {

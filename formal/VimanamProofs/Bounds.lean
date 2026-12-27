@@ -251,6 +251,37 @@ theorem strictest_spec (laid own target : Option Int) (x : Int) :
       passes laid x ∧ passes own x ∧ passes target x := by
   rw [strictest, stricter_spec, stricter_spec, and_assoc]
 
+/-- The strictest one, whether it says all that the siblings and the target say, and the
+stricter of these two, which is another one only where they say more laid over each other
+than each for itself. -/
+def chosen (laid own target : Option Int) : Pick × Bool × Pick :=
+  let apart := (stricter (.own, own) (.target, target)).1
+  let pick := (strictest laid own target).1
+  if relate (stricter (.own, own) (.target, target)).2 laid = .tightened then (pick, false, apart)
+  else (pick, true, pick)
+
+/-- **Where it says all, it is what both accept**, however the two are read. -/
+theorem chosen_all (laid own target : Option Int) (x : Int)
+    (h : (chosen laid own target).2.1 = true) :
+    passes (strictest laid own target).2 x ↔ passes own x ∧ passes target x := by
+  rw [strictest_spec]
+  have hs := stricter_spec (.own, own) (.target, target)
+  simp only [chosen] at h
+  split at h
+  · simp at h
+  · rename_i hn
+    generalize (stricter (Pick.own, own) (Pick.target, target)).2 = s at hs hn
+    have hl : passes s x → passes laid x := by
+      clear h hs
+      rcases s with _ | s <;> rcases laid with _ | l <;> simp only [relate, passes] at hn ⊢
+      · simp
+      · simp at hn
+      · simp
+      · by_cases hlt : s < l
+        · simp [hlt] at hn
+        · omega
+    exact ⟨fun ⟨_, h⟩ => h, fun h => ⟨hl ((hs x).mpr h), h⟩⟩
+
 /-- **Tightened exactly when values were lost and none came.** -/
 theorem relate_tightened_iff (a b : Option Int) :
     relate a b = .tightened ↔ (∃ x, passes a x ∧ ¬ passes b x) ∧ ∀ x, passes b x → passes a x := by
@@ -774,30 +805,32 @@ def End.passesOldFormat (e : End) (c : Context) (o n : String → Option BVal) :
   | _ => false
 
 /-- What the keywords `b` beside a `$ref` and those of its target `t` say together about
-an end, and whether that is all they say (`bounds::in_force`): two patterns, or two
-divisors neither of which divides the other, are both in force and no keyword says
-both. -/
-def End.inForce (e : End) (b t : String → Option BVal) : Pick × Bool :=
+an end, whether that is all they say, and what they say if none of them is about one of
+the other side (`bounds::in_force`). Two patterns, or two divisors neither of which
+divides the other, are both in force and no keyword says both. And an
+`exclusiveMinimum: true` on one side may be about the `minimum` of the other or about
+nothing (`chosen_all`). -/
+def End.inForce (e : End) (b t : String → Option BVal) : Pick × Bool × Pick :=
   let laid (k : String) := b k <|> t k
   let range (upper : Bool) (incl excl : String) :=
     if (b incl).isNone && (b excl).isNone || (t incl).isNone && (t excl).isNone then
-      (Pick.laid, true)
+      (Pick.laid, true, Pick.laid)
     else
       let scale := scaleOf [b incl, b excl, t incl, t excl]
       let read (w : String → Option BVal) := written? scale upper (w incl) (w excl)
       match read laid, read b, read t with
-      | some l, some o, some t => ((strictest l.threshold o.threshold t.threshold).1, true)
-      | _, _, _ => (.laid, false)
+      | some l, some o, some t => chosen l.threshold o.threshold t.threshold
+      | _, _, _ => (.laid, false, .laid)
   match e with
   | .lower => range false "minimum" "exclusiveMinimum"
   | .upper => range true "maximum" "exclusiveMaximum"
   | e =>
     let k := e.keywords.headD ""
-    if (b k).isNone || (t k).isNone then (.laid, true)
+    if (b k).isNone || (t k).isNone then (.laid, true, .laid)
     else match ownMove k (b k) (t k) with
-      | .tightened => (.target, true)
-      | .same | .loosened => (.own, true)
-      | .both | .unknown => (.own, false)
+      | .tightened => (.target, true, .target)
+      | .same | .loosened => (.own, true, .own)
+      | .both | .unknown => (.own, false, .own)
 
 /-- Whether an end accepts an instance it says something about, by the number (or the
 count) that it is: `none` for one that cannot be told (`bounds::accepts`). -/

@@ -64,11 +64,18 @@ pub struct Evidence {
     /// The same the other way round: together they accept more, and refuse nothing
     /// that was accepted.
     pub loosens_bound: bool,
+    /// It is not certain what is in force beside a `$ref` around the bound: a `type`,
+    /// `format`, `enum`, `const` or `nullable` there replaces something else that the
+    /// target says, the target may have to be read without a bound beside it, or an
+    /// `exclusiveMinimum: true` there may be about the target's `minimum`. So what
+    /// refuses less, or lets less through, may not be all that changed. Set only on a
+    /// bound, where that decides the severity.
+    pub siblings_unclear: bool,
 }
 
 impl Evidence {
     /// Each finding under its name in JSON output, with what it tells a reader.
-    pub(crate) fn findings(self) -> [(&'static str, &'static str, bool); 9] {
+    pub(crate) fn findings(self) -> [(&'static str, &'static str, bool); 10] {
         [
             (
                 "may_overlap",
@@ -114,6 +121,11 @@ impl Evidence {
                 "loosens_bound",
                 "the limit became looser",
                 self.loosens_bound,
+            ),
+            (
+                "siblings_unclear",
+                "what is in force beside a `$ref` is not certain",
+                self.siblings_unclear,
             ),
         ]
     }

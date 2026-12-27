@@ -121,20 +121,28 @@ def endFields (e : Bounds.End) (kvs : List (String × J)) : List (String × J) :
   kvs.filter (e.keywords.contains ·.1)
 
 /-- `bounds::in_force`: what the siblings `b` and the target's keywords `t` say together
-about `e`, and whether that is all they say. -/
-def inForce (e : Bounds.End) (b t : List (String × J)) : List (String × J) × Bool :=
+about `e`, whether that is all they say, and what they say apart if it is something
+else. -/
+def inForce (e : Bounds.End) (b t : List (String × J)) :
+    List (String × J) × Bool × Option (List (String × J)) :=
   let read (kvs : List (String × J)) (k : String) := (kvs.lookup k).map bval
-  let (pick, all) := e.inForce (read b) (read t)
-  (match pick with
+  let (pick, all, apart) := e.inForce (read b) (read t)
+  let fields : Pick → List (String × J)
     | .laid => e.keywords.filterMap fun k => (b.lookup k <|> t.lookup k).map (k, ·)
     | .own => endFields e b
-    | .target => endFields e t, all)
+    | .target => endFields e t
+  (fields pick, all, if apart == pick then none else some (fields apart))
 
 /-- `bounds::moves_of`: what became of all numbers, and of the integers alone. -/
 def movesOf (e : Bounds.End) (ok nk : List (String × J)) : Move × Move :=
   let of (integer : Bool) :=
     e.move { integer } (fun k => (ok.lookup k).map bval) fun k => (nk.lookup k).map bval
   (of false, of true)
+
+/-- `bounds::disagree`: whether two readings of one pair leave open what became of it. -/
+def disagree (a b : Move × Move) : Bool :=
+  let any (m : Move) := [a.1, a.2, b.1, b.2].any fun x => x == m || x == .both || x == .unknown
+  a != b && any .tightened && any .loosened
 
 /-- `DocResolver::hops`: the component `name` and, while it is a reference to another
 declared one, that one, as far as `Side.resolvedKey` goes. -/
@@ -155,7 +163,7 @@ partial def Side.hops (s : Side) (name : String) : List J :=
 def Side.boundsOf (s : Side) (name : String) (e : Bounds.End) : List (String × J) × Bool × Bool :=
   let hops := s.hops name
   let (kvs, all) := hops.foldr (fun hop (kvs, all) => match hop with
-    | .obj own => let (kvs, a) := inForce e own kvs; (kvs, all && a)
+    | .obj own => let (kvs, a, _) := inForce e own kvs; (kvs, all && a)
     | _ => (kvs, all)) ([], true)
   (kvs, all, hops.length > 1)
 
@@ -168,18 +176,30 @@ structure BoundPair where
   siblings are ignored (OpenAPI 3.0), what became of the targets is what counts, and the
   worse of the two verdicts is the one to show. -/
   hidesTarget : Bool
+  /-- Whether it depends on how the siblings are read what became of the end. -/
+  isOpen : Bool
 
 /-- `PairResolver::bounds_in_force`. -/
 def boundPair (os ns : Side) (x y : String) (so sn : List (String × J)) (e : Bounds.End) :
     BoundPair :=
   let (ot, oAll, oChain) := os.boundsOf x e
   let (nt, nAll, nChain) := ns.boundsOf y e
-  let (o, oa) := inForce e so ot
-  let (n, na) := inForce e sn nt
+  let (o, oa, oApart) := inForce e so ot
+  let (n, na, nApart) := inForce e sn nt
   let asIgnored := !oChain && !nChain &&
     let ofTargets := (movesOf e ot nt).1
     (ofTargets == .same || movesOf e o n == (ofTargets, ofTargets))
-  ⟨e, o, n, oAll && nAll && oa && na && (os.siblingsApply && ns.siblingsApply || asIgnored)⟩
+  let laid := movesOf e o n
+  let (oApart', nApart') := (oApart.getD o, nApart.getD n)
+  let apart := movesOf e oApart' nApart'
+  -- If only what they say apart shows a change of the siblings, it is that one.
+  let asApart := apart != laid && laid == (.same, .same) &&
+    e.keywords.any fun k => so.lookup k != sn.lookup k
+  { end_ := e, old := if asApart then oApart' else o, new := if asApart then nApart' else n
+    -- Where both readings agree, one record says it all.
+    hidesTarget := oAll && nAll && (oa || oApart.isSome) && (na || nApart.isSome) &&
+      apart == laid && (os.siblingsApply && ns.siblingsApply || asIgnored)
+    isOpen := disagree laid apart }
 
 /-- `doc::said_more`: whether the keywords `below` say more of a change from or to
 `other` than `beside` do. -/
@@ -200,8 +220,11 @@ def besideLimit : Nat := 256
 than the sibling stays, and a sibling `type` without `null` takes the target's `nullable`
 away. OpenAPI 3.0 does not say whether the siblings hold, so there `null` is what differs
 from `other`: the inline schema that the reference meets, on the new side where the
-reference `isOld`. -/
-def Side.laidUnder (s : Side) (t : J) (sibs : List (String × J)) (other : J) (isOld : Bool) : J :=
+reference `isOld`. With the ends of which it is not certain what is in
+force, and of these the ones that the siblings say nothing changed of and the target alone
+does. -/
+def Side.laidUnder (s : Side) (t : J) (sibs : List (String × J)) (other : J) (isOld : Bool) :
+    J × List Bounds.End × List Bounds.End :=
   let other := match other with | .obj kvs => kvs | _ => []
   match RefDiff.laidUnder t sibs, t with
   | .obj merged, .obj below =>
@@ -209,11 +232,27 @@ def Side.laidUnder (s : Side) (t : J) (sibs : List (String × J)) (other : J) (i
     let merged :=
       if excludesNull sibs && nullable below && (s.siblingsApply || nullable other)
       then merged.filter (·.1 != "nullable") else merged
-    .obj (allEnds.foldl (fun merged e =>
-      if (endFields e sibs).isEmpty || (endFields e below).isEmpty then merged else
-      let (kvs, all) := inForce e sibs below
-      let kvs := if !(all && s.siblingsApply) && saidMore e below kvs other isOld then endFields e below else kvs
-      merged.filter (!e.keywords.contains ·.1) ++ kvs) merged)
-  | j, _ => j
+    let moves (e : Bounds.End) (side : List (String × J)) :=
+      if isOld then movesOf e side other else movesOf e other side
+    let (merged, opened, silent) := allEnds.foldl (fun (merged, opened, silent) e =>
+      if (endFields e sibs).isEmpty then (merged, opened, silent) else
+      let (kvs, all, _) := inForce e sibs below
+      let isCertain := all && s.siblingsApply
+      if (endFields e below).isEmpty then
+        -- Another hop may write it.
+        let isLast := (s.declRef? t).isNone
+        let same := (moves e sibs).1 == .same || (moves e sibs).2 == .same
+        if isCertain || !isLast then (merged, opened, silent)
+        else if disagree (moves e sibs) (moves e below) then (merged, opened ++ [e], silent)
+        else if same && saidMore e below sibs other isOld then
+          (merged, opened ++ [e], silent ++ [e])
+        else (merged, opened, silent)
+      else
+      let opened := if !isCertain && disagree (moves e kvs) (moves e below)
+        then opened ++ [e] else opened
+      let kvs := if !isCertain && saidMore e below kvs other isOld then endFields e below else kvs
+      (merged.filter (!e.keywords.contains ·.1) ++ kvs, opened, silent)) (merged, [], [])
+    (.obj merged, opened, silent)
+  | j, _ => (j, [], [])
 
 end Vimanam.RefDiff

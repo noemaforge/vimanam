@@ -326,6 +326,10 @@ pub struct JsonSchemaChange {
     /// The same for a limit that became looser. Written only when true.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub loosens_bound: bool,
+    /// It is not certain what is in force beside a `$ref` around the bound, and that
+    /// decides its severity. Written only when true.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub siblings_unclear: bool,
 }
 
 /// Schema-grammar classification of a canonical JSON pointer.
@@ -909,6 +913,7 @@ pub(crate) fn json_schema_change(change: &ValueChange) -> JsonSchemaChange {
         refuses_nothing: change.evidence.refuses_nothing,
         tightens_bound: change.evidence.tightens_bound,
         loosens_bound: change.evidence.loosens_bound,
+        siblings_unclear: change.evidence.siblings_unclear,
     }
 }
 

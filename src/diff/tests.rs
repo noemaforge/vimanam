@@ -1134,6 +1134,9 @@ fn severity_reads_the_evidence_of_a_change() {
         set(&mut change.evidence);
         both(change)
     };
+    let unclear = |change| with(change, |evidence| evidence.siblings_unclear = true);
+    assert_eq!(unclear(added("/minimum", json!(1))), (BREAKS, OPEN));
+    assert_eq!(unclear(removed("/minimum", json!(1))), (OPEN, OPEN));
     let member = || json!({"type": "string"});
     let null = || json!({"type": "null"});
     let overlap = |change| with(change, |evidence| evidence.may_overlap = true);
@@ -1207,6 +1210,17 @@ fn overlap_is_recorded_only_where_it_matters() {
     assert!(matters(added("/oneOf/0/minimum", json!(1))));
     assert!(matters(removed("/oneOf/0/minimum", json!(1))));
     assert!(!matters(changed("/oneOf/0/multipleOf", json!(2), json!(3))));
+    // What the siblings of a `$ref` leave open is recorded on a bound alone.
+    let siblings = |change: ValueChange| super::siblings_matter(&change);
+    assert!(siblings(added("/properties/a/minimum", json!(1))));
+    assert!(siblings(removed("/maxLength", json!(1))));
+    assert!(!siblings(changed("/multipleOf", json!(2), json!(3))));
+    assert!(!siblings(changed(
+        "/type",
+        json!("integer"),
+        json!("number")
+    )));
+    assert!(!siblings(added("/enum/a", json!("a"))));
 }
 
 // ── severity: shared component rows (#181) ───────────────────────────

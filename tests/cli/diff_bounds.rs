@@ -430,8 +430,18 @@ fn a_reference_with_bounds_beside_it() {
 
 /// The severity and pointer of each change of a request, but for the facts about a type.
 fn verdicts(version: &str, old: (&Value, &Value), new: (&Value, &Value)) -> Vec<String> {
+    verdicts_of(false, version, old, new)
+}
+
+/// The same for a request or a response.
+fn verdicts_of(
+    response: bool,
+    version: &str,
+    old: (&Value, &Value),
+    new: (&Value, &Value),
+) -> Vec<String> {
     let [old, new] = [old, new].map(|(schema, components)| {
-        let mut document = spec(false, schema, components);
+        let mut document = spec(response, schema, components);
         document["openapi"] = json!(version);
         document
     });
@@ -475,7 +485,7 @@ fn the_stricter_of_a_sibling_and_its_target() {
         // Without a reference on the other side.
         (min(3), a(min(3)), json!({}), min(20), &["breaking /minimum changed"], &["breaking /minimum changed"]),
         (a(min(3)), min(3), min(20), json!({}), &["non_breaking /minimum changed"], &["non_breaking /minimum changed"]),
-        (a(min(10)), min(8), min(5), json!({}), &["breaking /minimum changed"], &["non_breaking /minimum changed"]),
+        (a(min(10)), min(8), min(5), json!({}), &["breaking /minimum changed siblings_unclear"], &["non_breaking /minimum changed"]),
         (min(10), a(min(10)), json!({}), min(5), &["non_breaking /minimum changed"], none),
         // Counts, flags, patterns and divisors.
         (a(json!({"minItems": 3})), a(json!({"minItems": 2})), json!({"minItems": 1}), json!({"minItems": 4}), &["breaking /minItems changed"], &["breaking /minItems changed"]),
@@ -567,6 +577,334 @@ fn what_the_target_says_beside_a_bound() {
         let (before, after) = target(schema);
         let found = verdicts("3.0.3", (&old, &before), (&new, &after));
         assert_eq!(found, expected, "{old} -> {new}, {before}");
+    }
+}
+
+/// `A` with `beside` beside it.
+fn a(mut beside: Value) -> Value {
+    beside["$ref"] = r("A")["$ref"].clone();
+    beside
+}
+
+/// One pair of uses of `A`, which is the same in both documents, and what a request and
+/// a response report.
+struct Beside<'a> {
+    name: &'a str,
+    versions: &'a [&'a str],
+    target: Value,
+    old: Value,
+    new: Value,
+    request: &'a [&'a str],
+    response: &'a [&'a str],
+}
+
+const BOTH: &[&str] = &["3.0.3", "3.1.0"];
+
+fn check_beside(cases: &[Beside]) {
+    for case in cases {
+        let target = json!({"A": case.target});
+        for version in case.versions {
+            for (response, expected) in [(false, case.request), (true, case.response)] {
+                let (old, new) = ((&case.old, &target), (&case.new, &target));
+                let found = verdicts_of(response, version, old, new);
+                assert_eq!(found, expected, "{}, {version}, {response}", case.name);
+            }
+        }
+    }
+}
+
+/// Where a `type`, `format`, `enum` or `nullable` beside a `$ref` replaces another one of
+/// its target, it is not certain what is in force, so no bound is Non-breaking.
+#[test]
+fn a_sibling_that_replaces_something_else_of_the_target() {
+    let loosened = &["review /minimum changed siblings_unclear"][..];
+    let clear = (
+        &["non_breaking /minimum changed"][..],
+        &["review /minimum changed"][..],
+    );
+    let of = |name, versions, target: Value, sibling: Value, (request, response)| {
+        let mut old = sibling.clone();
+        old["minimum"] = json!(3);
+        let mut new = sibling;
+        new["minimum"] = json!(2);
+        Beside {
+            name,
+            versions,
+            target,
+            old,
+            new: a(new),
+            request,
+            response,
+        }
+    };
+    let unclear = (loosened, loosened);
+    check_beside(&[
+        of("type", BOTH, integer(json!({})), number(json!({})), unclear),
+        of(
+            "format",
+            BOTH,
+            integer(json!({"format": "int32"})),
+            integer(json!({"format": "int64"})),
+            unclear,
+        ),
+        of(
+            "enum",
+            BOTH,
+            json!({"enum": [1, 2, 3]}),
+            json!({"enum": [2, 3]}),
+            unclear,
+        ),
+        of(
+            "nullable: false",
+            BOTH,
+            integer(json!({"nullable": false})),
+            integer(json!({"nullable": true})),
+            unclear,
+        ),
+        // What the target says as well, in another order or not, and what it does not
+        // write.
+        of(
+            "the same type",
+            BOTH,
+            integer(json!({})),
+            integer(json!({})),
+            clear,
+        ),
+        of(
+            "the same enum",
+            BOTH,
+            json!({"enum": [3, 2]}),
+            json!({"enum": [2, 3]}),
+            clear,
+        ),
+        of("no type", BOTH, json!({}), integer(json!({})), clear),
+        of(
+            "no format",
+            BOTH,
+            integer(json!({})),
+            integer(json!({"format": "int32"})),
+            clear,
+        ),
+        // This is how OpenAPI 3.0 writes a nullable reference. In 3.1 the `type` of the
+        // target still refuses `null`.
+        of(
+            "nullable: true",
+            &["3.0.3"],
+            integer(json!({})),
+            integer(json!({"nullable": true})),
+            clear,
+        ),
+        of(
+            "nullable: true",
+            &["3.1.0"],
+            integer(json!({})),
+            integer(json!({"nullable": true})),
+            unclear,
+        ),
+    ]);
+}
+
+/// What is Breaking stays so, and a bound whose change `main` would show is not dropped.
+#[test]
+fn a_bound_beside_a_replaced_type() {
+    let target = integer(json!({"minimum": 1}));
+    check_beside(&[
+        Beside {
+            name: "tightened",
+            versions: BOTH,
+            target: target.clone(),
+            old: number(json!({"minimum": 1})),
+            new: a(number(json!({"minimum": 2}))),
+            request: &["breaking /minimum changed siblings_unclear"],
+            response: &["review /minimum changed siblings_unclear"],
+        },
+        // The target's `minimum: 1` is in force on both sides, but it is not what is
+        // written.
+        Beside {
+            name: "dropped, laxer",
+            versions: BOTH,
+            target: target.clone(),
+            old: number(json!({"minimum": 1})),
+            new: a(number(json!({"minimum": 0}))),
+            request: &["review /minimum changed siblings_unclear"],
+            response: &["review /minimum changed siblings_unclear"],
+        },
+        Beside {
+            name: "dropped, stricter",
+            versions: BOTH,
+            target: target.clone(),
+            old: a(number(json!({"minimum": 0}))),
+            new: number(json!({"minimum": 1})),
+            request: &["review /minimum changed refuses_nothing"],
+            response: &["review /minimum changed refuses_nothing"],
+        },
+        // With the `type` that the target has, nothing changed however it is read.
+        Beside {
+            name: "nothing replaced",
+            versions: BOTH,
+            target: target.clone(),
+            old: integer(json!({"minimum": 1})),
+            new: a(integer(json!({"minimum": 0}))),
+            request: &[],
+            response: &[],
+        },
+        Beside {
+            name: "a sibling that is laxer than its target goes",
+            versions: BOTH,
+            target,
+            old: a(json!({"minimum": 0})),
+            new: a(json!({})),
+            request: &[],
+            response: &[],
+        },
+    ]);
+}
+
+/// Two references: where they say the same throughout, the same is in force.
+#[test]
+fn two_references_that_replace_a_type() {
+    let target = |maximum: i64| json!({"A": integer(json!({"maximum": maximum}))});
+    let of_a = "component A /maximum changed";
+    let same = a(number(json!({})));
+    let other = a(string(json!({})));
+    for version in BOTH {
+        let find = |response, old, new: &Value| {
+            verdicts_of(response, version, (old, &target(5)), (new, &target(9)))
+        };
+        assert_eq!(find(false, &same, &same), [format!("non_breaking {of_a}")]);
+        assert_eq!(find(true, &same, &same), [format!("review {of_a}")]);
+        // A stricter target stays Breaking.
+        let found = verdicts(version, (&same, &target(9)), (&other, &target(5)));
+        let breaking = format!("breaking {of_a} siblings_unclear");
+        assert!(found.contains(&breaking), "{version}: {found:?}");
+        for (response, old, new) in [(false, &same, &other), (true, &other, &same)] {
+            let found = find(response, old, new);
+            assert!(
+                found.contains(&format!("review {of_a} siblings_unclear")),
+                "{version}: {found:?}"
+            );
+        }
+    }
+    // The target changes its `type` behind the sibling, which OpenAPI 3.0 may ignore.
+    let retyped = |schema: Value| json!({"A": schema});
+    let (old, new) = (
+        retyped(integer(json!({"maximum": 5}))),
+        retyped(string(json!({"maximum": 9}))),
+    );
+    let beside = a(integer(json!({})));
+    let found = verdicts("3.0.3", (&beside, &old), (&beside, &new));
+    assert_eq!(found, [format!("review {of_a} siblings_unclear")]);
+}
+
+/// The type that is replaced may be that of a reference on the way, and the bound may be
+/// in what is referenced from beneath it.
+#[test]
+fn a_replaced_type_further_away() {
+    let chain = |maximum: i64| {
+        let mut alias = r("B");
+        alias["type"] = json!("number");
+        json!({
+            "A": alias,
+            "B": integer(json!({"maximum": maximum})),
+            "Deep": {"type": "object", "properties": {"n": r("Leaf")}},
+            "Leaf": integer(json!({"maximum": maximum})),
+        })
+    };
+    for version in BOTH {
+        let (five, nine) = (chain(5), chain(9));
+        let inline = number(json!({"maximum": 5}));
+        let found = verdicts(version, (&inline, &five), (&r("A"), &nine));
+        assert_eq!(found, ["review /maximum changed siblings_unclear"]);
+
+        let mut deep = r("Deep");
+        deep["type"] = json!(["object", "string"]);
+        let mut other = r("Deep");
+        other["type"] = json!("object");
+        let found = verdicts(version, (&deep, &five), (&other, &nine));
+        let leaf = "review component Leaf /maximum changed siblings_unclear";
+        assert!(found.contains(&leaf.to_owned()), "{version}: {found:?}");
+        // Where no reference that both sides write has anything beside it.
+        let inline = json!({"type": "object", "properties": {"n": r("Leaf")}});
+        let mut beside = r("Deep");
+        beside["type"] = json!(["object", "string"]);
+        let found = verdicts(version, (&inline, &five), (&beside, &nine));
+        assert!(found.contains(&leaf.to_owned()), "{version}: {found:?}");
+        // A use of its own keeps its own verdict.
+        let found = verdicts(version, (&r("Leaf"), &five), (&r("Leaf"), &nine));
+        assert_eq!(found, ["non_breaking component Leaf /maximum changed"]);
+    }
+}
+
+/// OpenAPI 3.0 may ignore a bound beside a `$ref` whose target has none.
+#[test]
+fn a_target_without_the_bound() {
+    let target = integer(json!({}));
+    let of = |name, versions, old, new, request, response| Beside {
+        name,
+        versions,
+        target: target.clone(),
+        old,
+        new,
+        request,
+        response,
+    };
+    let three = || integer(json!({"minimum": 3}));
+    let four = || a(json!({"minimum": 4}));
+    check_beside(&[
+        // Tightened with the sibling, gone without it.
+        of(
+            "3.0",
+            &["3.0.3"],
+            three(),
+            four(),
+            &["breaking /minimum changed siblings_unclear"][..],
+            &["review /minimum changed siblings_unclear"][..],
+        ),
+        of(
+            "3.1",
+            &["3.1.0"],
+            three(),
+            four(),
+            &["breaking /minimum changed"],
+            &["non_breaking /minimum changed"],
+        ),
+        // For an integer the same limit, but without the sibling there was none.
+        of(
+            "respelled, 3.0",
+            &["3.0.3"],
+            a(json!({"exclusiveMinimum": 2})),
+            three(),
+            &[
+                "review /exclusiveMinimum removed siblings_unclear",
+                "review /minimum added refuses_nothing",
+            ],
+            &[
+                "review /exclusiveMinimum removed siblings_unclear",
+                "review /minimum added refuses_nothing",
+            ],
+        ),
+        of(
+            "respelled, 3.1",
+            &["3.1.0"],
+            a(json!({"exclusiveMinimum": 2})),
+            three(),
+            &[],
+            &[],
+        ),
+    ]);
+}
+
+/// `exclusiveMinimum: true` beside a `$ref` may be about the target's `minimum`, or about
+/// nothing. It may not hide what became of that `minimum`.
+#[test]
+fn a_modifier_beside_the_limit_of_a_target() {
+    let beside = a(json!({"exclusiveMinimum": true}));
+    let target = |minimum: i64| json!({"A": number(json!({"minimum": minimum}))});
+    for version in BOTH {
+        let tightened = verdicts(version, (&beside, &target(3)), (&beside, &target(5)));
+        assert_eq!(tightened, ["breaking /minimum changed"]);
+        let back = verdicts(version, (&beside, &target(5)), (&beside, &target(3)));
+        assert_eq!(back, ["non_breaking /minimum changed"]);
     }
 }
 

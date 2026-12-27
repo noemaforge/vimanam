@@ -2,9 +2,13 @@
 {"change": {"after": 0, "op": "added"}, "dir": "request", "neg": false, "owner": {"new": "Open", "old": "Open"}, "ptr": "/exclusiveMinimum", "severity": "breaking", "use": "POST /a body"},
 {"change": {"after": 0, "op": "added"}, "dir": "response", "neg": false, "owner": {"new": "Open", "old": "Open"}, "ptr": "/exclusiveMinimum", "severity": "non_breaking", "use": "POST /a response:200"},
 {"change": {"after": 2, "before": 1, "op": "changed"}, "dir": "request", "neg": false, "owner": {"new": "Alias", "old": "Alias"}, "ptr": "/minimum", "severity": "breaking", "use": "POST /a body"},
+{"change": {"after": 2, "before": 1, "op": "changed"}, "dir": "request", "neg": false, "owner": {"new": "Whole", "old": "Whole"}, "ptr": "/minimum", "severity": "breaking", "use": "POST /a body"},
 {"change": {"after": 2, "before": 1, "op": "changed"}, "dir": "response", "neg": false, "owner": {"new": "Alias", "old": "Alias"}, "ptr": "/minimum", "severity": "non_breaking", "use": "POST /a response:200"},
+{"change": {"after": 2, "before": 1, "op": "changed"}, "dir": "response", "neg": false, "owner": {"new": "Whole", "old": "Whole"}, "ptr": "/minimum", "severity": "non_breaking", "use": "POST /a response:200"},
 {"change": {"after": 2, "op": "added"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/unknown/minLength", "severity": "breaking", "use": "POST /a body"},
 {"change": {"after": 2, "op": "added"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/unknown/minLength", "severity": "non_breaking", "use": "POST /a response:200"},
+{"change": {"after": 5, "op": "added", "refuses_nothing": true}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/extracted/minimum", "severity": "review", "use": "POST /a body"},
+{"change": {"after": 5, "op": "added", "refuses_nothing": true}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/extracted/minimum", "severity": "review", "use": "POST /a response:200"},
 {"change": {"after": 5, "op": "added"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/inlined/exclusiveMinimum", "severity": "breaking", "use": "POST /a body"},
 {"change": {"after": 5, "op": "added"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/inlined/exclusiveMinimum", "severity": "non_breaking", "use": "POST /a response:200"},
 {"change": {"after": false, "op": "added"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/unknown/exclusiveMinimum", "severity": "review", "use": "POST /a body"},
@@ -12,5 +16,7 @@
 {"change": {"after": true, "op": "added"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/modifier-beside/exclusiveMinimum", "severity": "breaking", "use": "POST /a body"},
 {"change": {"after": true, "op": "added"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/modifier-beside/exclusiveMinimum", "severity": "non_breaking", "use": "POST /a response:200"},
 {"change": {"before": 1, "op": "removed"}, "dir": "request", "neg": false, "owner": {"new": "Open", "old": "Open"}, "ptr": "/minimum", "severity": "non_breaking", "use": "POST /a body"},
-{"change": {"before": 1, "op": "removed"}, "dir": "response", "neg": false, "owner": {"new": "Open", "old": "Open"}, "ptr": "/minimum", "severity": "review", "use": "POST /a response:200"}
+{"change": {"before": 1, "op": "removed"}, "dir": "response", "neg": false, "owner": {"new": "Open", "old": "Open"}, "ptr": "/minimum", "severity": "review", "use": "POST /a response:200"},
+{"change": {"before": 4, "op": "removed", "siblings_unclear": true}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/extracted/exclusiveMinimum", "severity": "review", "use": "POST /a body"},
+{"change": {"before": 4, "op": "removed", "siblings_unclear": true}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/extracted/exclusiveMinimum", "severity": "review", "use": "POST /a response:200"}
 ]

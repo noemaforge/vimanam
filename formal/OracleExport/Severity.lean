@@ -218,10 +218,11 @@ def allRetyped : List Kind :=
 others with the ones its row reads beside it. -/
 def evidences : List Evidence :=
   let two := [false, true]
-  (two.flatMap fun o => two.flatMap fun n => two.map fun d => ⟨o, n, d, false, false, false⟩) ++
-    (two.flatMap fun o => two.map fun n => ⟨o, n, false, true, false, false⟩) ++
-    (two.flatMap fun o => two.map fun d => ⟨o, false, d, false, true, false⟩) ++
-    (two.flatMap fun o => two.flatMap fun d => two.map fun u => ⟨o, false, d, false, u, true⟩)
+  (two.flatMap fun o => two.flatMap fun n => two.map fun d => ⟨o, n, d, false, false, false, false⟩) ++
+    (two.flatMap fun o => two.map fun n => ⟨o, n, false, true, false, false, false⟩) ++
+    (two.flatMap fun o => two.map fun d => ⟨o, false, d, false, true, false, false⟩) ++
+    (two.flatMap fun o => two.flatMap fun d => two.map fun u => ⟨o, false, d, false, u, true, false⟩) ++
+    two.map fun o => ⟨o, false, false, false, false, false, true⟩
 
 def evidenceCases : List Json :=
   memberPointers.flatMap fun p =>
@@ -229,7 +230,7 @@ def evidenceCases : List Json :=
       evidences.map fun e =>
         case (toJson #[ptrJson p, kindJsonOne p k,
             toJson #[e.mayOverlap, e.nullOnBothSides, e.declaresProperties, e.acceptsNull,
-              e.feedsUnevaluated, e.assertsNothing]])
+              e.feedsUnevaluated, e.assertsNothing, e.siblingsUnclear]])
           (toJson #[toJson (sevName (requestSeverity p k e)),
             toJson (sevName (responseSeverity p k e)), toJson (overlapMatters p k e)])
 
@@ -494,7 +495,7 @@ def vectors : Vectors :=
         "component: [direction, negated, pointer, kind, unparsed]; the pointer is relative to the component; unparsed (#188) applies failClosed; the retarget record ([\"$ref\"], changed other other), the root with every kind, then the first 100 random pairs, for each direction and negated flag.",
         "severity_on: [surface, change], where a schema change is [tag, pointer, kind]; both surfaces for the three schema variants over every fixed pointer and for every structural change, so the surface delegation and the rows that do not move are both pinned.",
         "Changed with equal values is not emitted: diff_values never produces one, and a schema-position Val is the assertion class, so the boolean-ness a keyword row would read from it is not representable. The retarget record (changed other other) is emitted explicitly.",
-        "evidence: [pointer, kind, [may_overlap, null_on_both_sides, declares_properties, accepts_null, feeds_unevaluated, asserts_nothing]]; output is [request verdict, response verdict, whether may_overlap decides one of them]. A kind [retyped, old, new] is a changed type keyword, or a changed multipleOf.",
+        "evidence: [pointer, kind, [may_overlap, null_on_both_sides, declares_properties, accepts_null, feeds_unevaluated, asserts_nothing, siblings_unclear]]; output is [request verdict, response verdict, whether may_overlap decides one of them]. A kind [retyped, old, new] is a changed type keyword, or a changed multipleOf.",
         "retype: [old, new] type keywords as the parser writes them (names joined by \" | \"); output is [request verdict, response verdict].",
         "enum_report: the enum keyword of a root schema, old and new each absent (null) or a list of distinct integers; output is [pointer, kind, request verdict, response verdict] per reported change, in order.",
         "enum_const: [old, new] schema objects holding only enum and const (EnumConst.Spec); output is [pointer, tag, request verdict, response verdict] per reported change, in order.",

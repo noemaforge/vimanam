@@ -114,7 +114,7 @@ def evidenceJson (e : Vimanam.Severity.Evidence) : List (String × J) :=
   [("may_overlap", e.mayOverlap), ("null_on_both_sides", e.nullOnBothSides),
     ("declares_properties", e.declaresProperties), ("accepts_null", e.acceptsNull),
     ("feeds_unevaluated", e.feedsUnevaluated),
-    ("asserts_nothing", e.assertsNothing)].filterMap fun (k, holds) =>
+    ("asserts_nothing", e.assertsNothing), ("siblings_unclear", e.siblingsUnclear)].filterMap fun (k, holds) =>
       if holds then some (k, .bool true) else none
 
 /-- How a bound's record says what its values do not (#284). -/

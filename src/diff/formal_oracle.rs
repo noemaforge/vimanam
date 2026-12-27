@@ -409,6 +409,7 @@ fn replay(rust: &str, cases: &[Value], seen: &mut BTreeSet<&'static str>) -> Vec
                     accepts_null: holds(3),
                     feeds_unevaluated: holds(4),
                     asserts_nothing: holds(5),
+                    siblings_unclear: holds(6),
                     ..Evidence::default()
                 };
                 let [request, response] = rate_schema(&change, seen);

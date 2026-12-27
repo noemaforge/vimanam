@@ -239,6 +239,9 @@ structure Evidence where
   /-- The member of an `allOf` that came or went refers to a schema that accepts
   everything. -/
   assertsNothing : Bool := false
+  /-- A bound where it is not certain what is in force beside a `$ref` around it
+  (#284, `RefDiffOverlay.lean`). -/
+  siblingsUnclear : Bool := false
   deriving DecidableEq, Repr
 
 instance (k : Kind) : Decidable k.Wf := by
@@ -604,9 +607,10 @@ def responseRow (p : Pointer) (k : Kind) (e : Evidence := {}) : Severity :=
 row that is Non-breaking in one direction only says that a set of accepted
 values grew or shrank. In a member of a `oneOf` that may overlap another member
 that says nothing of the `oneOf`, which refuses a value two members match, so the
-row is Review there. -/
+row is Review there. The same goes for a bound where it is not certain what is in
+force beside a `$ref`. -/
 def unlessOverlap (e : Evidence) (row other : Severity) : Severity :=
-  if e.mayOverlap && row == .nonBreaking && other != .nonBreaking then .review else row
+  if (e.mayOverlap || e.siblingsUnclear) && row == .nonBreaking && other != .nonBreaking then .review else row
 
 /-- `request_schema_severity`. -/
 def requestSeverity (p : Pointer) (k : Kind) (e : Evidence := {}) : Severity :=
@@ -624,7 +628,8 @@ theorem responseSeverity_plain (p : Pointer) (k : Kind) :
     responseSeverity p k = responseRow p k := by simp [responseSeverity, unlessOverlap]
 
 /-- `overlap_matters`: whether a severity of the change depends on
-`mayOverlap`. The comparison records that only then. -/
+`mayOverlap`, or on `siblingsUnclear` for a bound. The comparison records either only
+then. -/
 def overlapMatters (p : Pointer) (k : Kind) (e : Evidence := {}) : Bool :=
   (requestRow p k e == .nonBreaking) != (responseRow p k e == .nonBreaking)
 

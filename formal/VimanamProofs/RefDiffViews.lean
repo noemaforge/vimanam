@@ -31,6 +31,8 @@ structure St where
   neg : Bool
   /-- Reached through a member of a `oneOf` that may overlap another. -/
   mayOverlap : Bool := false
+  /-- Reached beside or beneath siblings that leave open what is in force. -/
+  siblingsUnclear : Bool := false
   deriving BEq, Inhabited, Repr
 
 /-- Who a change belongs to. -/
@@ -95,12 +97,13 @@ def Out.content (out : Out) : List (Pointer × Ch) × List Hop :=
 /-- The state a hop leads to from a state (or from the use: `mask = []`,
 `neg = false`). A hop at the owner's root inherits the outer mask. Any `not` on the
 way reverses the directions beneath it, and any member that may overlap another
-leaves them open. -/
-def next (mask : List String) (neg : Bool) (mayOverlap : Bool) (h : Hop) : St :=
+leaves them open, as siblings do that replace something of their target. -/
+def next (mask : List String) (neg mayOverlap siblingsUnclear : Bool) (h : Hop) : St :=
   { old := h.old, new := h.new
     mask := if h.at_.isEmpty && !h.inMember then sortDedup (mask ++ h.mask) else h.mask
     neg := neg || underNot h.at_
-    mayOverlap := mayOverlap || h.mayOverlap }
+    mayOverlap := mayOverlap || h.mayOverlap
+    siblingsUnclear := siblingsUnclear || h.siblingsUnclear }
 
 /-- Every state reachable from a use's own hops (breadth first, each state
 once; there are finitely many). -/
@@ -110,7 +113,7 @@ partial def reach (os ns : Side) (todo : List St) (seen : List St) : List St :=
   | s :: rest =>
     if seen.contains s then reach os ns rest seen else
     let (_, hops) := (pairWalk os ns s.old s.new s.mask).content
-    let nxt := (hops.filter (visible s.mask ·.at_)).map (next s.mask s.neg s.mayOverlap)
+    let nxt := (hops.filter (visible s.mask ·.at_)).map (next s.mask s.neg s.mayOverlap s.siblingsUnclear)
     reach os ns (rest ++ nxt) (s :: seen)
 
 /-- Everything one use reaches, grouped by owner. -/
@@ -119,15 +122,19 @@ def groupedUse (os ns : Side) (u : Use) : List Rec :=
   let atUse := (suppress out.facts.toList).map fun (p, c) =>
     ({ use := u.id, dir := u.dir, owner := .use, ptr := p, ch := c, neg := false,
        closed := closedAt out.closed p } : Rec)
-  let states := reach os ns (out.hops.toList.map (next [] false false)) []
+  let states := reach os ns (out.hops.toList.map (next [] false false false)) []
   let fromPairs := states.flatMap fun s =>
     let out := pairWalk os ns s.old s.new s.mask
     let (facts, _) := out.content
     let own := Owner.pair s.old s.new
     let unparsed := os.unparsed.contains s.old || ns.unparsed.contains s.new
+    -- A bound that changed only as it is written (`Seen::only_open`).
+    let facts := if s.siblingsUnclear && !s.mask.isEmpty then facts ++ out.unreported.toList
+      else facts
     let vis := (facts.filter (visible s.mask ·.1)).map fun (p, c) =>
       -- Under `not` everything is Review whatever overlaps.
       let c := if s.mayOverlap && !s.neg then c.overlapping p else c
+      let c := if s.siblingsUnclear && !s.neg then c.overlaid p else c
       ({ use := u.id, dir := u.dir, owner := own, ptr := p, ch := c, neg := s.neg,
          closed := unparsed || closedAt out.closed p } : Rec)
     if s.old == s.new then vis
@@ -175,6 +182,7 @@ partial def unfold (cs : Contents) (pre : Pointer) (s : St) (stack : List St)
   for (p, c) in facts do
     if visible s.mask p then
       let c := if s.mayOverlap then c.overlapping p else c
+      let c := if s.siblingsUnclear then c.overlaid p else c
       acc := { acc with facts := acc.facts.push (pre ++ p, c) }
   for p in cuts do
     if visible s.mask p then acc := { acc with cuts := acc.cuts.push (pre ++ p) }
@@ -182,7 +190,8 @@ partial def unfold (cs : Contents) (pre : Pointer) (s : St) (stack : List St)
   let mut fuel := fuel - 1
   for h in hops do
     if visible s.mask h.at_ then
-      let (acc', fuel') ← unfold cs (pre ++ h.at_) (next s.mask s.neg s.mayOverlap h) (s :: stack) acc fuel
+      let (acc', fuel') ← unfold cs (pre ++ h.at_) (next s.mask s.neg s.mayOverlap s.siblingsUnclear h)
+        (s :: stack) acc fuel
       acc := acc'
       fuel := fuel'
   return (acc, fuel)
@@ -193,11 +202,11 @@ past the budget. -/
 def perPathUse (os ns : Side) (budget : Nat) (u : Use) :
     Option (List (Pointer × Ch) × List Pointer) := do
   let out := walk os ns u.old u.new
-  let cs := contents os ns (reach os ns (out.hops.toList.map (next [] false false)) [])
+  let cs := contents os ns (reach os ns (out.hops.toList.map (next [] false false false)) [])
   let mut acc : PathAcc := { facts := out.facts, cuts := out.cuts }
   let mut fuel := budget
   for h in out.hops do
-    let (acc', fuel') ← unfold cs h.at_ (next [] false false h) [] acc fuel
+    let (acc', fuel') ← unfold cs h.at_ (next [] false false false h) [] acc fuel
     acc := acc'
     fuel := fuel'
   return (suppress acc.facts.toList |>.eraseDups, acc.cuts.toList.eraseDups)

@@ -13,13 +13,14 @@ use indexmap::IndexSet;
 use serde_json::Value;
 
 use super::align::UNIONS;
+use super::bounds::{End, unreported};
 use super::value::writes_null;
 use super::{
     Change, ChangeKind, ComponentRef, Direction, FailClosed, RespelledRule, SchemaUse, ValueChange,
-    ValueChangeKind, overlap_matters, value_changes,
+    ValueChangeKind, overlap_matters, siblings_matter, value_changes,
 };
 use crate::resolve::{
-    ClosedRegions, DIFF_KEPT_LIMIT, DiffInlined, PairResolver, RefEdge, RootUnion, weight,
+    ClosedRegions, DIFF_KEPT_LIMIT, DiffInlined, PairResolver, RefEdge, Regions, RootUnion, weight,
 };
 use crate::utils::canonicalize_schema_value;
 
@@ -118,7 +119,7 @@ impl<'r, 'a> Components<'r, 'a> {
         new_value: &Value,
         overlaid: bool,
     ) -> (Vec<Local>, Option<Plain>, Vec<RefEdge>) {
-        let (mut edges, mut members, mut closed) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut edges, mut members, mut regions) = (Vec::new(), Vec::new(), Regions::default());
         let (inlined_before, was_spent) = (self.inlined.total(), self.inlined.is_spent());
         let mut root = RootUnion::Allowed;
         let (mut old, mut new) = self.resolver.localize_for_diff(
@@ -126,22 +127,31 @@ impl<'r, 'a> Components<'r, 'a> {
             new_value,
             &mut edges,
             &mut members,
-            &mut closed,
+            &mut regions,
             &self.inlined,
             &mut root,
         );
         canonicalize_schema_value(&mut old);
         canonicalize_schema_value(&mut new);
-        let closed = ClosedRegions::new(closed);
-        let locals = |changes: Vec<ValueChange>| closed_in(&closed, changes);
+        let regions = Found::new(regions);
+        let locals = |changes: Vec<ValueChange>| regions.mark(changes);
         let plain = if !overlaid {
             None
         } else if root == RootUnion::Collapsed {
             Some(self.uncollapsed(old_value, new_value, &mut edges))
         } else {
-            plain_keywords(&old, &new, &members, &closed).map(|keywords| Plain {
+            let keywords = plain_keywords(&old, &new, &members, &regions);
+            let unreported = match (&old, &new) {
+                (Value::Object(old), Value::Object(new)) => unreported([old, new], old, new, ""),
+                _ => Vec::new(),
+            };
+            (keywords.is_some() || !unreported.is_empty()).then(|| Plain {
                 uncollapsed: None,
-                keywords: Some(keywords),
+                keywords,
+                unreported: unreported
+                    .into_iter()
+                    .map(|change| (change, None))
+                    .collect(),
             })
         };
         let mut changes = value_changes(&old, &new);
@@ -164,25 +174,26 @@ impl<'r, 'a> Components<'r, 'a> {
     /// [`Self::local_changes`] of a schema and a union, compared keyword by
     /// keyword.
     fn uncollapsed(&self, old: &Value, new: &Value, edges: &mut Vec<RefEdge>) -> Plain {
-        let (mut members, mut closed) = (Vec::new(), Vec::new());
+        let (mut members, mut regions) = (Vec::new(), Regions::default());
         let (mut old, mut new) = self.resolver.localize_for_diff(
             old,
             new,
             edges,
             &mut members,
-            &mut closed,
+            &mut regions,
             &self.inlined,
             &mut RootUnion::Refused,
         );
         canonicalize_schema_value(&mut old);
         canonicalize_schema_value(&mut new);
-        let closed = ClosedRegions::new(closed);
-        let keywords = plain_keywords(&old, &new, &members, &closed);
+        let regions = Found::new(regions);
+        let keywords = plain_keywords(&old, &new, &members, &regions);
         let mut changes = value_changes(&old, &new);
         changes.extend(members);
         Plain {
-            uncollapsed: Some(closed_in(&closed, changes)),
+            uncollapsed: Some(regions.mark(changes)),
             keywords,
+            unreported: Vec::new(),
         }
     }
 
@@ -228,7 +239,10 @@ impl<'r, 'a> Components<'r, 'a> {
             at: edge.at,
             mask: edge.mask,
             negated: edge.negated,
-            may_overlap: edge.may_overlap,
+            open: Open {
+                may_overlap: edge.may_overlap,
+                siblings_unclear: edge.siblings_unclear,
+            },
             root: edge.root,
         };
         let use_targets: Targets = self
@@ -346,7 +360,7 @@ impl<'r, 'a> Components<'r, 'a> {
             // pair's own changes fail closed; the retarget record (first,
             // when the names differ) is not inside either entry.
             let unparsed = self.resolver.old.is_unparsed(old) || self.resolver.new.is_unparsed(new);
-            // The records of this pair whose verdict the overlap decides, by
+            // The records of this pair whose verdict what is open decides, by
             // pointer. Only these can be the same change twice: found with the
             // flag inside the component, and given it by a use.
             let mut overlapping: HashMap<String, Vec<(usize, Vec<usize>)>> = HashMap::new();
@@ -362,21 +376,25 @@ impl<'r, 'a> Components<'r, 'a> {
                 let reaching = components.reach.uses_of(index, &change.pointer, *seen);
                 // Uses that reach the pair through a member of a `oneOf` that may
                 // overlap another are a record of their own where that decides the
-                // severity, which it never does through `not`.
-                let overlap_matters = !change.evidence.may_overlap && overlap_matters(change);
+                // severity, which it never does through `not`; and so are those that
+                // reach it through siblings that leave open what is in force.
+                let matters = Open {
+                    may_overlap: !change.evidence.may_overlap && overlap_matters(change),
+                    siblings_unclear: !change.evidence.siblings_unclear && siblings_matter(change),
+                };
                 for direction in [Direction::Request, Direction::Response] {
                     // Plain uses keep the directional verdict; uses reaching
                     // the pair through `not` are a separate, Review record.
-                    for (negated, may_overlap) in [(false, false), (false, true), (true, false)] {
-                        if may_overlap && !overlap_matters {
+                    let ways = Open::ALL.into_iter().map(|open| (false, open));
+                    for (negated, open) in ways.chain([(true, Open::default())]) {
+                        if open.and(matters) != open {
                             continue;
                         }
                         let mut uses: Vec<usize> = reaching
                             .iter()
                             .filter(|path| {
-                                let apart = overlap_matters && !path.negated;
                                 path.negated == negated
-                                    && (apart && path.may_overlap) == may_overlap
+                                    && (negated || path.open.and(matters) == open)
                             })
                             .map(|path| path.from)
                             .filter(|&from| components.uses[from].direction() == direction)
@@ -386,12 +404,13 @@ impl<'r, 'a> Components<'r, 'a> {
                             continue;
                         }
                         let mut change = change.clone();
-                        change.evidence.may_overlap |= may_overlap;
+                        change.evidence.may_overlap |= open.may_overlap;
+                        change.evidence.siblings_unclear |= open.siblings_unclear;
                         let named = |uses: &[usize]| -> Vec<SchemaUse> {
                             let uses = uses.iter().map(|&from| components.uses[from].clone());
                             uses.collect()
                         };
-                        if change.evidence.may_overlap {
+                        if change.evidence.may_overlap || change.evidence.siblings_unclear {
                             let twins = overlapping.entry(change.pointer.clone()).or_default();
                             let twin = twins.iter_mut().find(|(at, _)| {
                                 let twin: &Change = &out[*at];
@@ -481,6 +500,9 @@ struct Seen {
     /// Whether it is reported with that rule in force, and with it voided.
     on: bool,
     off: bool,
+    /// Whether only a use sees it that reaches the root of the pair through siblings, and
+    /// where it is open what is in force ([`RefEdge::siblings_unclear`]).
+    only_open: bool,
 }
 
 impl Seen {
@@ -489,6 +511,7 @@ impl Seen {
         rule: None,
         on: true,
         off: true,
+        only_open: false,
     };
 
     fn through(self, mask: &[String]) -> bool {
@@ -525,6 +548,8 @@ struct Plain {
     /// The changes of the keywords a respelling rule reads with those rules off,
     /// if one applied. The others are the same.
     keywords: Option<Vec<Local>>,
+    /// The bounds at the root that changed only as they are written ([`unreported`]).
+    unreported: Vec<Local>,
 }
 
 impl Plain {
@@ -554,8 +579,25 @@ impl Plain {
                 rule,
                 on,
                 off: rule.map_or(on, |_| holds(&off_map, local)),
+                only_open: false,
             }
         };
+        let ends = |changes: &[Local]| -> Vec<End> {
+            let changes = changes.iter().map(|(change, _)| change);
+            changes.filter_map(end_of).collect()
+        };
+        let (said_on, said_off) = (ends(on), ends(off.unwrap_or(on)));
+        let unreported = self.unreported.iter().map(move |local| {
+            let is_new = |said: &[End]| end_of(&local.0).is_none_or(|end| !said.contains(&end));
+            let seen = Seen {
+                rule: Some(RespelledRule::Bounds),
+                on: is_new(&said_on),
+                off: is_new(&said_off),
+                only_open: true,
+                ..Seen::ALL
+            };
+            (local, seen)
+        });
         let only_on = on.iter().filter(|local| !holds(&own, local));
         let only_off = off.unwrap_or_default().iter();
         let only_off = only_off.filter(|local| !holds(&own, local) && !holds(&on_map, local));
@@ -564,6 +606,7 @@ impl Plain {
             .chain(only_on)
             .chain(only_off)
             .map(|local| (local, seen(local)))
+            .chain(unreported)
             .collect()
     }
 }
@@ -571,27 +614,54 @@ impl Plain {
 /// One local change and why it fails closed, if it does.
 type Local = (ValueChange, Option<FailClosed>);
 
-/// [`super::plain_root_keywords`] with the changes the resolver found itself.
+/// The end of a bound at the root that a change is about.
+fn end_of(change: &ValueChange) -> Option<End> {
+    let key = top_key(&change.pointer)?;
+    End::all().find(|end| end.keywords().contains(&key.as_str()))
+}
+
+/// What the walk that found the changes of a pair says of parts of it.
+struct Found {
+    closed: ClosedRegions,
+    unclear: ClosedRegions<()>,
+}
+
+impl Found {
+    fn new(regions: Regions) -> Self {
+        Found {
+            closed: ClosedRegions::new(regions.closed),
+            unclear: ClosedRegions::new(regions.unclear),
+        }
+    }
+
+    /// Each change with why it fails closed, and with what is not certain about it.
+    fn mark(&self, changes: Vec<ValueChange>) -> Vec<Local> {
+        let mark = |mut change: ValueChange| {
+            let reason = self.closed.at(&change.pointer);
+            change.evidence.siblings_unclear =
+                self.unclear.at(&change.pointer).is_some() && siblings_matter(&change);
+            (change, reason)
+        };
+        changes.into_iter().map(mark).collect()
+    }
+}
+
+/// [`super::plain_root_keywords`] with the changes the resolver found itself. Of a bound
+/// it found what the comparison does not say ([`super::bounds::unreported`]).
 fn plain_keywords(
     old: &Value,
     new: &Value,
     members: &[ValueChange],
-    closed: &ClosedRegions,
+    regions: &Found,
 ) -> Option<Vec<Local>> {
     let mut plain = super::plain_root_keywords(old, new)?;
-    let ruled = members.iter().filter(|change| root_rule(change).is_some());
+    let said: Vec<End> = plain.iter().filter_map(end_of).collect();
+    let ruled = members
+        .iter()
+        .filter(|change| root_rule(change).is_some())
+        .filter(|change| end_of(change).is_none_or(|end| !said.contains(&end)));
     plain.extend(ruled.cloned());
-    Some(closed_in(closed, plain))
-}
-
-fn closed_in(closed: &ClosedRegions, changes: Vec<ValueChange>) -> Vec<Local> {
-    changes
-        .into_iter()
-        .map(|change| {
-            let reason = closed.at(&change.pointer);
-            (change, reason)
-        })
-        .collect()
+    Some(regions.mark(plain))
 }
 
 /// One schema pair's local changes, relevant edges and kept weight.
@@ -649,8 +719,47 @@ struct Target {
     at: Option<String>,
     mask: Vec<String>,
     negated: bool,
-    may_overlap: bool,
+    open: Open,
     root: RootUnion,
+}
+
+/// What a reference on the way leaves open.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+struct Open {
+    /// It is in a member of a `oneOf` that may overlap another.
+    may_overlap: bool,
+    /// Its siblings may hide a change of its target ([`RefEdge::siblings_unclear`]).
+    siblings_unclear: bool,
+}
+
+impl Open {
+    const ALL: [Self; 4] = [
+        Open::new(false, false),
+        Open::new(false, true),
+        Open::new(true, false),
+        Open::new(true, true),
+    ];
+
+    const fn new(may_overlap: bool, siblings_unclear: bool) -> Self {
+        Open {
+            may_overlap,
+            siblings_unclear,
+        }
+    }
+
+    fn and(self, other: Self) -> Self {
+        Open::new(
+            self.may_overlap && other.may_overlap,
+            self.siblings_unclear && other.siblings_unclear,
+        )
+    }
+
+    fn or(self, other: Self) -> Self {
+        Open::new(
+            self.may_overlap || other.may_overlap,
+            self.siblings_unclear || other.siblings_unclear,
+        )
+    }
 }
 
 type Targets = Vec<Vec<Target>>;
@@ -662,8 +771,7 @@ struct Path {
     from: usize,
     /// Through a `not`.
     negated: bool,
-    /// Through a member of a `oneOf` that may overlap another.
-    may_overlap: bool,
+    open: Open,
 }
 
 /// The first decoded token of a pointer into a component, or `None` at the
@@ -677,7 +785,7 @@ fn top_key(pointer: &str) -> Option<String> {
 
 /// Which uses reach which pairs.
 ///
-/// Without overlays (the normal case) a pair is reached by every use whose
+/// Without overlays, or anything they leave open (the normal case), a pair is reached by every use whose
 /// edges lead to it, found by a reverse search per pair. With an overlay
 /// (a `$ref` whose siblings override its target), the keys it masks hide
 /// the target's changes under them through that edge, and the target's own
@@ -704,20 +812,22 @@ impl Reach {
             .iter()
             .chain(pair_targets)
             .flatten()
-            .all(|target| target.mask.is_empty() && !target.negated);
+            .all(|target| {
+                target.mask.is_empty() && !target.negated && !target.open.siblings_unclear
+            });
         // Without a mask nobody sees what only a mask shows.
         let shown = |target: &&Target| target.root != RootUnion::Refused;
         if plain {
             let mut pair_sources = vec![Vec::new(); pairs.len()];
             for (from, targets) in pair_targets.iter().enumerate() {
                 for target in targets.iter().filter(shown) {
-                    pair_sources[target.to].push((from, target.may_overlap));
+                    pair_sources[target.to].push((from, target.open.may_overlap));
                 }
             }
             let mut use_sources = vec![Vec::new(); pairs.len()];
             for (use_index, targets) in use_targets.iter().enumerate() {
                 for target in targets {
-                    use_sources[target.to].push((use_index, target.may_overlap));
+                    use_sources[target.to].push((use_index, target.open.may_overlap));
                 }
             }
             return Reach::Reverse {
@@ -727,16 +837,16 @@ impl Reach {
         }
         let mut reached: Vec<Vec<(Path, Vec<String>)>> = vec![Vec::new(); pairs.len()];
         for (from, targets) in use_targets.iter().enumerate() {
-            let mut seen: HashSet<(usize, Vec<String>, bool, bool)> = HashSet::new();
-            let mut stack: Vec<(usize, Vec<String>, bool, bool)> = targets
+            let mut seen: HashSet<(usize, Vec<String>, bool, Open)> = HashSet::new();
+            let mut stack: Vec<(usize, Vec<String>, bool, Open)> = targets
                 .iter()
                 .map(|target| {
                     let mask = target.mask.clone();
-                    (target.to, mask, target.negated, target.may_overlap)
+                    (target.to, mask, target.negated, target.open)
                 })
                 .collect();
-            while let Some((pair, mask, negated, may_overlap)) = stack.pop() {
-                if !seen.insert((pair, mask.clone(), negated, may_overlap)) {
+            while let Some((pair, mask, negated, open)) = stack.pop() {
+                if !seen.insert((pair, mask.clone(), negated, open)) {
                     continue;
                 }
                 for target in &pair_targets[pair] {
@@ -765,14 +875,14 @@ impl Reach {
                     // reverses the directions beneath it.
                     let negated = negated || target.negated;
                     // `oneOf` members do not add up like that, but one that may
-                    // overlap leaves everything beneath it open.
-                    let may_overlap = may_overlap || target.may_overlap;
-                    stack.push((target.to, next, negated, may_overlap));
+                    // overlap leaves everything beneath it open, and so do siblings
+                    // that may hide something.
+                    stack.push((target.to, next, negated, open.or(target.open)));
                 }
                 let path = Path {
                     from,
                     negated,
-                    may_overlap,
+                    open,
                 };
                 reached[pair].push((path, mask));
             }
@@ -785,7 +895,7 @@ impl Reach {
     fn uses_of(&self, target: usize, pointer: &str, seen: Seen) -> Vec<Path> {
         match self {
             // No overlay anywhere: nothing is seen through one.
-            Reach::Reverse { .. } if !seen.through(&[]) => Vec::new(),
+            Reach::Reverse { .. } if seen.only_open || !seen.through(&[]) => Vec::new(),
             Reach::Reverse {
                 pair_sources,
                 use_sources,
@@ -796,6 +906,9 @@ impl Reach {
                     .iter()
                     .filter(|(_, mask)| key.as_ref().is_none_or(|key| !mask.contains(key)))
                     .filter(|(_, mask)| seen.through(mask))
+                    .filter(|(path, mask)| {
+                        !seen.only_open || path.open.siblings_unclear && !mask.is_empty()
+                    })
                     .map(|(path, _)| *path)
                     .collect();
                 uses.sort_unstable();
@@ -822,7 +935,7 @@ fn reaching_uses(
         uses.extend(use_sources[pair].iter().map(|&(from, may_overlap)| Path {
             from,
             negated: false,
-            may_overlap: may_overlap || behind,
+            open: Open::new(may_overlap || behind, false),
         }));
         for &(source, may_overlap) in &pair_sources[pair] {
             let behind = behind || may_overlap;
