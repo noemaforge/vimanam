@@ -134,9 +134,8 @@ structure Out where
   plainSets : Bool := false
   /-- The same for the nullability rule (`voidsNull`). -/
   plainNull : Bool := false
-  /-- The keys of that overlay: an end of which it writes a keyword, or beside which it
-  writes what the rule reads, is compared keyword by keyword (`voidsBounds`). -/
-  plainMask : List String := []
+  /-- The bounds are compared keyword by keyword there (`voidsBounds`). -/
+  plainBounds : Bool := false
   /-- The walked schema itself is not compared with one member of a union
   (`RootUnion::Refused`). -/
   refuseRoot : Bool := false
@@ -562,13 +561,18 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
   let rn := if node == .schema then ns.declRef? n else none
   match ro, rn with
   | some (x, so), some (y, sn) =>
-    let overlay := so.map (·.1) ++ (sn.map (·.1)).filter (fun k => !(so.any (·.1 == k)))
+    -- Of a bound the stricter one is in force, so the keywords of one end go together.
+    let ends := Vimanam.Bounds.allEnds.filter fun e =>
+      !(endFields e so).isEmpty || !(endFields e sn).isEmpty
+    let overlay := (so.map (·.1) ++ sn.map (·.1) ++ ends.flatMap (·.keywords)).eraseDups
+    let bounds := ends.map (boundPair os ns x y so sn)
     -- Beneath a pair that took a keyword from a target, two overlays can
     -- hand each other's targets back for ever. So there a pair counts as an
     -- expansion does: met again it repeats and reports nothing more, and once
     -- refused its siblings are compared as written, closed, and hide nothing
     -- of the targets (no mask).
-    let hides := sortDedup overlay
+    let hides := (sortDedup overlay).filter fun k =>
+      !bounds.any fun b => !b.hidesTarget && b.end_.keywords.contains k
     let nested := (← get).filled && !overlay.isEmpty
     if nested && (chain.any fun (_, a, b) => a == o && b == n) then
       modify fun out => { out with
@@ -578,8 +582,9 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
     let refused ← if nested then spent chain else pure false
     if refused then closeAt p
     let chain := if nested then (p, o, n) :: chain else chain
-    let mask := if refused then [] else overlay
-    let keys := sortDedup overlay
+    let isBound (k : String) := (Vimanam.Bounds.endOf? k).isSome
+    let mask := if refused then [] else overlay.filter (!isBound ·)
+    let keys := sortDedup (overlay.filter (!isBound ·))
     let taken (s : Side) (name : String) (sib : List (String × J)) (k : String) : Option J :=
       sib.lookup k <|> if refused then none else s.resolvedKey name k
     -- In key order, as everywhere: the expansion budget is spent in walk
@@ -588,16 +593,26 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
     -- `old_effective`/`new_effective`), for the rules that read two keywords.
     -- The reference itself stays a keyword of the object (the Rust keeps a
     -- `$ref` marker on both sides): it can reject `null`.
-    let eff (s : Side) (name : String) (sib : List (String × J)) : List (String × J) :=
-      ("$ref", .str "") :: sib ++ (sortDedup mask).filterMap fun k =>
+    let eff (s : Side) (name : String) (sib : List (String × J)) (bound : BoundPair → List (String × J)) :
+        List (String × J) :=
+      let filled := (sortDedup mask).filterMap fun k =>
         if (sib.lookup k).isSome then none else (taken s name sib k).map (k, ·)
+      ("$ref", .str "") :: if refused then sib
+        else sib.filter (!isBound ·.1) ++ filled ++ bounds.flatMap bound
+    let (eo, en) := (eff os x so (·.old), eff ns y sn (·.new))
+    -- What the bounds are read beside, which is compared elsewhere (`bounds::note`).
+    let context (s : Side) (name : String) (kvs : List (String × J)) :=
+      besideKeys.filterMap fun k => match kvs.lookup k <|> s.resolvedKey name k with
+        | some v => if weight v ≤ besideLimit then some (k, v) else none
+        | none => none
+    let beside := if refused then none else some (context os x eo, context ns y en)
     let outer := (← get).filled
     let fills := !refused && keys.any fun k =>
       ((so.lookup k).isNone && (taken os x so k).isSome) ||
       ((sn.lookup k).isNone && (taken ns y sn k).isSome)
     if fills then modify fun out => { out with filled := true }
     -- `$ref` is the same on both sides, so it is in the objects for the rules only.
-    schemaFields os ns chain p (alignLists os ns { old := eff os x so, new := eff ns y sn })
+    schemaFields os ns chain p (alignLists os ns { old := eo, new := en }) beside
     modify fun out => { out with
       filled := outer
       hops := out.hops.push
@@ -609,7 +624,7 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
         plain os ns chain node p o n
       else
         if os.unparsed.contains x then closeAt p
-        expand os ns chain node p (laidUnder (os.target x) so) n
+        expand os ns chain node p (os.laidUnder (os.target x) so n true) n
     -- `true` is `{}`, but it is not compared with the target.
     else plain os ns chain node p (if n == .bool true then os.readRef o else o) n
   | none, some (y, sn) =>
@@ -619,7 +634,7 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
         plain os ns chain node p o n
       else
         if ns.unparsed.contains y then closeAt p
-        expand os ns chain node p o (laidUnder (ns.target y) sn)
+        expand os ns chain node p o (ns.laidUnder (ns.target y) sn o false)
     else plain os ns chain node p o (if o == .bool true then ns.readRef n else n)
   | none, none => plain os ns chain node p o n
 
@@ -639,11 +654,11 @@ partial def expand (os ns : Side) (chain : List (Pointer × J × J)) (node : Nod
 
 /-- The keywords of a schema object pair, some of them aligned, in key order. -/
 partial def schemaFields (os ns : Side) (chain : List (Pointer × J × J)) (p : Pointer)
-    (s : Sides) : W Unit := do
+    (s : Sides) (beside : Option (List (String × J) × List (String × J)) := none) : W Unit := do
   let st ← get
   let consts ← localConsts os ns p s.old s.new
   let r := (respelled consts s).atRoot st p
-  let bounds := boundRecords (if p.isEmpty then st.plainMask else []) s.old s.new consts
+  let bounds := boundRecords (p.isEmpty && st.plainBounds) s.old s.new consts beside
   r.emitSets p
   let start := (← get).facts.size
   -- In key order (`byKey`), as the Rust walks: see `spent`.
@@ -818,8 +833,8 @@ def walk (os ns : Side) (o n : J) : Out :=
 /-- `walk` with the chosen respelling rules off at the root
 (`value::plain_root_keywords`, `components::Seen`). -/
 def walkPlain (os ns : Side) (o n : J) (sets null : Bool) (refuse : Bool := false)
-    (mask : List String := []) : Out :=
+    (bounds : Bool := false) : Out :=
   ((go os ns [] .schema [] o n).run
-    { plainSets := sets, plainNull := null, refuseRoot := refuse, plainMask := mask }).2
+    { plainSets := sets, plainNull := null, refuseRoot := refuse, plainBounds := bounds }).2
 
 end Vimanam.RefDiff

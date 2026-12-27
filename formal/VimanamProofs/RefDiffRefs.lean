@@ -108,6 +108,9 @@ structure Side where
   /-- The `unevaluated*` keywords the document writes anywhere
   (`models::Unevaluated`). -/
   unevaluated : List String := []
+  /-- Whether what is beside a `$ref` holds as well as what its target says
+  (`SourceText::siblings_apply`): from OpenAPI 3.1 on. -/
+  siblingsApply : Bool := false
 
 /-- A component's or pointer target's canonical value (components first: only
 a component name containing a `/` can shadow a pointer key). -/
@@ -268,6 +271,9 @@ def side (doc : J) : Side :=
     (defs.filter fun (_, v) => !parsesAsSchema v).map (·.1),
     ptrs.map fun (p, t) => (p, canon t), ptrs.map fun (p, t) => (p, schemaNorm t),
     ["unevaluatedProperties", "unevaluatedItems"].filter fun k =>
-      (doc.render.splitOn k).length > 1⟩
+      (doc.render.splitOn k).length > 1,
+    match doc.field? "openapi" with
+    | some (.str v) => v.startsWith "3." && !v.startsWith "3.0"
+    | _ => false⟩
 
 end Vimanam.RefDiff

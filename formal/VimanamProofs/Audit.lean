@@ -509,3 +509,6 @@ import VimanamProofs
 #print axioms Vimanam.Bounds.multiple_report_says_whole
 #print axioms Vimanam.Bounds.bound_keywords
 #print axioms Vimanam.Bounds.nothing_is_review
+#print axioms Vimanam.Bounds.stricter_spec
+#print axioms Vimanam.Bounds.strictest_spec
+#print axioms Vimanam.Bounds.old_format_spec

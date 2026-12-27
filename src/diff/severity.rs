@@ -164,12 +164,13 @@ use crate::models::OperationSurface;
 /// limit, as integers where only integers are accepted, and beside an `int32` or
 /// `int64` that both versions write. A limit that stays the same is not reported,
 /// whatever keyword says it, and neither is one that refuses nothing, such as
-/// `minLength: 0`. A bound about a type that the schema does not accept, or that
-/// every value the old version lists passes, refuses nothing
-/// ([`super::Evidence::refuses_nothing`]). Where the values of a record do not say
+/// `minLength: 0`. A bound about a type that the schema does not accept, that
+/// every value the old version lists passes, or that the old version's integer
+/// `format` was already, refuses nothing ([`super::Evidence::refuses_nothing`]).
+/// Beside a `$ref` the stricter of the bound there and the target's is compared. Where the values of a record do not say
 /// what became of the limit, the record does
 /// ([`super::Evidence::tightens_bound`], [`super::Evidence::loosens_bound`]).
-/// Numbers are compared as they are written. A changed `multipleOf` is Review where
+/// Numbers are compared with all the digits that were read. A changed `multipleOf` is Review where
 /// a side has more digits than are known exactly (15, but for integers).
 ///
 /// `oneOf` refuses a value that matches two of its members. Where a member may

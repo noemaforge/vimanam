@@ -85,7 +85,7 @@ anything is seen beside the whole union instead (`Components::uncollapsed`). -/
 def pairWalk (os ns : Side) (x y : String) (mask : List String := []) : Out :=
   let (o, n) := (os.target x, ns.target y)
   walkPlain os ns o n (voidsSets mask) (voidsNull mask)
-    (refuse := voidsCollapsed mask && (walk os ns o n).collapsedRoot) (mask := mask)
+    (refuse := voidsCollapsed mask && (walk os ns o n).collapsedRoot) (bounds := voidsBounds mask)
 
 /-- A pair's content, compared once: the targets walked from their roots with
 `required` suppression applied over the pair's own comparison. -/

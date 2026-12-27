@@ -11,6 +11,7 @@ use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
 use crate::diff::align::{Members, Place, align_collapsed, aligned_members, paired_lists};
+use crate::diff::bounds::{End, KEYWORDS, Move, in_force, is_bound, move_of, note};
 use crate::diff::{
     FailClosed, ValueChange, ValueChangeKind, diff_set_member, pointer_of, set_member_rewritten,
 };
@@ -25,6 +26,15 @@ use super::inspect::{
 };
 use super::refname::{Role, component_ref, is_idle, overlay_keys, reference_name};
 use super::walk::{DiffInlined, Expansion, LocalWalk, RootUnion};
+
+/// One end of a bound where two references have siblings.
+struct BoundPair {
+    end: End,
+    old: Map<String, Value>,
+    new: Map<String, Value>,
+    /// Whether these say all that a change of the targets' own keywords does.
+    hides_target: bool,
+}
 
 /// The resolvers of an old and a new document, plus which component names may
 /// resolve differently between them.
@@ -806,14 +816,14 @@ impl PairResolver<'_> {
                     (Some(name), None) => {
                         let unparsed = self.old.is_unparsed(&name);
                         self.local_one_sided(before, after, unparsed, walk, |walk| {
-                            let expanded = self.old.merge_target(before)?;
+                            let expanded = self.old.merge_target(before, after, true)?;
                             Some(self.expanded(expanded, new.clone(), role, walk))
                         })
                     }
                     (None, Some(name)) => {
                         let unparsed = self.new.is_unparsed(&name);
                         self.local_one_sided(before, after, unparsed, walk, |walk| {
-                            let expanded = self.new.merge_target(after)?;
+                            let expanded = self.new.merge_target(after, before, false)?;
                             Some(self.expanded(old.clone(), expanded, role, walk))
                         })
                     }
@@ -953,11 +963,20 @@ impl PairResolver<'_> {
         // target are compared here with their effective
         // values (the sibling's, else the target's), and the
         // edge masks them; annotation siblings stay as they
-        // are; `$ref` itself is the edge.
+        // are; `$ref` itself is the edge. Of a bound the stricter
+        // one is in force, so the keywords of one end go together.
         let mut mask: Vec<String> = overlay_keys(before)
             .chain(overlay_keys(after))
             .cloned()
             .collect();
+        let ends: Vec<End> = End::all()
+            .filter(|end| end.is_in(before) || end.is_in(after))
+            .collect();
+        mask.extend(
+            ends.iter()
+                .flat_map(|end| end.keywords())
+                .map(|key| key.to_string()),
+        );
         mask.sort();
         mask.dedup();
         // Beneath a pair that took a keyword from a target, two
@@ -973,10 +992,23 @@ impl PairResolver<'_> {
                 .iter()
                 .any(|entry| is_object(&entry.old, before) && is_object(&entry.new, after));
         let refused = nested && !repeats && !walk.spend();
+        let bounds = if refused {
+            Vec::new()
+        } else {
+            self.bounds_in_force(&ends, (&old_name, before), (&new_name, after))
+        };
+        let hides = |key: &String| {
+            let mut shown = bounds.iter().filter(|bound| !bound.hides_target);
+            !shown.any(|bound| bound.end.keywords().contains(&key.as_str()))
+        };
         walk.edges.push(RefEdge {
             names: (old_name.clone(), new_name.clone()),
             at,
-            mask: if refused { Vec::new() } else { mask.clone() },
+            mask: if refused {
+                Vec::new()
+            } else {
+                mask.iter().filter(|key| hides(key)).cloned().collect()
+            },
             negated: walk.negated,
             may_overlap: walk.may_overlap,
             root: walk.root,
@@ -996,6 +1028,7 @@ impl PairResolver<'_> {
                 .collect();
             for key in &mask {
                 if !refused
+                    && !is_bound(key)
                     && !out.contains_key(key)
                     && let Some(value) = doc.resolved_key(target, key)
                 {
@@ -1003,13 +1036,33 @@ impl PairResolver<'_> {
                     out.insert(key.clone(), value);
                 }
             }
-            // Same on both sides, so it is never a change. It keeps the object
-            // asserting, and tells what reads it that more is said elsewhere.
-            out.insert("$ref".to_string(), Value::String(String::new()));
             out
         };
-        let old_effective = effective(before, &self.old, &old_name);
-        let new_effective = effective(after, &self.new, &new_name);
+        let mut old_effective = effective(before, &self.old, &old_name);
+        let mut new_effective = effective(after, &self.new, &new_name);
+        for bound in bounds {
+            for (side, keywords) in [
+                (&mut old_effective, bound.old),
+                (&mut new_effective, bound.new),
+            ] {
+                side.retain(|key, _| !bound.end.keywords().contains(&key.as_str()));
+                side.extend(keywords);
+            }
+        }
+        // Same on both sides, so it is never a change. It keeps the object
+        // asserting, and tells what reads it that more is said elsewhere.
+        let differs = |key: &&str| old_effective.get(*key) != new_effective.get(*key);
+        let marker = if !refused && KEYWORDS.iter().any(|key| differs(&key)) {
+            note(
+                self.old.beside_bounds(&old_name, &old_effective),
+                self.new.beside_bounds(&new_name, &new_effective),
+            )
+        } else {
+            String::new()
+        };
+        for side in [&mut old_effective, &mut new_effective] {
+            side.insert("$ref".to_string(), Value::String(marker.clone()));
+        }
         let outer_filled = walk.filled;
         walk.filled |= fills;
         if nested {
@@ -1033,6 +1086,44 @@ impl PairResolver<'_> {
             }
         }
         (left, right)
+    }
+
+    /// The `ends` that the siblings of two references write a keyword of, as they are in
+    /// force on each side ([`in_force`]). Nothing of the targets' own is said by them if
+    /// the edge hides it (`boundsInForce` in RefDiffWalk.lean).
+    #[inline(never)]
+    fn bounds_in_force(
+        &self,
+        ends: &[End],
+        (old_name, before): (&str, &Map<String, Value>),
+        (new_name, after): (&str, &Map<String, Value>),
+    ) -> Vec<BoundPair> {
+        let siblings_apply = self.old.siblings_apply && self.new.siblings_apply;
+        ends.iter()
+            .map(|&end| {
+                let (old_target, old_chain) = self.old.bounds_of(old_name, end);
+                let (new_target, new_chain) = self.new.bounds_of(new_name, end);
+                let old = in_force(end, before, &old_target.keywords);
+                let new = in_force(end, after, &new_target.keywords);
+                let sides = [&old_target, &new_target, &old, &new];
+                // Where the siblings are ignored, what became of the targets is what
+                // counts, and the worse of the two verdicts is the one to show.
+                let as_ignored = || {
+                    let of_targets = move_of(end, &old_target.keywords, &new_target.keywords);
+                    !old_chain
+                        && !new_chain
+                        && (of_targets == Move::Same
+                            || of_targets == move_of(end, &old.keywords, &new.keywords))
+                };
+                BoundPair {
+                    end,
+                    hides_target: sides.iter().all(|side| side.is_all)
+                        && (siblings_apply || as_ignored()),
+                    old: old.keywords,
+                    new: new.keywords,
+                }
+            })
+            .collect()
     }
 
     /// Continues after a one-sided expansion produced `(old, new)` (#187).

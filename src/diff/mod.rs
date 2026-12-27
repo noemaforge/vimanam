@@ -111,7 +111,7 @@
 
 pub(crate) mod align;
 mod body;
-mod bounds;
+pub(crate) mod bounds;
 mod components;
 pub(crate) use components::ComponentReach;
 #[cfg(feature = "openapi")]

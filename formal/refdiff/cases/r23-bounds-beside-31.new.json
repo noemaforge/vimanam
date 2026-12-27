@@ -1,0 +1,457 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "t",
+  "version": "1"
+ },
+ "paths": {
+  "/loosened": {
+   "post": {
+    "operationId": "loosened",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Min",
+        "minimum": 8
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Min",
+         "minimum": 8
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/same": {
+   "post": {
+    "operationId": "same",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Gain",
+        "maximum": 100
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Gain",
+         "maximum": 100
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/moot": {
+   "post": {
+    "operationId": "moot",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Moot",
+        "minimum": 10
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Moot",
+         "minimum": 10
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/pattern": {
+   "post": {
+    "operationId": "pattern",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Pat",
+        "pattern": "a"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Pat",
+         "pattern": "a"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/patternInline": {
+   "post": {
+    "operationId": "patternInline",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Pat",
+        "pattern": "a"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Pat",
+         "pattern": "a"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/divisor": {
+   "post": {
+    "operationId": "divisor",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Mul",
+        "multipleOf": 3
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Mul",
+         "multipleOf": 3
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/divisorInline": {
+   "post": {
+    "operationId": "divisorInline",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Mul",
+        "multipleOf": 3
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Mul",
+         "multipleOf": 3
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/int32": {
+   "post": {
+    "operationId": "int32",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/I32",
+        "maximum": 2147483647
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/I32",
+         "maximum": 2147483647
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/format": {
+   "post": {
+    "operationId": "format",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "integer",
+        "format": "int64",
+        "maximum": 2147483647
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "integer",
+         "format": "int64",
+         "maximum": 2147483647
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/exclusive": {
+   "post": {
+    "operationId": "exclusive",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Excl",
+        "enum": [
+         5,
+         6
+        ],
+        "minimum": 5
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Excl",
+         "enum": [
+          5,
+          6
+         ],
+         "minimum": 5
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/chain": {
+   "post": {
+    "operationId": "chain",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Chain",
+        "minimum": 10
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Chain",
+         "minimum": 10
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/laxer": {
+   "post": {
+    "operationId": "laxer",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Excl"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Excl"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/inline": {
+   "post": {
+    "operationId": "inline",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Min",
+        "minimum": 3
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Min",
+         "minimum": 3
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/enum": {
+   "post": {
+    "operationId": "enum",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Enum",
+        "maxLength": 2,
+        "minLength": 3
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Enum",
+         "maxLength": 2,
+         "minLength": 3
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Min": {
+    "type": "integer",
+    "minimum": 20
+   },
+   "Gain": {
+    "type": "integer",
+    "maximum": 50
+   },
+   "Moot": {
+    "type": "integer",
+    "minimum": 7
+   },
+   "Pat": {
+    "type": "string",
+    "pattern": "b"
+   },
+   "Mul": {
+    "type": "integer",
+    "multipleOf": 4
+   },
+   "I32": {
+    "type": "integer",
+    "format": "int32"
+   },
+   "Excl": {
+    "type": "integer",
+    "minimum": 0,
+    "exclusiveMinimum": true
+   },
+   "Chain": {
+    "$ref": "#/components/schemas/End",
+    "minimum": 3
+   },
+   "End": {
+    "type": "integer",
+    "minimum": 7
+   },
+   "Enum": {
+    "enum": [
+     "ab"
+    ]
+   }
+  }
+ }
+}

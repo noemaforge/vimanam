@@ -193,7 +193,7 @@ The two rules are deliberately different:
 | Object | Siblings allowed | Effect |
 | --- | --- | --- |
 | Reference Object (`parameters`, `responses`, `requestBodies`, `pathItems`, `headers`, `links`, `examples`, `callbacks`) | `summary`, `description` only | override the target's; any other sibling is ignored |
-| Schema Object holding `$ref` | any keyword | **overlay**: each sibling top-level key replaces the target's; un-overlaid keys are inherited |
+| Schema Object holding `$ref` | any keyword | **overlay**: each sibling top-level key replaces the target's; un-overlaid keys are inherited. For a [bound](#bounds) `diff` takes the stricter of the two |
 
 `summary`/`description` on a Reference Object are **new in 3.1**: OAS 3.0.4's
 Reference Object has `$ref` alone, so the same bytes mean different things under
@@ -207,7 +207,9 @@ sibling wins) and inherits every key the siblings do not override, matching the
 overlay contract in [Neutral contract and JSON v2](neutral-contract-v2.md).
 A target change under an overlaid top-level key is therefore not reported for
 a use whose sibling overrides it. This is a documented approximation of JSON
-Schema's conjunction, not a claim that the two semantics are identical.
+Schema's conjunction, not a claim that the two semantics are identical. For a
+bound (`minimum`, `maxLength`, `pattern`, ...) `diff` does not approximate: see
+"Beside a `$ref`" under [Bounds](#bounds).
 
 - **PARSE** — A Reference Object with an unknown sibling is not an error
   ("SHALL be ignored"). A Schema Object with any sibling beside `$ref` is
@@ -225,8 +227,9 @@ Schema's conjunction, not a claim that the two semantics are identical.
   reported as the masked key's own change at the reference. Each overlaid
   sibling is compared at the reference with its effective value (the sibling's,
   else the target's); a change in the target under an overlaid top-level key is
-  not reported for a use that reaches it only through that overlay.
-  `nullable: false` is the exception: beside a schema `$ref` to something the
+  not reported for a use that reaches it only through that overlay. A
+  [bound](#bounds) differs from that: the stricter of the sibling and the target
+  is compared. `nullable: false` is another exception: beside a schema `$ref` to something the
   document declares, it is read as if it were not written. OpenAPI 3.0 ignores it and
   3.1 does not know the keyword, so it does not forbid the `null` that the target
   accepts; `nullable: true` does override. In data, such as an `enum` member, a
@@ -1197,15 +1200,18 @@ values (#284), with the rows of the table above. [D]
   counts: `minimum: 1` is `exclusiveMinimum: 0`, and `multipleOf: 0.5` refuses
   nothing.
 - `format: int32` or `int64` on both sides is a limit too. When they differ, the
-  wider one counts, so `maximum: 2147483647` beside `int32` that became `int64` is a
-  stricter limit than nothing.
+  wider one counts.
 - `minLength: 0`, `minItems: 0`, `minProperties: 0`, `uniqueItems: false`,
   `exclusiveMinimum: false` and the patterns `""`, `.*`, `^.*` and `.*$` refuse
   nothing. `^.*$` refuses a string with a line break.
-- Numbers are compared as written, not as floats. A divisor counts as tightened
-  when the old one divides it. A changed `multipleOf` is Review where a side has
-  more than 15 significant digits or is above 2^53, unless it is an integer that
-  fits in 64 bits.
+- Numbers are compared with all the digits written, not as floats. One that does
+  not fit in 128 bits once both sides have the same number of decimals, which is
+  about 38 digits, makes the change Review. YAML numbers with a fraction are
+  rounded to a float when the file is read. Two that differ only beyond that are the
+  same, and such a number can differ from the same one in a JSON file.
+- A divisor counts as tightened when the old one divides it. A changed `multipleOf`
+  is Review where a side has more than 15 significant digits or is above 2^53,
+  unless it is an integer that fits in 64 bits.
 
 **What is reported.** One end of a range gives one record as a rule: the keyword
 whose own change says what became of the limit. If none does, the record has
@@ -1214,18 +1220,48 @@ whose own change says what became of the limit. If none does, the record has
 so a range that moved is one tightened and one loosened bound.
 
 **What refuses nothing is not Breaking.** A tightened bound is Review, with
-`refuses_nothing`, when no type that both sides accept is one it is about
-(`minLength` on an integer), or when every value of the old side's `enum` or `const`
-passes it.
+`refuses_nothing`, in both directions, when one of these holds:
 
-**Beside a `$ref`** the target's keywords and the siblings are read together, after
-the siblings replaced the target's. A component is compared once, so its record
-holds for the uses whose siblings write neither `type`, `format`, `enum`, `const` nor
-a keyword of that end. The other uses see the component's own keywords one by one.
-That can be stricter than the schema in force: `minimum: 1` rewritten as
-`exclusiveMinimum: 0` in an integer component is Breaking for a request that writes
-`minimum: 3` beside the `$ref`. Beside a `$ref` that leads to nothing the document
-declares, keywords are compared one by one as well.
+- No type that both sides accept is one it is about (`minLength` on an integer).
+- Every value of the old side's `enum` or `const` passes it.
+- The old side's `format: int32` or `int64` refused as much already:
+  `maximum: 2147483647` that came when `int32` became `int64`, or when the `format`
+  was dropped. The changed `format` has a Review record of its own. In the opposite
+  edit the limit is removed, which is Non-breaking in a request and Review in a
+  response.
+
+**Beside a `$ref`** both the sibling and the target's keyword count, and the
+stricter one is compared, through a chain of references too. OpenAPI 3.1 says that
+both are in force. So `minimum: 10` that became `8` beside a component whose
+`minimum` went from 5 to 20 is Breaking for a request, from 10 to 20, and a sibling
+that did not change does not hide a target that became stricter. A sibling that is
+no stricter than its target says nothing: dropping it is no change.
+
+- A component is compared once, so its record holds for the uses whose siblings
+  write neither `type`, `format`, `enum`, `const` nor a keyword of that end. For a
+  use with one of the first four, the component's own bounds are compared one by one,
+  which can be stricter than the schema in force: `minimum: 1` rewritten as
+  `exclusiveMinimum: 0` in an integer component is Breaking for a request that
+  writes `type: integer` beside the `$ref`.
+- Before 3.1 the siblings of a `$ref` are to be ignored, though many tools read them.
+  Where that would give another verdict, the use sees the component's own record as
+  well, and the worse one decides. So a component that goes from `minimum: 5` to `7`
+  is Breaking for a request with `minimum: 10` beside the `$ref` in 3.0, and no
+  change in 3.1. The record can only add to what is reported for the siblings.
+- Two patterns, or two divisors neither of which divides the other, are both in
+  force and no keyword says so. The record is about one of them, and the use sees the
+  component's own change too. Between an inline schema and a reference it is Review
+  for a `pattern`. For a `multipleOf` the one that says more of a change is compared.
+- A reference that became an inline schema, or was one, is read with its siblings in
+  force in every version.
+- Outside the schema grammar (`if`, `$defs`, `default`, ...) a sibling replaces the
+  target's keyword, as any other sibling does. All changes there are Review.
+- A target's `enum` or `const` with more than about 250 values is not looked at when
+  a bound beside its `$ref` is compared. The bound is then Breaking where it might be
+  Review.
+
+Beside a `$ref` that leads to nothing the document declares, keywords are compared
+one by one, since nobody knows what the target says.
 
 **What is not seen.** Each limit is rated by itself. A stricter `maximum` is Breaking
 also where `multipleOf` or `not` leaves no value that it newly refuses, or in a

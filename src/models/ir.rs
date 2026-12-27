@@ -565,6 +565,7 @@ pub struct SourceText {
     text: Option<(std::sync::Arc<str>, SourceSyntax)>,
     /// Found out when the document is parsed, whether or not its text is kept.
     unevaluated: Unevaluated,
+    siblings_apply: bool,
 }
 
 impl Default for SourceText {
@@ -572,6 +573,7 @@ impl Default for SourceText {
         SourceText {
             text: None,
             unevaluated: Unevaluated::UNKNOWN,
+            siblings_apply: false,
         }
     }
 }
@@ -585,8 +587,11 @@ pub(crate) enum SourceSyntax {
 
 impl SourceText {
     #[cfg(feature = "openapi")]
-    pub(crate) fn new(text: &str, syntax: SourceSyntax, keep: bool) -> Self {
+    pub(crate) fn new(text: &str, syntax: SourceSyntax, keep: bool, version: &str) -> Self {
         SourceText {
+            siblings_apply: version
+                .strip_prefix("3.")
+                .is_some_and(|minor| !minor.starts_with('0')),
             text: keep.then(|| (text.into(), syntax)),
             unevaluated: Unevaluated::of(text),
         }
@@ -594,6 +599,13 @@ impl SourceText {
 
     pub(crate) fn unevaluated(&self) -> Unevaluated {
         self.unevaluated
+    }
+
+    /// Whether the keywords beside a `$ref` in a schema hold as well as those of its
+    /// target, as from OpenAPI 3.1 on. Before that they are ignored, though many tools
+    /// read them. `false` when the version is not known.
+    pub(crate) fn siblings_apply(&self) -> bool {
+        self.siblings_apply
     }
 
     /// The source as generic JSON, borrowed from the text. `None` without a source, or for a YAML

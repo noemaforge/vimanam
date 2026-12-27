@@ -64,17 +64,8 @@ pub(crate) enum End {
 }
 
 impl End {
-    pub(crate) fn of_keyword(key: &str) -> Option<Self> {
-        let index = KEYWORDS.iter().position(|keyword| *keyword == key)?;
-        Some(match index {
-            0 | 1 => End::Lower,
-            2 | 3 => End::Upper,
-            index => End::Single(index),
-        })
-    }
-
     /// The indices of its keywords.
-    fn keywords(self) -> std::ops::Range<usize> {
+    fn indices(self) -> std::ops::Range<usize> {
         match self {
             End::Lower => 0..2,
             End::Upper => 2..4,
@@ -82,9 +73,18 @@ impl End {
         }
     }
 
-    fn all() -> impl Iterator<Item = End> {
+    pub(crate) fn all() -> impl Iterator<Item = End> {
         let single = (4..KEYWORDS.len()).map(End::Single);
         [End::Lower, End::Upper].into_iter().chain(single)
+    }
+
+    pub(crate) fn keywords(self) -> &'static [&'static str] {
+        &KEYWORDS[self.indices()]
+    }
+
+    /// Whether `schema` writes one of its keywords.
+    pub(crate) fn is_in(self, schema: &Map<String, Value>) -> bool {
+        self.keywords().iter().any(|key| schema.contains_key(*key))
     }
 
     /// The types of the instances it says something about.
@@ -99,22 +99,12 @@ impl End {
             },
         }
     }
-
-    /// Whether siblings beside a `$ref` (an edge's mask) leave open what the end of
-    /// the component behind it says: one that replaces a keyword of the end, or one
-    /// that its comparison reads.
-    pub(crate) fn voided_by(self, mask: &[String]) -> bool {
-        mask.iter().any(|key| {
-            matches!(key.as_str(), "type" | "format" | "enum" | "const")
-                || KEYWORDS[self.keywords()].contains(&key.as_str())
-        })
-    }
 }
 
 // ── numbers ─────────────────────────────────────────────────────────────────
 
-/// The number `digits * 10^power`, exactly as written. No trailing zeros, so equal
-/// numbers are equal here. A JSON number has at most 20 digits.
+/// The number `digits * 10^power`, exactly as it was read. No trailing zeros, so equal
+/// numbers are equal here. One of more than 38 digits need not fit ([`Decimal::of`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Decimal {
     digits: i128,
@@ -440,6 +430,8 @@ struct Context {
     types: Types,
     /// The bits of the wider integer `format`, when both sides write one.
     bits: Option<u32>,
+    /// The bits of the old side's own.
+    old_bits: Option<u32>,
 }
 
 impl Context {
@@ -453,9 +445,11 @@ impl Context {
             "int64" => Some(64),
             _ => None,
         };
+        let old_bits = bits(old);
         Context {
             types: types(old) & types(new),
-            bits: bits(old).zip(bits(new)).map(|(old, new)| old.max(new)),
+            bits: old_bits.zip(bits(new)).map(|(old, new)| old.max(new)),
+            old_bits,
         }
     }
 
@@ -464,14 +458,20 @@ impl Context {
         self.types & INTEGER != 0 && self.types & FRACTION == 0
     }
 
-    /// A threshold as it is in force beside the `type` and `format` of both sides.
-    fn effective(&self, upper: bool, written: Option<Threshold>) -> Option<Threshold> {
+    /// A threshold as it is in force beside the `type` of both sides and a `format` of
+    /// so many `bits`.
+    fn effective(
+        &self,
+        upper: bool,
+        bits: Option<u32>,
+        written: Option<Threshold>,
+    ) -> Option<Threshold> {
         let written = if self.integer() {
             written.map(Threshold::at_integer)
         } else {
             written
         };
-        let limit = self.bits.map(|bits| {
+        let limit = bits.map(|bits| {
             let most = 1i128 << (bits - 1);
             Threshold {
                 at: Decimal::new(if upper { 1 - most } else { -most }, 0),
@@ -483,11 +483,37 @@ impl Context {
             None => limit,
         }
     }
+
+    /// Whether the end of a range that `new` writes lets everything through that the
+    /// `format` of the old side, and what it wrote, did: `maximum: 2147483647` where
+    /// `int32` was. Whether the new `format` does is said by the record of that.
+    fn passes_old_format(
+        &self,
+        end: End,
+        old: &Map<String, Value>,
+        new: &Map<String, Value>,
+    ) -> bool {
+        let upper = match end {
+            End::Lower => false,
+            End::Upper => true,
+            End::Single(_) => return false,
+        };
+        let read = |schema, bits| {
+            let [inclusive, exclusive] = pair(schema, end);
+            let written = threshold(upper, inclusive, exclusive)?;
+            Ok::<_, ()>(self.effective(upper, bits, written))
+        };
+        self.old_bits.is_some()
+            && match (read(old, self.old_bits), read(new, None)) {
+                (Ok(old), Ok(new)) => relate(old, new) != Move::Tightened,
+                _ => false,
+            }
+    }
 }
 
 /// The values a side writes for the keywords of a range, inclusive one first.
 fn pair(schema: &Map<String, Value>, end: End) -> [Option<&Value>; 2] {
-    let first = end.keywords().start;
+    let first = end.indices().start;
     [first, first + 1].map(|index| schema.get(KEYWORDS[index]))
 }
 
@@ -504,7 +530,7 @@ fn whole_move(
             let read = |schema| {
                 let [inclusive, exclusive] = pair(schema, end);
                 let written = threshold(upper, inclusive, exclusive)?;
-                Ok::<_, ()>(context.effective(upper, written))
+                Ok::<_, ()>(context.effective(upper, context.bits, written))
             };
             match (read(old), read(new)) {
                 (Ok(old), Ok(new)) => relate(old, new),
@@ -624,7 +650,7 @@ impl Bounds {
 
     /// Each keyword is compared by itself. For the root of a component that is seen
     /// through an overlay which voids the comparison of whole ends
-    /// ([`End::voided_by`]).
+    /// ([`super::value::RespelledRule::Bounds`]).
     pub(crate) fn plain(old: &Map<String, Value>, new: &Map<String, Value>) -> Self {
         Self::compare(old, new, true)
     }
@@ -661,36 +687,38 @@ impl Bounds {
         if differs == [false; KEYWORDS.len()] {
             return reports;
         }
-        let context = Context::of(old, new);
+        let noted = read_note(old);
+        let (old_beside, new_beside) = noted.as_ref().map_or((old, new), |(old, new)| (old, new));
+        let context = Context::of(old_beside, new_beside);
         for end in End::all() {
-            if !end.keywords().any(|index| differs[index]) {
+            if !end.indices().any(|index| differs[index]) {
                 continue;
             }
             let own = |index: usize| {
                 let key = KEYWORDS[index];
                 keyword_move(key, old.get(key), new.get(key))
             };
-            let open = end
-                .keywords()
-                .any(|index| is_open(old, new, KEYWORDS[index]));
+            let is_open = |index: usize| noted.is_none() && is_open(old, new, KEYWORDS[index]);
+            let open = end.indices().any(is_open);
             let whole = if plain || open {
                 Move::Unknown
             } else {
                 whole_move(end, &context, old, new)
             };
-            let says_it = end.keywords().any(|index| own(index) == whole);
+            let says_it = end.indices().any(|index| own(index) == whole);
             let vague = |index| matches!(own(index), Move::Unknown | Move::Both);
-            let has_vague = end.keywords().any(vague);
+            let has_vague = end.indices().any(vague);
             let changes_nothing = || {
                 !plain
                     && (context.types & end.concerns() == 0
                         || !open
-                            && admitted_values(old).is_some_and(|values| {
-                                values.iter().all(|value| accepts(end, new, value))
-                            }))
+                            && (context.passes_old_format(end, old, new)
+                                || admitted_values(old_beside).is_some_and(|values| {
+                                    values.iter().all(|value| accepts(end, new, value))
+                                })))
             };
             let mut nothing = None;
-            for index in end.keywords() {
+            for index in end.indices() {
                 let own = own(index);
                 let (moved, report) = match whole {
                     Move::Same => (Move::Same, Report::Skipped),
@@ -704,9 +732,7 @@ impl Bounds {
                     Move::Tightened | Move::Loosened if has_vague => (own, Report::Skipped),
                     // A bound that refuses nothing took the place of one that nobody
                     // knows.
-                    _ if own == Move::Same && !is_open(old, new, KEYWORDS[index]) => {
-                        (own, Report::Skipped)
-                    }
+                    _ if own == Move::Same && !is_open(index) => (own, Report::Skipped),
                     _ => (own, Report::Plain),
                 };
                 let refuses = matches!(moved, Move::Tightened | Move::Both);
@@ -724,20 +750,102 @@ impl Bounds {
     }
 }
 
-/// Whether a `$ref` leaves open whether the keyword `key` is in force. Where both
-/// sides follow one, the reference walk writes it as `""` and a sibling of either side
-/// on both, so a keyword that neither has may be the target's. Beside any other
-/// reference only its own side knows.
-fn is_open(old: &Map<String, Value>, new: &Map<String, Value>, key: &str) -> bool {
-    let followed =
-        |schema: &Map<String, Value>| schema.get("$ref").and_then(Value::as_str) == Some("");
-    let silent =
-        |schema: &Map<String, Value>| schema.contains_key("$ref") && !schema.contains_key(key);
-    if followed(old) && followed(new) {
-        silent(old) && silent(new)
-    } else {
-        silent(old) || silent(new)
+// ── beside a reference ──────────────────────────────────────────────────────
+
+/// The keywords of one end that are in force where a `$ref` has siblings.
+pub(crate) struct InForce {
+    pub(crate) keywords: Map<String, Value>,
+    /// Whether they say all of it. Two patterns, or two divisors neither of which
+    /// divides the other, are both in force and no keyword says both.
+    pub(crate) is_all: bool,
+}
+
+/// What the siblings in `beside` and the keywords of `target` say together about
+/// `end`: the strictest of what either says and what the target says once the siblings
+/// replaced its keywords. JSON Schema has both in force, and where OpenAPI 3.0 ignores
+/// the siblings, only a target that is the stricter one can take values away.
+pub(crate) fn in_force(
+    end: End,
+    beside: &Map<String, Value>,
+    target: &Map<String, Value>,
+) -> InForce {
+    let of = |values: &[Option<&Value>], is_all| InForce {
+        keywords: std::iter::zip(end.keywords(), values)
+            .filter_map(|(key, value)| Some((key.to_string(), Value::clone((*value)?))))
+            .collect(),
+        is_all,
+    };
+    match end {
+        End::Lower | End::Upper => {
+            let upper = end == End::Upper;
+            let (own, below) = (pair(beside, end), pair(target, end));
+            let laid = [own[0].or(below[0]), own[1].or(below[1])];
+            if own == [None; 2] || below == [None; 2] {
+                return of(&laid, true);
+            }
+            let read = |[inclusive, exclusive]: [Option<&Value>; 2]| {
+                threshold(upper, inclusive, exclusive)
+            };
+            let (Ok(a), Ok(b), Ok(c)) = (read(laid), read(own), read(below)) else {
+                return of(&laid, false);
+            };
+            let mut strictest = (laid, a);
+            for (values, threshold) in [(own, b), (below, c)] {
+                if relate(strictest.1, threshold) == Move::Tightened {
+                    strictest = (values, threshold);
+                }
+            }
+            of(&strictest.0, true)
+        }
+        End::Single(index) => {
+            let key = KEYWORDS[index];
+            let (own, below) = (beside.get(key), target.get(key));
+            if own.is_none() || below.is_none() {
+                return of(&[own.or(below)], true);
+            }
+            match keyword_move(key, own, below) {
+                Move::Tightened => of(&[below], true),
+                Move::Same | Move::Loosened => of(&[own], true),
+                Move::Both | Move::Unknown => of(&[own], false),
+            }
+        }
     }
+}
+
+/// What became of the numbers, counts or strings that `end` accepts, whatever else the
+/// two schemas say.
+pub(crate) fn move_of(end: End, old: &Map<String, Value>, new: &Map<String, Value>) -> Move {
+    let anything = Context {
+        types: ALL,
+        bits: None,
+        old_bits: None,
+    };
+    whole_move(end, &anything, old, new)
+}
+
+/// What [`Bounds::of`] reads beside the bounds.
+pub(crate) const BESIDE: [&str; 4] = ["type", "format", "enum", "const"];
+
+/// The `$ref` that the reference walk leaves in both sides of a pair of references,
+/// with what their [`BESIDE`] keywords are, once the siblings replaced those of the
+/// targets. They are not written in the pair, since the walk compares them elsewhere,
+/// but where they do not follow from the siblings the ends of the pair could not be
+/// compared.
+pub(crate) fn note(old: Map<String, Value>, new: Map<String, Value>) -> String {
+    format!(" {}", Value::from(vec![old, new]))
+}
+
+fn read_note(old: &Map<String, Value>) -> Option<(Map<String, Value>, Map<String, Value>)> {
+    let note = old.get("$ref")?.as_str()?.strip_prefix(' ')?;
+    serde_json::from_str(note).ok()
+}
+
+/// Whether a `$ref` that was not followed leaves open whether the keyword `key` is in
+/// force.
+fn is_open(old: &Map<String, Value>, new: &Map<String, Value>, key: &str) -> bool {
+    [old, new]
+        .iter()
+        .any(|schema| schema.contains_key("$ref") && !schema.contains_key(key))
 }
 
 #[cfg(test)]

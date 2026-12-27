@@ -272,6 +272,8 @@ is a number, or the length or size of one:
 | `multiple_spec`, `multipleAtInteger_spec` | A `multipleOf` loses nothing exactly when it divides the old one, and among integers the reduced divisor accepts the same ones. |
 | `numeric_report_says_whole`, `multiple_report_says_whole` | An end that was tightened or loosened as a whole is reported, and every record of it says that. |
 | `nothing_is_review` | A bound that refuses nothing is Review in both directions, and any other record keeps its move. |
+| `old_format_spec` | A limit that is no stricter than the old side's own together with its integer `format` refuses nothing that the old side accepted. |
+| `strictest_spec` | What is chosen of the keywords beside a `$ref` and those of its target accepts what all of them accept. |
 | `bound_keywords` | The severity table and the ends name the same keywords. |
 
 Not proved: that a `pattern` or a count is read like a number (the oracle replays
@@ -392,7 +394,10 @@ harness cases `formal/refdiff/cases/r12-*` pin them in both directions:
 - **Bounds (#284).** Each end is compared as a whole, and which of its keywords are
   reported comes from `boundRecords` (`RefDiffBounds.lean`). The harness cases
   `formal/refdiff/cases/r22-bounds-*` pin it inline, through references and overlays,
-  and for Swagger 2 parameters. Where a `$ref` leaves open whether a keyword is in
+  and for Swagger 2 parameters. Beside a `$ref` that is followed, `inForce` picks the
+  strictest of the siblings, the target's keywords and both merged, and `boundPair`
+  says whether the use sees the component's own record as well (`r23-bounds-beside-*`,
+  in 3.0 and 3.1). Where a `$ref` that is not followed leaves open whether a keyword is in
   force (`leavesOpen`), the keywords are rated one by one.
 - **Overlays.** At the root of a component, a use that reaches it through a
   `$ref` with a sibling keyword a rule reads sees the root keywords compared
@@ -1224,13 +1229,12 @@ reader, `Lean.Json`'s grammar without sorting keys), as `serde_json` with
 it again (`JsonNumber.toString`), so `1`, `1.0` and `1e0` are one number, and
 so are `100` and `1e2`. That is JSON Schema 2020-12 §4.2.2's mathematical
 equality, and `numEq` (`RefDiffJson.lean`) is where the model states it instead
-of inheriting it from the decoder. The residual difference is **precision, not
-respelling**: the model is exact (arbitrary precision) while `serde_json` holds
-an `i64`/`u64` or an `f64`, so the Rust equates any two literals whose `f64`
-representations coincide — `1.0000000000000001` and `1`, and an integer past
-`2^64` beside its rounded neighbour. `1` versus `1.0` is *not* that case: it is
-one number, and the Rust is being taught so (its `values_equal`), which
-`r16-number-respelling` pins. The generator writes small integers only. Inputs the Rust rejects (`type` not a string or array
+of inheriting it from the decoder. The Rust (`values_equal`) compares all the digits
+as well; `r16-number-respelling` pins that `1` is `1.0`. Two differences are left. A
+YAML number with a fraction is rounded to a float when the Rust reads it, and the
+model reads JSON only. And the bounds of the Rust have limits that the model does not
+have, past which a change is Review: 128 bits, and 15 digits for a `multipleOf` that
+is no integer (`Bounds.lean`). Inputs the Rust rejects (`type` not a string or array
 of strings, ...) are not specified.
 
 ## The protobuf rules

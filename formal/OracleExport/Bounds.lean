@@ -77,8 +77,8 @@ def specs : List (Fields × Fields) :=
        (if k == "pattern" then [.str "^a$"] else if k == "uniqueItems" then [.bool true]
          else nums ["0", "0.5", "1", "2"]).flatMap fun v =>
          [(listed vs, listed vs ++ [(k, v)]), (("const", vs.headD .null) :: [], [(k, v)])]) ++
-  -- Beside a `$ref` that both sides follow, which hides what neither side writes.
-  beside [("$ref", .str "")]
+  -- Beside a `$ref` that was not followed, which may say what a side does not write.
+  beside [("$ref", .str "other.json#/X")]
     (pairs (range "minimum" "exclusiveMinimum" ["0", "1"]) ++
       pairs (range "maximum" "exclusiveMaximum" ["0", "1"]))
 
@@ -93,10 +93,10 @@ def severityName : Severity.Severity → String
   | .nonBreaking => "non_breaking"
   | .review => "review"
 
-/-- The records of bounds of a pair, in the order of their pointers. `mask` as in
+/-- The records of bounds of a pair, in the order of their pointers. `plain` as in
 `boundRecords`. -/
-def reported (mask : List String) (o n : Fields) : Json :=
-  let records := boundRecords mask o n (o.lookup "const", n.lookup "const")
+def reported (plain : Bool) (o n : Fields) : Json :=
+  let records := boundRecords plain o n (o.lookup "const", n.lookup "const")
   let sorted := records.mergeSort fun a b => decide (a.1 ≤ b.1)
   toJson (sorted.map fun (k, m, f) =>
     let tag := match o.lookup k, n.lookup k with
@@ -111,6 +111,6 @@ def json (fs : Fields) : Json := (Json.parse (J.obj fs).render).toOption.getD .n
 def cases : List Json :=
   specs.filterMap fun (o, n) =>
     if J.beq (.obj o) (.obj n) then none
-    else some (case (toJson #[json o, json n]) (toJson #[reported [] o n, reported ["type"] o n]))
+    else some (case (toJson #[json o, json n]) (toJson #[reported false o n, reported true o n]))
 
 end Vimanam.Oracle.Bounds

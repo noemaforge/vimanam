@@ -39,6 +39,8 @@ different (#281, #282, #283, #284):
   what became of it. A change has a new ID where its severity depends on something
   that is now part of it: `refuses_nothing`, `tightens_bound`, `loosens_bound`, or
   `may_overlap` in a `oneOf`.
+- Changes of a bound beside a `$ref`: the values are those of the stricter of the two
+  bounds, and one that is no stricter than the referenced schema's is not reported.
 - Changes of a bound of a Swagger 2 parameter outside the body: v2 JSON reports them
   only as `parameter_schema_changed`, and no longer as `surface_changed`. Those
   beside the parameter's `type` have such a record for the first time, in v1 JSON
@@ -147,10 +149,19 @@ them. An accepted ID that stays may have another severity now.
     `minLength: 0`, or `maximum: 2147483647` where both versions have
     `format: int32`, is as good as none. Such edits are no longer reported.
   - A new bound needs review when it is about a type that the schema does not accept,
-    or when every value of the old `enum` or `const` passes it.
+    when every value of the old `enum` or `const` passes it, or when the old
+    `format: int32` or `int64` refused as much already.
+  - Beside a `$ref`, the stricter of the bound written there and the one of the
+    referenced schema is compared. A bound that became stricter in the referenced
+    schema was hidden when the same keyword stood beside the `$ref`: v1 JSON and
+    Markdown did not report it for that use.
   - Bounds beside the `type` of a Swagger 2 parameter outside the body are compared
     in every format. Markdown and v1 JSON left them out, and v2 JSON reported eight of the
     keywords, always for review.
+- Numbers in JSON specs are compared with all their digits. Two that the same
+  floating-point number stands for, such as `18446744073709551620` and
+  `18446744073709551617`, or `1.0000000000000001` and `1`, counted as equal, and a
+  change from one to the other was not reported. (#284)
 - `nullable: true` with a one-member `allOf`, rewritten as `anyOf` or `oneOf` with a
   `null` member, is no change when the other member is known not to accept `null`,
   and for `anyOf` in any case. The rewrite used to need review. (#281)

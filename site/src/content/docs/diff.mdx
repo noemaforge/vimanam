@@ -175,7 +175,9 @@ A range that moved, such as 1 to 5 that became 2 to 6, is two rows with a verdic
 - For integers, `minimum: 1` is `exclusiveMinimum: 0`.
 - A limit that refuses nothing is as good as none: `minLength: 0`, `uniqueItems: false`, `multipleOf: 1` for integers, or `maximum: 2147483647` when both versions have `format: int32`.
 
-A new bound is `review`, and says `the limit refuses nothing that was accepted before`, when it is about a type that the schema does not accept, or when every value of the old `enum` or `const` passes it. A row says `the limit became stricter` or `the limit became looser` when the two values in it do not show that.
+A new bound is `review`, and says `the limit refuses nothing that was accepted before`, when it is about a type that the schema does not accept, when every value of the old `enum` or `const` passes it, or when the old `format: int32` or `int64` refused as much already. A row says `the limit became stricter` or `the limit became looser` when the two values in it do not show that.
+
+Beside a `$ref`, the stricter of the bound written there and the one of the referenced schema is compared. OpenAPI 3.0 ignores what is written beside a `$ref`, so for 3.0 and Swagger 2.0 you can also get a row for the referenced schema's own bound, when that alone would give another verdict.
 
 **A stricter bound fails `--fail-on-breaking`, where 2.9.0 left it to review.** Sometimes only the document was wrong: the server refused those values before. A spec cannot show that. [Accept](#accepting-known-breaking-changes) such a change by its ID.
 
@@ -192,7 +194,7 @@ Some edits change how a schema is written without changing what it accepts. `dif
 
 One rewrite is left for you to judge. When another member of the `oneOf` may accept `null` too, for example one without a `type`, `oneOf` rejects `null`. The `null` member that came or went is then a `review` row that says `both versions accept null somewhere in this schema`.
 
-These rules read the schema as it applies. Where a `$ref` has sibling keywords, the schema in force is the two merged, so a sibling can void a rule for that use: a sibling `enum` or `const` voids the first, and a sibling that decides or can reject `null` (`nullable: true`, `anyOf`, or one of the keywords listed above) voids the second. The referenced schema's own `enum`, `const` or `nullable` is then compared keyword by keyword for that use, as in 2.7. `nullable: false` beside a `$ref` forbids nothing and is read as if it were not there, so `null` that the referenced schema accepts counts wherever the reference is used as a schema. In data (an `enum` member, `const`, `default` or `examples`), and beside a reference to something the document does not declare, it is compared like any other key.
+These rules read the schema as it applies. Where a `$ref` has sibling keywords, the schema in force is the two merged (of a [bound](#bounds) the stricter one), so a sibling can void a rule for that use: a sibling `enum` or `const` voids the first, and a sibling that decides or can reject `null` (`nullable: true`, `anyOf`, or one of the keywords listed above) voids the second. The referenced schema's own `enum`, `const` or `nullable` is then compared keyword by keyword for that use, as in 2.7. `nullable: false` beside a `$ref` forbids nothing and is read as if it were not there, so `null` that the referenced schema accepts counts wherever the reference is used as a schema. In data (an `enum` member, `const`, `default` or `examples`), and beside a reference to something the document does not declare, it is compared like any other key.
 
 ## Every media type is compared
 

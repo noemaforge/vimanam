@@ -49,9 +49,10 @@ def contextOf (ok nk : List (String × J)) (types : List Instance) : Context :=
   { integer := types.contains .integer && !types.contains .fraction
     bits := match formatBits ok, formatBits nk with
       | some a, some b => some (max a b)
-      | _, _ => none }
+      | _, _ => none
+    oldBits := formatBits ok }
 
-/-- Whether an end accepts a value that is written out (`bounds::accepts_value`). -/
+/-- Whether an end accepts a value that is written out (`bounds::accepts`). -/
 def End.acceptsValue (e : Bounds.End) (w : String → Option BVal) : J → Bool
   | .num s => !e.concerns.contains .integer || e.acceptsNumber w (decOf s)
   | .str s => !e.concerns.contains .string || e.acceptsNumber w ⟨s.length, 0⟩
@@ -73,40 +74,135 @@ def admittedValues (kvs : List (String × J)) (c : Option J) : Option (List J) :
     | some (.arr xs), some v => if xs.any hasRef then none else some (xs.filter (· == v))
     | some _, _ => none
 
-/-- `RespelledRule::Bounds.voided_by`: a sibling that replaces a keyword of the end, or
-one that the comparison of the end reads. -/
-def voidsBounds (mask : List String) (e : Bounds.End) : Bool :=
-  mask.any fun k => e.keywords.contains k || ["type", "format", "enum", "const"].contains k
+/-- `bounds::BESIDE`: what the comparison of a bound reads beside it. -/
+def besideKeys : List String := ["type", "format", "enum", "const"]
 
-/-- Whether a `$ref` leaves open whether the keyword `k` is in force. The walk writes
-one as `""` where both sides follow one: a sibling of either side is there on both
-(`go`), so a keyword neither has may be the target's. Beside any other reference
-only its own side knows. -/
+/-- `RespelledRule::Bounds.voided_by`: a sibling that replaces something the comparison
+of the component's bounds read. -/
+def voidsBounds (mask : List String) : Bool := mask.any besideKeys.contains
+
+/-- Whether a `$ref` that was not followed leaves open whether the keyword `k` is in
+force. -/
 def leavesOpen (ok nk : List (String × J)) (k : String) : Bool :=
-  let has (kvs : List (String × J)) (k : String) := (kvs.lookup k).isSome
-  let marker := ok.lookup "$ref" == some (.str "") && nk.lookup "$ref" == some (.str "")
-  if marker then !has ok k && !has nk k
-  else (has ok "$ref" && !has ok k) || (has nk "$ref" && !has nk k)
+  [ok, nk].any fun kvs => (kvs.lookup "$ref").isSome && (kvs.lookup k).isNone
 
-/-- The bounds of `ok` and `nk` that are reported, by keyword. `mask` holds the siblings
-through which the root of a component is seen. `consts` as in `respelled`. -/
-def boundRecords (mask : List String) (ok nk : List (String × J)) (consts : Option J × Option J) :
+/-- The bounds of `ok` and `nk` that are reported, by keyword. `plain`: the root of a
+component as it is seen through siblings that void the rule (`voidsBounds`). `consts` as in
+`respelled`. `beside`: what stands beside the bounds in two references that were followed
+(`bounds::note`), which is written in neither object. -/
+def boundRecords (plain : Bool) (ok nk : List (String × J)) (consts : Option J × Option J)
+    (beside : Option (List (String × J) × List (String × J)) := none) :
     List (String × Move × Finding) :=
-  let types := (typesOf ok).filter (typesOf nk).contains
-  let c := contextOf ok nk types
+  let (ob, nb) := beside.getD (ok, nk)
+  let values := match beside with
+    | some (ob, _) => admittedValues ob (ob.lookup "const")
+    | none => admittedValues ok consts.1
+  let types := (typesOf ob).filter (typesOf nb).contains
+  let c := contextOf ob nb types
   let (o, n) := ((ok.lookup · |>.map bval), (nk.lookup · |>.map bval))
+  let leavesOpen (k : String) := beside.isNone && leavesOpen ok nk k
   allEnds.flatMap fun e =>
     let written := e.keywords.filter fun k => (ok.lookup k).isSome || (nk.lookup k).isSome
     if written.all fun k => ok.lookup k == nk.lookup k then [] else
-    let plain := voidsBounds mask e
-    let isOpen := e.keywords.any (leavesOpen ok nk)
+    let isOpen := e.keywords.any leavesOpen
     let whole := if plain || isOpen then .unknown else e.move c o n
     let nothing := !plain && (!e.concerns.any types.contains || !isOpen &&
-      (admittedValues ok consts.1).any fun values => values.all (End.acceptsValue e n))
+      (e.passesOldFormat c o n || values.any fun values => values.all (End.acceptsValue e n)))
     -- What a change from an unknown bound to one that refuses nothing says, a reader
     -- has to find out.
     let unread := written.filter fun k =>
-      leavesOpen ok nk k && Bounds.ownMove k (o k) (n k) = .same
+      leavesOpen k && Bounds.ownMove k (o k) (n k) = .same
     e.records whole nothing o n ++ unread.map (·, .unknown, .none)
+
+/-! ## Beside a `$ref` -/
+
+/-- The keywords of the end `e` in `kvs`. -/
+def endFields (e : Bounds.End) (kvs : List (String × J)) : List (String × J) :=
+  kvs.filter (e.keywords.contains ·.1)
+
+/-- `bounds::in_force`: what the siblings `b` and the target's keywords `t` say together
+about `e`, and whether that is all they say. -/
+def inForce (e : Bounds.End) (b t : List (String × J)) : List (String × J) × Bool :=
+  let read (kvs : List (String × J)) (k : String) := (kvs.lookup k).map bval
+  let (pick, all) := e.inForce (read b) (read t)
+  (match pick with
+    | .laid => e.keywords.filterMap fun k => (b.lookup k <|> t.lookup k).map (k, ·)
+    | .own => endFields e b
+    | .target => endFields e t, all)
+
+/-- `bounds::move_of`. -/
+def moveOf (e : Bounds.End) (ok nk : List (String × J)) : Move :=
+  e.move {} (fun k => (ok.lookup k).map bval) fun k => (nk.lookup k).map bval
+
+/-- `DocResolver::hops`: the component `name` and, while it is a reference to another
+declared one, that one, as far as `Side.resolvedKey` goes. -/
+partial def Side.hops (s : Side) (name : String) : List J :=
+  let rec loop (seen : List String) (cur : J) : List J :=
+    cur :: match cur.field? "$ref" with
+      | some (.str r) =>
+        match refKey? r with
+        | some k =>
+          if !s.declares k || seen.contains k.text || seen.length > maxResolveDepth then []
+          else loop (k.text :: seen) (s.target k.text)
+        | none => []
+      | _ => []
+  loop [name] (s.target name)
+
+/-- `DocResolver::bounds_of`: the keywords of `e` in force at the top of the component
+`name`, whether they say all, and whether it is a reference itself. -/
+def Side.boundsOf (s : Side) (name : String) (e : Bounds.End) : List (String × J) × Bool × Bool :=
+  let hops := s.hops name
+  let (kvs, all) := hops.foldr (fun hop (kvs, all) => match hop with
+    | .obj own => let (kvs, a) := inForce e own kvs; (kvs, all && a)
+    | _ => (kvs, all)) ([], true)
+  (kvs, all, hops.length > 1)
+
+/-- One end of a bound where two references have siblings (`pair::BoundPair`). -/
+structure BoundPair where
+  end_ : Bounds.End
+  old : List (String × J)
+  new : List (String × J)
+  /-- Whether these say all that a change of the targets' own keywords does. Where the
+  siblings are ignored (OpenAPI 3.0), what became of the targets is what counts, and the
+  worse of the two verdicts is the one to show. -/
+  hidesTarget : Bool
+
+/-- `PairResolver::bounds_in_force`. -/
+def boundPair (os ns : Side) (x y : String) (so sn : List (String × J)) (e : Bounds.End) :
+    BoundPair :=
+  let (ot, oAll, oChain) := os.boundsOf x e
+  let (nt, nAll, nChain) := ns.boundsOf y e
+  let (o, oa) := inForce e so ot
+  let (n, na) := inForce e sn nt
+  let asIgnored := !oChain && !nChain &&
+    (moveOf e ot nt == .same || moveOf e ot nt == moveOf e o n)
+  ⟨e, o, n, oAll && nAll && oa && na && (os.siblingsApply && ns.siblingsApply || asIgnored)⟩
+
+/-- `doc::said_more`: whether the keywords `below` say more of a change from or to
+`other` than `beside` do. -/
+def saidMore (e : Bounds.End) (below beside other : List (String × J)) (isOld : Bool) : Bool :=
+  let rank (side : List (String × J)) : Nat :=
+    match if isOld then moveOf e side other else moveOf e other side with
+    | .same => 0
+    | .loosened => 1
+    | _ => 2
+  rank below > rank beside
+
+/-- `doc::BESIDE_LIMIT`: the weight up to which a keyword of a target is looked at. -/
+def besideLimit : Nat := 256
+
+/-- `DocResolver::merge_target`: `laidUnder`, but a bound of the target that is stricter
+than the sibling stays. `other` is the inline schema that the reference meets, on the new
+side where the reference `isOld`. -/
+def Side.laidUnder (_ : Side) (t : J) (sibs : List (String × J)) (other : J) (isOld : Bool) : J :=
+  let other := match other with | .obj kvs => kvs | _ => []
+  match RefDiff.laidUnder t sibs, t with
+  | .obj merged, .obj below =>
+    .obj (allEnds.foldl (fun merged e =>
+      if (endFields e sibs).isEmpty || (endFields e below).isEmpty then merged else
+      let (kvs, all) := inForce e sibs below
+      let kvs := if !all && saidMore e below kvs other isOld then endFields e below else kvs
+      merged.filter (!e.keywords.contains ·.1) ++ kvs) merged)
+  | j, _ => j
 
 end Vimanam.RefDiff

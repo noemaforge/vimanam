@@ -26,16 +26,21 @@ is in the record and its ID.
   record, and every record says so; the same for one that was loosened. So a
   tightened bound is never silent and never rated by a keyword that moved the
   other way.
+* `old_format_spec`: a limit that says what the old `format` said refuses nothing.
+* `strictest_spec`: what is chosen of the keywords beside a `$ref` and those of its
+  target accepts what both accept.
 * `multiple_spec`, `multipleAtInteger_spec`: the same for `multipleOf`, by
   divisibility.
 * `tightened_rows`, `loosened_rows`, `both_rows`, `unclear_rows`: the four rows.
 
 ## Boundary
 
-One schema object as it is in force. A `$ref` beside the keywords may bring the
-other keyword of an end, so there the end is compared keyword by keyword
-(`RefDiffBounds.lean`). The Rust computes with 128-bit integers and compares
-keyword by keyword past them; the model has no such limit.
+One schema object as it is in force. What a `$ref` that is not followed says beside
+the keywords is not known, so there the end is compared keyword by keyword
+(`RefDiffBounds.lean`). The model computes with every digit that was written. The Rust
+has two limits that it does not have, and past both the change is `unknown`, which is
+Review: a number has to fit in 128 bits, and a `multipleOf` that is no integer has to
+have at most 15 digits, since one that was read from YAML was rounded.
 -/
 import VimanamProofs.Severity
 
@@ -131,7 +136,7 @@ def maxOpt : Option Int → Option Int → Option Int
   | a, none => a
   | some a, some b => some (max a b)
 
-/-- The least instance accepted (`bounds::Range::threshold`). -/
+/-- The least instance accepted (`bounds::threshold`). -/
 def Written.threshold (w : Written) : Option Int :=
   match w.excl with
   | .absent | .flag false => w.incl.map (2 * ·)
@@ -215,6 +220,37 @@ theorem relate_same_iff (a b : Option Int) :
       have : a = b := by omega
       simp [this]
 
+/-- Which keywords of an end are in force where a `$ref` has siblings (`bounds::in_force`):
+the siblings with what they leave of the target's, the siblings, or the target's. -/
+inductive Pick
+  | laid | own | target
+  deriving DecidableEq, Repr
+
+/-- The second threshold if it refuses more. -/
+def stricter (a b : Pick × Option Int) : Pick × Option Int :=
+  if relate a.2 b.2 = .tightened then b else a
+
+theorem stricter_spec (a b : Pick × Option Int) (x : Int) :
+    passes (stricter a b).2 x ↔ passes a.2 x ∧ passes b.2 x := by
+  rcases a with ⟨_, _ | a⟩ <;> rcases b with ⟨_, _ | b⟩ <;> simp only [stricter, relate, passes]
+  · simp
+  · simp
+  · simp
+  · by_cases h : a < b
+    · simp [h]; omega
+    · by_cases h' : b < a <;> simp [h, h'] <;> omega
+
+/-- The strictest of the three, given the threshold of each. -/
+def strictest (laid own target : Option Int) : Pick × Option Int :=
+  stricter (stricter (.laid, laid) (.own, own)) (.target, target)
+
+/-- **The strictest one accepts what all of them accept.** So whatever a sibling or the
+target newly refuses is refused by what is compared. -/
+theorem strictest_spec (laid own target : Option Int) (x : Int) :
+    passes (strictest laid own target).2 x ↔
+      passes laid x ∧ passes own x ∧ passes target x := by
+  rw [strictest, stricter_spec, stricter_spec, and_assoc]
+
 /-- **Tightened exactly when values were lost and none came.** -/
 theorem relate_tightened_iff (a b : Option Int) :
     relate a b = .tightened ↔ (∃ x, passes a x ∧ ¬ passes b x) ∧ ∀ x, passes b x → passes a x := by
@@ -238,6 +274,19 @@ theorem relate_loosened_iff (a b : Option Int) :
   by_cases h : a < b
   · simp [h, Int.lt_asymm h]
   · by_cases h' : b < a <;> simp [h, h']
+
+/-- **A limit that is no stricter than what the old side wrote and its `format` refuses
+nothing that the old side accepted** (`bounds::Context::passes_old_format`). -/
+theorem old_format_spec (old limit new : Option Int)
+    (h : relate (maxOpt old limit) new ≠ .tightened) (x : Int)
+    (hx : passes old x) (hl : passes limit x) : passes new x := by
+  have hm := (passes_maxOpt old limit x).mpr ⟨hx, hl⟩
+  generalize maxOpt old limit = m at *
+  rcases m with _ | m <;> rcases new with _ | n <;> simp only [relate, passes] at *
+  · simp at h
+  · by_cases h' : m < n
+    · simp [h'] at h
+    · omega
 
 /-! ## What each keyword says by itself -/
 
@@ -427,7 +476,7 @@ theorem numeric_report_says_whole (integer limit : Option Int)
 
 /-! ## `multipleOf` -/
 
-/-- Two divisors compared, `none` being an absent one (`bounds::relate_multiples`). -/
+/-- Two divisors compared, `none` being an absent one (`bounds::relate_divisors`). -/
 def relateMultiples : Option Int → Option Int → Move
   | none, none => .same
   | none, some _ => .tightened
@@ -679,11 +728,13 @@ structure Context where
   integer : Bool := false
   /-- The bits of the widest integer `format`, when both sides write one. -/
   bits : Option Nat := none
+  /-- The bits of the old side's own. -/
+  oldBits : Option Nat := none
   deriving Repr
 
 /-- The limit of `format: int32` or `int64` as a threshold. -/
-def Context.limit (c : Context) (upper : Bool) (u : Int) : Option Int :=
-  c.bits.map fun bits =>
+def formatLimit (bits : Option Nat) (upper : Bool) (u : Int) : Option Int :=
+  bits.map fun bits =>
     let most : Int := 2 ^ (bits - 1)
     2 * u * (if upper then -(most - 1) else -most)
 
@@ -693,7 +744,7 @@ def End.move (e : End) (c : Context) (o n : String → Option BVal) : Move :=
     let scale := scaleOf [o incl, o excl, n incl, n excl]
     let u : Int := 10 ^ scale
     match written? scale upper (o incl) (o excl), written? scale upper (n incl) (n excl) with
-    | some a, some b => wholeMove (if c.integer then some u else none) (c.limit upper u) a b
+    | some a, some b => wholeMove (if c.integer then some u else none) (formatLimit c.bits upper u) a b
     | _, _ => .unknown
   match e with
   | .lower => range false "minimum" "exclusiveMinimum"
@@ -705,6 +756,48 @@ def End.move (e : End) (c : Context) (o n : String → Option BVal) : Move :=
       if c.integer then wholeMultiples (10 ^ scale) a b else relateMultiples a b
     | _, _ => .unknown
   | e => (e.keywords.map fun k => ownMove k (o k) (n k)).headD .unknown
+
+/-- Whether the end of a range that the new side writes lets everything through that the
+old side's `format`, and what it wrote, did (`bounds::Context::passes_old_format`). -/
+def End.passesOldFormat (e : End) (c : Context) (o n : String → Option BVal) : Bool :=
+  let range (upper : Bool) (incl excl : String) :=
+    let scale := scaleOf [o incl, o excl, n incl, n excl]
+    let u : Int := 10 ^ scale
+    let integer := if c.integer then some u else none
+    match written? scale upper (o incl) (o excl), written? scale upper (n incl) (n excl) with
+    | some a, some b => c.oldBits.isSome && relate
+        (a.effective integer (formatLimit c.oldBits upper u)) (b.effective integer none) ≠ .tightened
+    | _, _ => false
+  match e with
+  | .lower => range false "minimum" "exclusiveMinimum"
+  | .upper => range true "maximum" "exclusiveMaximum"
+  | _ => false
+
+/-- What the keywords `b` beside a `$ref` and those of its target `t` say together about
+an end, and whether that is all they say (`bounds::in_force`): two patterns, or two
+divisors neither of which divides the other, are both in force and no keyword says
+both. -/
+def End.inForce (e : End) (b t : String → Option BVal) : Pick × Bool :=
+  let laid (k : String) := b k <|> t k
+  let range (upper : Bool) (incl excl : String) :=
+    if (b incl).isNone && (b excl).isNone || (t incl).isNone && (t excl).isNone then
+      (Pick.laid, true)
+    else
+      let scale := scaleOf [b incl, b excl, t incl, t excl]
+      let read (w : String → Option BVal) := written? scale upper (w incl) (w excl)
+      match read laid, read b, read t with
+      | some l, some o, some t => ((strictest l.threshold o.threshold t.threshold).1, true)
+      | _, _, _ => (.laid, false)
+  match e with
+  | .lower => range false "minimum" "exclusiveMinimum"
+  | .upper => range true "maximum" "exclusiveMaximum"
+  | e =>
+    let k := e.keywords.headD ""
+    if (b k).isNone || (t k).isNone then (.laid, true)
+    else match ownMove k (b k) (t k) with
+      | .tightened => (.target, true)
+      | .same | .loosened => (.own, true)
+      | .both | .unknown => (.own, false)
 
 /-- Whether an end accepts an instance it says something about, by the number (or the
 count) that it is: `none` for one that cannot be told (`bounds::accepts`). -/

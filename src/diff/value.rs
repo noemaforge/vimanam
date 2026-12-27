@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use serde_json::{Map, Value};
 
 use super::align::{Member, Place, UNIONS, aligned_members, members};
-use super::bounds::{Bounds, End, Report, is_bound};
+use super::bounds::{BESIDE, Bounds, Report, is_bound};
 use crate::diff::{Severity, overlap_matters};
 use crate::utils::decode_json_pointer_token;
 
@@ -817,7 +817,7 @@ pub(crate) enum RespelledRule {
     Collapsed,
     /// The keywords of one end of a range read together, and a bound read beside the
     /// `type`, `format` and values of the schema ([`Bounds`]).
-    Bounds(End),
+    Bounds,
 }
 
 impl RespelledRule {
@@ -827,7 +827,7 @@ impl RespelledRule {
         match key {
             "enum" | "const" => Some(Self::ValueSets),
             "nullable" | "anyOf" | "oneOf" => Some(Self::Nullability),
-            _ => End::of_keyword(key).map(Self::Bounds),
+            _ => is_bound(key).then_some(Self::Bounds),
         }
     }
 
@@ -841,18 +841,18 @@ impl RespelledRule {
     /// (`nullable`, `anyOf`), voids the nullability rule. Any sibling that
     /// constrains anything voids the third: the schema in force is then the
     /// union *and* the sibling on one side, and the plain schema with one of
-    /// its keywords replaced on the other. For the last one see [`End::voided_by`].
+    /// its keywords replaced on the other. What a bound is read beside voids the last
+    /// one. A sibling that is a bound itself hides those of the component of the same
+    /// end, or leaves their comparison as it is.
     pub(crate) fn voided_by(self, mask: &[String]) -> bool {
-        if let Self::Bounds(end) = self {
-            return end.voided_by(mask);
-        }
         mask.iter().any(|key| match self {
             Self::ValueSets => matches!(key.as_str(), "enum" | "const"),
             Self::Nullability => {
                 matches!(key.as_str(), "nullable" | "anyOf")
                     || NULL_REJECTING.contains(&key.as_str())
             }
-            Self::Collapsed | Self::Bounds(_) => !is_assertion_free(key),
+            Self::Collapsed => !is_assertion_free(key),
+            Self::Bounds => BESIDE.contains(&key.as_str()),
         })
     }
 }

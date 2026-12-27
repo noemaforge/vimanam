@@ -206,10 +206,59 @@ fn the_whole_limit_decides() {
             &["non_breaking /minimum removed"],
             &["review /minimum removed"],
         ),
-        // Only one side had the format.
+    ]);
+}
+
+/// What the old `format` refused already is not refused by a limit that says so, and the
+/// new `format` has a record of its own.
+#[test]
+fn the_limit_that_the_old_format_was() {
+    rows(&[
         (
             integer(json!({"format": "int32"})),
             integer(json!({"format": "int64", "maximum": 2147483647})),
+            &[
+                "review /format changed",
+                "review /maximum added refuses_nothing",
+            ],
+            &[
+                "review /format changed",
+                "review /maximum added refuses_nothing",
+            ],
+        ),
+        (
+            integer(json!({"format": "int32"})),
+            integer(json!({"exclusiveMaximum": 2147483648i64, "minimum": -2147483648i64})),
+            &[
+                "review /format removed",
+                "review /exclusiveMaximum added refuses_nothing",
+                "review /minimum added refuses_nothing",
+            ],
+            &[
+                "review /format removed",
+                "review /exclusiveMaximum added refuses_nothing",
+                "review /minimum added refuses_nothing",
+            ],
+        ),
+        // The other way round nothing is lost, and nothing that a response gains is said
+        // to be safe.
+        (
+            integer(json!({"format": "int64", "maximum": 2147483647})),
+            integer(json!({"format": "int32"})),
+            &["review /format changed", "non_breaking /maximum removed"],
+            &["review /format changed", "review /maximum removed"],
+        ),
+        // One value less.
+        (
+            integer(json!({"format": "int32"})),
+            integer(json!({"format": "int64", "maximum": 2147483646})),
+            &["review /format changed", "breaking /maximum added"],
+            &["review /format changed", "non_breaking /maximum added"],
+        ),
+        // The format that is new did not refuse anything yet.
+        (
+            integer(json!({"format": "int64"})),
+            integer(json!({"format": "int32", "maximum": 2147483647})),
             &["review /format changed", "breaking /maximum added"],
             &["review /format changed", "non_breaking /maximum added"],
         ),
@@ -249,6 +298,33 @@ fn numbers_are_compared_exactly() {
             integer(json!({"multipleOf": 9007199254740993i64})),
             &["breaking /multipleOf changed"],
             &["non_breaking /multipleOf changed"],
+        ),
+        // Neither a float nor 64 bits tell these apart.
+        (
+            serde_json::from_str(r#"{"type": "number", "maximum": 0.1234567890123456789}"#)
+                .unwrap(),
+            serde_json::from_str(r#"{"type": "number", "maximum": 0.1234567890123456788}"#)
+                .unwrap(),
+            &["breaking /maximum changed"],
+            &["non_breaking /maximum changed"],
+        ),
+        (
+            serde_json::from_str(r#"{"type": "integer", "maximum": 18446744073709551617}"#)
+                .unwrap(),
+            serde_json::from_str(r#"{"type": "integer", "maximum": 18446744073709551620}"#)
+                .unwrap(),
+            &["non_breaking /maximum changed"],
+            &["review /maximum changed"],
+        ),
+        // Too many digits to be compared.
+        (
+            number(json!({"maximum": 1})),
+            serde_json::from_str(
+                r#"{"type": "number", "maximum": 1234567890123456789012345678901234567890}"#,
+            )
+            .unwrap(),
+            &["review /maximum changed"],
+            &["review /maximum changed"],
         ),
         // Too many digits for a float.
         (
@@ -352,6 +428,142 @@ fn a_reference_with_bounds_beside_it() {
     );
 }
 
+/// The severity and pointer of each change of a request, but for the facts about a type.
+fn verdicts(version: &str, old: (&Value, &Value), new: (&Value, &Value)) -> Vec<String> {
+    let [old, new] = [old, new].map(|(schema, components)| {
+        let mut document = spec(false, schema, components);
+        document["openapi"] = json!(version);
+        document
+    });
+    let mut found: Vec<String> = changes(&old, &new, &[])
+        .iter()
+        .filter(|change| change["native_kind"] != "surface_changed")
+        .map(fact)
+        .collect();
+    found.sort();
+    found
+}
+
+/// The limit of a target and the one beside the `$ref` are both in force in OpenAPI 3.1.
+/// In 3.0 the one beside it is ignored, and the worse verdict is shown.
+#[test]
+fn the_stricter_of_a_sibling_and_its_target() {
+    let a = |mut beside: Value| {
+        beside["$ref"] = r("A")["$ref"].clone();
+        beside
+    };
+    let min = |minimum: i64| json!({"minimum": minimum});
+    let none = &[][..];
+    #[rustfmt::skip]
+    let cases: [(Value, Value, Value, Value, &[&str], &[&str]); 16] = [
+        // The sibling was loosened, and the limit is that of the target now.
+        (a(min(10)), a(min(8)), min(5), min(20), &["breaking /minimum changed"], &["breaking /minimum changed"]),
+        (a(min(10)), a(min(8)), min(5), min(9), &["breaking component A /minimum changed", "non_breaking /minimum changed"], &["non_breaking /minimum changed"]),
+        // Only the target changed.
+        (a(json!({"maximum": 100})), a(json!({"maximum": 100})), json!({}), json!({"maximum": 50}), &["breaking /maximum changed"], &["breaking /maximum changed"]),
+        (a(min(10)), a(min(10)), min(5), min(7), &["breaking component A /minimum changed"], none),
+        (a(min(10)), a(min(10)), min(20), min(5), &["non_breaking /minimum changed"], &["non_breaking /minimum changed"]),
+        // A sibling that is laxer than the target says nothing.
+        (a(min(3)), a(json!({})), min(5), min(5), none, none),
+        (a(min(3)), a(min(4)), min(5), min(5), none, none),
+        // The other keyword of the end.
+        (a(min(3)), a(min(3)), min(1), json!({"exclusiveMinimum": 3}), &["breaking /exclusiveMinimum added"], &["breaking /exclusiveMinimum added"]),
+        // Without a reference on the other side.
+        (min(3), a(min(3)), json!({}), min(20), &["breaking /minimum changed"], &["breaking /minimum changed"]),
+        (a(min(3)), min(3), min(20), json!({}), &["non_breaking /minimum changed"], &["non_breaking /minimum changed"]),
+        // Counts, flags, patterns and divisors.
+        (a(json!({"minItems": 3})), a(json!({"minItems": 2})), json!({"minItems": 1}), json!({"minItems": 4}), &["breaking /minItems changed"], &["breaking /minItems changed"]),
+        (a(json!({"uniqueItems": false})), a(json!({"uniqueItems": false})), json!({}), json!({"uniqueItems": true}), &["breaking /uniqueItems changed"], &["breaking /uniqueItems changed"]),
+        (a(json!({"pattern": "a"})), a(json!({"pattern": "a"})), json!({}), json!({"pattern": "b"}), &["breaking component A /pattern added"], &["breaking component A /pattern added"]),
+        (json!({"pattern": "a"}), a(json!({"pattern": "a"})), json!({}), json!({"pattern": "b"}), &["review /pattern changed"], &["review /pattern changed"]),
+        (a(json!({"multipleOf": 6})), a(json!({"multipleOf": 3})), json!({}), json!({"multipleOf": 4}), &["breaking component A /multipleOf added", "non_breaking /multipleOf changed"], &["breaking component A /multipleOf added", "non_breaking /multipleOf changed"]),
+        (json!({"multipleOf": 6}), a(json!({"multipleOf": 3})), json!({}), json!({"multipleOf": 4}), &["breaking /multipleOf changed"], &["breaking /multipleOf changed"]),
+    ];
+    for (old, new, target, changed, ignored, applied) in cases {
+        let [target, changed] = [target, changed].map(|schema| json!({"A": schema}));
+        for (version, expected) in [("3.0.3", ignored), ("3.1.0", applied)] {
+            let found = verdicts(version, (&old, &target), (&new, &changed));
+            assert_eq!(found, expected, "{version}: {old} -> {new}, {changed}");
+        }
+    }
+}
+
+/// `A` is a reference with a limit beside it too.
+#[test]
+fn the_strictest_of_a_chain() {
+    let with = |name: &str, minimum: i64| {
+        let mut schema = r(name);
+        schema["minimum"] = json!(minimum);
+        schema
+    };
+    let chain = |minimum: i64| json!({"A": with("B", 3), "B": {"minimum": minimum}});
+    let mut found = Vec::new();
+    for (version, minimum) in [("3.1.0", 20), ("3.1.0", 7), ("3.0.3", 7), ("3.0.3", 2)] {
+        let used = with("A", 10);
+        found.push(verdicts(
+            version,
+            (&used, &chain(1)),
+            (&used, &chain(minimum)),
+        ));
+    }
+    let of_a = "breaking component A /minimum changed";
+    let of_b = "breaking component B /minimum changed";
+    assert_eq!(found[0], ["breaking /minimum changed"]);
+    assert_eq!(found[1], [""; 0]);
+    assert_eq!(found[2], [of_a]);
+    assert_eq!(found[3], [of_b]);
+}
+
+/// What a bound is read beside may be the target's.
+#[test]
+fn what_the_target_says_beside_a_bound() {
+    let target = |schema: Value| (json!({"A": schema.clone()}), json!({"A": schema}));
+    let a = |mut beside: Value| {
+        beside["$ref"] = r("A")["$ref"].clone();
+        beside
+    };
+    for (schema, old, new, expected) in [
+        (
+            integer(json!({"format": "int32"})),
+            a(json!({})),
+            a(json!({"maximum": 2147483647})),
+            &[][..],
+        ),
+        (
+            integer(json!({})),
+            a(json!({"minimum": 1})),
+            a(json!({"exclusiveMinimum": 0})),
+            &[],
+        ),
+        (
+            integer(json!({})),
+            a(json!({})),
+            a(json!({"maxLength": 3})),
+            &["review /maxLength added refuses_nothing"],
+        ),
+        (
+            json!({"enum": ["ab"]}),
+            a(json!({})),
+            a(json!({"maxLength": 2, "minLength": 3})),
+            &[
+                "breaking /minLength added",
+                "review /maxLength added refuses_nothing",
+            ],
+        ),
+        // 5 is refused: the target says that `minimum` is exclusive.
+        (
+            integer(json!({"minimum": 0, "exclusiveMinimum": true})),
+            a(json!({"enum": [5, 6]})),
+            a(json!({"enum": [5, 6], "minimum": 5})),
+            &["breaking /minimum changed"],
+        ),
+    ] {
+        let (before, after) = target(schema);
+        let found = verdicts("3.0.3", (&old, &before), (&new, &after));
+        assert_eq!(found, expected, "{old} -> {new}, {before}");
+    }
+}
+
 /// Nobody knows what the target of a foreign reference says, so a bound that refuses
 /// nothing may have replaced one that did.
 #[test]
@@ -365,6 +577,13 @@ fn beside_a_reference_to_another_document() {
         foreign(json!({"minLength": 0, "exclusiveMinimum": false})),
         &["review /exclusiveMinimum added", "review /minLength added"],
         &["review /exclusiveMinimum added", "review /minLength added"],
+    )]);
+    // It may say that `minimum` is exclusive, and then 5 is refused.
+    rows(&[(
+        foreign(json!({"enum": [5, 6]})),
+        foreign(json!({"enum": [5, 6], "minimum": 5})),
+        &["breaking /minimum added"],
+        &["non_breaking /minimum added"],
     )]);
 }
 
@@ -434,32 +653,41 @@ fn a_component_as_each_use_sees_it() {
         beside
     };
     let same = |schema: Value| (schema.clone(), schema);
-    for (beside, request, response) in [
+    let cases: [(Value, &[&str], &[&str]); 3] = [
         // 0.5 is accepted now.
         (
             json!({}),
-            [
+            &[
                 "breaking component C /maxLength changed",
                 "non_breaking component C /minimum removed",
             ],
-            [
+            &[
                 "non_breaking component C /maxLength changed",
                 "review component C /minimum removed",
             ],
         ),
-        // Only `exclusiveMinimum: 0` is still the component's.
+        // Neither limit is stricter than this one.
         (
             json!({"minimum": 3}),
-            [
+            &["breaking component C /maxLength changed"],
+            &["non_breaking component C /maxLength changed"],
+        ),
+        // The component was not read with this type, so its keywords count one by one.
+        (
+            json!({"type": "integer"}),
+            &[
                 "breaking component C /maxLength changed",
+                "non_breaking component C /minimum removed",
                 "breaking component C /exclusiveMinimum added",
             ],
-            [
+            &[
                 "non_breaking component C /maxLength changed",
+                "review component C /minimum removed",
                 "non_breaking component C /exclusiveMinimum added",
             ],
         ),
-    ] {
+    ];
+    for (beside, request, response) in cases {
         let (a, b) = same(with(beside));
         for (is_response, expected) in [(false, request), (true, response)] {
             let found = changes(
