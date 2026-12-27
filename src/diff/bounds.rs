@@ -14,10 +14,10 @@
 
 use std::cmp::Ordering;
 
-use serde_json::{Map, Number, Value};
+use serde_json::{Map, Number, Value, json};
 
 use super::align::{ALL, ARRAY, FRACTION, INTEGER, OBJECT, STRING, Types, types_of_keyword};
-use super::value::{ValueChange, ValueChangeKind, admitted_values, values_equal};
+use super::value::{ValueChange, ValueChangeKind, admitted_by, admitted_values, values_equal};
 
 /// The keywords that bound an instance.
 pub(crate) const KEYWORDS: [&str; 13] = [
@@ -560,6 +560,11 @@ fn whole_move(
     }
 }
 
+/// Whether the end that `schema` writes accepts all of `values`.
+fn passes(end: End, schema: &Map<String, Value>, values: &[&Value]) -> bool {
+    values.iter().all(|value| accepts(end, schema, value))
+}
+
 /// Whether the end that `schema` writes accepts the value, as far as can be told.
 fn accepts(end: End, schema: &Map<String, Value>, value: &Value) -> bool {
     let count_of = |value: &Value| {
@@ -688,8 +693,10 @@ impl Bounds {
             return reports;
         }
         let noted = read_note(old);
-        let (old_beside, new_beside) = noted.as_ref().map_or((old, new), |(old, new)| (old, new));
-        let context = Context::of(old_beside, new_beside);
+        let context = match &noted {
+            Some(note) => Context::of(&note.old, &note.new),
+            None => Context::of(old, new),
+        };
         for end in End::all() {
             if !end.indices().any(|index| differs[index]) {
                 continue;
@@ -713,9 +720,11 @@ impl Bounds {
                     && (context.types & end.concerns() == 0
                         || !open
                             && (context.passes_old_format(end, old, new)
-                                || admitted_values(old_beside).is_some_and(|values| {
-                                    values.iter().all(|value| accepts(end, new, value))
-                                })))
+                                || match &noted {
+                                    Some(note) => note.passed.contains(&end),
+                                    None => admitted_values(old)
+                                        .is_some_and(|values| passes(end, new, &values)),
+                                }))
             };
             let mut nothing = None;
             for index in end.indices() {
@@ -829,18 +838,62 @@ pub(crate) fn moves_of(end: End, old: &Map<String, Value>, new: &Map<String, Val
 /// What [`Bounds::of`] reads beside the bounds.
 pub(crate) const BESIDE: [&str; 4] = ["type", "format", "enum", "const"];
 
-/// The `$ref` that the reference walk leaves in both sides of a pair of references,
-/// with what their [`BESIDE`] keywords are, once the siblings replaced those of the
-/// targets. They are not written in the pair, since the walk compares them elsewhere,
-/// but where they do not follow from the siblings the ends of the pair could not be
-/// compared.
-pub(crate) fn note(old: Map<String, Value>, new: Map<String, Value>) -> String {
-    format!(" {}", Value::from(vec![old, new]))
+/// A reference as it is in force: what its siblings write, and the [`BESIDE`] keywords of
+/// its target under them.
+#[derive(Clone, Copy)]
+pub(crate) struct Laid<'v> {
+    pub(crate) siblings: &'v Map<String, Value>,
+    pub(crate) target: &'v Map<String, Value>,
 }
 
-fn read_note(old: &Map<String, Value>) -> Option<(Map<String, Value>, Map<String, Value>)> {
+impl<'v> Laid<'v> {
+    fn get(self, key: &str) -> Option<&'v Value> {
+        self.siblings.get(key).or_else(|| self.target.get(key))
+    }
+
+    /// The `type` and `format`, which [`Context::of`] reads.
+    fn context(self) -> Map<String, Value> {
+        let read = |key: &str| Some((key.to_string(), self.get(key)?.clone()));
+        ["type", "format"].into_iter().filter_map(read).collect()
+    }
+}
+
+/// The `$ref` that the reference walk leaves in both sides of a pair of references whose
+/// bounds differ, with what their [`BESIDE`] keywords say of them. Those of the targets
+/// are not written in the pair, since the walk compares them elsewhere, but where they do
+/// not follow from the siblings the ends of the pair could not be compared. A pair is
+/// kept for as long as the schema around it, so the note has no values in it.
+pub(crate) fn note(old: Laid, new: Laid) -> String {
+    let values = admitted_by(old.get("enum"), old.get("const"));
+    let differs = |key: &&str| old.siblings.get(*key) != new.siblings.get(*key);
+    let passed: Vec<usize> = End::all()
+        .filter(|end| end.keywords().iter().any(differs))
+        .filter(|end| {
+            let values = values.as_ref();
+            values.is_some_and(|values| passes(*end, new.siblings, values))
+        })
+        .map(|end| end.indices().start)
+        .collect();
+    format!(" {}", json!([old.context(), new.context(), passed]))
+}
+
+/// What a [`note`] says.
+struct Note {
+    old: Map<String, Value>,
+    new: Map<String, Value>,
+    /// The ends that let every value through that the old side lists.
+    passed: Vec<End>,
+}
+
+fn read_note(old: &Map<String, Value>) -> Option<Note> {
     let note = old.get("$ref")?.as_str()?.strip_prefix(' ')?;
-    serde_json::from_str(note).ok()
+    let (old, new, passed) = serde_json::from_str::<(_, _, Vec<usize>)>(note).ok()?;
+    let is_passed = |end: &End| passed.contains(&end.indices().start);
+    Some(Note {
+        old,
+        new,
+        passed: End::all().filter(is_passed).collect(),
+    })
 }
 
 /// Whether a `$ref` that was not followed leaves open whether the keyword `key` is in

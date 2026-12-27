@@ -454,8 +454,10 @@ fn the_stricter_of_a_sibling_and_its_target() {
     };
     let min = |minimum: i64| json!({"minimum": minimum});
     let none = &[][..];
+    /// The two uses, `A` in the two documents, and what 3.0 and 3.1 report.
+    type Case<'a> = (Value, Value, Value, Value, &'a [&'a str], &'a [&'a str]);
     #[rustfmt::skip]
-    let cases: [(Value, Value, Value, Value, &[&str], &[&str]); 19] = [
+    let cases: [Case; 19] = [
         // The sibling was loosened, and the limit is that of the target now.
         (a(min(10)), a(min(8)), min(5), min(20), &["breaking /minimum changed"], &["breaking /minimum changed"]),
         (a(min(10)), a(min(8)), min(5), min(9), &["breaking component A /minimum changed", "non_breaking /minimum changed"], &["non_breaking /minimum changed"]),

@@ -1,5 +1,5 @@
-//! How much memory `diff` takes for the members of `allOf`, `anyOf` and `oneOf`, in
-//! every format (review of #287).
+//! How much memory `diff` takes for the members of `allOf`, `anyOf` and `oneOf`, and for
+//! bounds beside references, in every format (review of #287 and #288).
 //!
 //! What a member says is often behind a reference, which many properties and
 //! members share: read anew for each of them, a small document takes minutes.
@@ -35,7 +35,7 @@ fn memory_grows_with_the_files_in_every_format() {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     type Shape = fn(usize) -> (String, String);
-    let shapes: [(&str, Shape); 7] = [
+    let shapes: [(&str, Shape); 8] = [
         ("properties that share an enumeration", |n| {
             let shared = json!({"E": {"enum": (0..2 * n).collect::<Vec<_>>()}});
             let properties: Map<String, Value> =
@@ -110,6 +110,19 @@ fn memory_grows_with_the_files_in_every_format() {
                 document(&json!({"allOf": members}), shared.clone()),
                 document(&json!({"allOf": [{"minLength": 1}]}), shared),
             )
+        }),
+        ("bounds beside references to one enumeration (#284)", |n| {
+            let shared = json!({"E": {"enum": (0..2 * n).collect::<Vec<_>>()}});
+            let side = |more: usize| {
+                let property = |i| {
+                    let mut schema = r("E");
+                    schema["minimum"] = json!(i + more);
+                    (format!("p{i}"), schema)
+                };
+                let properties: Map<String, Value> = (0..n).map(property).collect();
+                document(&json!({"properties": properties}), shared.clone())
+            };
+            (side(0), side(1))
         }),
         ("members that refer to one schema with a long title", |n| {
             let shared = json!({"X": {"title": "t".repeat(30 * n), "type": "string"}});

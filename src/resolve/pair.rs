@@ -11,7 +11,7 @@ use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
 use crate::diff::align::{Members, Place, align_collapsed, aligned_members, paired_lists};
-use crate::diff::bounds::{End, KEYWORDS, Move, in_force, is_bound, moves_of, note};
+use crate::diff::bounds::{End, KEYWORDS, Laid, Move, in_force, is_bound, moves_of, note};
 use crate::diff::{
     FailClosed, ValueChange, ValueChangeKind, diff_set_member, pointer_of, set_member_rewritten,
 };
@@ -1059,10 +1059,17 @@ impl PairResolver<'_> {
         // Same on both sides, so it is never a change. It keeps the object
         // asserting, and tells what reads it that more is said elsewhere.
         let differs = |key: &&str| old_effective.get(*key) != new_effective.get(*key);
-        let marker = if !refused && KEYWORDS.iter().any(|key| differs(&key)) {
+        let marker = if !refused && KEYWORDS.iter().any(differs) {
+            let (old, new) = (self.old.bounds_of(&old_name), self.new.bounds_of(&new_name));
             note(
-                self.old.beside_bounds(&old_name, &old_effective),
-                self.new.beside_bounds(&new_name, &new_effective),
+                Laid {
+                    siblings: &old_effective,
+                    target: &old.beside,
+                },
+                Laid {
+                    siblings: &new_effective,
+                    target: &new.beside,
+                },
             )
         } else {
             String::new()
@@ -1105,20 +1112,23 @@ impl PairResolver<'_> {
         (old_name, before): (&str, &Map<String, Value>),
         (new_name, after): (&str, &Map<String, Value>),
     ) -> Vec<BoundPair> {
+        if ends.is_empty() {
+            return Vec::new();
+        }
+        let (old_bounds, new_bounds) = (self.old.bounds_of(old_name), self.new.bounds_of(new_name));
         let siblings_apply = self.old.siblings_apply && self.new.siblings_apply;
         ends.iter()
             .map(|&end| {
-                let (old_target, old_chain) = self.old.bounds_of(old_name, end);
-                let (new_target, new_chain) = self.new.bounds_of(new_name, end);
+                let (old_target, new_target) = (old_bounds.at(end), new_bounds.at(end));
                 let old = in_force(end, before, &old_target.keywords);
                 let new = in_force(end, after, &new_target.keywords);
-                let sides = [&old_target, &new_target, &old, &new];
+                let sides = [old_target, new_target, &old, &new];
                 // Where the siblings are ignored, what became of the targets is what
                 // counts, and the worse of the two verdicts is the one to show.
                 let as_ignored = || {
                     let [of_targets, _] = moves_of(end, &old_target.keywords, &new_target.keywords);
-                    !old_chain
-                        && !new_chain
+                    !old_bounds.is_chain
+                        && !new_bounds.is_chain
                         && (of_targets == Move::Same
                             || moves_of(end, &old.keywords, &new.keywords) == [of_targets; 2])
                 };

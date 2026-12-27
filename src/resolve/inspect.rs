@@ -456,6 +456,24 @@ pub(crate) fn weight(value: &Value) -> usize {
     }
 }
 
+/// Whether the [`weight`] of `value` is more than `limit`. Looks no further than that.
+pub(super) fn exceeds(value: &Value, limit: usize) -> bool {
+    fn left(value: &Value, limit: usize) -> Option<usize> {
+        let limit = limit.checked_sub(1)?;
+        match value {
+            Value::Object(map) => map.iter().try_fold(limit, |limit, (key, child)| {
+                left(child, limit.checked_sub(key.len() / 64)?)
+            }),
+            Value::Array(items) => items
+                .iter()
+                .try_fold(limit, |limit, item| left(item, limit)),
+            Value::String(text) => limit.checked_sub(text.len() / 64),
+            _ => Some(limit),
+        }
+    }
+    left(value, limit).is_none()
+}
+
 /// `value` as compact JSON with every object's keys sorted: an order of
 /// values that does not depend on how they were written.
 pub(super) fn sorted_text(value: &Value) -> String {
@@ -495,5 +513,25 @@ pub(super) fn collect_refs<'v>(value: &'v Value, out: &mut Vec<&'v str>) {
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn exceeds_is_a_bounded_weight() {
+        for value in [
+            json!(null),
+            json!("x".repeat(200)),
+            json!([1, [2, 3], {"a": "b", "k".repeat(130): []}]),
+        ] {
+            let size = weight(&value);
+            for limit in 0..size + 3 {
+                assert_eq!(exceeds(&value, limit), size > limit, "{value} {limit}");
+            }
+        }
     }
 }

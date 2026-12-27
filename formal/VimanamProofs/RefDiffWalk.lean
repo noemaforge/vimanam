@@ -611,9 +611,10 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
     let (eo, en) := (setNull exclusive.1 (eff os x so (·.old)), setNull exclusive.2 (eff ns y sn (·.new)))
     -- What the bounds are read beside, which is compared elsewhere (`bounds::note`).
     let context (s : Side) (name : String) (kvs : List (String × J)) :=
-      besideKeys.filterMap fun k => match kvs.lookup k <|> s.resolvedKey name k with
-        | some v => if weight v ≤ besideLimit then some (k, v) else none
-        | none => none
+      besideKeys.filterMap fun k => match kvs.lookup k, s.resolvedKey name k with
+        | some v, _ => some (k, v)
+        | none, some v => if weight v ≤ besideLimit then some (k, v) else none
+        | none, none => none
     let beside := if refused then none else some (context os x eo, context ns y en)
     let outer := (← get).filled
     let fills := !refused && keys.any fun k =>

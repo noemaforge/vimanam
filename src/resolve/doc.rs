@@ -14,7 +14,7 @@ use crate::utils::KeywordForm;
 
 #[cfg(test)]
 use super::inspect::schema_json;
-use super::inspect::weight;
+use super::inspect::{exceeds, weight};
 use super::refname::{component_ref, excludes_null, is_idle, reference_name, sibling_keys};
 #[cfg(test)]
 use super::walk::Walk;
@@ -37,6 +37,8 @@ pub(crate) struct DocResolver<'a> {
     pub(super) components: RefCell<HashMap<String, Option<Rc<Value>>>>,
     /// Component name -> its [`weight`].
     weights: RefCell<HashMap<String, usize>>,
+    /// Component name -> [`TargetBounds`], for a reference with bounds beside it.
+    bounds: RefCell<HashMap<String, Rc<TargetBounds>>>,
     /// What the components accept, as far as pairing union members asks.
     known: Known,
     unevaluated: Unevaluated,
@@ -66,6 +68,7 @@ impl<'a> DocResolver<'a> {
             pointer_targets: None,
             components: RefCell::new(HashMap::new()),
             weights: RefCell::new(HashMap::new()),
+            bounds: RefCell::new(HashMap::new()),
             known: Known::default(),
             unevaluated: Unevaluated::UNKNOWN,
             siblings_apply: false,
@@ -334,35 +337,39 @@ impl DocResolver<'_> {
         })
     }
 
-    /// What a comparison of bounds reads beside them in `beside`, a reference to the
-    /// component `name` with its siblings. A long `enum` counts as any value.
-    pub(super) fn beside_bounds(
-        &self,
-        name: &str,
-        beside: &Map<String, Value>,
-    ) -> Map<String, Value> {
-        let read = |key: &str| {
-            let value = beside.get(key).cloned();
-            let value = value.or_else(|| self.resolved_key(name, key))?;
-            (weight(&value) <= BESIDE_LIMIT).then(|| (key.to_string(), value))
-        };
-        BESIDE.into_iter().filter_map(read).collect()
-    }
-
-    /// The keywords of `end` in force at the top of component `name`, where every hop is
-    /// a reference with siblings ([`in_force`]), and whether there is more than one.
-    pub(super) fn bounds_of(&self, name: &str, end: End) -> (InForce, bool) {
-        let hops: Vec<Rc<Value>> = self.hops(name).map(|(hop, _)| hop).collect();
-        let mut found = InForce {
-            keywords: Map::new(),
-            is_all: true,
-        };
-        for hop in hops.iter().rev().filter_map(|hop| hop.as_object()) {
-            let is_all = found.is_all;
-            found = in_force(end, hop, &found.keywords);
-            found.is_all &= is_all;
+    /// What a reference to the component `name` says of bounds.
+    pub(super) fn bounds_of(&self, name: &str) -> Rc<TargetBounds> {
+        if let Some(known) = self.bounds.borrow().get(name) {
+            return Rc::clone(known);
         }
-        (found, hops.len() > 1)
+        let hops: Vec<Rc<Value>> = self.hops(name).map(|(hop, _)| hop).collect();
+        let hops: Vec<&Map<String, Value>> =
+            hops.iter().filter_map(|hop| hop.as_object()).collect();
+        let in_force = |end| {
+            let mut found = InForce {
+                keywords: Map::new(),
+                is_all: true,
+            };
+            for hop in hops.iter().rev() {
+                let is_all = found.is_all;
+                found = in_force(end, hop, &found.keywords);
+                found.is_all &= is_all;
+            }
+            (end, found)
+        };
+        // A long `enum` counts as any value.
+        let read = |key: &str| {
+            let value = hops.iter().find_map(|hop| hop.get(key))?;
+            (!exceeds(value, BESIDE_LIMIT)).then(|| (key.to_string(), value.clone()))
+        };
+        let found = Rc::new(TargetBounds {
+            ends: End::all().map(in_force).collect(),
+            is_chain: hops.len() > 1,
+            beside: BESIDE.into_iter().filter_map(read).collect(),
+        });
+        let mut known = self.bounds.borrow_mut();
+        known.insert(name.to_string(), Rc::clone(&found));
+        found
     }
 
     /// Whether component `name` is a `definitions` entry that does not
@@ -445,6 +452,23 @@ impl DocResolver<'_> {
             merged_map.extend(found.keywords);
         }
         Some(merged)
+    }
+}
+
+/// What a component says of bounds, where each hop of it is a reference with siblings.
+pub(super) struct TargetBounds {
+    /// The keywords of each end that are in force at its top ([`in_force`]).
+    ends: Vec<(End, InForce)>,
+    /// Whether it is a reference itself.
+    pub(super) is_chain: bool,
+    /// Its [`BESIDE`] keywords.
+    pub(super) beside: Map<String, Value>,
+}
+
+impl TargetBounds {
+    pub(super) fn at(&self, end: End) -> &InForce {
+        let of_end = self.ends.iter().find(|(known, _)| *known == end);
+        &of_end.expect("every end").1
     }
 }
 

@@ -1271,12 +1271,19 @@ impl<'a> Respelled<'a> {
 /// array, or when a value holds a `$ref` (a member that is a reference is
 /// compared inside the member, #186).
 pub(super) fn admitted_values(schema: &Map<String, Value>) -> Option<Vec<&Value>> {
-    let members = match schema.get("enum") {
+    admitted_by(schema.get("enum"), schema.get("const"))
+}
+
+/// [`admitted_values`] of these two keywords.
+pub(super) fn admitted_by<'v>(
+    members: Option<&'v Value>,
+    constant: Option<&'v Value>,
+) -> Option<Vec<&'v Value>> {
+    let members = match members {
         Some(Value::Array(members)) => Some(members),
         Some(_) => return None,
         None => None,
     };
-    let constant = schema.get("const");
     let values: Vec<&Value> = match (members, constant) {
         (None, None) => return None,
         (Some(members), None) => members.iter().collect(),
