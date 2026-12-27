@@ -1252,8 +1252,12 @@ no stricter than its target says nothing: dropping it is no change.
   force and no keyword says so. The record is about one of them, and the use sees the
   component's own change too. Between an inline schema and a reference it is Review
   for a `pattern`. For a `multipleOf` the one that says more of a change is compared.
-- A reference that became an inline schema, or was one, is read with its siblings in
-  force in every version.
+- For a reference that became an inline schema, or was one, there is one record per
+  end. Before 3.1 it is about the target's keyword alone where that says more of the
+  change: a stricter limit goes before a looser one, and that before none. So a
+  response can be Non-breaking where one of the two readings loosened the limit and
+  the other made it stricter. A target without a keyword of that end counts as the
+  sibling says.
 - Outside the schema grammar (`if`, `$defs`, `default`, ...) a sibling replaces the
   target's keyword, as any other sibling does. All changes there are Review.
 - A target's `enum` or `const` with more than about 250 values is not looked at when

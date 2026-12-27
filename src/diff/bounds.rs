@@ -813,14 +813,17 @@ pub(crate) fn in_force(
 }
 
 /// What became of the numbers, counts or strings that `end` accepts, whatever else the
-/// two schemas say.
-pub(crate) fn move_of(end: End, old: &Map<String, Value>, new: &Map<String, Value>) -> Move {
-    let anything = Context {
-        types: ALL,
-        bits: None,
-        old_bits: None,
-    };
-    whole_move(end, &anything, old, new)
+/// two schemas say: of all numbers, and of the integers alone, which can lose nothing
+/// where others are lost.
+pub(crate) fn moves_of(end: End, old: &Map<String, Value>, new: &Map<String, Value>) -> [Move; 2] {
+    [ALL, ALL & !FRACTION].map(|types| {
+        let context = Context {
+            types,
+            bits: None,
+            old_bits: None,
+        };
+        whole_move(end, &context, old, new)
+    })
 }
 
 /// What [`Bounds::of`] reads beside the bounds.

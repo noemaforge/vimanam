@@ -19,7 +19,7 @@ use super::refname::{component_ref, is_idle, reference_name, sibling_keys};
 #[cfg(test)]
 use super::walk::Walk;
 use super::{INLINE_LIMIT, MAX_RESOLVE_DEPTH};
-use crate::diff::bounds::{BESIDE, End, InForce, Move, in_force, move_of};
+use crate::diff::bounds::{BESIDE, End, InForce, Move, in_force, moves_of};
 
 /// Resolves schemas against one document's components, converting each
 /// component to a `Value` at most once. Single-threaded (interior mutability
@@ -426,7 +426,9 @@ impl DocResolver<'_> {
                 continue;
             }
             let mut found = in_force(end, map, below);
-            if !found.is_all && said_more(end, below, &found.keywords, other, is_old) {
+            if !(found.is_all && self.siblings_apply)
+                && said_more(end, below, &found.keywords, other, is_old)
+            {
                 found = in_force(end, below, &Map::new());
             }
             merged_map.retain(|key, _| !end.keywords().contains(&key.as_str()));
@@ -441,8 +443,8 @@ impl DocResolver<'_> {
 const BESIDE_LIMIT: usize = 256;
 
 /// Whether the keywords `below` say more of a change from or to `other` than `beside` do,
-/// where both are in force and neither says it all: `beside` may be what the other side
-/// writes too, and then nothing would be reported.
+/// where both are in force and neither says it all, or where the siblings may be ignored:
+/// `beside` may be what the other side writes too, and then nothing would be reported.
 fn said_more(
     end: End,
     below: &Map<String, Value>,
@@ -450,19 +452,19 @@ fn said_more(
     other: &Map<String, Value>,
     is_old: bool,
 ) -> bool {
-    let rank = |side| {
-        let moved = if is_old {
-            move_of(end, side, other)
+    let ranks = |side| {
+        let moves = if is_old {
+            moves_of(end, side, other)
         } else {
-            move_of(end, other, side)
+            moves_of(end, other, side)
         };
-        match moved {
+        moves.map(|moved| match moved {
             Move::Same => 0,
             Move::Loosened => 1,
             Move::Tightened | Move::Both | Move::Unknown => 2,
-        }
+        })
     };
-    rank(below) > rank(beside)
+    ranks(below).iter().max() > ranks(beside).iter().min()
 }
 
 /// A target being expanded (`Opened` in RefDiffInline.lean).

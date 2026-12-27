@@ -130,9 +130,11 @@ def inForce (e : Bounds.End) (b t : List (String × J)) : List (String × J) × 
     | .own => endFields e b
     | .target => endFields e t, all)
 
-/-- `bounds::move_of`. -/
-def moveOf (e : Bounds.End) (ok nk : List (String × J)) : Move :=
-  e.move {} (fun k => (ok.lookup k).map bval) fun k => (nk.lookup k).map bval
+/-- `bounds::moves_of`: what became of all numbers, and of the integers alone. -/
+def movesOf (e : Bounds.End) (ok nk : List (String × J)) : Move × Move :=
+  let of (integer : Bool) :=
+    e.move { integer } (fun k => (ok.lookup k).map bval) fun k => (nk.lookup k).map bval
+  (of false, of true)
 
 /-- `DocResolver::hops`: the component `name` and, while it is a reference to another
 declared one, that one, as far as `Side.resolvedKey` goes. -/
@@ -175,33 +177,38 @@ def boundPair (os ns : Side) (x y : String) (so sn : List (String × J)) (e : Bo
   let (o, oa) := inForce e so ot
   let (n, na) := inForce e sn nt
   let asIgnored := !oChain && !nChain &&
-    (moveOf e ot nt == .same || moveOf e ot nt == moveOf e o n)
+    let ofTargets := (movesOf e ot nt).1
+    (ofTargets == .same || movesOf e o n == (ofTargets, ofTargets))
   ⟨e, o, n, oAll && nAll && oa && na && (os.siblingsApply && ns.siblingsApply || asIgnored)⟩
 
 /-- `doc::said_more`: whether the keywords `below` say more of a change from or to
 `other` than `beside` do. -/
 def saidMore (e : Bounds.End) (below beside other : List (String × J)) (isOld : Bool) : Bool :=
-  let rank (side : List (String × J)) : Nat :=
-    match if isOld then moveOf e side other else moveOf e other side with
+  let rank : Move → Nat
     | .same => 0
     | .loosened => 1
     | _ => 2
-  rank below > rank beside
+  let moves (side : List (String × J)) :=
+    if isOld then movesOf e side other else movesOf e other side
+  max (rank (moves below).1) (rank (moves below).2) >
+    min (rank (moves beside).1) (rank (moves beside).2)
 
 /-- `doc::BESIDE_LIMIT`: the weight up to which a keyword of a target is looked at. -/
 def besideLimit : Nat := 256
 
 /-- `DocResolver::merge_target`: `laidUnder`, but a bound of the target that is stricter
-than the sibling stays. `other` is the inline schema that the reference meets, on the new
-side where the reference `isOld`. -/
-def Side.laidUnder (_ : Side) (t : J) (sibs : List (String × J)) (other : J) (isOld : Bool) : J :=
+than the sibling stays, and a sibling `type` without `null` takes the target's `nullable`
+away. OpenAPI 3.0 does not say whether the siblings hold, so there `null` is what differs
+from `other`: the inline schema that the reference meets, on the new side where the
+reference `isOld`. -/
+def Side.laidUnder (s : Side) (t : J) (sibs : List (String × J)) (other : J) (isOld : Bool) : J :=
   let other := match other with | .obj kvs => kvs | _ => []
   match RefDiff.laidUnder t sibs, t with
   | .obj merged, .obj below =>
     .obj (allEnds.foldl (fun merged e =>
       if (endFields e sibs).isEmpty || (endFields e below).isEmpty then merged else
       let (kvs, all) := inForce e sibs below
-      let kvs := if !all && saidMore e below kvs other isOld then endFields e below else kvs
+      let kvs := if !(all && s.siblingsApply) && saidMore e below kvs other isOld then endFields e below else kvs
       merged.filter (!e.keywords.contains ·.1) ++ kvs) merged)
   | j, _ => j
 

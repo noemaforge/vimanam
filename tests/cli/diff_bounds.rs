@@ -455,7 +455,7 @@ fn the_stricter_of_a_sibling_and_its_target() {
     let min = |minimum: i64| json!({"minimum": minimum});
     let none = &[][..];
     #[rustfmt::skip]
-    let cases: [(Value, Value, Value, Value, &[&str], &[&str]); 16] = [
+    let cases: [(Value, Value, Value, Value, &[&str], &[&str]); 19] = [
         // The sibling was loosened, and the limit is that of the target now.
         (a(min(10)), a(min(8)), min(5), min(20), &["breaking /minimum changed"], &["breaking /minimum changed"]),
         (a(min(10)), a(min(8)), min(5), min(9), &["breaking component A /minimum changed", "non_breaking /minimum changed"], &["non_breaking /minimum changed"]),
@@ -463,6 +463,8 @@ fn the_stricter_of_a_sibling_and_its_target() {
         (a(json!({"maximum": 100})), a(json!({"maximum": 100})), json!({}), json!({"maximum": 50}), &["breaking /maximum changed"], &["breaking /maximum changed"]),
         (a(min(10)), a(min(10)), min(5), min(7), &["breaking component A /minimum changed"], none),
         (a(min(10)), a(min(10)), min(20), min(5), &["non_breaking /minimum changed"], &["non_breaking /minimum changed"]),
+        // The greatest integer stays 1 where both count.
+        (a(json!({"exclusiveMaximum": 2})), a(json!({"exclusiveMaximum": 2})), integer(json!({})), integer(json!({"maximum": 1.5})), &["breaking component A /maximum added"], none),
         // A sibling that is laxer than the target says nothing.
         (a(min(3)), a(json!({})), min(5), min(5), none, none),
         (a(min(3)), a(min(4)), min(5), min(5), none, none),
@@ -471,6 +473,8 @@ fn the_stricter_of_a_sibling_and_its_target() {
         // Without a reference on the other side.
         (min(3), a(min(3)), json!({}), min(20), &["breaking /minimum changed"], &["breaking /minimum changed"]),
         (a(min(3)), min(3), min(20), json!({}), &["non_breaking /minimum changed"], &["non_breaking /minimum changed"]),
+        (a(min(10)), min(8), min(5), json!({}), &["breaking /minimum changed"], &["non_breaking /minimum changed"]),
+        (min(10), a(min(10)), json!({}), min(5), &["non_breaking /minimum changed"], none),
         // Counts, flags, patterns and divisors.
         (a(json!({"minItems": 3})), a(json!({"minItems": 2})), json!({"minItems": 1}), json!({"minItems": 4}), &["breaking /minItems changed"], &["breaking /minItems changed"]),
         (a(json!({"uniqueItems": false})), a(json!({"uniqueItems": false})), json!({}), json!({"uniqueItems": true}), &["breaking /uniqueItems changed"], &["breaking /uniqueItems changed"]),
