@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use serde_json::{Map, Value};
 
 use super::align::{Member, Place, UNIONS, aligned_members, members};
+use super::bounds::{BESIDE, Bounds, Report, is_bound};
 use crate::diff::{Severity, overlap_matters};
 use crate::utils::decode_json_pointer_token;
 
@@ -52,11 +53,29 @@ pub struct Evidence {
     /// The member of an `allOf` that came or went refers to a schema that accepts
     /// everything.
     pub asserts_nothing: bool,
+    /// The bound refuses nothing that the old version accepted: no type that both
+    /// versions accept is one it is about, or every value that the old version lists
+    /// passes it (#284). Set only on a change that would read as a stricter bound.
+    pub refuses_nothing: bool,
+    /// The values alone do not say what became of the limit, or say something else
+    /// than the other keywords of the schema: together they refuse more, and accept
+    /// nothing that was refused.
+    pub tightens_bound: bool,
+    /// The same the other way round: together they accept more, and refuse nothing
+    /// that was accepted.
+    pub loosens_bound: bool,
+    /// It is not certain what is in force beside a `$ref` around the bound: a `type`,
+    /// `format`, `enum`, `const` or `nullable` there replaces something else that the
+    /// target says, the target may have to be read without a bound beside it, or an
+    /// `exclusiveMinimum: true` there may be about the target's `minimum`. So what
+    /// refuses less, or lets less through, may not be all that changed. Set only on a
+    /// bound, where that decides the severity.
+    pub siblings_unclear: bool,
 }
 
 impl Evidence {
     /// Each finding under its name in JSON output, with what it tells a reader.
-    pub(crate) fn findings(self) -> [(&'static str, &'static str, bool); 6] {
+    pub(crate) fn findings(self) -> [(&'static str, &'static str, bool); 10] {
         [
             (
                 "may_overlap",
@@ -87,6 +106,26 @@ impl Evidence {
                 "asserts_nothing",
                 "the member refers to a schema that accepts everything",
                 self.asserts_nothing,
+            ),
+            (
+                "refuses_nothing",
+                "the limit refuses nothing that was accepted before",
+                self.refuses_nothing,
+            ),
+            (
+                "tightens_bound",
+                "the limit became stricter",
+                self.tightens_bound,
+            ),
+            (
+                "loosens_bound",
+                "the limit became looser",
+                self.loosens_bound,
+            ),
+            (
+                "siblings_unclear",
+                "what is in force beside a `$ref` is not certain",
+                self.siblings_unclear,
             ),
         ]
     }
@@ -138,6 +177,8 @@ pub(crate) enum Location {
     Property,
     /// An `additionalProperties` keyword.
     AdditionalProperties,
+    /// A keyword that bounds an instance ([`super::bounds::KEYWORDS`]).
+    Bound,
     /// A `nullable` keyword.
     Nullable,
     /// A `const` keyword (#167): the one instance value the schema admits.
@@ -147,7 +188,7 @@ pub(crate) enum Location {
     Alternative,
     /// A member of an `allOf` (#283): one of the schemas a value has to match.
     Conjunct,
-    /// Anything else (`format`, `minimum`, a `prefixItems` element, ...).
+    /// Anything else (`format`, `default`, a `prefixItems` element, ...).
     Other,
 }
 
@@ -208,6 +249,7 @@ impl Node {
                 "enum" => Location::Enum,
                 "additionalProperties" => Location::AdditionalProperties,
                 "const" => Location::Const,
+                _ if is_bound(segment) => Location::Bound,
                 _ => Location::Other,
             },
             Node::PropertyMap => Location::Property,
@@ -560,11 +602,8 @@ fn class_verdicts_for_pair(
 /// numbers compare mathematically, so `1` and `1.0` are one number, and arrays
 /// and objects compare structurally with that same rule at every depth.
 ///
-/// The residual is precision, not respelling: `serde_json` holds an `i64`/`u64`
-/// or an `f64`, so two literals whose `f64` representations coincide are equal
-/// here even when they are not mathematically equal
-/// (`1.0000000000000001` and `1`). Keeping the original text would need the
-/// `arbitrary_precision` feature, which changes how every number is serialized.
+/// JSON numbers are compared with all the digits that were written. A YAML number
+/// with a fraction was rounded to an `f64` when it was read.
 pub(crate) fn values_equal(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Number(x), Value::Number(y)) => numbers_equal(x, y),
@@ -604,10 +643,34 @@ fn numbers_equal(a: &serde_json::Number, b: &serde_json::Number) -> bool {
     if let (Some(x), Some(y)) = (a.as_u64(), b.as_u64()) {
         return x == y;
     }
+    // The same number is the same `f64`, so the digits are looked at only when two
+    // numbers are as close as that.
     match (a.as_f64(), b.as_f64()) {
-        (Some(x), Some(y)) => x == y,
-        _ => a == b,
+        (Some(x), Some(y)) if x != y => false,
+        _ => a == b || digits_of(a).is_some_and(|digits| digits_of(b) == Some(digits)),
     }
+}
+
+/// The sign, the digits without zeros around them, and the power of ten they are
+/// multiplied by: the same for `1`, `1.0` and `10e-1`.
+fn digits_of(number: &serde_json::Number) -> Option<(bool, String, i64)> {
+    let text = number.to_string();
+    let (mantissa, power) = match text.split_once(['e', 'E']) {
+        Some((mantissa, power)) => (mantissa, power.parse::<i64>().ok()?),
+        None => (text.as_str(), 0),
+    };
+    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    let digits = format!("{}{fraction}", whole.trim_start_matches('-'));
+    let digits = digits.trim_start_matches('0');
+    if digits.is_empty() {
+        return Some((false, String::new(), 0));
+    }
+    let short = digits.trim_end_matches('0');
+    let zeros = i64::try_from(digits.len() - short.len()).ok()?;
+    let power = power
+        .checked_sub(i64::try_from(fraction.len()).ok()?)?
+        .checked_add(zeros)?;
+    Some((whole.starts_with('-'), short.to_string(), power))
 }
 
 /// The value to compare `present` against when the key for `child` exists on
@@ -671,7 +734,7 @@ pub(crate) fn diff_set_member(
 ) {
     let mut path = set_pointer.to_string();
     push_segment(&mut path, &set_element_segment(member));
-    diff_nodes(old, new, Node::Opaque, false, &mut path, out);
+    diff_nodes(old, new, Node::Opaque, None, &mut path, out);
 }
 
 /// One `required`/`enum` member rewritten without changing what it resolves
@@ -735,16 +798,24 @@ fn push_segment(path: &mut String, segment: &str) -> usize {
 /// list reports `Added` at the extra indices (`/prefixItems/2`) and a shorter one
 /// `Removed`. Scalars that differ are `Changed`.
 pub(crate) fn diff_values(old: &Value, new: &Value, path: &mut String, out: &mut Vec<ValueChange>) {
-    diff_nodes(old, new, Node::Schema, false, path, out);
+    diff_nodes(old, new, Node::Schema, None, path, out);
 }
 
 /// [`diff_values`] as a use sees the root of a component through an overlay
-/// that voids the [`Respelled`] rules there, all of them.
-fn diff_values_plain(old: &Value, new: &Value, out: &mut Vec<ValueChange>) {
-    diff_nodes(old, new, Node::Schema, true, &mut String::new(), out);
+/// that voids the [`Respelled`] rules there, all of them. `bounds` is how its bounds
+/// are reported then.
+fn diff_values_plain(old: &Value, new: &Value, bounds: Bounds, out: &mut Vec<ValueChange>) {
+    diff_nodes(
+        old,
+        new,
+        Node::Schema,
+        Some(bounds),
+        &mut String::new(),
+        out,
+    );
 }
 
-/// One of the two [`Respelled`] rules, as a component's root is seen by its
+/// One of the [`Respelled`] rules, as a component's root is seen by its
 /// uses.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum RespelledRule {
@@ -756,6 +827,9 @@ pub(crate) enum RespelledRule {
     /// A schema compared with the member of a union it became or was
     /// ([`super::align::align_collapsed`]).
     Collapsed,
+    /// The keywords of one end of a range read together, and a bound read beside the
+    /// `type`, `format` and values of the schema ([`Bounds`]).
+    Bounds,
 }
 
 impl RespelledRule {
@@ -765,7 +839,7 @@ impl RespelledRule {
         match key {
             "enum" | "const" => Some(Self::ValueSets),
             "nullable" | "anyOf" | "oneOf" => Some(Self::Nullability),
-            _ => None,
+            _ => is_bound(key).then_some(Self::Bounds),
         }
     }
 
@@ -779,7 +853,9 @@ impl RespelledRule {
     /// (`nullable`, `anyOf`), voids the nullability rule. Any sibling that
     /// constrains anything voids the third: the schema in force is then the
     /// union *and* the sibling on one side, and the plain schema with one of
-    /// its keywords replaced on the other.
+    /// its keywords replaced on the other. What a bound is read beside voids the last
+    /// one. A sibling that is a bound itself hides those of the component of the same
+    /// end, or leaves their comparison as it is.
     pub(crate) fn voided_by(self, mask: &[String]) -> bool {
         mask.iter().any(|key| match self {
             Self::ValueSets => matches!(key.as_str(), "enum" | "const"),
@@ -788,13 +864,14 @@ impl RespelledRule {
                     || NULL_REJECTING.contains(&key.as_str())
             }
             Self::Collapsed => !is_assertion_free(key),
+            Self::Bounds => BESIDE.contains(&key.as_str()),
         })
     }
 }
 
 /// When [`diff_values`] applies a [`Respelled`] rule at the root of this pair:
-/// what it reports there with both rules off, the keywords the rules read
-/// (`enum`, `const`, `nullable`) compared one by one, and the members of its
+/// what it reports there with the rules off, the keywords they read
+/// (`enum`, `const`, `nullable`, the bounds) compared one by one, and the members of its
 /// unions that came or went and accept `null`. Every other record is the same either
 /// way. For the root of a shared component as a use sees it through an overlay
 /// ([`RespelledRule::voided_by`]). Not for a pair [`RespelledRule::Collapsed`]
@@ -837,14 +914,16 @@ pub(crate) fn plain_root_keywords(old: &Value, new: &Value) -> Option<Vec<ValueC
         Value::Object(kept)
     };
     let (left, right) = (keywords(old, new), keywords(new, old));
+    let bounds = Bounds::plain(old, new);
     if respelled.value_sets.is_none()
         && !any_null
         && !(respelled.nullability && old.get("nullable") != new.get("nullable"))
+        && respelled.bounds == bounds
     {
         return None;
     }
     let mut out = Vec::new();
-    diff_values_plain(&left, &right, &mut out);
+    diff_values_plain(&left, &right, bounds, &mut out);
     Some(out)
 }
 
@@ -857,16 +936,16 @@ pub(crate) fn diff_opaque_values(
     path: &mut String,
     out: &mut Vec<ValueChange>,
 ) {
-    diff_nodes(old, new, Node::Opaque, false, path, out);
+    diff_nodes(old, new, Node::Opaque, None, path, out);
 }
 
-/// `plain` turns the [`Respelled`] rules off at this node only; children are
-/// always compared with them on.
+/// `plain` turns the [`Respelled`] rules off at this node only, and says how its
+/// bounds are reported; children are always compared with them on.
 fn diff_nodes(
     old: &Value,
     new: &Value,
     node: Node,
-    plain: bool,
+    plain: Option<Bounds>,
     path: &mut String,
     out: &mut Vec<ValueChange>,
 ) {
@@ -921,10 +1000,13 @@ fn diff_nodes(
     }
     match (walk_old.as_ref(), walk_new.as_ref()) {
         (Value::Object(old_map), Value::Object(new_map)) => {
-            let respelled = if node == Node::Schema && !plain {
-                Respelled::of(old_map, new_map)
-            } else {
-                Respelled::default()
+            let respelled = match plain {
+                Some(bounds) => Respelled {
+                    bounds,
+                    ..Respelled::default()
+                },
+                None if node == Node::Schema => Respelled::of(old_map, new_map),
+                None => Respelled::default(),
             };
             if let Some((old_values, new_values)) = &respelled.value_sets {
                 // `const: v` is `enum: [v]`: one side spells its value set with
@@ -950,14 +1032,15 @@ fn diff_nodes(
                 let mark = push_segment(path, key);
                 match (new_map.get(key), empty_counterpart(child, old_child)) {
                     (Some(new_child), _) => {
-                        diff_nodes(old_child, new_child, child, false, path, out)
+                        diff_nodes(old_child, new_child, child, None, path, out)
                     }
-                    (None, Some(empty)) => diff_nodes(old_child, &empty, child, false, path, out),
+                    (None, Some(empty)) => diff_nodes(old_child, &empty, child, None, path, out),
                     (None, None) => out.push(ValueChange::new(
                         path.as_str(),
                         ValueChangeKind::Removed(old_child.clone()),
                     )),
                 }
+                respelled.bounds.mark(key, path, out);
                 path.truncate(mark);
             }
             for (key, new_child) in new_map {
@@ -967,12 +1050,13 @@ fn diff_nodes(
                 let child = node.child(key);
                 let mark = push_segment(path, key);
                 match empty_counterpart(child, new_child) {
-                    Some(empty) => diff_nodes(&empty, new_child, child, false, path, out),
+                    Some(empty) => diff_nodes(&empty, new_child, child, None, path, out),
                     None => out.push(ValueChange::new(
                         path.as_str(),
                         ValueChangeKind::Added(new_child.clone()),
                     )),
                 }
+                respelled.bounds.mark(key, path, out);
                 path.truncate(mark);
             }
             if whole {
@@ -1001,14 +1085,7 @@ fn diff_nodes(
                 let segment = index.to_string();
                 let child = node.child(&segment);
                 let mark = push_segment(path, &segment);
-                diff_nodes(
-                    &old_items[index],
-                    &new_items[index],
-                    child,
-                    false,
-                    path,
-                    out,
-                );
+                diff_nodes(&old_items[index], &new_items[index], child, None, path, out);
                 path.truncate(mark);
             }
             for (index, item) in old_items.iter().enumerate().skip(common) {
@@ -1075,7 +1152,7 @@ fn diff_aligned(
         let kind = match (old, new) {
             (Some(old), Some(new)) => {
                 let child = node.child(key).child("0");
-                diff_nodes(old, new, child, false, path, out);
+                diff_nodes(old, new, child, None, path, out);
                 None
             }
             (Some(old), None) => Some(ValueChangeKind::Removed(old.clone())),
@@ -1104,6 +1181,7 @@ fn diff_aligned(
                 accepts_null: member.accepts_null,
                 feeds_unevaluated: member.feeds_unevaluated,
                 asserts_nothing: member.asserts_nothing,
+                ..Evidence::default()
             };
             out.push(change);
         }
@@ -1129,8 +1207,8 @@ pub(crate) fn writes_null(schema: &Value) -> bool {
 }
 
 /// Keywords of one schema object pair that are spelled differently but admit
-/// the same instances, so the key walk reports nothing for them (#261, #266).
-/// Each rule reads two keywords together, which no single keyword row can do.
+/// the same instances, so the key walk reports nothing for them (#261, #266, #284).
+/// Each rule reads several keywords together, which no single keyword row can do.
 #[derive(Default)]
 struct Respelled<'a> {
     /// `enum` and `const` are compared as the finite set of values they admit
@@ -1156,6 +1234,8 @@ struct Respelled<'a> {
     /// Whether what was found of the other side when the members were paired
     /// counts ([`Member::null_elsewhere`]): not where the rules are off.
     reads_members: bool,
+    /// Which bounds are reported, and how.
+    bounds: Bounds,
 }
 
 impl<'a> Respelled<'a> {
@@ -1178,6 +1258,7 @@ impl<'a> Respelled<'a> {
             null_certain: old_certain && new_certain,
             old_admits_null,
             reads_members: true,
+            bounds: Bounds::of(old, new),
         }
     }
 
@@ -1191,7 +1272,7 @@ impl<'a> Respelled<'a> {
         match key {
             "enum" | "const" => self.value_sets.is_some(),
             "nullable" => self.nullability,
-            _ => false,
+            _ => is_bound(key) && self.bounds.at(key) == Report::Skipped,
         }
     }
 }
@@ -1201,13 +1282,20 @@ impl<'a> Respelled<'a> {
 /// are written. `None` when neither keyword is present, when `enum` is not an
 /// array, or when a value holds a `$ref` (a member that is a reference is
 /// compared inside the member, #186).
-fn admitted_values(schema: &Map<String, Value>) -> Option<Vec<&Value>> {
-    let members = match schema.get("enum") {
+pub(super) fn admitted_values(schema: &Map<String, Value>) -> Option<Vec<&Value>> {
+    admitted_by(schema.get("enum"), schema.get("const"))
+}
+
+/// [`admitted_values`] of these two keywords.
+pub(super) fn admitted_by<'v>(
+    members: Option<&'v Value>,
+    constant: Option<&'v Value>,
+) -> Option<Vec<&'v Value>> {
+    let members = match members {
         Some(Value::Array(members)) => Some(members),
         Some(_) => return None,
         None => None,
     };
-    let constant = schema.get("const");
     let values: Vec<&Value> = match (members, constant) {
         (None, None) => return None,
         (Some(members), None) => members.iter().collect(),
@@ -1797,6 +1885,25 @@ mod tests {
     fn numbers_equal_mathematically() {
         assert!(values_equal(&json!(1), &json!(1.0)));
         assert!(values_equal(&json!(100), &json!(1e2)));
+        // Where a float cannot tell two numbers apart, or holds neither.
+        let equal = |a: &str, b: &str| {
+            let [a, b] = [a, b].map(|text| serde_json::from_str(text).unwrap());
+            values_equal(&a, &b)
+        };
+        for (a, b, same) in [
+            ("0.1234567890123456789", "0.1234567890123456780", false),
+            ("18446744073709551620", "18446744073709551617", false),
+            ("18446744073709551620", "1844674407370955162e1", true),
+            ("1.0000000000000001", "1", false),
+            ("-0.0", "0", true),
+            ("-0.10", "-1E-1", true),
+            ("1e400", "10e399", true),
+            ("1e400", "1e401", false),
+            ("1e99999999999999999999", "1e99999999999999999998", false),
+        ] {
+            assert_eq!(equal(a, b), same, "{a} {b}");
+            assert_eq!(equal(b, a), same, "{b} {a}");
+        }
         assert!(!values_equal(&json!(1.5), &json!(1)));
         assert!(values_equal(
             &json!({"a": [1, 2.5]}),

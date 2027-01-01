@@ -16,7 +16,7 @@ use super::{
     Acceptance, ChangeKind, ComponentRef, Direction, MoveRule, Severity, ValueChange,
     ValueChangeKind, severity,
 };
-use super::{Evidence, diff_values, locate, overlap_matters, under_not};
+use super::{Evidence, diff_values, locate, overlap_matters, plain_root_keywords, under_not};
 use crate::diff::align::{NoTargets, align_lists};
 use crate::diff::value::{Location, schema_position};
 use crate::models::OperationSurface;
@@ -105,6 +105,7 @@ fn location_name(location: Location) -> &'static str {
         Location::Const => "const",
         Location::Alternative => "alternative",
         Location::Conjunct => "conjunct",
+        Location::Bound => "bound",
         Location::Other => "other",
     }
 }
@@ -137,7 +138,7 @@ fn kind(input: &Value) -> ValueChangeKind {
             old: value(&parts[1]),
             new: value(&parts[2]),
         },
-        // The names of a `type` keyword as the document wrote them.
+        // The value of a `type` keyword or of a `multipleOf` as the document wrote it.
         "retyped" => ValueChangeKind::Changed {
             old: parts[1].clone(),
             new: parts[2].clone(),
@@ -408,6 +409,8 @@ fn replay(rust: &str, cases: &[Value], seen: &mut BTreeSet<&'static str>) -> Vec
                     accepts_null: holds(3),
                     feeds_unevaluated: holds(4),
                     asserts_nothing: holds(5),
+                    siblings_unclear: holds(6),
+                    ..Evidence::default()
                 };
                 let [request, response] = rate_schema(&change, seen);
                 json!([request, response, overlap_matters(&change)])
@@ -503,6 +506,32 @@ fn replay(rust: &str, cases: &[Value], seen: &mut BTreeSet<&'static str>) -> Vec
                         })
                         .collect(),
                 )
+            }
+            "diff::bounds::Bounds" => {
+                let mut out = Vec::new();
+                diff_values(&input[0], &input[1], &mut String::new(), &mut out);
+                // The records of the rules that do not apply are none.
+                let voided = plain_root_keywords(&input[0], &input[1]).unwrap_or(out.clone());
+                let mut reported = |mut records: Vec<ValueChange>| {
+                    records.retain(|change| locate(&change.pointer) == Location::Bound);
+                    records.sort_by(|a, b| a.pointer.cmp(&b.pointer));
+                    let rated = records.iter().map(|change| {
+                        let [request, response] = rate_schema(change, seen);
+                        let held = change.evidence.findings().into_iter();
+                        let mut held = held.filter(|(_, _, holds)| *holds);
+                        let finding = held.next().map_or("none", |(name, ..)| name);
+                        assert!(held.next().is_none(), "{change:?}");
+                        json!([
+                            change.pointer,
+                            kind_tag(&change.kind),
+                            request,
+                            response,
+                            finding
+                        ])
+                    });
+                    Value::Array(rated.collect())
+                };
+                json!([reported(out), reported(voided)])
             }
             "diff::severity(ComponentSchemaChanged)" => {
                 let direction = match input[0].as_str().expect("direction") {

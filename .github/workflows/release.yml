@@ -46,9 +46,26 @@ on:
 
 jobs:
   # Run 'dist plan' (or host) to determine what tasks we need to do
-  plan:
+  ci:
     permissions:
-      actions: read
+      contents: read
+    uses: ./.github/workflows/ci.yml
+  lean:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/lean.yml
+  drift:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/model-drift.yml
+  accuracy:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/labelled-accuracy.yml
+
+  plan:
+    needs: [ci, lean, drift, accuracy]
+    permissions:
       contents: write
     timeout-minutes: 15
     runs-on: "ubuntu-22.04"
@@ -64,10 +81,9 @@ jobs:
         with:
           persist-credentials: false
           submodules: recursive
-      - name: Require successful CI for the exact release commit
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 scripts/require-green-ci.py
+          fetch-depth: 0
+      - name: Verify release tag and main ancestry
+        run: python3 scripts/check-release.py
       - name: Install dist
         # we specify bash to get pipefail; it guards against the `curl` command
         # failing. otherwise `sh` won't catch that `curl` returned non-0

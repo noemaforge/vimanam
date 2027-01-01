@@ -14,11 +14,12 @@ use crate::utils::KeywordForm;
 
 #[cfg(test)]
 use super::inspect::schema_json;
-use super::inspect::weight;
-use super::refname::{component_ref, is_idle, reference_name, sibling_keys};
+use super::inspect::{exceeds, weight};
+use super::refname::{component_ref, excludes_null, is_idle, reference_name, sibling_keys};
 #[cfg(test)]
 use super::walk::Walk;
 use super::{INLINE_LIMIT, MAX_RESOLVE_DEPTH};
+use crate::diff::bounds::{BESIDE, End, InForce, Move, disagree, in_force, moves_of};
 
 /// Resolves schemas against one document's components, converting each
 /// component to a `Value` at most once. Single-threaded (interior mutability
@@ -36,9 +37,13 @@ pub(crate) struct DocResolver<'a> {
     pub(super) components: RefCell<HashMap<String, Option<Rc<Value>>>>,
     /// Component name -> its [`weight`].
     weights: RefCell<HashMap<String, usize>>,
+    /// Component name -> [`TargetBounds`], for a reference with bounds beside it.
+    bounds: RefCell<HashMap<String, Rc<TargetBounds>>>,
     /// What the components accept, as far as pairing union members asks.
     known: Known,
     unevaluated: Unevaluated,
+    /// [`crate::models::SourceText::siblings_apply`].
+    pub(super) siblings_apply: bool,
 }
 
 impl Targets for DocResolver<'_> {
@@ -63,8 +68,10 @@ impl<'a> DocResolver<'a> {
             pointer_targets: None,
             components: RefCell::new(HashMap::new()),
             weights: RefCell::new(HashMap::new()),
+            bounds: RefCell::new(HashMap::new()),
             known: Known::default(),
             unevaluated: Unevaluated::UNKNOWN,
+            siblings_apply: false,
         }
     }
 
@@ -75,6 +82,7 @@ impl<'a> DocResolver<'a> {
             unparsed: Some(&doc.unparsed_schemas),
             pointer_targets: Some(&doc.pointer_targets),
             unevaluated: doc.source.unevaluated(),
+            siblings_apply: doc.source.siblings_apply(),
             ..DocResolver::new(&doc.schemas)
         }
     }
@@ -295,23 +303,93 @@ impl DocResolver<'_> {
     /// an undeclared target or [`MAX_RESOLVE_DEPTH`] hops, where resolution
     /// leaves the reference literal.
     pub(super) fn resolved_key(&self, name: &str, key: &str) -> Option<Value> {
-        let mut seen = vec![name.to_string()];
-        let mut current = self.component_rc(name)?;
-        loop {
-            let map = current.as_object()?;
-            let next = component_ref(map).filter(|next| self.declares(next));
+        for (_, hop, is_last) in self.hops(name) {
+            let map = hop.as_object()?;
             if let Some(value) = map.get(key)
-                && !(next.is_some() && is_idle(map, key))
+                && (is_last || !is_idle(map, key))
             {
                 return Some(value.clone());
             }
-            let next = next?;
-            if seen.contains(&next) || seen.len() > MAX_RESOLVE_DEPTH {
+            if !is_last && key == "nullable" && excludes_null(map) {
                 return None;
             }
-            seen.push(next.clone());
-            current = self.component_rc(&next)?;
         }
+        None
+    }
+
+    /// The component `name` and, while it is a `$ref` to another declared one, that one:
+    /// as far as [`Self::resolved_key`] goes, each with its name and whether it
+    /// is no such reference.
+    pub(super) fn hops(&self, name: &str) -> impl Iterator<Item = (String, Rc<Value>, bool)> {
+        let mut seen = Vec::new();
+        let mut next = Some(name.to_string());
+        std::iter::from_fn(move || {
+            let name = next.take()?;
+            let hop = self.component_rc(&name)?;
+            seen.push(name.clone());
+            let target = hop
+                .as_object()
+                .and_then(component_ref)
+                .filter(|name| self.declares(name));
+            let is_last = target.is_none();
+            next =
+                target.filter(|target| !seen.contains(target) && seen.len() <= MAX_RESOLVE_DEPTH);
+            Some((name, hop, is_last))
+        })
+    }
+
+    /// The keywords `keys` of `map`, a reference to `name`: its siblings' where they are
+    /// written, else the target's.
+    pub(super) fn written_bounds<'k>(
+        &self,
+        name: &str,
+        map: &Map<String, Value>,
+        keys: impl Iterator<Item = &'k str>,
+    ) -> Map<String, Value> {
+        keys.filter_map(|key| {
+            let own = map.get(key).cloned();
+            Some((
+                key.to_string(),
+                own.or_else(|| self.resolved_key(name, key))?,
+            ))
+        })
+        .collect()
+    }
+
+    /// What a reference to the component `name` says of bounds.
+    pub(super) fn bounds_of(&self, name: &str) -> Rc<TargetBounds> {
+        if let Some(known) = self.bounds.borrow().get(name) {
+            return Rc::clone(known);
+        }
+        let hops: Vec<Rc<Value>> = self.hops(name).map(|(_, hop, _)| hop).collect();
+        let hops: Vec<&Map<String, Value>> =
+            hops.iter().filter_map(|hop| hop.as_object()).collect();
+        let in_force = |end| {
+            let mut found = InForce {
+                keywords: Map::new(),
+                is_all: true,
+                apart: None,
+            };
+            for hop in hops.iter().rev() {
+                let is_all = found.is_all;
+                found = found.with_siblings(end, hop);
+                found.is_all &= is_all;
+            }
+            (end, found)
+        };
+        // A long `enum` counts as any value.
+        let read = |key: &str| {
+            let value = hops.iter().find_map(|hop| hop.get(key))?;
+            (!exceeds(value, BESIDE_LIMIT)).then(|| (key.to_string(), value.clone()))
+        };
+        let found = Rc::new(TargetBounds {
+            ends: End::all().map(in_force).collect(),
+            is_chain: hops.len() > 1,
+            beside: BESIDE.into_iter().filter_map(read).collect(),
+        });
+        let mut known = self.bounds.borrow_mut();
+        known.insert(name.to_string(), Rc::clone(&found));
+        found
     }
 
     /// Whether component `name` is a `definitions` entry that does not
@@ -350,10 +428,20 @@ impl DocResolver<'_> {
     }
 
     /// The schema `map`, a reference, with its target laid under it (siblings win,
-    /// but for what [`is_idle`]), or `None` when it is unresolvable. For a reference that meets an inline schema: a target that is
-    /// no schema (#188) stands there without the siblings, or nothing would be
-    /// left that differs (`laidUnder` in RefDiffRefs.lean).
-    pub(super) fn merge_target(&self, map: &Map<String, Value>) -> Option<Value> {
+    /// but for what [`is_idle`]), or `None` when it is unresolvable. For a reference
+    /// that meets the inline schema `other`: a target that is no schema (#188) stands
+    /// there without the siblings, or nothing would be left that differs (`laidUnder` in
+    /// RefDiffRefs.lean). Two things the siblings do not win: a bound of the target that
+    /// is stricter stays ([`in_force`]), and a `type` without `null` takes the target's
+    /// `nullable` away ([`excludes_null`]). The ends of which it is not certain what is
+    /// in force go to `open`.
+    pub(super) fn merge_target(
+        &self,
+        map: &Map<String, Value>,
+        other: &Map<String, Value>,
+        is_old: bool,
+        open: &mut OpenEnds,
+    ) -> Option<Value> {
         let Some(Value::String(reference)) = map.get("$ref") else {
             return None;
         };
@@ -361,8 +449,103 @@ impl DocResolver<'_> {
         if !matches!(*target, Value::Object(_) | Value::Bool(_)) {
             return Some(Value::clone(&target));
         }
-        Some(merge_owned(&target, self.as_read(map)))
+        let beside = self.as_read(map);
+        let mut merged = merge_owned(&target, beside);
+        let (Some(below), Value::Object(merged_map)) = (target.as_object(), &mut merged) else {
+            return Some(merged);
+        };
+        let nullable = |schema: &Map<String, Value>| schema.get("nullable") == Some(&true.into());
+        // OpenAPI 3.0 does not say whether the siblings hold. So there `null` is what
+        // differs from the other side.
+        if excludes_null(map) && nullable(below) && (self.siblings_apply || nullable(other)) {
+            merged_map.shift_remove("nullable");
+        }
+        for end in End::all() {
+            if !end.is_in(map) {
+                continue;
+            }
+            let mut found = in_force(end, map, below);
+            let is_certain = found.is_all && self.siblings_apply;
+            let moves = |side| {
+                if is_old {
+                    moves_of(end, side, other)
+                } else {
+                    moves_of(end, other, side)
+                }
+            };
+            if !end.is_in(below) {
+                // Another hop may write it.
+                let is_last = component_ref(below).is_none_or(|name| !self.declares(&name));
+                if !is_certain && is_last {
+                    let (beside, below_moves) = (moves(map), moves(below));
+                    if disagree(beside, below_moves) {
+                        open.unclear.push(end);
+                    } else if says_more(below_moves, beside) && beside.contains(&Move::Same) {
+                        open.unclear.push(end);
+                        open.silent.push(end);
+                    }
+                }
+                continue;
+            }
+            if !is_certain {
+                let (beside, below_moves) = (moves(&found.keywords), moves(below));
+                if disagree(beside, below_moves) {
+                    open.unclear.push(end);
+                }
+                if says_more(below_moves, beside) {
+                    found = in_force(end, below, &Map::new());
+                }
+            }
+            merged_map.retain(|key, _| !end.keywords().contains(&key.as_str()));
+            merged_map.extend(found.keywords);
+        }
+        Some(merged)
     }
+}
+
+/// The ends of a bound of which it is not certain what is in force where a reference
+/// meets an inline schema ([`DocResolver::merge_target`]).
+#[derive(Default)]
+pub(super) struct OpenEnds {
+    pub(super) unclear: Vec<End>,
+    /// Those that the siblings say nothing changed of, and the target alone does.
+    pub(super) silent: Vec<End>,
+}
+
+/// What a component says of bounds, where each hop of it is a reference with siblings.
+pub(super) struct TargetBounds {
+    /// The keywords of each end that are in force at its top ([`in_force`]).
+    ends: Vec<(End, InForce)>,
+    /// Whether it is a reference itself.
+    pub(super) is_chain: bool,
+    /// Its [`BESIDE`] keywords.
+    pub(super) beside: Map<String, Value>,
+}
+
+impl TargetBounds {
+    pub(super) fn at(&self, end: End) -> &InForce {
+        let of_end = self.ends.iter().find(|(known, _)| *known == end);
+        &of_end.expect("every end").1
+    }
+}
+
+/// The [`weight`] up to which a keyword of a target is looked at for a bound that every
+/// use may write another of.
+const BESIDE_LIMIT: usize = 256;
+
+/// Whether what became of the target's own keywords ([`moves_of`]) says more than what
+/// became of those in force beside the reference, where the latter do not say it all or
+/// the siblings may be ignored: they may be what the other side writes too, and then
+/// nothing would be reported.
+fn says_more(below: [Move; 2], beside: [Move; 2]) -> bool {
+    let ranks = |moves: [Move; 2]| {
+        moves.map(|moved| match moved {
+            Move::Same => 0,
+            Move::Loosened => 1,
+            Move::Tightened | Move::Both | Move::Unknown => 2,
+        })
+    };
+    ranks(below).iter().max() > ranks(beside).iter().min()
 }
 
 /// A target being expanded (`Opened` in RefDiffInline.lean).

@@ -357,6 +357,17 @@ pub(crate) fn resolve_schema_reference_merged<'a>(
         None => {
             let mut merged = target.clone();
             merged.overlay(sibling);
+            // `type: [string, "null"]` is read as `string` with `nullable`, so a `type`
+            // beside the `$ref` replaces only half of it. From OpenAPI 3.1 on both
+            // hold, and the target's `null` is refused.
+            use crate::diff::align::{NULL, types_of_name};
+            let named = sibling.schema_type.as_deref().and_then(types_of_name);
+            if doc.source.siblings_apply()
+                && sibling.nullable != Some(true)
+                && named.is_some_and(|types| types & NULL == 0)
+            {
+                merged.nullable = None;
+            }
             Some(Cow::Owned(merged))
         }
     }
@@ -982,6 +993,37 @@ mod tests {
         assert_ne!(a, b);
         assert_eq!(a, json!({"examples": ["a"], "type": "string"}));
         assert_eq!(b, json!({"examples": ["b"], "type": "string"}));
+    }
+
+    /// Both hold from OpenAPI 3.1 on. Before that nobody says so, and the table keeps
+    /// what the target says.
+    #[cfg(feature = "openapi")]
+    #[test]
+    fn a_type_beside_a_reference_decides_null_from_3_1_on() {
+        use crate::models::{SourceSyntax, SourceText};
+
+        let mut doc = doc_with_schemas(&[("A", json!({"type": ["string", "null"]}))]);
+        for (version, applies) in [("3.1.0", true), ("3.0.3", false), ("2.0", false)] {
+            doc.source = SourceText::new("{}", SourceSyntax::Json, false, version);
+            for (beside, expected) in [
+                (json!({"type": "string"}), !applies),
+                (json!({"type": "custom"}), true),
+                (json!({"type": "null"}), true),
+                (json!({"type": ["string", "null"]}), true),
+                (json!({"minLength": 1}), true),
+            ] {
+                let mut sibling = beside.clone();
+                sibling["$ref"] = json!("#/components/schemas/A");
+                let sibling = schema(sibling);
+                let name = "#/components/schemas/A";
+                let merged = super::resolve_schema_reference_merged(name, &sibling, &doc).unwrap();
+                assert_eq!(
+                    merged.nullable == Some(true),
+                    expected,
+                    "{version} {beside}"
+                );
+            }
+        }
     }
 
     #[test]

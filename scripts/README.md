@@ -16,26 +16,22 @@ SHA pins come from `[dist.github-action-commits]` in `dist-workspace.toml`.
 Update those pins before regenerating when Dependabot changes release actions.
 Do not use bare `dist generate`: it omits these customizations.
 
-- The plan job calls `require-green-ci.py` **before any dist commands**, with
-  read access to Actions. It resolves the checked-out commit and requires the
-  latest full `ci.yml` push run on `main` for that exact SHA to succeed. It checks
-  the stable test, MSRV build, and dependency audit jobs in the latest attempt,
-  rejecting missing/skipped jobs, failed/cancelled runs, PRs and scheduled audits.
-  Queued/running or not-yet-visible CI is polled for up to ten minutes; API
-  errors block the release. The tag must be `v` plus the package version.
-  A failed plan blocks both builds and publishing. A parallel custom plan job
-  is insufficient: cargo-dist's host job allows skipped build jobs.
+- The release workflow calls CI, Lean, model drift and labelled accuracy
+  with read-only permissions on the tagged commit. The plan job needs all
+  four to succeed. It checks the checkout against the event SHA, verifies
+  the tag is `v` plus the package version and requires the commit to be
+  reachable from `origin/main` before dist can create a release. Keep this
+  dependency on the plan job because dist allows skipped builds when hosting.
 - The reusable crates.io publisher runs after successful builds and hosting,
   including prereleases, while the Homebrew tap remains stable-only. Cargo's
-  packaged-source verification build is retained; release never runs tests.
+  packaged-source verification build is retained.
 - The container image job has a condition of its own. A prerelease skips the
   Homebrew job, and GitHub skips later jobs that have an implicit condition
   after any skipped job (actions/runner#2205).
 
-CI checks the generated output and packaging plan on main and on PRs changing
-manifests, workflow files or release scripts. Ordinary source-only PRs skip that
-step. Gate regression tests always run and use mocked read-only GitHub API
-responses, without publishing or sleeping.
+Release CI checks the generated workflow and packaging plan. The weekly
+schedule runs only the dependency audit. For routine checks on macOS and
+Linux, see [the Git hooks](../CONTRIBUTING.md#development-loop).
 
 ### Container image
 
@@ -52,8 +48,6 @@ and publishes `ghcr.io/noemaforge/vimanam`:
    registry (`container/signatures.sh`), and only then moves the tags.
 4. `release-notes` adds the digest and the verification commands to the release
    notes, between two HTML comments, so repeating it replaces them.
-
-A pull request that changes these files runs steps 1 and 2 on the latest release.
 
 If a job fails, the rest of the release is already complete. Use "Re-run failed
 jobs" on the release run. A version tag is set after signing and never replaced:

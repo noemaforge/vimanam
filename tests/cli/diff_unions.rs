@@ -5,17 +5,17 @@
 use crate::common::{vimanam, write_spec};
 use serde_json::{Value, json};
 
-struct Case<'a> {
-    name: &'a str,
-    old: Value,
-    new: Value,
+pub(crate) struct Case<'a> {
+    pub(crate) name: &'a str,
+    pub(crate) old: Value,
+    pub(crate) new: Value,
     /// `components.schemas` of the two documents.
-    components: (Value, Value),
-    request: &'a [&'a str],
-    response: &'a [&'a str],
+    pub(crate) components: (Value, Value),
+    pub(crate) request: &'a [&'a str],
+    pub(crate) response: &'a [&'a str],
 }
 
-fn spec(response: bool, schema: &Value, components: &Value) -> Value {
+pub(crate) fn spec(response: bool, schema: &Value, components: &Value) -> Value {
     let content = json!({"application/json": {"schema": schema}});
     let operation = if response {
         json!({"responses": {"200": {"description": "ok", "content": content}}})
@@ -34,12 +34,12 @@ fn spec(response: bool, schema: &Value, components: &Value) -> Value {
 }
 
 /// A reference to a component.
-fn r(name: &str) -> Value {
+pub(crate) fn r(name: &str) -> Value {
     json!({"$ref": format!("#/components/schemas/{name}")})
 }
 
 /// `vimanam diff` as v2 JSON.
-fn changes(old: &Value, new: &Value, args: &[&str]) -> Vec<Value> {
+pub(crate) fn changes(old: &Value, new: &Value, args: &[&str]) -> Vec<Value> {
     let dir = tempfile::tempdir().unwrap();
     let old = write_spec(&dir, "old.json", old);
     let new = write_spec(&dir, "new.json", new);
@@ -55,7 +55,7 @@ fn changes(old: &Value, new: &Value, args: &[&str]) -> Vec<Value> {
 }
 
 /// A change as `severity [component|type NAME] pointer operation [evidence]`.
-fn fact(change: &Value) -> String {
+pub(crate) fn fact(change: &Value) -> String {
     let text = |value: &Value| {
         let text = value.as_str().unwrap_or_else(|| panic!("{change}"));
         text.to_owned()
@@ -94,6 +94,10 @@ fn fact(change: &Value) -> String {
         "accepts_null",
         "feeds_unevaluated",
         "asserts_nothing",
+        "refuses_nothing",
+        "tightens_bound",
+        "loosens_bound",
+        "siblings_unclear",
     ] {
         // Written only when it holds.
         if let Some(value) = schema.get(evidence) {
@@ -104,7 +108,7 @@ fn fact(change: &Value) -> String {
     words.join(" ")
 }
 
-fn check(cases: &[Case]) {
+pub(crate) fn check(cases: &[Case]) {
     let mut wrong = Vec::new();
     for case in cases {
         for (response, expected) in [(false, case.request), (true, case.response)] {
@@ -425,11 +429,11 @@ fn members_are_paired_before_they_are_compared() {
             new: json!({"anyOf": [{"type": "object", "properties": {"x": {"type": "boolean"}}, "title": "B", "minProperties": 1}, {"type": "object", "properties": {"x": {"type": "integer"}}, "title": "A"}]}),
             components: (json!({}), json!({})),
             request: &[
-                "review /anyOf/0/minProperties added",
+                "breaking /anyOf/0/minProperties added",
                 "breaking /anyOf/1/properties/x/type changed",
             ],
             response: &[
-                "review /anyOf/0/minProperties added",
+                "non_breaking /anyOf/0/minProperties added",
                 "breaking /anyOf/1/properties/x/type changed",
             ],
         },
@@ -709,11 +713,11 @@ fn a_schema_is_compared_with_the_member_it_became() {
             new: json!({"anyOf": [{"type": "null"}, {"type": "string", "maxLength": 4}]}),
             components: (json!({}), json!({})),
             request: &[
-                "review /anyOf/1/maxLength changed",
+                "breaking /anyOf/1/maxLength changed",
                 "non_breaking /anyOf/0 added",
             ],
             response: &[
-                "review /anyOf/1/maxLength changed",
+                "non_breaking /anyOf/1/maxLength changed",
                 "breaking /anyOf/0 added",
             ],
         },
@@ -722,7 +726,10 @@ fn a_schema_is_compared_with_the_member_it_became() {
             old: json!({"anyOf": [{"type": "null"}, {"type": "string", "maxLength": 4}]}),
             new: json!({"type": "string", "maxLength": 5}),
             components: (json!({}), json!({})),
-            request: &["review /maxLength changed", "breaking /anyOf/0 removed"],
+            request: &[
+                "non_breaking /maxLength changed",
+                "breaking /anyOf/0 removed",
+            ],
             response: &["review /maxLength changed", "non_breaking /anyOf/0 removed"],
         },
         Case {

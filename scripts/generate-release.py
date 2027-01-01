@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate cargo-dist CI with a green-commit guard before any dist commands."""
+"""Generate cargo-dist CI with release validation before any dist commands."""
 
 import argparse
 import difflib
@@ -11,10 +11,23 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = Path(".github/workflows/release.yml")
 # dist's host job permits skipped builds, but requires the plan job to succeed.
-GUARD = """      - name: Require successful CI for the exact release commit
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 scripts/require-green-ci.py
+CHECKS = """  ci:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+  lean:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/lean.yml
+  drift:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/model-drift.yml
+  accuracy:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/labelled-accuracy.yml
+
 """
 
 
@@ -50,7 +63,13 @@ def generate():
         raise RuntimeError(
             "cargo-dist template changed; review the pre-plan guard insertion"
         )
-    workflow = workflow.replace(anchor, GUARD + anchor, 1)
+    workflow = workflow.replace(
+        anchor,
+        "          fetch-depth: 0\n"
+        "      - name: Verify release tag and main ancestry\n"
+        "        run: python3 scripts/check-release.py\n" + anchor,
+        1,
+    )
     # crates.io accepted prerelease tags before coordination with dist. Keep
     # that behavior without publishing prereleases to the stable Homebrew tap.
     anchor = (
@@ -82,7 +101,8 @@ def generate():
         raise RuntimeError("cargo-dist plan job changed; review its token permissions")
     workflow = workflow.replace(
         anchor,
-        "  plan:\n    permissions:\n      actions: read\n      contents: write\n"
+        CHECKS + "  plan:\n    needs: [ci, lean, drift, accuracy]\n"
+        "    permissions:\n      contents: write\n"
         '    timeout-minutes: 15\n    runs-on: "ubuntu-22.04"\n',
         1,
     )

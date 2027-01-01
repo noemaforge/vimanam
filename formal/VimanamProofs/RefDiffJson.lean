@@ -19,12 +19,9 @@ open Vimanam.Severity (Val)
 parsing (`OracleExport/RefDiffMain.lean`, `JsonNumber.toString`), which
 normalises: `1`, `1.0` and `1e0` all render `"1"`, and `100` and `1e2` render
 `"100"`. That is JSON Schema 2020-12 §4.2.2's mathematical equality stated by
-the decoder, and `numEq` is where the model relies on it. The residual
-difference from `serde_json` is precision, not respelling: the model is exact
-(arbitrary precision) while the Rust holds an `i64`/`u64` or an `f64`, so the
-Rust equates two literals whose `f64` representations coincide
-(`1.0000000000000001` and `1`, and an integer past `2^64` beside its rounded
-neighbour) where the model does not. See formal/README.md, Not covered. -/
+the decoder, and `numEq` is where the model relies on it. The Rust compares all the
+digits as well (`value::numbers_equal`). Only a YAML number with a fraction is
+rounded there, when the file is read; the model reads JSON. -/
 inductive J where
   | null
   | bool (b : Bool)

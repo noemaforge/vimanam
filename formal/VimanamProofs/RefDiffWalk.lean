@@ -7,22 +7,25 @@ the plain comparison `plain`/`rawCmp`, the set comparison `setCmp`, the
 expansion cut `expand`, and the `required` suppression `suppress`. Split out
 of `RefDiff.lean`; the module doc there states the whole specification.
 -/
-import VimanamProofs.RefDiffAlign
+import VimanamProofs.RefDiffOverlay
 
 namespace Vimanam.RefDiff
 
 open Vimanam.Severity (Pointer Kind Node Loc locate Val classVerdicts Evidence retype
   overlapMatters)
+open Vimanam.Bounds (Move Finding allEnds)
 
 /-! ## Changes and the local walk -/
 
 /-- A reported change, and what the walk found out beside it (`Evidence`).
-`retargeted` is the Review fact a reached pair of differently named components
+`bounded` is a change of a bound with the move it stands for, and how the record says
+so where its values do not (#284, `Bounds.lean`). `retargeted` is the Review fact a reached pair of differently named components
 gets. -/
 inductive Ch where
   | added (v : J) (e : Evidence := {})
   | removed (v : J) (e : Evidence := {})
   | changed (a b : J) (e : Evidence := {})
+  | bounded (old new : Option J) (m : Move) (f : Finding) (e : Evidence := {})
   | retargeted (old new : String)
   deriving Inhabited, Repr
 
@@ -31,6 +34,8 @@ instance : BEq Ch where
     | .added a e, .added b f => a == b && e == f
     | .removed a e, .removed b f => a == b && e == f
     | .changed a b e, .changed c d f => a == c && b == d && e == f
+    | .bounded a b m f e, .bounded a' b' m' f' e' =>
+      a == a' && b == b' && m == m' && f == f' && e == e'
     | .retargeted a b, .retargeted c d => a == c && b == d
     | _, _ => false
 
@@ -45,11 +50,12 @@ def Ch.kindAt (p : Pointer) : Ch → Kind
     match locate p, typeNames? a, typeNames? b with
     | .type, some old, some new => retype old new
     | _, _, _ => .changed (a.valAt p) (b.valAt p)
+  | .bounded _ _ m _ _ => m.kind
   | .retargeted _ _ => .changed .other .other
 
 /-- What the walk found out beside a change. -/
 def Ch.evidence : Ch → Evidence
-  | .added _ e | .removed _ e | .changed _ _ e => e
+  | .added _ e | .removed _ e | .changed _ _ e | .bounded _ _ _ _ e => e
   | .retargeted _ _ => {}
 
 /-- The change in, or reached through, a member of a `oneOf` that may overlap
@@ -61,6 +67,20 @@ def Ch.overlapping (p : Pointer) (c : Ch) : Ch :=
   | .added v e => .added v (mark e)
   | .removed v e => .removed v (mark e)
   | .changed a b e => .changed a b (mark e)
+  | .bounded a b m f e => .bounded a b m f (mark e)
+  | .retargeted _ _ => c
+
+/-- The change of a bound where it is not certain what is in force beside a `$ref`.
+Recorded only where a verdict depends on it (`severity::siblings_matter`). -/
+def Ch.overlaid (p : Pointer) (c : Ch) : Ch :=
+  if locate p != .bound then c else
+  let mark (e : Evidence) : Evidence :=
+    { e with siblingsUnclear := overlapMatters p (c.kindAt p) e }
+  match c with
+  | .added v e => .added v (mark e)
+  | .removed v e => .removed v (mark e)
+  | .changed a b e => .changed a b (mark e)
+  | .bounded a b m f e => .bounded a b m f (mark e)
   | .retargeted _ _ => c
 
 /-- Whether a pair reports this change at a relative pointer. Everything but a
@@ -94,11 +114,16 @@ structure Hop where
   old : String
   new : String
   mask : List String
+  /-- A bound constrains the target without hiding its own keyword. -/
+  visibleBound : Bool
   /-- In a member of a `oneOf` that may overlap another (`RefEdge::may_overlap`). -/
   mayOverlap : Bool := false
   /-- In a member of a composition, whatever `at_` says: the member a schema is
   compared with whole is at the schema's own pointer. -/
   inMember : Bool := false
+  /-- Beside or beneath siblings that leave open what is in force
+  (`RefEdge::siblings_unclear`). -/
+  siblingsUnclear : Bool := false
   deriving Inhabited, Repr
 
 /-- What one local walk found. -/
@@ -127,6 +152,8 @@ structure Out where
   plainSets : Bool := false
   /-- The same for the nullability rule (`voidsNull`). -/
   plainNull : Bool := false
+  /-- The bounds are compared keyword by keyword there (`voidsBounds`). -/
+  plainBounds : Bool := false
   /-- The walked schema itself is not compared with one member of a union
   (`RootUnion::Refused`). -/
   refuseRoot : Bool := false
@@ -136,6 +163,12 @@ structure Out where
   mayOverlap : Bool := false
   /-- The walk is in a member of a composition. -/
   inMember : Bool := false
+  /-- The walk is beneath siblings that leave open what is in force. -/
+  siblingsUnclear : Bool := false
+  /-- Where that is so, at and beneath (`Regions::unclear`). -/
+  unclear : Array Pointer := #[]
+  /-- The bounds at the root that changed only as they are written (`Plain::unreported`). -/
+  unreported : Array (Pointer × Ch) := #[]
 
 abbrev W := StateM Out
 
@@ -306,20 +339,6 @@ def setCmp (os ns : Side) (p : Pointer) (xs ys : List J) : W Unit := do
 
 Two rules of `diff_nodes` read two keywords of one schema object together,
 which no keyword row can do (`value::Respelled`). -/
-
-/-- `value::admitted_values`: the finite set of values the `enum` and `const`
-keywords of one schema object accept, the `enum` members narrowed to the `const`
-value when both are written. `c` is the `const` as the Rust sees it after
-localizing (`localConsts`). `none` when neither is present, when `enum` is not
-an array, or when a value still holds a reference. -/
-def admittedValues (kvs : List (String × J)) (c : Option J) : Option (List J) :=
-  if (c.map hasRef).getD false then none
-  else match kvs.lookup "enum", c with
-    | none, none => none
-    | none, some v => some [v]
-    | some (.arr xs), none => if xs.any hasRef then none else some xs
-    | some (.arr xs), some v => if xs.any hasRef then none else some (xs.filter (· == v))
-    | some _, _ => none
 
 /-- The `const` of an object at `p` on each side, as the Rust's localized
 objects hold them (`PairResolver::local_maps`): written on both sides, they are
@@ -527,6 +546,22 @@ def constCmp (p : Pointer) (consts : Option J × Option J) : W Unit := do
 def closeAt (p : Pointer) : W Unit :=
   modify fun out => { out with closed := out.closed.push p }
 
+/-- What is in force at and beneath `p` is not certain (`LocalWalk::leave_open`). -/
+def leaveOpen (p : Pointer) : W Unit :=
+  modify fun out => { out with unclear := out.unclear.push p, siblingsUnclear := true }
+
+/-- The same for the bounds of the ends `es` of the schema at `p`. -/
+def leaveEndsOpen (p : Pointer) (es : List Bounds.End) : W Unit :=
+  modify fun out => { out with
+    unclear := out.unclear ++ (es.flatMap (·.keywords)).toArray.map fun k => p ++ [k] }
+
+/-- `pair::keep_written`: the bounds of `written` whose end `records` does not report. -/
+def keepWritten (p : Pointer) (written : Written) (records : List (String × Move × Finding)) :
+    W Unit := do
+  if (← get).asWritten then return
+  for (k, o, n, m, f) in unreported written (records.map (·.1)) do
+    emit (p ++ [k]) (.bounded o n m f)
+
 /-- Whether a change at `p` fails closed in a walk that closed `closed`. -/
 def closedAt (closed : Array Pointer) (p : Pointer) : Bool :=
   closed.any (·.isPrefixOf p)
@@ -538,9 +573,11 @@ references by the three rules in the header. `chain` holds the value pairs
 a one-sided expansion produced on the way here: the walk is a function of
 the pair it compares, so meeting one again means the rest repeats
 periodically (see `expand`; the Rust's name-keyed cut before #187 instead
-compared a literal `$ref` against an expansion). -/
+compared a literal `$ref` against an expansion). `written`: the bounds of the pair as
+each side writes them, siblings first, where a reference with siblings that leave open
+what is in force was expanded. -/
 partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (p : Pointer)
-    (o n : J) : W Unit := do
+    (o n : J) (written : Option Written := none) : W Unit := do
   -- Outside the grammar a reference is not a schema use (#186): each side
   -- is inlined as it was before #181 and compared as plain JSON, at this
   -- owner, where `locate` rates everything Review.
@@ -566,24 +603,37 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
   let rn := if node == .schema then ns.declRef? n else none
   match ro, rn with
   | some (x, so), some (y, sn) =>
-    let overlay := so.map (·.1) ++ (sn.map (·.1)).filter (fun k => !(so.any (·.1 == k)))
+    -- Of a bound the stricter one is in force, so the keywords of one end go together.
+    let ends := Vimanam.Bounds.allEnds.filter fun e =>
+      !(endFields e so).isEmpty || !(endFields e sn).isEmpty
+    let overlay := (so.map (·.1) ++ sn.map (·.1) ++ ends.flatMap (·.keywords)).eraseDups
+    let bounds := ends.map (boundPair os ns x y so sn)
     -- Beneath a pair that took a keyword from a target, two overlays can
     -- hand each other's targets back for ever. So there a pair counts as an
     -- expansion does: met again it repeats and reports nothing more, and once
     -- refused its siblings are compared as written, closed, and hide nothing
     -- of the targets (no mask).
-    let hides := sortDedup overlay
+    let hides := (sortDedup overlay).filter fun k =>
+      !bounds.any fun b => !b.hidesTarget && b.end_.keywords.contains k
+    let visibleBound := bounds.any (!·.hidesTarget)
+    let isOpen := !overlay.isEmpty && areUnclear os ns x y so sn
+    let outerUnclear := (← get).siblingsUnclear
     let nested := (← get).filled && !overlay.isEmpty
     if nested && (chain.any fun (_, a, b) => a == o && b == n) then
       modify fun out => { out with
-        hops := out.hops.push ⟨p, x, y, hides, out.mayOverlap, out.inMember⟩
+        hops := out.hops.push
+          ⟨p, x, y, hides, visibleBound, out.mayOverlap, out.inMember, out.siblingsUnclear || isOpen⟩
         cuts := out.cuts.push p }
       return
     let refused ← if nested then spent chain else pure false
     if refused then closeAt p
+    else
+      if isOpen then leaveOpen p
+      leaveEndsOpen p ((bounds.filter (·.isOpen)).map (·.end_))
     let chain := if nested then (p, o, n) :: chain else chain
-    let mask := if refused then [] else overlay
-    let keys := sortDedup overlay
+    let isBound (k : String) := (Vimanam.Bounds.endOf? k).isSome
+    let mask := if refused then [] else overlay.filter (!isBound ·)
+    let keys := sortDedup (overlay.filter (!isBound ·))
     let taken (s : Side) (name : String) (sib : List (String × J)) (k : String) : Option J :=
       sib.lookup k <|> if refused then none else s.resolvedKey name k
     -- In key order, as everywhere: the expansion budget is spent in walk
@@ -592,20 +642,45 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
     -- `old_effective`/`new_effective`), for the rules that read two keywords.
     -- The reference itself stays a keyword of the object (the Rust keeps a
     -- `$ref` marker on both sides): it can reject `null`.
-    let eff (s : Side) (name : String) (sib : List (String × J)) : List (String × J) :=
-      ("$ref", .str "") :: sib ++ (sortDedup mask).filterMap fun k =>
+    let eff (s : Side) (name : String) (sib : List (String × J)) (bound : BoundPair → List (String × J)) :
+        List (String × J) :=
+      let filled := (sortDedup mask).filterMap fun k =>
         if (sib.lookup k).isSome then none else (taken s name sib k).map (k, ·)
+      ("$ref", .str "") :: if refused then sib
+        else sib.filter (!isBound ·.1) ++ filled ++ bounds.flatMap bound
+    -- A sibling `type` without `null` beside a nullable target (`take_null_away`).
+    let exclusive := (excludesNull so, excludesNull sn)
+    let accepts (s : Side) (name : String) := s.resolvedKey name "nullable" == some (.bool true)
+    let both := accepts os x && accepts ns y
+    let setNull (excluded : Bool) (kvs : List (String × J)) :=
+      if refused || exclusive == (false, false) then kvs
+      else if excluded then kvs.filter (·.1 != "nullable")
+      else if both then kvs.filter (·.1 != "nullable") ++ [("nullable", .bool true)]
+      else kvs
+    let (eo, en) := (setNull exclusive.1 (eff os x so (·.old)), setNull exclusive.2 (eff ns y sn (·.new)))
+    -- What the bounds are read beside, which is compared elsewhere (`bounds::note`).
+    let context (s : Side) (name : String) (kvs : List (String × J)) :=
+      besideKeys.filterMap fun k => match kvs.lookup k, s.resolvedKey name k with
+        | some v, _ => some (k, v)
+        | none, some v => if weight v ≤ besideLimit then some (k, v) else none
+        | none, none => none
+    let beside := if refused then none else some (context os x eo, context ns y en)
+    if isOpen && !refused then
+      let plain := p.isEmpty && (← get).plainBounds
+      let records := boundRecords plain eo en (eo.lookup "const", en.lookup "const") beside
+      keepWritten p (os.writtenBounds x so ends, ns.writtenBounds y sn ends) records
     let outer := (← get).filled
     let fills := !refused && keys.any fun k =>
       ((so.lookup k).isNone && (taken os x so k).isSome) ||
       ((sn.lookup k).isNone && (taken ns y sn k).isSome)
     if fills then modify fun out => { out with filled := true }
     -- `$ref` is the same on both sides, so it is in the objects for the rules only.
-    schemaFields os ns chain p (alignLists os ns { old := eff os x so, new := eff ns y sn })
+    schemaFields os ns chain p (alignLists os ns { old := eo, new := en }) beside
     modify fun out => { out with
       filled := outer
+      siblingsUnclear := outerUnclear
       hops := out.hops.push
-        ⟨p, x, y, if refused then [] else hides, out.mayOverlap, out.inMember⟩ }
+        ⟨p, x, y, if refused then [] else hides, !refused && visibleBound, out.mayOverlap, out.inMember, out.siblingsUnclear⟩ }
   | some (x, so), none =>
     if n.isObj then
       if ← spent chain then
@@ -613,7 +688,16 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
         plain os ns chain node p o n
       else
         if os.unparsed.contains x then closeAt p
-        expand os ns chain node p (laidUnder (os.target x) so) n
+        let (merged, opened, silent) := os.laidUnder (os.target x) so n true
+        let other := match n with | .obj kvs => kvs | _ => []
+        let isOpen := os.isUnclear x so
+        let outer := (← get).siblingsUnclear
+        leaveEndsOpen p opened
+        if isOpen then leaveOpen p
+        let ends := if isOpen then allEnds else silent
+        expand os ns chain node p merged n <| firstWritten written <|
+          if ends.isEmpty then none else some (os.writtenBounds x so ends, ends.flatMap (endFields · other))
+        modify fun out => { out with siblingsUnclear := outer }
     -- `true` is `{}`, but it is not compared with the target.
     else plain os ns chain node p (if n == .bool true then os.readRef o else o) n
   | none, some (y, sn) =>
@@ -623,9 +707,22 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
         plain os ns chain node p o n
       else
         if ns.unparsed.contains y then closeAt p
-        expand os ns chain node p o (laidUnder (ns.target y) sn)
+        let (merged, opened, silent) := ns.laidUnder (ns.target y) sn o false
+        let other := match o with | .obj kvs => kvs | _ => []
+        let isOpen := ns.isUnclear y sn
+        let outer := (← get).siblingsUnclear
+        leaveEndsOpen p opened
+        if isOpen then leaveOpen p
+        let ends := if isOpen then allEnds else silent
+        expand os ns chain node p o merged <| firstWritten written <|
+          if ends.isEmpty then none else some (ends.flatMap (endFields · other), ns.writtenBounds y sn ends)
+        modify fun out => { out with siblingsUnclear := outer }
     else plain os ns chain node p o (if o == .bool true then ns.readRef n else n)
-  | none, none => plain os ns chain node p o n
+  | none, none =>
+    if let (some written, .obj ok, .obj nk) := (written, o, n) then
+      let plain := p.isEmpty && (← get).plainBounds
+      keepWritten p written (boundRecords plain ok nk (ok.lookup "const", nk.lookup "const"))
+    plain os ns chain node p o n
 
 /-- Continues after a one-sided expansion produced `(o, n)`. A pair met
 again at the same pointer is an alias loop (`X = {"$ref": X, ...}`) that
@@ -633,9 +730,9 @@ expansion makes no progress on: its value is the fixpoint, the siblings
 without the `$ref`. A pair met again deeper repeats periodically from there:
 nothing more is reported. -/
 partial def expand (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (p : Pointer)
-    (o n : J) : W Unit :=
+    (o n : J) (written : Option Written := none) : W Unit :=
   match chain.find? fun (_, a, b) => a == o && b == n with
-  | none => go os ns ((p, o, n) :: chain) node p o n
+  | none => go os ns ((p, o, n) :: chain) node p o n written
   | some (q, _, _) =>
     if q == p then
       plain os ns chain node p (os.dropRef o) (ns.dropRef n)
@@ -643,16 +740,29 @@ partial def expand (os ns : Side) (chain : List (Pointer × J × J)) (node : Nod
 
 /-- The keywords of a schema object pair, some of them aligned, in key order. -/
 partial def schemaFields (os ns : Side) (chain : List (Pointer × J × J)) (p : Pointer)
-    (s : Sides) : W Unit := do
+    (s : Sides) (beside : Option (List (String × J) × List (String × J)) := none) : W Unit := do
   let st ← get
   let consts ← localConsts os ns p s.old s.new
   let r := (respelled consts s).atRoot st p
+  let bounds := boundRecords (p.isEmpty && st.plainBounds) s.old s.new consts beside
+  if p.isEmpty && !st.collapsedRoot && !st.refuseRoot then
+    let kept := st.facts.toList.filterMap fun (q, _) => q.head?
+    let found := (unreported (s.old, s.new) (bounds.map (·.1) ++ kept)).map fun (k, o, n, m, f) =>
+      ([k], Ch.bounded o n m f)
+    modify fun out => { out with unreported := found.toArray }
   r.emitSets p
   let start := (← get).facts.size
   -- In key order (`byKey`), as the Rust walks: see `spent`.
   for k in s.keys do
     if r.skips k || (k == "$ref" && s.old.lookup k == some (.str "")) then pure ()
     else if k == "const" then constCmp (p ++ [k]) consts
+    else if (Vimanam.Bounds.endOf? k).isSome then
+      -- A bound that is not in the list says nothing, or nothing more.
+      match bounds.lookup k with
+      | none => pure ()
+      | some (.unknown, .none) =>
+        goOpt os ns chain (Node.schema.child k) (p ++ [k]) (s.old.lookup k) (s.new.lookup k)
+      | some (m, f) => emit (p ++ [k]) (.bounded (s.old.lookup k) (s.new.lookup k) m f)
     else match s.lists.lookup k with
       | some members => goMembers os ns chain p k r members
       | none => goOpt os ns chain (Node.schema.child k) (p ++ [k]) (s.old.lookup k) (s.new.lookup k)
@@ -807,14 +917,20 @@ def suppress (fs : List (Pointer × Ch)) : List (Pointer × Ch) :=
       !(locate p == .requiredElement && removedProps.any (· == requiredMemberPointer p))
     | _ => true
 
+/-- Each change with what is not certain about it (`components::Found::mark`). -/
+def Out.marked (out : Out) : Out :=
+  { out with facts := out.facts.map fun (p, c) =>
+      (p, if closedAt out.unclear p then c.overlaid p else c) }
+
 /-- One local walk from the root of two schemas. -/
 def walk (os ns : Side) (o n : J) : Out :=
-  ((go os ns [] .schema [] o n).run {}).2
+  ((go os ns [] .schema [] o n).run {}).2.marked
 
 /-- `walk` with the chosen respelling rules off at the root
 (`value::plain_root_keywords`, `components::Seen`). -/
-def walkPlain (os ns : Side) (o n : J) (sets null : Bool) (refuse : Bool := false) : Out :=
+def walkPlain (os ns : Side) (o n : J) (sets null : Bool) (refuse : Bool := false)
+    (bounds : Bool := false) : Out :=
   ((go os ns [] .schema [] o n).run
-    { plainSets := sets, plainNull := null, refuseRoot := refuse }).2
+    { plainSets := sets, plainNull := null, refuseRoot := refuse, plainBounds := bounds }).2.marked
 
 end Vimanam.RefDiff

@@ -1,0 +1,6 @@
+[
+{"change": {"after": 5, "op": "added"}, "dir": "request", "neg": false, "owner": null, "ptr": "/properties/number/exclusiveMinimum", "severity": "breaking", "use": "POST /items body"},
+{"change": {"after": [{"pattern": "^a", "type": "string"}, {"pattern": "^ab", "type": "string"}], "op": "added"}, "dir": "request", "neg": false, "owner": {"new": "Pattern", "old": "Pattern"}, "ptr": "/oneOf", "severity": "review", "use": "POST /items body"},
+{"change": {"before": "^a", "op": "removed"}, "dir": "request", "neg": false, "owner": {"new": "Pattern", "old": "Pattern"}, "ptr": "/pattern", "severity": "non_breaking", "use": "POST /items body"},
+{"change": {"before": "string", "op": "removed"}, "dir": "request", "neg": false, "owner": {"new": "Pattern", "old": "Pattern"}, "ptr": "/type", "severity": "breaking", "use": "POST /items body"}
+]

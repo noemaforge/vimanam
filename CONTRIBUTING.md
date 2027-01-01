@@ -5,7 +5,7 @@ process is light. Bug reports, feature ideas, and pull requests are all welcome.
 
 ## Getting started
 
-Vimanam is a standard Rust (edition 2021) CLI. You need a Rust toolchain; the
+Vimanam is a standard Rust (edition 2024) CLI. You need a Rust toolchain; the
 minimum supported version (MSRV) is **1.96**.
 
 ```bash
@@ -17,17 +17,31 @@ cargo run -- path/to/spec.json -o out.md
 
 ## Development loop
 
-Before opening a pull request, run the same checks CI enforces:
+On macOS or Linux, enable the tracked hooks once per clone. Check for a
+custom hooks directory first. If you already use one, have those hooks call
+the scripts in `.githooks/` instead of replacing your configuration.
 
 ```bash
-cargo fmt --check                          # formatting
-cargo clippy --all-targets -- -D warnings  # lint (warnings are errors)
-cargo test                                 # integration tests (tests/cli.rs)
+git config --get core.hooksPath
+git config --local core.hooksPath .githooks
 ```
 
-CI also builds against the MSRV (Rust 1.96) on every pull request, so avoid
-language or dependency features newer than that unless you intend to raise the
-MSRV deliberately (and call it out in the PR).
+Use stable Rust with rustfmt and Clippy, Python 3.11+ and Git. Pre-commit
+checks staged whitespace and runs `cargo fmt --check` on the working tree.
+Pre-push runs formatting, Clippy with warnings denied, default and core-only
+Rust tests, and the Python suite for each distinct commit being pushed.
+A dirty checkout or a different branch uses a temporary worktree. Deleting
+a ref requires no checks. To run the same checks on your working tree:
+
+```bash
+sh scripts/check-local.sh
+```
+
+Hooks are local and can be bypassed. Pull requests have no hosted test run,
+so include your results in the PR. Release tags run the full suite before
+packaging, including Rust 1.96, adapter and Wasm checks, Lean proofs,
+model drift, labelled accuracy and the dependency audit. The audit also
+runs weekly. See [release checks](scripts/README.md#release-workflow-maintenance).
 
 `cargo test` runs the integration suite in `tests/cli.rs` against the fixtures
 in `tests/fixtures/`. Run a single test by name substring, e.g.
@@ -44,7 +58,7 @@ npm ci --prefix site --no-audit --no-fund
 npm run build --prefix site
 ```
 
-The `Docs` workflow builds both sites on pull requests and deploys `site/dist/`
+The `Docs` workflow builds both sites after site changes land on `main` and deploys `site/dist/`
 to the Cloudflare Pages project `vimanam-docs` on `main` when the repository has
 the `CLOUDFLARE_ACCOUNT_ID` variable and `CLOUDFLARE_API_TOKEN` secret. The API
 token needs Cloudflare Pages edit permission for the hosting account. To deploy

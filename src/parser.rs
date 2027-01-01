@@ -165,7 +165,12 @@ pub(crate) fn parse_openapi_bytes_observed(
         pointer_targets,
         examples,
         declared_services,
-        source: SourceText::new(content, syntax, keep_source),
+        source: SourceText::new(
+            content,
+            syntax,
+            keep_source,
+            spec.spec_version.as_deref().unwrap_or_default(),
+        ),
     })
 }
 

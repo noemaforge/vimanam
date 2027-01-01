@@ -111,6 +111,7 @@
 
 pub(crate) mod align;
 mod body;
+pub(crate) mod bounds;
 mod components;
 pub(crate) use components::ComponentReach;
 #[cfg(feature = "openapi")]
@@ -170,8 +171,8 @@ pub(crate) use render::{
 };
 pub(crate) use security::describe_security_change;
 pub use security::{Acceptance, EffectiveRequirement, SecurityChange, UnresolvedSecurityScheme};
-pub(crate) use severity::overlap_matters;
 pub use severity::severity;
+pub(crate) use severity::{overlap_matters, siblings_matter};
 pub use unparsed::UnparsedDefinition;
 #[cfg_attr(not(feature = "cli"), allow(unused_imports))]
 pub(crate) use unparsed::input_warning_message;

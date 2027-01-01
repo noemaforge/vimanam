@@ -12,33 +12,12 @@ name: lean
 # src/contract/protobuf/formal_oracle.rs) runs in ci.yml with the rest of
 # `cargo test`; model drift is reported by
 # model-drift.yml. The `$ref` diff reference model is compared with a release
-# build of the Rust here, so the workflow also runs on Rust changes.
+# build of the Rust here during release validation.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'src/**'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
-      - 'formal/**'
-      - 'scripts/formal/**'
-      - '.github/workflows/lean.yml'
-  pull_request:
-    paths:
-      - 'src/**'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
-      - 'formal/**'
-      - 'scripts/formal/**'
-      - '.github/workflows/lean.yml'
-  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 env:
   LEAN_SHA256: 2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb
@@ -64,15 +43,6 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$HOME/lean" --strip-components=1
           rm -f "$RUNNER_TEMP/lean.tar.zst"
           echo "$HOME/lean/bin" >> "$GITHUB_PATH"
-
-      - name: Restore Lake build
-        id: lake-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: formal/.lake
-          key: lake-${{ runner.os }}-${{ hashFiles('formal/lean-toolchain') }}-${{ hashFiles('formal/lakefile.toml', 'formal/lake-manifest.json', 'formal/**/*.lean') }}
-          restore-keys: |
-            lake-${{ runner.os }}-${{ hashFiles('formal/lean-toolchain') }}-
 
       - name: Build proofs
         working-directory: formal
@@ -111,11 +81,6 @@ jobs:
         with:
           toolchain: stable
 
-      - name: Cache Rust dependencies and build outputs
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
       # The reference model against the Rust on the fixed cases and a fixed
       # seed range: fails on a Rust error or timeout, or on any disagreement
       # formal/refdiff/allowlist.json does not cover.
@@ -143,12 +108,3 @@ jobs:
 
       - name: Drift checker's self-test
         run: python3 -I scripts/formal/check-model-drift.py --self-test
-
-      # Keep the cache quota for main: branches restore from it but do not
-      # write their own entries.
-      - name: Save Lake build
-        if: github.ref == 'refs/heads/main' && steps.lake-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: formal/.lake
-          key: ${{ steps.lake-cache.outputs.cache-primary-key }}

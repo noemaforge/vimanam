@@ -1,0 +1,277 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "t",
+  "version": "1"
+ },
+ "paths": {
+  "/a": {
+   "post": {
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "spelled": {
+          "type": "number",
+          "exclusiveMinimum": 5
+         },
+         "integer": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 10
+         },
+         "number": {
+          "type": "number",
+          "exclusiveMinimum": 0
+         },
+         "swapped": {
+          "type": "number",
+          "exclusiveMinimum": 6
+         },
+         "stricter-counts": {
+          "type": "integer",
+          "minimum": 4,
+          "exclusiveMinimum": 4
+         },
+         "both-ends": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 6
+         },
+         "nothing": {
+          "type": "string",
+          "minLength": 0,
+          "minItems": 0,
+          "minimum": 3
+         },
+         "format": {
+          "type": "integer",
+          "format": "int32",
+          "maximum": 2147483647
+         },
+         "format-widened": {
+          "type": "integer",
+          "format": "int64",
+          "maximum": 2147483647
+         },
+         "multiple": {
+          "type": "number",
+          "multipleOf": 0.3
+         },
+         "crossed": {
+          "type": "number",
+          "multipleOf": 3
+         },
+         "half": {
+          "type": "integer",
+          "multipleOf": 0.4
+         },
+         "pattern": {
+          "type": "string",
+          "pattern": "^b"
+         },
+         "pattern-set": {
+          "type": "string",
+          "pattern": "^b"
+         },
+         "listed": {
+          "enum": [
+           "ab",
+           "abc"
+          ],
+          "maxLength": 3,
+          "minLength": 3
+         },
+         "not": {
+          "not": {
+           "type": "integer",
+           "minimum": 2
+          }
+         },
+         "data": {
+          "default": {
+           "minimum": 2
+          }
+         },
+         "if": {
+          "if": {
+           "minimum": 2
+          }
+         },
+         "overlap": {
+          "oneOf": [
+           {
+            "type": "string",
+            "maxLength": 4
+           },
+           {
+            "type": "string",
+            "minLength": 2
+           }
+          ]
+         },
+         "collapsed": {
+          "anyOf": [
+           {
+            "type": "null"
+           },
+           {
+            "type": "integer",
+            "exclusiveMinimum": 1
+           }
+          ]
+         },
+         "one-member": {
+          "oneOf": [
+           {
+            "type": "integer",
+            "exclusiveMinimum": 0
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "spelled": {
+           "type": "number",
+           "exclusiveMinimum": 5
+          },
+          "integer": {
+           "type": "integer",
+           "exclusiveMinimum": 0,
+           "exclusiveMaximum": 10
+          },
+          "number": {
+           "type": "number",
+           "exclusiveMinimum": 0
+          },
+          "swapped": {
+           "type": "number",
+           "exclusiveMinimum": 6
+          },
+          "stricter-counts": {
+           "type": "integer",
+           "minimum": 4,
+           "exclusiveMinimum": 4
+          },
+          "both-ends": {
+           "type": "integer",
+           "minimum": 2,
+           "maximum": 6
+          },
+          "nothing": {
+           "type": "string",
+           "minLength": 0,
+           "minItems": 0,
+           "minimum": 3
+          },
+          "format": {
+           "type": "integer",
+           "format": "int32",
+           "maximum": 2147483647
+          },
+          "format-widened": {
+           "type": "integer",
+           "format": "int64",
+           "maximum": 2147483647
+          },
+          "multiple": {
+           "type": "number",
+           "multipleOf": 0.3
+          },
+          "crossed": {
+           "type": "number",
+           "multipleOf": 3
+          },
+          "half": {
+           "type": "integer",
+           "multipleOf": 0.4
+          },
+          "pattern": {
+           "type": "string",
+           "pattern": "^b"
+          },
+          "pattern-set": {
+           "type": "string",
+           "pattern": "^b"
+          },
+          "listed": {
+           "enum": [
+            "ab",
+            "abc"
+           ],
+           "maxLength": 3,
+           "minLength": 3
+          },
+          "not": {
+           "not": {
+            "type": "integer",
+            "minimum": 2
+           }
+          },
+          "data": {
+           "default": {
+            "minimum": 2
+           }
+          },
+          "if": {
+           "if": {
+            "minimum": 2
+           }
+          },
+          "overlap": {
+           "oneOf": [
+            {
+             "type": "string",
+             "maxLength": 4
+            },
+            {
+             "type": "string",
+             "minLength": 2
+            }
+           ]
+          },
+          "collapsed": {
+           "anyOf": [
+            {
+             "type": "null"
+            },
+            {
+             "type": "integer",
+             "exclusiveMinimum": 1
+            }
+           ]
+          },
+          "one-member": {
+           "oneOf": [
+            {
+             "type": "integer",
+             "exclusiveMinimum": 0
+            }
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {}
+ }
+}

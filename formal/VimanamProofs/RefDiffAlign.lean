@@ -123,27 +123,6 @@ structure Shape where
   tags : List (String × Tag) := []
   deriving Inhabited, Repr
 
-def typeNamed (s : String) : Option TypeName :=
-  match s with
-  | "integer" => some .integer
-  | "number" => some .number
-  | "string" => some .string
-  | "boolean" => some .boolean
-  | "object" => some .object
-  | "array" => some .array
-  | "null" => some .null
-  | _ => none
-
-/-- The names a `type` keyword's value holds (`align::types_of_keyword`), `none`
-when one of them is not a type. -/
-def typeNames? : J → Option (List TypeName)
-  | .str s => (s.splitOn unionSep).mapM typeNamed
-  | .arr [] => none
-  | .arr xs => xs.mapM fun
-    | .str s => typeNamed s
-    | _ => none
-  | _ => none
-
 def instancesOf (ts : List TypeName) : List Instance :=
   allInstances.filter (Vimanam.Severity.accepts ts)
 

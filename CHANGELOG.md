@@ -13,7 +13,7 @@ changes and migration steps, see `docs/neutral-contract-v2.md`).
 **Change ID impact:** all `ve2_` IDs are preserved, and so is the ID of every
 change that is still reported at the same place with the same values, also where
 its severity is new. The `vc1_` and `vc2_` IDs of these changes are gone or
-different (#281, #282, #283):
+different (#281, #282, #283, #284):
 
 - Changes at or in a member of `anyOf`, `oneOf` or `allOf` that is now compared
   with another member than the one at its position, or with none. The new
@@ -34,6 +34,17 @@ different (#281, #282, #283):
   `nullable: true` there has the value of the referenced schema on the other side.
 - An empty `anyOf` or `oneOf` that gained members, or one that lost them all: one
   change of the whole union, where there was one per member.
+- Changes of a bound (`minimum`, `maxLength`, `pattern`, ...) that do not move the
+  limit in force are gone, as are those of the keywords beside the one that says
+  what became of it. A change has a new ID where its severity depends on something
+  that is now part of it: `refuses_nothing`, `tightens_bound`, `loosens_bound`,
+  `siblings_unclear` (beside a `$ref`), or `may_overlap` in a `oneOf`.
+- Changes of a bound beside a `$ref`: the values are those of the stricter of the two
+  bounds, and one that is no stricter than the referenced schema's is not reported.
+- Changes of a bound of a Swagger 2 parameter outside the body: v2 JSON reports them
+  only as `parameter_schema_changed`, and no longer as `surface_changed`. Those
+  beside the parameter's `type` have such a record for the first time, in v1 JSON
+  too.
 - Changed descriptions of such members (`--report-descriptions`): the members are
   paired in the same way.
 
@@ -123,6 +134,38 @@ them. An accepted ID that stays may have another severity now.
     one direction needs review in a member that may overlap another one. **Such
     changes were Non-breaking until now**, for example an added `enum` value in a
     request.
+- `vimanam diff` and `history` rate a changed bound by what happens to the accepted
+  values: `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, the minimum and
+  maximum of lengths, items and properties, `uniqueItems`, `multipleOf` and `pattern`.
+  Every such change used to need review. In a request a stricter or added bound is
+  Breaking, so **`--fail-on-breaking` can fail where 2.9.0 passed**, and a looser or
+  removed one is Non-breaking. In a response a stricter one is Non-breaking, and a
+  looser one still needs review, as does a `pattern` that became another one. The
+  rules hold in every format, `--contract 1` included, and through `$ref`. List an
+  intended change in the accept file. (#284)
+  - The limit in force is compared. `minimum: 5` with `exclusiveMinimum: true` and
+    `exclusiveMinimum: 5` are the same, and so are `minimum: 1` and
+    `exclusiveMinimum: 0` for integers. A limit that refuses nothing, such as
+    `minLength: 0`, or `maximum: 2147483647` where both versions have
+    `format: int32`, is as good as none. Such edits are no longer reported.
+  - A new bound needs review when it is about a type that the schema does not accept,
+    when every value of the old `enum` or `const` passes it, or when the old
+    `format: int32` or `int64` refused as much already.
+  - Beside a `$ref`, the stricter of the bound written there and the one of the
+    referenced schema is compared. A bound that became stricter in the referenced
+    schema was hidden when the same keyword stood beside the `$ref`: v1 JSON and
+    Markdown did not report it for that use.
+  - Where a `type`, `format`, `enum`, `const` or `nullable` beside a `$ref` replaces a
+    different one of the referenced schema, a changed bound that is not Breaking still
+    needs review, since what is in force is not certain. `{"$ref": A, "nullable": true}`
+    in OpenAPI 3.0 does not count as that, unless `A` says `nullable: false`.
+  - Bounds beside the `type` of a Swagger 2 parameter outside the body are compared
+    in every format. Markdown and v1 JSON left them out, and v2 JSON reported eight of the
+    keywords, always for review.
+- Numbers in JSON specs are compared with all their digits. Two that the same
+  floating-point number stands for, such as `18446744073709551620` and
+  `18446744073709551617`, or `1.0000000000000001` and `1`, counted as equal, and a
+  change from one to the other was not reported. (#284)
 - `nullable: true` with a one-member `allOf`, rewritten as `anyOf` or `oneOf` with a
   `null` member, is no change when the other member is known not to accept `null`,
   and for `anyOf` in any case. The rewrite used to need review. (#281)
@@ -134,6 +177,12 @@ them. An accepted ID that stays may have another severity now.
   data (an `enum` member, a `const`, `default` or `examples`, or a keyword Vimanam
   does not know), and beside a `$ref` to nothing the document declares, the keyword
   is still compared and reported like any other. (#283)
+- A `type` beside a `$ref` decides `null` as well. `{"$ref": A}` that gains
+  `type: string`, where `A` is a nullable string, and an inline nullable string that
+  becomes that reference, refuse `null` now: Breaking for a request, where nothing was
+  reported, so **`--fail-on-breaking` can fail where 2.9.0 passed**. The opposite edits
+  are Breaking for a response. In the Markdown of an OpenAPI 3.1 document such a
+  reference is no longer shown as nullable. (#284)
 - A `$ref` with anything beside it, a `description` or another keyword, to a
   `definitions` entry that is no schema, such as `"s"`, is Breaking when an inline
   schema replaces it, as a bare one is. 2.9.0 gave only the warning when the

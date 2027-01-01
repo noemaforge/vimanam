@@ -28,6 +28,7 @@
 mod certify;
 mod doc;
 mod inspect;
+mod overlay;
 mod pagination;
 mod pair;
 mod refname;
@@ -50,7 +51,7 @@ pub(crate) use refname::{
 #[cfg(test)]
 use walk::ONE_BUCKET;
 #[cfg_attr(not(feature = "openapi"), allow(unused_imports))]
-pub(crate) use walk::{ClosedRegions, DiffInlined, RootUnion};
+pub(crate) use walk::{ClosedRegions, DiffInlined, Regions, RootUnion};
 
 /// Maximum number of `$ref` expansions on one chain in
 /// [`DocResolver::resolve`]. Termination is already guaranteed by the cycle
@@ -430,8 +431,10 @@ mod tests {
                 names: ("C".into(), "C".into()),
                 at: None,
                 mask: vec!["type".into()],
+                visible_bound: false,
                 negated: false,
                 may_overlap: false,
+                siblings_unclear: true,
                 root: super::RootUnion::Allowed,
             }]
         );
@@ -485,7 +488,7 @@ mod tests {
         use super::ClosedRegions;
         use crate::diff::FailClosed::{ExpansionCut, UnparsedDefinition};
 
-        let none = ClosedRegions::new(Vec::new());
+        let none: ClosedRegions = ClosedRegions::new(Vec::new());
         assert_eq!(none.at("/a"), None);
 
         let regions = ClosedRegions::new(vec![
@@ -592,7 +595,7 @@ mod tests {
             root_first.at("/properties/a/x"),
             Some(FailClosed::UnparsedDefinition)
         );
-        assert_eq!(ClosedRegions::new(Vec::new()).at("/x"), None);
+        assert_eq!(<ClosedRegions>::new(Vec::new()).at("/x"), None);
     }
 
     #[test]

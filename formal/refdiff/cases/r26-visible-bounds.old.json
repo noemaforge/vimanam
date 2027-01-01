@@ -1,0 +1,58 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Visible bounds",
+  "version": "1"
+ },
+ "paths": {
+  "/items": {
+   "post": {
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "text": {
+          "$ref": "#/components/schemas/Alias",
+          "pattern": "z$"
+         },
+         "number": {
+          "$ref": "#/components/schemas/Outer"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok"
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Pattern": {
+    "type": "string",
+    "pattern": "^a"
+   },
+   "Alias": {
+    "$ref": "#/components/schemas/Pattern"
+   },
+   "Limit": {
+    "type": "number",
+    "minimum": 5
+   },
+   "Flag": {
+    "$ref": "#/components/schemas/Limit",
+    "exclusiveMinimum": true
+   },
+   "Outer": {
+    "$ref": "#/components/schemas/Flag"
+   }
+  }
+ }
+}

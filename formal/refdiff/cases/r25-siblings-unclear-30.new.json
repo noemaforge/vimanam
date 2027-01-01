@@ -1,0 +1,814 @@
+{
+ "openapi": "3.0.3",
+ "info": {
+  "title": "t",
+  "version": "1"
+ },
+ "paths": {
+  "/conflict-loosened": {
+   "post": {
+    "operationId": "conflict-loosened",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Int",
+        "type": "number",
+        "minimum": 2
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Int",
+         "type": "number",
+         "minimum": 2
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/conflict-tightened": {
+   "post": {
+    "operationId": "conflict-tightened",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Int",
+        "type": "number",
+        "minimum": 2
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Int",
+         "type": "number",
+         "minimum": 2
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/conflict-dropped": {
+   "post": {
+    "operationId": "conflict-dropped",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Int",
+        "type": "number",
+        "minimum": 0
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Int",
+         "type": "number",
+         "minimum": 0
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/conflict-format": {
+   "post": {
+    "operationId": "conflict-format",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ByFormat",
+        "format": "int64"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ByFormat",
+         "format": "int64"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/conflict-enum": {
+   "post": {
+    "operationId": "conflict-enum",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Listed",
+        "enum": [
+         1,
+         2
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Listed",
+         "enum": [
+          1,
+          2
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/conflict-chain": {
+   "post": {
+    "operationId": "conflict-chain",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Alias"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Alias"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/conflict-reverse": {
+   "post": {
+    "operationId": "conflict-reverse",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "number",
+        "minimum": 0
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "number",
+         "minimum": 0
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/same-type": {
+   "post": {
+    "operationId": "same-type",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Int",
+        "type": "integer"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Int",
+         "type": "integer"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/nullable-30": {
+   "post": {
+    "operationId": "nullable-30",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Int",
+        "nullable": true
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Int",
+         "nullable": true
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/over-nullable": {
+   "post": {
+    "operationId": "over-nullable",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NullInt",
+        "type": "integer"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NullInt",
+         "type": "integer"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/target-says-nothing": {
+   "post": {
+    "operationId": "target-says-nothing",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Plain",
+        "type": "integer"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Plain",
+         "type": "integer"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/target-without-bound": {
+   "post": {
+    "operationId": "target-without-bound",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Bare",
+        "type": "integer",
+        "minimum": 0
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Bare",
+         "type": "integer",
+         "minimum": 0
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/both-ways": {
+   "post": {
+    "operationId": "both-ways",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Int",
+        "minimum": 3
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Int",
+         "minimum": 3
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/refs-same": {
+   "post": {
+    "operationId": "refs-same",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Loose",
+        "type": "number"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Loose",
+         "type": "number"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/refs-sibling": {
+   "post": {
+    "operationId": "refs-sibling",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Int",
+        "type": "number",
+        "minimum": 1
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Int",
+         "type": "number",
+         "minimum": 1
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/refs-differ": {
+   "post": {
+    "operationId": "refs-differ",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Num",
+        "type": "number",
+        "minimum": 0
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Num",
+         "type": "number",
+         "minimum": 0
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/refs-retyped": {
+   "post": {
+    "operationId": "refs-retyped",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Retyped",
+        "type": "number"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Retyped",
+         "type": "number"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/refs-hidden": {
+   "post": {
+    "operationId": "refs-hidden",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Retyped",
+        "type": "integer"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Retyped",
+         "type": "integer"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/refs-deep": {
+   "post": {
+    "operationId": "refs-deep",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Deep",
+        "type": "object"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Deep",
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/refs-alias": {
+   "post": {
+    "operationId": "refs-alias",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AliasLoose",
+        "type": "string"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AliasLoose",
+         "type": "string"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/refs-respelt": {
+   "post": {
+    "operationId": "refs-respelt",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Respelt",
+        "type": "string"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Respelt",
+         "type": "string"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/refs-flag": {
+   "post": {
+    "operationId": "refs-flag",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Flag",
+        "exclusiveMinimum": true
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Flag",
+         "exclusiveMinimum": true
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/refs-flag-added": {
+   "post": {
+    "operationId": "refs-flag-added",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Plain",
+        "exclusiveMinimum": true
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Plain",
+         "exclusiveMinimum": true
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/property": {
+   "post": {
+    "operationId": "property",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "p": {
+          "$ref": "#/components/schemas/Int",
+          "type": "number"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "p": {
+           "$ref": "#/components/schemas/Int",
+           "type": "number"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/negated": {
+   "post": {
+    "operationId": "negated",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "not": {
+         "$ref": "#/components/schemas/Int",
+         "type": "number"
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "not": {
+          "$ref": "#/components/schemas/Int",
+          "type": "number"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Int": {
+    "type": "integer",
+    "minimum": 1
+   },
+   "Num": {
+    "type": "number",
+    "minimum": 1
+   },
+   "NullInt": {
+    "type": "integer",
+    "nullable": true,
+    "minimum": 1
+   },
+   "Plain": {
+    "minimum": 1
+   },
+   "Bare": {
+    "type": "integer"
+   },
+   "ByFormat": {
+    "type": "integer",
+    "format": "int32",
+    "maximum": 9
+   },
+   "Listed": {
+    "enum": [
+     1,
+     2,
+     3
+    ],
+    "minimum": 1
+   },
+   "Tight": {
+    "type": "integer",
+    "maximum": 5
+   },
+   "Loose": {
+    "type": "integer",
+    "maximum": 9
+   },
+   "Retyped": {
+    "type": "string",
+    "maximum": 9
+   },
+   "Deep": {
+    "type": "object",
+    "properties": {
+     "p": {
+      "$ref": "#/components/schemas/Tight"
+     },
+     "q": {
+      "$ref": "#/components/schemas/Loose"
+     },
+     "r": {
+      "type": "integer",
+      "maximum": 9
+     }
+    }
+   },
+   "Alias": {
+    "$ref": "#/components/schemas/Int",
+    "type": "number"
+   },
+   "AliasLoose": {
+    "$ref": "#/components/schemas/Loose"
+   },
+   "Flag": {
+    "minimum": 5
+   },
+   "Respelt": {
+    "type": "integer",
+    "exclusiveMinimum": 0
+   }
+  }
+ }
+}

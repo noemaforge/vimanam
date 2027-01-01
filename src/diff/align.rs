@@ -269,14 +269,14 @@ impl Targets for NoTargets {
 /// a number.
 pub(crate) type Types = u8;
 
-const INTEGER: Types = 1;
-const FRACTION: Types = 1 << 1;
-const STRING: Types = 1 << 2;
+pub(crate) const INTEGER: Types = 1;
+pub(crate) const FRACTION: Types = 1 << 1;
+pub(crate) const STRING: Types = 1 << 2;
 const BOOLEAN: Types = 1 << 3;
-const OBJECT: Types = 1 << 4;
-const ARRAY: Types = 1 << 5;
-const NULL: Types = 1 << 6;
-const ALL: Types = (1 << 7) - 1;
+pub(crate) const OBJECT: Types = 1 << 4;
+pub(crate) const ARRAY: Types = 1 << 5;
+pub(crate) const NULL: Types = 1 << 6;
+pub(crate) const ALL: Types = (1 << 7) - 1;
 
 fn type_named(name: &str) -> Option<Types> {
     Some(match name {
@@ -291,13 +291,18 @@ fn type_named(name: &str) -> Option<Types> {
     })
 }
 
+/// The normalized representation used by the typed schema model.
+pub(crate) fn types_of_name(union: &str) -> Option<Types> {
+    union
+        .split(TYPE_UNION_SEPARATOR)
+        .try_fold(0, |types, name| Some(types | type_named(name)?))
+}
+
 /// The types the value of a `type` keyword names: the model's `"a | b"`, or a
 /// JSON Schema array. `None` when a name is not one of the seven.
 pub(crate) fn types_of_keyword(value: &Value) -> Option<Types> {
     match value {
-        Value::String(union) => union
-            .split(TYPE_UNION_SEPARATOR)
-            .try_fold(0, |types, name| Some(types | type_named(name)?)),
+        Value::String(union) => types_of_name(union),
         Value::Array(names) if !names.is_empty() => names
             .iter()
             .try_fold(0, |types, name| Some(types | type_named(name.as_str()?)?)),

@@ -367,15 +367,16 @@ pub(super) fn diff_parameter_pair(
 }
 
 /// The serialized type of a parameter: its `schema` (OpenAPI 3), or for a
-/// Swagger 2 non-body parameter the inline `type`/`format`/`items`/`enum`
-/// keywords, which the model keeps in `extensions`. `Null` when it has
+/// Swagger 2 non-body parameter the inline `type`, `format`, `items`, `enum` and
+/// bounds, which the model keeps in `extensions`. `Null` when it has
 /// neither. References are compared as edges by [`Components::compare`].
 pub(super) fn parameter_schema_json(parameter: &Parameter) -> Value {
     match &parameter.schema {
         Some(schema) => schema_json(schema),
         None => {
             let mut inline = serde_json::Map::new();
-            for key in ["type", "format", "items", "enum"] {
+            let keywords = ["type", "format", "items", "enum"].into_iter();
+            for key in keywords.chain(super::bounds::KEYWORDS) {
                 if let Some(keyword) = parameter.extensions.get(key) {
                     inline.insert(key.to_string(), keyword.clone());
                 }

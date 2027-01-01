@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use serde_json::{Map, Value};
 
+use crate::diff::bounds::End;
 use crate::diff::{FailClosed, ValueChange, is_never_object, pointer_of, schema_position};
 
 use super::doc::{DocResolver, Reading};
@@ -105,7 +106,8 @@ impl LocalWalk<'_> {
 
     /// Reports `change` in place of a comparison that was not made, closed.
     pub(super) fn cut(&mut self, change: ValueChange) {
-        self.closed
+        self.regions
+            .closed
             .push((change.pointer.clone(), FailClosed::ExpansionCut));
         self.members.push(change);
     }
@@ -113,7 +115,21 @@ impl LocalWalk<'_> {
     /// Changes at and beneath the current position fail closed, for
     /// `reason` (RefDiff.lean's `closeAt`).
     pub(super) fn close(&mut self, reason: FailClosed) {
-        self.closed.push((pointer_of(&self.path), reason));
+        self.regions.closed.push((pointer_of(&self.path), reason));
+    }
+
+    /// What is in force at and beneath the current position is not certain.
+    pub(super) fn leave_open(&mut self) {
+        self.regions.unclear.push((pointer_of(&self.path), ()));
+        self.siblings_unclear = true;
+    }
+
+    /// The same for the bounds of one end of the schema at the current position.
+    pub(super) fn leave_end_open(&mut self, end: End) {
+        let at = pointer_of(&self.path);
+        let keywords = end.keywords().iter();
+        let regions = keywords.map(|key| (format!("{at}/{key}"), ()));
+        self.regions.unclear.extend(regions);
     }
 }
 
@@ -145,10 +161,21 @@ fn inline_each<const N: usize>(
 /// hashing every prefix afresh, which on the deep pointers of a cut walk was
 /// quadratic (#196). A hash hit is confirmed by comparing the region's
 /// pointer, so a collision never attributes a region to a change.
-pub(crate) struct ClosedRegions {
+pub(crate) struct ClosedRegions<R = FailClosed> {
     /// Prefix hash of a region pointer -> the regions with that hash:
     /// (pointer, the order it was first closed in, its reason).
-    by_hash: HashMap<u64, Vec<(String, usize, FailClosed)>>,
+    by_hash: HashMap<u64, Vec<(String, usize, R)>>,
+}
+
+/// What a walk found out about whole parts of the pair it compared.
+#[derive(Default)]
+pub(crate) struct Regions {
+    /// Where changes fail closed at and beneath, as JSON pointers from the
+    /// walked schema, and why (RefDiff.lean's `Out.closed`).
+    pub(crate) closed: Vec<(String, FailClosed)>,
+    /// Where it is not certain which schema is in force
+    /// ([`crate::diff::Evidence::siblings_unclear`]).
+    pub(crate) unclear: Vec<(String, ())>,
 }
 
 /// FNV-1a over bytes, resumable: `prefix_hash(state, b)` continues the hash
@@ -179,10 +206,10 @@ fn prefix_hash(mut state: u64, bytes: &[u8]) -> u64 {
     state
 }
 
-impl ClosedRegions {
+impl<R: Copy> ClosedRegions<R> {
     /// The regions a walk recorded, in the order it closed them.
-    pub(crate) fn new(closed: Vec<(String, FailClosed)>) -> Self {
-        let mut by_hash: HashMap<u64, Vec<(String, usize, FailClosed)>> = HashMap::new();
+    pub(crate) fn new(closed: Vec<(String, R)>) -> Self {
+        let mut by_hash: HashMap<u64, Vec<(String, usize, R)>> = HashMap::new();
         for (order, (pointer, reason)) in closed.into_iter().enumerate() {
             let bucket = by_hash
                 .entry(bucket_of(prefix_hash(PREFIX_HASH_SEED, pointer.as_bytes())))
@@ -198,7 +225,7 @@ impl ClosedRegions {
     /// The reason a change at `pointer` fails closed: of the regions at or
     /// above it (whole tokens: `/a` covers `/a/b`, not `/ab`), the one
     /// closed first.
-    pub(crate) fn at(&self, pointer: &str) -> Option<FailClosed> {
+    pub(crate) fn at(&self, pointer: &str) -> Option<R> {
         if self.by_hash.is_empty() {
             return None;
         }
@@ -212,7 +239,7 @@ impl ClosedRegions {
             )
             .chain(std::iter::once(pointer.len()));
         let (mut state, mut hashed) = (PREFIX_HASH_SEED, 0);
-        let mut first: Option<(usize, FailClosed)> = None;
+        let mut first: Option<(usize, R)> = None;
         for end in ends {
             state = prefix_hash(state, &pointer.as_bytes()[hashed..end]);
             hashed = end;
@@ -302,9 +329,7 @@ pub(super) struct LocalWalk<'w> {
     pub(super) chain: Vec<Expansion>,
     /// What the walk has used of its [`WALK_BUDGET`].
     pub(super) used: usize,
-    /// Where changes fail closed at and beneath, as JSON pointers from the
-    /// walked schema, and why (RefDiff.lean's `Out.closed`).
-    pub(super) closed: &'w mut Vec<(String, FailClosed)>,
+    pub(super) regions: &'w mut Regions,
     /// JSON depth below the walked schema, and the top-level key the walk is
     /// under (see [`RefEdge::at`]).
     pub(super) depth: usize,
@@ -341,6 +366,12 @@ pub(super) struct LocalWalk<'w> {
     /// Whether the walk is in a member of a `oneOf` that may overlap another
     /// (see [`RefEdge::may_overlap`]).
     pub(super) may_overlap: bool,
+    /// Whether the walk is beneath siblings of a reference that leave open what is in
+    /// force (see [`RefEdge::siblings_unclear`]).
+    pub(super) siblings_unclear: bool,
+    /// The bounds of the pair that is walked next as each side writes them, siblings
+    /// first, where a reference with such siblings was expanded.
+    pub(super) written: Option<[Map<String, Value>; 2]>,
     /// What becomes of a walked schema that is a union on one side
     /// ([`crate::diff::align::align_collapsed`]).
     pub(super) root: RootUnion,

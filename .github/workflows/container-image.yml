@@ -3,9 +3,6 @@ name: Container image
 # Releases: dist calls this after the GitHub Release, crates.io and Homebrew are
 # done (post-announce-jobs in dist-workspace.toml), so a failure here cannot
 # leave them half finished, and "Re-run failed jobs" repeats only this.
-#
-# Pull requests: the same jobs build and test an image of the latest release.
-# They never log in to a registry, push or sign; those jobs need a release tag.
 
 on:
   workflow_call:
@@ -14,18 +11,10 @@ on:
         description: dist's release plan. dist always passes it; it is not used.
         required: true
         type: string
-  pull_request:
-    paths:
-      - 'docker/**'
-      - 'scripts/container/**'
-      - 'scripts/test_container_image.py'
-      - '.github/workflows/container-image.yml'
 
 permissions: {}
 
-concurrency:
-  group: container-image-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+concurrency: container-image-${{ github.ref }}
 
 defaults:
   run:
@@ -50,11 +39,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
-            tag=$GITHUB_REF_NAME
-          else
-            tag=$(gh api repos/noemaforge/vimanam/releases/latest --jq .tag_name)
-          fi
+          tag=$GITHUB_REF_NAME
           if ! [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::Not a release tag that can name an image: $tag"
             exit 1
@@ -112,7 +97,7 @@ jobs:
           path: image-${{ matrix.arch }}.tar
           if-no-files-found: error
           overwrite: true
-          retention-days: ${{ github.event_name == 'pull_request' && 1 || 30 }}
+          retention-days: 30
 
   assemble:
     name: Assemble the multi-platform image
@@ -152,7 +137,7 @@ jobs:
           path: image.tar
           if-no-files-found: error
           overwrite: true
-          retention-days: ${{ github.event_name == 'pull_request' && 1 || 30 }}
+          retention-days: 30
 
   publish:
     name: Publish, sign and tag

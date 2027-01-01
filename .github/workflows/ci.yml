@@ -1,20 +1,13 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_call:
   schedule:
     # Run weekly on Sundays at 00:00 UTC to catch newly published advisories against pinned crates
     - cron: '0 0 * * 0'
 
 permissions:
   contents: read
-
-# Cancel obsolete PR runs, but keep every main commit's release-eligible CI run.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -25,7 +18,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
 
       - name: Require all actions to be pinned to a full commit SHA
         run: |
@@ -39,20 +31,7 @@ jobs:
             exit 1
           fi
 
-      - name: Test release gate
-        run: python3 -m unittest discover -s scripts -p 'test_*.py'
-
-      - name: Detect release configuration changes
-        id: release-config
-        run: |
-          # PR checkout is a merge commit: its first parent is the PR base.
-          changed_files="$(git diff --name-only HEAD^ HEAD -- Cargo.toml Cargo.lock dist-workspace.toml .github/workflows scripts/require-green-ci.py scripts/generate-release.py scripts/test_require_green_ci.py)"
-          if [ -n "$changed_files" ]; then
-            echo 'changed=true' >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Check release packaging configuration
-        if: github.event_name == 'push' || steps.release-config.outputs.changed == 'true'
         shell: bash
         run: |
           DIST_VERSION="$(python3 -c 'import tomllib; print(tomllib.load(open("dist-workspace.toml", "rb"))["dist"]["cargo-dist-version"])')"
@@ -67,13 +46,6 @@ jobs:
           components: rustfmt, clippy
           targets: wasm32-unknown-unknown
 
-      - run: cargo fmt --check
-
-      - name: Cache Rust dependencies and build outputs
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
       - name: Install pinned protoc without system changes
         run: |
           curl -fsSL https://github.com/protocolbuffers/protobuf/releases/download/v36.2/protoc-36.2-linux-x86_64.zip -o "$RUNNER_TEMP/protoc.zip"
@@ -81,14 +53,13 @@ jobs:
           unzip -q "$RUNNER_TEMP/protoc.zip" -d "$RUNNER_TEMP/protoc"
           echo "$RUNNER_TEMP/protoc/bin" >> "$GITHUB_PATH"
 
-      - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: cargo test --locked
+      - name: Run contributor checks
+        run: sh scripts/check-local.sh
       - name: Core library without CLI dependencies
         run: |
           cargo build --locked --lib --no-default-features
           cargo clippy --locked --lib --no-default-features -- -D warnings
           cargo clippy --locked --all-targets --no-default-features --features openapi -- -D warnings
-          cargo test --locked --no-default-features
           cargo test --locked --no-default-features --features openapi
           RUSTDOCFLAGS='-D warnings' cargo doc --locked --no-default-features --no-deps
           RUSTDOCFLAGS='-D warnings' cargo doc --locked --no-default-features --features openapi --no-deps
@@ -116,11 +87,6 @@ jobs:
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master 2026-06-20
         with:
           toolchain: "1.96"
-
-      - name: Cache Rust dependencies and build outputs
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - run: cargo build --locked
 

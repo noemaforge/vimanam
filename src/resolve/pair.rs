@@ -11,6 +11,9 @@ use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
 use crate::diff::align::{Members, Place, align_collapsed, aligned_members, paired_lists};
+use crate::diff::bounds::{
+    End, InForce, KEYWORDS, Laid, Move, disagree, is_bound, moves_of, note, unreported,
+};
 use crate::diff::{
     FailClosed, ValueChange, ValueChangeKind, diff_set_member, pointer_of, set_member_rewritten,
 };
@@ -18,13 +21,25 @@ use crate::models::{ApiDocumentation, Schema};
 use crate::utils::{KeywordForm, canonicalize_keyword};
 
 use super::certify::{Certificates, says_the_same};
-use super::doc::{DocResolver, Reading, same_left_places};
+use super::doc::{DocResolver, OpenEnds, Reading, same_left_places};
 use super::inspect::{
     collect_refs, collect_schema_refs, contains_ref, schema_json, schema_refs_all_stable,
     schemas_identical, sorted_text, value_refs_all_stable,
 };
-use super::refname::{Role, component_ref, is_idle, overlay_keys, reference_name};
-use super::walk::{DiffInlined, Expansion, LocalWalk, RootUnion};
+use super::overlay::{Overlays, Reference};
+use super::refname::{Role, component_ref, excludes_null, is_idle, overlay_keys, reference_name};
+use super::walk::{DiffInlined, Expansion, LocalWalk, Regions, RootUnion};
+
+/// One end of a bound where two references have siblings.
+struct BoundPair {
+    end: End,
+    old: Map<String, Value>,
+    new: Map<String, Value>,
+    /// Whether these say all that a change of the targets' own keywords does.
+    hides_target: bool,
+    /// Whether it depends on how the siblings are read what became of the end.
+    is_open: bool,
+}
 
 /// The resolvers of an old and a new document, plus which component names may
 /// resolve differently between them.
@@ -40,6 +55,8 @@ pub(crate) struct PairResolver<'a> {
     unstable: HashSet<String>,
     /// What is certain to be the same once inlined.
     certificates: Certificates,
+    /// What the siblings of references replace.
+    overlays: Overlays,
     /// What [`Self::localize_for_deprecations`] has inlined: the deprecation pass has a
     /// limit like the comparison's, and one of its own, since what it finds must
     /// not depend on how much the comparison had to do.
@@ -151,6 +168,7 @@ impl<'a> PairResolver<'a> {
             modified,
             unstable,
             certificates: Certificates::default(),
+            overlays: Overlays::default(),
             cuts_inlined: DiffInlined::default(),
             #[cfg(test)]
             walks: std::cell::Cell::new(0),
@@ -236,6 +254,9 @@ pub(crate) struct RefEdge {
     /// in the target under one of them is invisible through this edge.
     /// Empty almost always.
     pub(crate) mask: Vec<String>,
+    /// A sibling bound still constrains a union when both it and the target's
+    /// bound must remain visible (for instance, two different patterns).
+    pub(crate) visible_bound: bool,
     /// Whether the reference sits at or beneath a `not` keyword of the
     /// walked schema. `not` reverses every compatibility direction, so a
     /// change reached through it is Review, as one written under it is.
@@ -245,6 +266,10 @@ pub(crate) struct RefEdge {
     /// so a change that only widens or narrows the target may do the opposite to
     /// the schema that holds the `oneOf` (`Evidence::may_overlap`).
     pub(crate) may_overlap: bool,
+    /// Whether siblings of this reference, or of one above it in the walked schema,
+    /// replace something else that their target says, so that a change of it may be
+    /// hidden here (`Evidence::siblings_unclear`).
+    pub(crate) siblings_unclear: bool,
     /// What the walk did with the walked schema itself: if it was compared as one
     /// member of a union, a mask that constrains anything on the way into it
     /// hides this reference (`RespelledRule::Collapsed`), and where that was
@@ -358,8 +383,11 @@ impl PairResolver<'_> {
         members: &mut Vec<ValueChange>,
         closed: &mut Vec<(String, FailClosed)>,
     ) -> (Value, Value) {
-        let mut root = RootUnion::default();
-        self.localize_with(old, new, edges, members, closed, None, None, &mut root)
+        let (mut root, mut regions) = (RootUnion::default(), Regions::default());
+        let regions_of = &mut regions;
+        let pair = self.localize_with(old, new, edges, members, regions_of, None, None, &mut root);
+        closed.append(&mut regions.closed);
+        pair
     }
 
     /// [`Self::localize_with_members`] for the diff comparison: each
@@ -377,11 +405,11 @@ impl PairResolver<'_> {
         new: &Value,
         edges: &mut Vec<RefEdge>,
         members: &mut Vec<ValueChange>,
-        closed: &mut Vec<(String, FailClosed)>,
+        regions: &mut Regions,
         inlined: &DiffInlined,
         root: &mut RootUnion,
     ) -> (Value, Value) {
-        self.localize_with(old, new, edges, members, closed, Some(inlined), None, root)
+        self.localize_with(old, new, edges, members, regions, Some(inlined), None, root)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -391,7 +419,7 @@ impl PairResolver<'_> {
         new: &Value,
         edges: &mut Vec<RefEdge>,
         members: &mut Vec<ValueChange>,
-        closed: &mut Vec<(String, FailClosed)>,
+        regions: &mut Regions,
         diff_inlined: Option<&DiffInlined>,
         deprecations: Option<fn(&str) -> bool>,
         root: &mut RootUnion,
@@ -401,7 +429,7 @@ impl PairResolver<'_> {
         let mut walk = LocalWalk {
             chain: Vec::new(),
             used: 0,
-            closed,
+            regions,
             depth: 0,
             top: None,
             negated: false,
@@ -416,6 +444,8 @@ impl PairResolver<'_> {
             shown_expanding: 0,
             as_written: false,
             may_overlap: false,
+            siblings_unclear: false,
+            written: None,
             root: *root,
             filled: false,
         };
@@ -449,13 +479,13 @@ impl PairResolver<'_> {
         edges: &mut Vec<RefEdge>,
         holds_schemas: fn(&str) -> bool,
     ) -> (Value, Value, Vec<ValueChange>) {
-        let (mut members, mut closed) = (Vec::new(), Vec::new());
+        let (mut members, mut regions) = (Vec::new(), Regions::default());
         let (old, new) = self.localize_with(
             old,
             new,
             edges,
             &mut members,
-            &mut closed,
+            &mut regions,
             Some(&self.cuts_inlined),
             Some(holds_schemas),
             &mut RootUnion::default(),
@@ -780,6 +810,7 @@ impl PairResolver<'_> {
             }
             Role::Schema | Role::Container => {}
         }
+        let written = walk.written.take();
         match (old, new) {
             (Value::Object(before), Value::Object(after)) if role == Role::Container => {
                 self.local_maps(before, after, role, walk)
@@ -806,18 +837,36 @@ impl PairResolver<'_> {
                     (Some(name), None) => {
                         let unparsed = self.old.is_unparsed(&name);
                         self.local_one_sided(before, after, unparsed, walk, |walk| {
-                            let expanded = self.old.merge_target(before)?;
-                            Some(self.expanded(expanded, new.clone(), role, walk))
+                            let mut open = OpenEnds::default();
+                            let expanded = self.old.merge_target(before, after, true, &mut open)?;
+                            let outer = self.enter_expanded(0, &name, before, after, &open, walk);
+                            walk.written = first_written(written, walk.written.take());
+                            let pair = self.expanded(expanded, new.clone(), role, walk);
+                            walk.siblings_unclear = outer;
+                            walk.written = None;
+                            Some(pair)
                         })
                     }
                     (None, Some(name)) => {
                         let unparsed = self.new.is_unparsed(&name);
                         self.local_one_sided(before, after, unparsed, walk, |walk| {
-                            let expanded = self.new.merge_target(after)?;
-                            Some(self.expanded(old.clone(), expanded, role, walk))
+                            let mut open = OpenEnds::default();
+                            let expanded =
+                                self.new.merge_target(after, before, false, &mut open)?;
+                            let outer = self.enter_expanded(1, &name, after, before, &open, walk);
+                            walk.written = first_written(written, walk.written.take());
+                            let pair = self.expanded(old.clone(), expanded, role, walk);
+                            walk.siblings_unclear = outer;
+                            walk.written = None;
+                            Some(pair)
                         })
                     }
-                    (None, None) => self.local_maps(before, after, role, walk),
+                    (None, None) => {
+                        if let Some(written) = written {
+                            keep_written(&written, before, after, walk);
+                        }
+                        self.local_maps(before, after, role, walk)
+                    }
                 };
                 walk.unread = outer_unread;
                 pair
@@ -907,6 +956,57 @@ impl PairResolver<'_> {
         (Value::Object(left), Value::Object(right))
     }
 
+    /// Notes what the reference `map` to `name`, on the old side (0) or the new one, leaves
+    /// open where it meets the inline schema `other`: the bounds of the `open` ends, or, where a
+    /// sibling replaces something else that the target says, everything there. Returns what
+    /// `siblings_unclear` was.
+    #[inline(never)]
+    fn enter_expanded(
+        &self,
+        side: usize,
+        name: &str,
+        map: &Map<String, Value>,
+        other: &Map<String, Value>,
+        open: &OpenEnds,
+        walk: &mut LocalWalk,
+    ) -> bool {
+        let outer = walk.siblings_unclear;
+        if walk.deprecations.is_some() {
+            return outer;
+        }
+        for &end in &open.unclear {
+            walk.leave_end_open(end);
+        }
+        let doc = if side == 0 { &self.old } else { &self.new };
+        let reference = Reference {
+            side,
+            doc,
+            name,
+            map,
+        };
+        let ends: Vec<End> = if self.overlays.is_unclear(reference) {
+            walk.leave_open();
+            End::all().collect()
+        } else {
+            open.silent.clone()
+        };
+        if !ends.is_empty() {
+            let keys = || ends.iter().flat_map(|end| end.keywords()).copied();
+            let beside = doc.written_bounds(name, map, keys());
+            let of_other = keys().filter_map(|key| {
+                let value = other.get(key)?;
+                Some((key.to_string(), value.clone()))
+            });
+            let of_other = of_other.collect();
+            walk.written = Some(if side == 0 {
+                [beside, of_other]
+            } else {
+                [of_other, beside]
+            });
+        }
+        outer
+    }
+
     /// A reference that meets an inline object, replaced by its target
     /// (`expand`). Refused past the cap or the budget ([`LocalWalk::spend`]), the
     /// two are compared as written, and changes there fail closed. Expanding a
@@ -953,11 +1053,20 @@ impl PairResolver<'_> {
         // target are compared here with their effective
         // values (the sibling's, else the target's), and the
         // edge masks them; annotation siblings stay as they
-        // are; `$ref` itself is the edge.
+        // are; `$ref` itself is the edge. Of a bound the stricter
+        // one is in force, so the keywords of one end go together.
         let mut mask: Vec<String> = overlay_keys(before)
             .chain(overlay_keys(after))
             .cloned()
             .collect();
+        let ends: Vec<End> = End::all()
+            .filter(|end| end.is_in(before) || end.is_in(after))
+            .collect();
+        mask.extend(
+            ends.iter()
+                .flat_map(|end| end.keywords())
+                .map(|key| key.to_string()),
+        );
         mask.sort();
         mask.dedup();
         // Beneath a pair that took a keyword from a target, two
@@ -973,15 +1082,55 @@ impl PairResolver<'_> {
                 .iter()
                 .any(|entry| is_object(&entry.old, before) && is_object(&entry.new, after));
         let refused = nested && !repeats && !walk.spend();
+        let bounds = if refused {
+            Vec::new()
+        } else {
+            self.bounds_in_force(&ends, (&old_name, before), (&new_name, after))
+        };
+        let unclear = !mask.is_empty()
+            && !refused
+            && walk.deprecations.is_none()
+            && self.overlays.are_unclear(
+                Reference {
+                    side: 0,
+                    doc: &self.old,
+                    name: &old_name,
+                    map: before,
+                },
+                Reference {
+                    side: 1,
+                    doc: &self.new,
+                    name: &new_name,
+                    map: after,
+                },
+            );
+        let outer_unclear = walk.siblings_unclear;
+        if unclear {
+            walk.leave_open();
+        }
+        for bound in bounds.iter().filter(|bound| bound.is_open) {
+            walk.leave_end_open(bound.end);
+        }
+        let hides = |key: &String| {
+            let mut shown = bounds.iter().filter(|bound| !bound.hides_target);
+            !shown.any(|bound| bound.end.keywords().contains(&key.as_str()))
+        };
         walk.edges.push(RefEdge {
             names: (old_name.clone(), new_name.clone()),
             at,
-            mask: if refused { Vec::new() } else { mask.clone() },
+            visible_bound: !refused && bounds.iter().any(|bound| !bound.hides_target),
+            mask: if refused {
+                Vec::new()
+            } else {
+                mask.iter().filter(|key| hides(key)).cloned().collect()
+            },
             negated: walk.negated,
             may_overlap: walk.may_overlap,
+            siblings_unclear: walk.siblings_unclear,
             root: walk.root,
         });
         if repeats {
+            walk.siblings_unclear = outer_unclear;
             return (Value::Null, Value::Null);
         }
         if refused {
@@ -996,6 +1145,7 @@ impl PairResolver<'_> {
                 .collect();
             for key in &mask {
                 if !refused
+                    && !is_bound(key)
                     && !out.contains_key(key)
                     && let Some(value) = doc.resolved_key(target, key)
                 {
@@ -1003,13 +1153,55 @@ impl PairResolver<'_> {
                     out.insert(key.clone(), value);
                 }
             }
-            // Same on both sides, so it is never a change. It keeps the object
-            // asserting, and tells what reads it that more is said elsewhere.
-            out.insert("$ref".to_string(), Value::String(String::new()));
             out
         };
-        let old_effective = effective(before, &self.old, &old_name);
-        let new_effective = effective(after, &self.new, &new_name);
+        let mut old_effective = effective(before, &self.old, &old_name);
+        let mut new_effective = effective(after, &self.new, &new_name);
+        for bound in bounds {
+            for (side, keywords) in [
+                (&mut old_effective, bound.old),
+                (&mut new_effective, bound.new),
+            ] {
+                side.retain(|key, _| !bound.end.keywords().contains(&key.as_str()));
+                side.extend(keywords);
+            }
+        }
+        if !refused {
+            self.take_null_away(
+                (&old_name, before),
+                (&new_name, after),
+                [&mut old_effective, &mut new_effective],
+            );
+        }
+        // Same on both sides, so it is never a change. It keeps the object
+        // asserting, and tells what reads it that more is said elsewhere.
+        let differs = |key: &&str| old_effective.get(*key) != new_effective.get(*key);
+        let marker = if !refused && KEYWORDS.iter().any(differs) {
+            let (old, new) = (self.old.bounds_of(&old_name), self.new.bounds_of(&new_name));
+            note(
+                Laid {
+                    siblings: &old_effective,
+                    target: &old.beside,
+                },
+                Laid {
+                    siblings: &new_effective,
+                    target: &new.beside,
+                },
+            )
+        } else {
+            String::new()
+        };
+        for side in [&mut old_effective, &mut new_effective] {
+            side.insert("$ref".to_string(), Value::String(marker.clone()));
+        }
+        if unclear && !ends.is_empty() {
+            let keys = || ends.iter().flat_map(|end| end.keywords()).copied();
+            let written = [
+                self.old.written_bounds(&old_name, before, keys()),
+                self.new.written_bounds(&new_name, after, keys()),
+            ];
+            keep_written(&written, &old_effective, &new_effective, walk);
+        }
         let outer_filled = walk.filled;
         walk.filled |= fills;
         if nested {
@@ -1025,6 +1217,7 @@ impl PairResolver<'_> {
             walk.chain.pop();
         }
         walk.filled = outer_filled;
+        walk.siblings_unclear = outer_unclear;
         if !walk.mark_refs {
             for side in [&mut left, &mut right] {
                 if let Value::Object(side) = side {
@@ -1033,6 +1226,91 @@ impl PairResolver<'_> {
             }
         }
         (left, right)
+    }
+
+    /// The `ends` that the siblings of two references write a keyword of, as they are in
+    /// force on each side ([`InForce::with_siblings`]). Nothing of the targets' own is said by them if
+    /// the edge hides it (`boundPair` in RefDiffBounds.lean).
+    #[inline(never)]
+    fn bounds_in_force(
+        &self,
+        ends: &[End],
+        (old_name, before): (&str, &Map<String, Value>),
+        (new_name, after): (&str, &Map<String, Value>),
+    ) -> Vec<BoundPair> {
+        if ends.is_empty() {
+            return Vec::new();
+        }
+        let (old_bounds, new_bounds) = (self.old.bounds_of(old_name), self.new.bounds_of(new_name));
+        let siblings_apply = self.old.siblings_apply && self.new.siblings_apply;
+        ends.iter()
+            .map(|&end| {
+                let (old_target, new_target) = (old_bounds.at(end), new_bounds.at(end));
+                let old = old_target.with_siblings(end, before);
+                let new = new_target.with_siblings(end, after);
+                // Where the siblings are ignored, what became of the targets is what
+                // counts, and the worse of the two verdicts is the one to show.
+                let as_ignored = || {
+                    let [of_targets, _] = moves_of(end, &old_target.keywords, &new_target.keywords);
+                    !old_bounds.is_chain
+                        && !new_bounds.is_chain
+                        && (of_targets == Move::Same
+                            || moves_of(end, &old.keywords, &new.keywords) == [of_targets; 2])
+                };
+                // A keyword of a sibling may say something of the target's or nothing. If
+                // only the latter shows a change of the siblings, it is that one.
+                let laid = moves_of(end, &old.keywords, &new.keywords);
+                let apart = moves_of(end, old.apart(), new.apart());
+                let is_sibling = |key: &&str| before.get(*key) != after.get(*key);
+                let agree = apart == laid;
+                let as_apart =
+                    !agree && laid == [Move::Same; 2] && end.keywords().iter().any(is_sibling);
+                let keywords = |found: InForce| match found.apart {
+                    Some(apart) if as_apart => apart,
+                    _ => found.keywords,
+                };
+                BoundPair {
+                    end,
+                    is_open: disagree(laid, apart),
+                    // Where both readings agree, one record says it all.
+                    hides_target: [old_target, new_target].iter().all(|side| side.is_all)
+                        && [&old, &new]
+                            .iter()
+                            .all(|side| side.is_all || side.apart.is_some())
+                        && agree
+                        && (siblings_apply || as_ignored()),
+                    old: keywords(old),
+                    new: keywords(new),
+                }
+            })
+            .collect()
+    }
+
+    /// Where one of two references has a `type` beside it that takes the `null` of its
+    /// target away ([`excludes_null`]) and the other side accepts it, writes that into the
+    /// `sides` that are compared. The edge hides nothing of it, since OpenAPI 3.0 does not
+    /// say that the siblings hold.
+    #[inline(never)]
+    fn take_null_away(
+        &self,
+        (old_name, before): (&str, &Map<String, Value>),
+        (new_name, after): (&str, &Map<String, Value>),
+        sides: [&mut Map<String, Value>; 2],
+    ) {
+        let excluded = [excludes_null(before), excludes_null(after)];
+        if excluded == [false; 2] {
+            return;
+        }
+        let accepts =
+            |doc: &DocResolver, name| doc.resolved_key(name, "nullable") == Some(Value::Bool(true));
+        let accepted = [accepts(&self.old, old_name), accepts(&self.new, new_name)];
+        for (index, side) in sides.into_iter().enumerate() {
+            if excluded[index] {
+                side.shift_remove("nullable");
+            } else if accepted == [true; 2] {
+                side.insert("nullable".to_string(), Value::Bool(true));
+            }
+        }
     }
 
     /// Continues after a one-sided expansion produced `(old, new)` (#187).
@@ -1074,6 +1352,7 @@ impl PairResolver<'_> {
                         .collect()
                 };
                 let (before, after) = (fixpoint(&old, &self.old), fixpoint(&new, &self.new));
+                walk.written = None;
                 walk.enter_pair(&before, &after);
                 self.local_maps(&before, &after, role, walk)
             }
@@ -1154,5 +1433,44 @@ impl PairResolver<'_> {
             })
             .collect();
         (Value::Object(left), Value::Object(right))
+    }
+}
+
+/// The bounds that the first of two references on the way writes, and of the ends it has
+/// none of those of the second.
+fn first_written(
+    first: Option<[Map<String, Value>; 2]>,
+    second: Option<[Map<String, Value>; 2]>,
+) -> Option<[Map<String, Value>; 2]> {
+    let (mut first, second) = match (first, second) {
+        (Some(first), Some(second)) => (first, second),
+        (first, second) => return first.or(second),
+    };
+    for end in End::all() {
+        if first.iter().any(|side| end.is_in(side)) {
+            continue;
+        }
+        for (side, below) in first.iter_mut().zip(&second) {
+            let keywords = end.keywords().iter();
+            side.extend(
+                keywords.filter_map(|key| Some((key.to_string(), below.get(*key)?.clone()))),
+            );
+        }
+    }
+    Some(first)
+}
+
+/// Reports the bounds that `written` has and the comparison of `old` with `new` says
+/// nothing of ([`unreported`]).
+fn keep_written(
+    [before, after]: &[Map<String, Value>; 2],
+    old: &Map<String, Value>,
+    new: &Map<String, Value>,
+    walk: &mut LocalWalk,
+) {
+    if !walk.unread {
+        let at = pointer_of(&walk.path);
+        let found = unreported([before, after], old, new, &at);
+        walk.members.extend(found);
     }
 }

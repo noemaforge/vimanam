@@ -413,12 +413,17 @@ fn inline_deprecation_and_swagger_query_defaults_and_constraints_are_v2_facts() 
             .iter()
             .any(|c| c.kind == ChangeKind::DefaultChanged && c.details["after"]["value"] == 20)
     );
-    assert!(
-        changes
-            .iter()
-            .any(|c| c.kind == ChangeKind::ConstraintChanged
-                && c.details["pointer"].as_str().unwrap().ends_with("/maximum"))
-    );
+    // A bound of a parameter is a change of its schema, once (#284).
+    let bounds: Vec<_> = changes
+        .iter()
+        .filter(|c| c.kind == ChangeKind::ConstraintChanged)
+        .collect();
+    assert_eq!(bounds.len(), 2, "one for each parameter: {bounds:#?}");
+    assert!(bounds.iter().all(|c| {
+        c.severity == Severity::Breaking
+            && c.native_kind == "parameter_schema_changed"
+            && c.details["schema_change"]["pointer"] == "/maximum"
+    }));
     assert!(changes.iter().any(|c| c.kind == ChangeKind::DefaultChanged && matches!(&c.native, NativeLocation::Openapi { parameter_in:Some(p), .. } if p == "header")));
 }
 

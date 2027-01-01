@@ -1,0 +1,123 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "t",
+  "version": "1"
+ },
+ "paths": {
+  "/a": {
+   "post": {
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "modifier-beside": {
+          "$ref": "#/components/schemas/Low"
+         },
+         "number-beside": {
+          "$ref": "#/components/schemas/Low",
+          "minimum": 4
+         },
+         "plain": {
+          "$ref": "#/components/schemas/Open"
+         },
+         "integer-beside": {
+          "$ref": "#/components/schemas/Open",
+          "type": "integer"
+         },
+         "masked": {
+          "$ref": "#/components/schemas/Open",
+          "minimum": 3
+         },
+         "alias": {
+          "$ref": "#/components/schemas/Alias"
+         },
+         "inlined": {
+          "$ref": "#/components/schemas/Same"
+         },
+         "extracted": {
+          "type": "integer",
+          "exclusiveMinimum": 4
+         },
+         "unknown": {
+          "$ref": "other.json#/X"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "modifier-beside": {
+           "$ref": "#/components/schemas/Low"
+          },
+          "number-beside": {
+           "$ref": "#/components/schemas/Low",
+           "minimum": 4
+          },
+          "plain": {
+           "$ref": "#/components/schemas/Open"
+          },
+          "integer-beside": {
+           "$ref": "#/components/schemas/Open",
+           "type": "integer"
+          },
+          "masked": {
+           "$ref": "#/components/schemas/Open",
+           "minimum": 3
+          },
+          "alias": {
+           "$ref": "#/components/schemas/Alias"
+          },
+          "inlined": {
+           "$ref": "#/components/schemas/Same"
+          },
+          "extracted": {
+           "type": "integer",
+           "exclusiveMinimum": 4
+          },
+          "unknown": {
+           "$ref": "other.json#/X"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Low": {
+    "type": "number",
+    "minimum": 5
+   },
+   "Open": {
+    "minimum": 1
+   },
+   "Whole": {
+    "type": "number",
+    "minimum": 1
+   },
+   "Alias": {
+    "$ref": "#/components/schemas/Whole",
+    "exclusiveMinimum": true
+   },
+   "Same": {
+    "type": "number",
+    "minimum": 5
+   }
+  }
+ }
+}

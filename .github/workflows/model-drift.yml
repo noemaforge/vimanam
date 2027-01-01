@@ -7,41 +7,7 @@ name: model-drift
 # with no entry, a ref that no longer resolves) fails. Whether the Rust and
 # the model still agree is checked by the oracle replay in `cargo test`.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'src/diff/**'
-      - 'src/resolve/**'
-      - 'src/utils.rs'
-      - 'src/models/**'
-      - 'src/parser.rs'
-      - 'src/markdown/schema/**'
-      - 'src/contract/openapi/**'
-      - 'src/contract/protobuf.rs'
-      - 'src/contract/mod.rs'
-      - 'src/cli/config.rs'
-      - 'src/cli/mod.rs'
-      - 'src/cli/removal_policy.rs'
-      - 'formal/**'
-      - 'scripts/formal/**'
-      - '.github/workflows/model-drift.yml'
-  pull_request:
-    paths:
-      - 'src/diff/**'
-      - 'src/resolve/**'
-      - 'src/utils.rs'
-      - 'src/models/**'
-      - 'src/parser.rs'
-      - 'src/markdown/schema/**'
-      - 'src/contract/openapi/**'
-      - 'src/contract/protobuf.rs'
-      - 'src/contract/mod.rs'
-      - 'src/cli/config.rs'
-      - 'src/cli/mod.rs'
-      - 'src/cli/removal_policy.rs'
-      - 'formal/**'
-      - 'scripts/formal/**'
-      - '.github/workflows/model-drift.yml'
+  workflow_call:
 
 permissions:
   contents: read

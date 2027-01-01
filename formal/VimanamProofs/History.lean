@@ -44,7 +44,7 @@ def becamePre184 (k : Kind) (flag : Bool) : Bool :=
     match v.bool? with
     | some was => was != flag
     | none => false
-  | .retyped _ _ => false
+  | .retyped _ _ | .rebounded _ _ => false
 
 /-- The match of `request_schema_severity` before #184 (`be2bd87`), the rows #184
 did not touch as they are now. -/

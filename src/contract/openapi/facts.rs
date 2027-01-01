@@ -6,7 +6,7 @@ use super::components::{
     deprecation_values, use_deprecations,
 };
 use super::extensions::extensions_value;
-use super::pagination::{PAGINATION_CONTROLS, SWAGGER_CONSTRAINT_SUFFIXES};
+use super::pagination::PAGINATION_CONTROLS;
 use super::pagination::{pagination, pagination_inputs_equal, pagination_strength};
 use super::pointers::{
     PointerKey, as_read_presence, collect_ref_target_names, compatible_enum_presence,
@@ -726,7 +726,7 @@ pub(super) fn compare_aligned(
     // Direct supplemental operations pass (replaces `compare(&operations(old),
     // &operations(new), &OpenApiAdapter)`): appends only operation `services`
     // membership changes, inline operation-schema `DeprecatedChanged` facts,
-    // and Swagger 2 schema-less parameter defaults & 8 constraints.
+    // and Swagger 2 schema-less parameter defaults.
     let mut existing_supplemental: Option<HashSet<(String, &'static str, PointerKey)>> = None;
     let mut push_supplemental = |changes: &mut Vec<Change>, candidate: Change| {
         let set = existing_supplemental.get_or_insert_with(|| {
@@ -798,7 +798,7 @@ pub(super) fn compare_aligned(
             }
         }
 
-        // 2. Paired parameters: inline `DeprecatedChanged` + Swagger 2 defaults & constraints.
+        // 2. Paired parameters: inline `DeprecatedChanged` + Swagger 2 defaults.
         let new_param_map: Option<HashMap<(&str, &str), &crate::models::Parameter>> =
             (new_ep.parameters.len() > 8).then(|| {
                 let mut map = HashMap::with_capacity(new_ep.parameters.len());
@@ -944,16 +944,10 @@ pub(super) fn compare_aligned(
                         }
                         ChangeKind::DeprecatedChanged
                     } else {
-                        let k = schema_kind(&value, true);
-                        let keep = k == ChangeKind::DefaultChanged
-                            || (k == ChangeKind::ConstraintChanged
-                                && SWAGGER_CONSTRAINT_SUFFIXES
-                                    .iter()
-                                    .any(|suffix| value.pointer.ends_with(suffix)));
-                        if !keep {
+                        if schema_kind(&value, true) != ChangeKind::DefaultChanged {
                             continue;
                         }
-                        k
+                        ChangeKind::DefaultChanged
                     };
                     let stripped = value
                         .pointer
@@ -961,7 +955,7 @@ pub(super) fn compare_aligned(
                         .unwrap_or(&value.pointer);
                     // `DeprecatedChanged` is promoted to the use root so both
                     // `native.pointer` and `details.pointer` drop `/schema`;
-                    // Swagger 2 default/constraint facts retain `/schema/...` in
+                    // Swagger 2 default facts retain `/schema/...` in
                     // `details.pointer` while `native.pointer` drops `/schema`.
                     let detail_pointer = if is_dep { stripped } else { &value.pointer };
                     let (before, after) = value_change_presence(&value.kind);

@@ -8,5 +8,5 @@
 {"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/a06/if/type", "severity": "review", "use": "POST /a response:200"},
 {"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/a07/if/type", "severity": "review", "use": "POST /a response:200"},
 {"change": {"after": "integer", "before": "string", "op": "changed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/a08/if/type", "severity": "review", "use": "POST /a response:200"},
-{"change": {"after": 6, "before": 5, "op": "changed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/z/minimum", "severity": "review", "use": "POST /a response:200"}
+{"change": {"after": 6, "before": 5, "op": "changed"}, "dir": "response", "neg": false, "owner": null, "ptr": "/properties/z/minimum", "severity": "non_breaking", "use": "POST /a response:200"}
 ]
