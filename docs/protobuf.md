@@ -103,6 +103,16 @@ report always includes every fact. Default `all` fails on any breaking fact;
 OpenAPI behavior is unchanged. Source scope includes JSON compatibility impacts.
 Changes needing review never trigger exit 3.
 
+A gRPC client calls a path such as `/p.v1.Store/Get`. Removing or renaming
+the service or method breaks that call even if the message bytes stay the
+same. The wire gate still fails after a deprecation notice period.
+
+For package changes, Vimanam checks the entire old package across files.
+Even moving a data-only file out of a package that declares a service trips
+the wire gate. For packages without services the change breaks source only.
+Ordinary message bytes omit the package name, but `google.protobuf.Any` type
+URLs include it. If you use `Any`, keep the default `--breaking all`.
+
 | Evidence | Verdict / dimension | Native rule |
 |---|---|---|
 | Field type changes | Breaking wire, source, JSON | `FIELD_SAME_TYPE` |
@@ -118,9 +128,10 @@ Changes needing review never trigger exit 3.
 | Existing field's oneof membership changes | Conservatively breaking wire/source | `FIELD_SAME_ONEOF` |
 | Field renamed at the same number/type | Breaking source/JSON | `FIELD_SAME_NAME` |
 | JSON name changes | Breaking source/JSON | `FIELD_SAME_JSON_NAME` |
-| Message/enum/oneof/package/service/RPC removed or renamed | Breaking source | `MESSAGE_NO_DELETE`, `ENUM_NO_DELETE`, `ONEOF_NO_DELETE`, `TYPE_NO_DELETE` (package), `SERVICE_NO_DELETE`, `RPC_NO_DELETE` |
+| Message, enum or oneof removed or renamed | Breaking source | `MESSAGE_NO_DELETE`, `ENUM_NO_DELETE`, `ONEOF_NO_DELETE` |
+| Service or RPC removed or renamed | Breaking wire and source | `SERVICE_NO_DELETE`, `RPC_NO_DELETE` |
+| Package removed or changed | Breaking source, also wire if the old package declared a service | `TYPE_NO_DELETE` (package), `FILE_SAME_PACKAGE` |
 | File syntax (`proto2` ↔ `proto3`) changes | Breaking wire and source | `FILE_SAME_SYNTAX` |
-| Package changes | Breaking source | `FILE_SAME_PACKAGE` |
 | RPC request or response message type changes | Breaking wire and source | `RPC_SAME_REQUEST_TYPE`, `RPC_SAME_RESPONSE_TYPE` |
 | RPC streaming changes | Breaking wire (gRPC framing), source, JSON | `RPC_SAME_CLIENT_STREAMING`, `RPC_SAME_SERVER_STREAMING` |
 | New message, optional/repeated field, enum, enum label, oneof, service, RPC (or required field in a new message) | Non-breaking | `PROTOBUF_SURFACE_CHANGED` |

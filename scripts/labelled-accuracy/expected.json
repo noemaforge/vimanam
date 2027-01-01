@@ -1709,9 +1709,9 @@
     "PROTOBUF_SURFACE_CHANGED type_added csi.v1.VolumeContentSource.type": ["non-breaking", "non-breaking"]
    },
    "wire": {
-    "build": "passes",
+    "build": "fails",
     "changes": {
-     "file:csi.proto#package": ["breaking", "non-breaking"],
+     "file:csi.proto#package": ["breaking", "breaking"],
      "csi.v1.GetPluginCapabilitiesResponse#2": ["breaking", "not reported"],
      "csi.v1.CreateVolumeRequest#5/name": ["non-breaking", "non-breaking"],
      "csi.v1.CreateVolumeRequest#5#option:(csi_secret)": ["non-breaking", "not reported"],
@@ -1761,7 +1761,7 @@
      "csi.v1.ControllerServiceCapability.RPC.Type.CLONE_VOLUME": ["non-breaking", "non-breaking"],
      "csi.v1.ControllerServiceCapability.RPC.Type.PUBLISH_READONLY": ["non-breaking", "non-breaking"],
      "csi.v1.NodeServiceCapability.RPC.Type.GET_VOLUME_STATS": ["non-breaking", "non-breaking"],
-     "csi.v1.Node/NodeGetId": ["breaking", "non-breaking"],
+     "csi.v1.Node/NodeGetId": ["breaking", "breaking"],
      "csi.v1.Node/NodeGetVolumeStats": ["non-breaking", "non-breaking"]
     },
     "records_about_no_labelled_change": {

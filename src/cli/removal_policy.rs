@@ -194,7 +194,6 @@ fn protobuf_removal(
     new_children: &HashMap<&str, Vec<&Entity>>,
 ) -> bool {
     let supported = match (change.kind, change.native_kind.as_str()) {
-        (ChangeKind::OperationRemoved, "RPC_NO_DELETE") => true,
         (ChangeKind::FieldRemoved, "FIELD_NO_DELETE")
         | (ChangeKind::EnumValueRemoved, "ENUM_VALUE_NO_DELETE") => {
             let NativeLocation::Protobuf {

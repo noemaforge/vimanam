@@ -359,19 +359,22 @@ fn message_and_enum_renames_break_source() {
     );
     assert!(has_rule(&c, "MESSAGE_NO_DELETE", "source"));
     assert!(has_rule(&c, "ENUM_NO_DELETE", "source"));
+    assert!(!c.iter().any(|c| c.impacts.iter().any(|i| i == "wire")));
 }
 #[test]
-fn service_and_rpc_renames_break_source() {
+fn service_and_rpc_renames_break_wire_and_source() {
     let c = compare(
         "message M {} service S { rpc Old(M) returns (M); }",
         "message M {} service S { rpc New(M) returns (M); }",
     );
     assert!(has_rule(&c, "RPC_NO_DELETE", "source"));
+    assert!(has_rule(&c, "RPC_NO_DELETE", "wire"));
     let c = compare(
         "message M {} service S { rpc R(M) returns (M); }",
         "message M {} service NewS { rpc R(M) returns (M); }",
     );
     assert!(has_rule(&c, "SERVICE_NO_DELETE", "source"));
+    assert!(has_rule(&c, "SERVICE_NO_DELETE", "wire"));
 }
 #[test]
 fn streaming_changes_break_wire_and_source() {
@@ -416,6 +419,68 @@ fn json_name_changes_break_source() {
     ));
 }
 #[test]
+fn package_impacts_follow_services_in_the_old_package_across_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let read = |package: &str, service: bool| {
+        // The service is in a different file from the package change. The
+        // unrelated package always defines a service.
+        let main = tmp.path().join("api.proto");
+        fs::write(
+            &main,
+            format!(
+                r#"syntax="proto3"; package {package};
+            import "service.proto"; import "other.proto"; message M {{}}"#
+            ),
+        )
+        .unwrap();
+        let body = if service { "service S {}" } else { "" };
+        fs::write(
+            tmp.path().join("service.proto"),
+            format!(r#"syntax="proto3"; package old; {body}"#),
+        )
+        .unwrap();
+        fs::write(
+            tmp.path().join("other.proto"),
+            r#"syntax="proto3"; package other; service T {}"#,
+        )
+        .unwrap();
+        Document::read(&main, &[]).unwrap()
+    };
+    for has_service in [false, true] {
+        let old = read("old", has_service);
+        let new = read("new", true);
+        let changes = protobuf::diff(&old, &new).unwrap();
+        assert!(has_rule(&changes, "FILE_SAME_PACKAGE", "source"));
+        assert_eq!(has_rule(&changes, "FILE_SAME_PACKAGE", "wire"), has_service);
+        assert!(!has_rule(&changes, "MESSAGE_NO_DELETE", "wire"));
+    }
+}
+
+#[test]
+fn a_removed_service_package_has_wire_impact_even_without_a_matching_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let read = |name: &str, package: &str| {
+        let path = dir.path().join(name);
+        fs::write(
+            &path,
+            format!(r#"syntax="proto3"; package {package}; service S {{}}"#),
+        )
+        .unwrap();
+        Document::read(&path, &[]).unwrap()
+    };
+    let old = read("old.proto", "before");
+    for path in ["old.proto", "new.proto"] {
+        let changes = protobuf::diff(&old, &read(path, "after")).unwrap();
+        assert!(has_rule(&changes, "TYPE_NO_DELETE", "wire"));
+        assert!(has_rule(&changes, "TYPE_NO_DELETE", "source"));
+        assert_eq!(
+            has_rule(&changes, "FILE_SAME_PACKAGE", "wire"),
+            path == "old.proto"
+        );
+    }
+}
+
+#[test]
 fn package_changes_break_source() {
     let tmp = tempfile::tempdir().unwrap();
     let p = tmp.path().join("api.proto");
@@ -434,6 +499,11 @@ fn package_changes_break_source() {
     let changes = protobuf::diff(&a, &b).unwrap();
     let new_contract = protobuf::adapt(&b);
     assert!(has_rule(&changes, "FILE_SAME_PACKAGE", "source"));
+    assert!(
+        !changes
+            .iter()
+            .any(|c| c.impacts.iter().any(|i| i == "wire"))
+    );
     assert_eq!(
         changes
             .iter()

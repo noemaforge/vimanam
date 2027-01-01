@@ -67,8 +67,11 @@ def proto (name old new target : String) (subject : Vimanam.Protobuf.RemovalSubj
   let header := "syntax = \"proto2\"; package api; "
   let old := header ++ old
   let new := header ++ new
+  let impacts := match subject with
+    | .rpc => (Vimanam.Protobuf.classify false .operationRemoved .other).2
+    | _ => [Vimanam.Protobuf.Impact.source]
   let expected := Vimanam.Protobuf.removalVerdict (some dates) subject (.present deprecated)
-    .absent .breaking [.source, .wireJson]
+    .absent .breaking impacts
   let verdict := if expected == .review then Severity.review else Severity.breaking
   pair name "proto" old new target {} .breaking verdict false (some gate)
 
@@ -289,7 +292,7 @@ def mandatoryCases : List Json := [
   proto "protobuf-unmarked" "message M { optional int32 old = 1; }"
     "message M { reserved 1; }" "FIELD_NO_DELETE" (.numbered true true true false false) false 3,
   proto "protobuf-rpc" "message M {} service S { rpc Old(M) returns (M) { option deprecated = true; } }"
-    "message M {} service S {}" "RPC_NO_DELETE" .rpc true 0
+    "message M {} service S {}" "RPC_NO_DELETE" .rpc true 3
 ]
 
 def generatedNoticeCases : List Json :=

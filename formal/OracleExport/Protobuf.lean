@@ -134,6 +134,9 @@ def ruleTable : List Fn := [
       (if k = .typeRemoved then typeAttrs else [(Json.null, .other)]).map fun (aj, a) =>
         case (toJson #[toJson (kindName k), toJson p, aj])
           (toJson (nativeKind k (Ptr.ofString p) a)) },
+  { lean := "Protobuf.packageImpacts", rust := "protobuf::package_impacts",
+    cases := [false, true].map fun hadService =>
+      case (toJson hadService) (impactsJson (packageImpacts hadService)) },
   { lean := "Protobuf.breakingGate", rust := "protobuf::breaking_gate",
     cases := [Scope.wire, .source, .all].flatMap fun sc =>
       [Severity.breaking, .nonBreaking, .review].flatMap fun s =>

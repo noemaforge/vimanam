@@ -1201,11 +1201,12 @@ impl Adapter for ProtobufAdapter {
             ChangeKind::FieldTypeChanged => {
                 (Severity::Breaking, vec!["wire", "source", "wire_json"])
             }
-            ChangeKind::FieldRemoved | ChangeKind::EnumValueRemoved => {
+            ChangeKind::FieldRemoved | ChangeKind::EnumValueRemoved | ChangeKind::TypeRemoved => {
                 (Severity::Breaking, vec!["source"])
             }
-            ChangeKind::ServiceRemoved | ChangeKind::OperationRemoved | ChangeKind::TypeRemoved => {
-                (Severity::Breaking, vec!["source"])
+            // A gRPC client calls /package.Service/Method. A rename removes the old route.
+            ChangeKind::ServiceRemoved | ChangeKind::OperationRemoved => {
+                (Severity::Breaking, vec!["wire", "source"])
             }
             ChangeKind::WireIdentityChanged if p == "/oneof" => {
                 (Severity::Breaking, vec!["wire", "source"])
@@ -1383,6 +1384,16 @@ pub(crate) fn diff_with_surfaces(
     Ok((changes, old_surface, new_surface))
 }
 
+/// Both removed package entities and FILE_SAME_PACKAGE refer to the old
+/// package. Ordinary serialized messages do not carry its name.
+fn package_impacts(had_service: bool) -> &'static [&'static str] {
+    if had_service {
+        &["wire", "source"]
+    } else {
+        &["source"]
+    }
+}
+
 fn diff_adapted(
     old_doc: &Document,
     new_doc: &Document,
@@ -1391,6 +1402,13 @@ fn diff_adapted(
     options: DiffOptions,
 ) -> Result<Vec<Change>> {
     let mut changes = compare(old, new, &ProtobufAdapter)?;
+    // Packages can span files. Index services once so every fact about a
+    // package gets the same impacts regardless of descriptor order.
+    let service_packages: std::collections::HashSet<_> = old_doc
+        .pool
+        .services()
+        .map(|service| service.package_name().to_owned())
+        .collect();
     let old_ids: std::collections::HashSet<_> =
         old.entities.iter().map(|e| e.id.as_str()).collect();
     for change in &mut changes {
@@ -1433,6 +1451,12 @@ fn diff_adapted(
         } else {
             None
         };
+        if let Some(package) = removed.filter(|e| e.attributes["kind"] == "package") {
+            c.impacts = package_impacts(service_packages.contains(&package.name))
+                .iter()
+                .map(|s| (*s).to_owned())
+                .collect();
+        }
         c.native_kind = native_kind(c, removed).into();
     }
     let old_file_names: std::collections::BTreeSet<_> =
@@ -1700,7 +1724,7 @@ fn diff_adapted(
                 ChangeKind::WireIdentityChanged,
                 "FILE_SAME_PACKAGE",
                 json!({"before":file.package_name(),"after":next.package_name()}),
-                &["source"],
+                package_impacts(service_packages.contains(file.package_name())),
                 Severity::Breaking,
             ));
         }
