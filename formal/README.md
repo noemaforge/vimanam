@@ -109,17 +109,17 @@ to pointers through `locate` and `under_not`; nothing uses `native_decide`.
 
 ## What is proved
 
-**493 theorems, and they are not one kind of guarantee.** A reader deciding
+**494 theorems, and they are not one kind of guarantee.** A reader deciding
 whether the model covers their concern needs to know which is which, so the
 count is always split:
 
 | Kind | Count | What it is |
 | --- | --- | --- |
 | Specification theorems | 195 | A property stated from *outside* the code: the direction guarantees over `effect` and `boolSchemaEffect` (requests are contravariant, responses covariant, no narrowing silently accepted), `EnumReport`'s reporting of an `enum` keyword, the protobuf wire and source hazards, the removal overlay, the pointer analogue of `component_matches_inline`, what a security requirement lets in (`Security.lean`), what a set of types and a composition accept (`Alignment.lean`), what a bound accepts and that a report says so (`Bounds.lean`), that the pairing of members compares none twice and that members told apart share no value (`RefDiffAlignProofs.lean`), and the inlining limit of the `$ref` model (sound, exact below the limit, bounded) and what it leaves out of a schema and of data. These can be false, and that is the point: they are written from JSON Schema or protobuf semantics, not from the table. |
-| Table pins | 35 | A `decide`-proved restatement of a row of a rule table: `removal_breaking_addition_not`, `parameter_schema_is_request`, `parameter_required_like_schema_required`, `operation_id`, the four media-type rows and their swap, `named_type_issue204`, `doc_rows`, `security_rows`, `name_rows`, `nullable_reference`, nine rows for types and members in `Alignment.lean`, and in `Bounds.lean` four rows and `bound_keywords`. A pin fails when the row moves, which is worth having, but it cannot disagree with the table, because it *is* the table. |
+| Table pins | 36 | A restatement of a row of a rule table: `removal_breaking_addition_not`, `parameter_schema_is_request`, `parameter_required_like_schema_required`, `operation_id`, the four media-type rows and their swap, `named_type_issue204`, `doc_rows`, `grpc_removals`, `security_rows`, `name_rows`, `nullable_reference`, nine rows for types and members in `Alignment.lean`, and in `Bounds.lean` four rows and `bound_keywords`. A pin fails when the row moves, which is worth having, but it cannot disagree with the table, because it *is* the table. |
 | Findings | 11 | `History.lean`: statements about a superseded table that the current one violates (#169, #175, #184), and the two in `NullBranch.lean` (#266: `migration_was_breaking`, and `firstRule_unsound`, the rule as first written for that fix). They are the evidence that the guarantees above are not vacuous. |
 | Proof lemmas | 252 | The machinery: membership over the finite tables (`forall_of_check`, `forall_of_check_at`), the pointer-grammar append lemmas, the class-table facts the direction theorems split on, the protobuf fragment's well-formedness, the choice behind `assignable`, and the induction behind the inlining certificate. |
-| **Total** | **493** | |
+| **Total** | **494** | |
 
 `Direction.lean`, over the table in `Severity.lean` (`diff::severity`, `request_schema_severity`,
 `response_schema_severity`, `locate`, `under_not`, `schema_position`):
@@ -1299,7 +1299,8 @@ only when its old number is vacated without being reserved, as for a field.
 | `attribute_wire_evidence` | Exactly the documented wire rules (`type`, `oneof`, `group`, streaming, `cardinality`, `input`, `output`, `syntax`) supply wire evidence, each Breaking under its dedicated native rule (never `PROTOBUF_SURFACE_CHANGED`), while `presence` (`FIELD_SAME_PRESENCE`) breaks source only and `syntax` (`FILE_SAME_SYNTAX`) breaks wire and source (#192). |
 | `rename_source_only`, `structural_only_name` | A same-number rename and a JSON name change are Breaking in source/JSON only (`FIELD_SAME_NAME`, `FIELD_SAME_JSON_NAME`); no other structural difference is a fact. |
 | `type_change_wire`, `streaming_breaks_wire` | Every field type change, and every streaming change, is Breaking on the wire, in source and in JSON. |
-| `additions`, `removals_source`, `deprecation_default_review` | Additions are Non-breaking except a required field; removals are Breaking in source only; deprecation and default changes are Review. |
+| `additions`, `removals_source`, `deprecation_default_review` | Additions are Non-breaking except a required field; base field, enum value and type removals break source; deprecation and default changes are Review. |
+| `grpc_removals` | RPC and service removals break wire and source. Package changes break source and fail the wire gate exactly when the old package declared a service. |
 | `gate_breaking_only`, `gate_scope_le_all`, `gate_outside_scope`, `gate_all_of_gated` | Only Breaking facts fail a gate, `all` fails whenever `wire` or `source` does, and no gate fails on a fact outside its scope. |
 
 ### Findings
@@ -1325,7 +1326,7 @@ documented in `docs/protobuf.md`.
 `lake exe oracle` writes `oracle/Protobuf.json`: the rule table
 exhaustively (every neutral kind with every listed pointer string, including
 lookalikes such as `/defaults` and `/file_options`, every `cardinality`
-attribute and removed type's `kind`; every scope, severity and impact list),
+attribute and removed type's `kind`, both inputs to `packageImpacts`, every scope, severity and impact list),
 then 625 fragment pairs (fixed ones for each docs row the fragment reaches,
 the #190 repros, a label moved to a fresh number, and the 32-bit reserved bounds, then generated ones, about
 half by editing the old side one to three times). For each pair it records
@@ -1347,8 +1348,8 @@ Services and RPCs beyond the rule table (pagination inference, input/output
 and streaming facts in context), messages and enums as field types, groups,
 maps, extensions, nested types, more than one message, enum or oneof,
 proto3 (presence and syntax changes), options other than `deprecated` and
-`allow_alias`, explicit `json_name`s and defaults, file and package changes
-and renamed files, the bundled-file filter (`google/protobuf/`), Editions
+`allow_alias`, explicit `json_name`s and defaults, file pairing and detection of service
+packages, the bundled-file filter (`google/protobuf/`), Editions
 (rejected before diffing), how descriptors are compiled or decoded, and the
 Markdown and JSON rendering. The CLI wiring (`cli::run_diff` mapping
 `--breaking` through `BreakingArg::scope` to `breaking_gate`) is covered by

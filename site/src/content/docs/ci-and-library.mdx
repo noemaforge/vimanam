@@ -120,7 +120,7 @@ Use this after checkout when `docs/api-map.md` is tracked in Git. For CLI flags 
     breaking: wire
 ```
 
-`breaking: wire` fails on changes to the encoding of messages, and on a method whose request type, response type or streaming changed. It passes a removed or renamed service, method or package, although gRPC clients that call them fail. Leave the input out to fail on those too.
+`breaking: wire` fails on incompatible message encodings, changed RPC request or response types, streaming changes, removed or renamed methods and services, and package changes when the old package declared a service. Leave `breaking` unset to catch source-only changes too, including renames of data-only packages that can affect `google.protobuf.Any` type URLs.
 
 For GraphQL SDL, set `spec` to a `.graphql` or `.graphqls` file. For GraphQL introspection JSON, also set `format: graphql`, because automatic detection treats `.json` as OpenAPI. Breaking checks run on supported Linux and macOS runners. Windows x86-64 supports docs mode.
 

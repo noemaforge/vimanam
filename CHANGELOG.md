@@ -75,6 +75,12 @@ them. An accepted ID that stays may have another severity now.
 
 ### Changed
 
+- Protobuf `--breaking wire --fail-on-breaking` now exits 3 when a service
+  or RPC disappears or changes name, or when a package that declared a service
+  changes name or disappears. Deprecated RPC removals stay breaking after the
+  notice period. Packages without services still break source only. Existing
+  entity and change IDs are unchanged by this rule (#285).
+
 - Library API break, for code that builds these values itself: `Endpoint` has a
   new public field `security`, and `ApiDocumentation` has `security` and
   `security_definitions`, of the new types `SecurityRequirement` and

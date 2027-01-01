@@ -295,12 +295,21 @@ theorem additions (r : Bool) (p : Ptr) :
     classify r .fieldAdded p = if r then (.breaking, [.wire, .source]) else (.nonBreaking, []) := by
   cases r <;> cases p <;> decide
 
-/-- Removals of protobuf symbols are Breaking in source only; wire evidence
-for a removal comes from `diff`'s composite facts. -/
+/-- Base facts for removed data declarations. Number reuse and package
+membership are checked separately by the composite diff. -/
 theorem removals_source (r : Bool) (p : Ptr) :
-    ∀ k ∈ [ChangeKind.fieldRemoved, .enumValueRemoved, .serviceRemoved, .operationRemoved,
-      .typeRemoved], classify r k p = (.breaking, [.source]) := by
+    ∀ k ∈ [ChangeKind.fieldRemoved, .enumValueRemoved, .typeRemoved],
+      classify r k p = (.breaking, [.source]) := by
   cases r <;> cases p <;> decide
+
+/-- A removed gRPC route breaks existing calls. A package change fails
+the wire gate exactly when the old package declared a service. -/
+theorem grpc_removals (r hadService : Bool) (p : Ptr) :
+    classify r .operationRemoved p = (.breaking, [.wire, .source]) ∧
+    classify r .serviceRemoved p = (.breaking, [.wire, .source]) ∧
+    breakingGate .wire .breaking (packageImpacts hadService) = hadService ∧
+    breakingGate .source .breaking (packageImpacts hadService) = true := by
+  cases hadService <;> simp [classify, packageImpacts, breakingGate, inScope]
 
 /-- Deprecation and effective-default changes need review and never fail a
 gate. -/

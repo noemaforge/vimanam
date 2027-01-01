@@ -44,12 +44,12 @@ Two layers.
 
 ## Boundary
 
-Not modelled, so not guaranteed here: services and RPCs (streaming,
+Outside the rule table, the fragment does not model services and RPCs (streaming,
 input/output and pagination facts are in the rule table only), messages and
 enums as field types, groups, maps, extensions, nested types, more than one
 message, enum or oneof, proto3 (presence and syntax changes), options other
 than `deprecated` and `allow_alias`, explicit `json_name`s and defaults,
-file and package changes and renamed files, the bundled-file filter, Editions
+how files are paired and service packages are identified, the bundled-file filter, Editions
 (rejected before diffing), and how descriptors are compiled or decoded.
 
 Opt-in description facts (`diff --report-descriptions`) are not modelled by the
@@ -203,8 +203,8 @@ def classify (required : Bool) (k : ChangeKind) (p : Ptr) : Severity × List Imp
   | .serviceAdded | .operationAdded | .typeAdded | .enumValueAdded => (.nonBreaking, [])
   | .deprecatedChanged | .defaultChanged => (.review, [.source])
   | .fieldTypeChanged => (.breaking, [.wire, .source, .wireJson])
-  | .fieldRemoved | .enumValueRemoved => (.breaking, [.source])
-  | .serviceRemoved | .operationRemoved | .typeRemoved => (.breaking, [.source])
+  | .fieldRemoved | .enumValueRemoved | .typeRemoved => (.breaking, [.source])
+  | .serviceRemoved | .operationRemoved => (.breaking, [.wire, .source])
   | .wireIdentityChanged =>
     match p with
     | .oneof | .group => (.breaking, [.wire, .source])
@@ -259,6 +259,11 @@ def nativeKind (k : ChangeKind) (p : Ptr) (attr : TypeAttr) : String :=
     | .oneof => "ONEOF_NO_DELETE"
     | .other => "TYPE_NO_DELETE"
   else base
+
+/-- `package_impacts` for a removed package or a changed file package.
+The old descriptor pool supplies the service membership. -/
+def packageImpacts (hadService : Bool) : List Impact :=
+  if hadService then [.wire, .source] else [.source]
 
 /-- `--breaking`. -/
 inductive Scope
@@ -548,7 +553,7 @@ def fails (sc : Scope) (fs : List Fact) : Bool :=
 
 open Vimanam.Severity (RemovalNotice SubjectState removalSeverity)
 
-/-- Only direct RPC removals and genuinely vacated, reserved optional field
+/-- Only genuinely vacated, reserved non-required field
 or enum numbers in surviving containers qualify. These guards are independent
 of the base verdict and preserve separately reported wire hazards. -/
 inductive RemovalSubject
@@ -558,7 +563,7 @@ inductive RemovalSubject
   deriving Repr
 
 def RemovalSubject.safe : RemovalSubject → Bool
-  | .rpc => true
+  | .rpc => false
   | .numbered parent reserved vacated sameName required =>
     parent && reserved && vacated && !sameName && !required
   | .other => false

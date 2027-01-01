@@ -157,6 +157,56 @@ fn source_breaking_scope_and_complete_report() {
 }
 
 #[test]
+fn grpc_routes_fail_the_wire_gate_but_data_only_packages_do_not() {
+    let t = tempfile::tempdir().unwrap();
+    let old = r#"syntax="proto3"; package p.v1; message M { string a = 1; }
+        service S { rpc Get(M) returns (M); rpc Del(M) returns (M); }"#;
+    let data = old.split("service S").next().unwrap();
+    for (before, after, rule, wire) in [
+        (
+            old,
+            old.replace("rpc Del(M) returns (M);", ""),
+            "RPC_NO_DELETE",
+            true,
+        ),
+        (
+            old,
+            old.replace("rpc Del", "rpc Delete"),
+            "RPC_NO_DELETE",
+            true,
+        ),
+        (old, data.to_owned(), "SERVICE_NO_DELETE", true),
+        (
+            old,
+            old.replace("service S", "service T"),
+            "SERVICE_NO_DELETE",
+            true,
+        ),
+        (old, old.replace("p.v1", "p.v2"), "TYPE_NO_DELETE", true),
+        (data, data.replace("p.v1", "p.v2"), "TYPE_NO_DELETE", false),
+    ] {
+        let a = file(&t, "old.proto", before);
+        let b = file(&t, "new.proto", &after);
+        for scope in ["wire", "source", "all"] {
+            binary()
+                .arg("diff")
+                .arg(&a)
+                .arg(&b)
+                .args([
+                    "--fail-on-breaking",
+                    "--breaking",
+                    scope,
+                    "--format",
+                    "json",
+                ])
+                .assert()
+                .code(if scope == "wire" && !wire { 0 } else { 3 })
+                .stdout(predicates::str::contains(rule));
+        }
+    }
+}
+
+#[test]
 fn required_reserved_removal_fails_wire_gate() {
     let t = tempfile::tempdir().unwrap();
     let a = file(

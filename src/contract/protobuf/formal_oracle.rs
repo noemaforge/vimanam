@@ -379,6 +379,11 @@ fn replay(rust: &str, cases: &[Value], classified: &mut BTreeSet<String>) -> Vec
                 let removed = (c.kind == ChangeKind::TypeRemoved).then_some(&removed);
                 json!(native_kind(&c, removed))
             }
+            "protobuf::package_impacts" => {
+                json!(super::package_impacts(
+                    input.as_bool().expect("old package had a service")
+                ))
+            }
             "protobuf::breaking_gate" => {
                 let c = change(
                     ChangeKind::ConstraintChanged,

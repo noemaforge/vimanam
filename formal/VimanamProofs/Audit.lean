@@ -237,6 +237,7 @@ import VimanamProofs
 #print axioms Vimanam.Protobuf.streaming_breaks_wire
 #print axioms Vimanam.Protobuf.additions
 #print axioms Vimanam.Protobuf.removals_source
+#print axioms Vimanam.Protobuf.grpc_removals
 #print axioms Vimanam.Protobuf.deprecation_default_review
 #print axioms Vimanam.Protobuf.gate_breaking_only
 #print axioms Vimanam.Protobuf.gate_scope_le_all

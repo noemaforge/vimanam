@@ -14,7 +14,7 @@ vimanam diff old.yaml new.yaml --fail-on-breaking \
 | --- | --- | --- |
 | OpenAPI | An operation with literal `deprecated: true` on its old declaration, or a non-body parameter with that flag on its exact old declaration in a surviving operation. A local path-level parameter may supply the declaration if the operation inherits it. | Referenced path items and parameters, request/response schema properties (including 3.1 annotations), requiredness constraints, schema enum values, media types, responses, and named types. |
 | GraphQL | A field (including a root operation), argument, input field or enum value with `@deprecated` in old SDL or `isDeprecated: true` on the corresponding old introspection member. | Types, root assignments and other declarations. An annotation on an argument, parent or sibling supplies evidence only for that subject. |
-| Protobuf | An RPC, non-required field or enum value with the old native `deprecated` option. A field or value additionally needs its message or enum to survive, its old number to be vacant and reserved, and its old name absent from the surviving container. | Required fields, unreserved or reused numbers, moved labels or fields, and removed types and services, even with the native option set. |
+| Protobuf | A non-required field or enum value with the old native `deprecated` option. A field or value additionally needs its message or enum to survive, its old number to be vacant and reserved, and its old name absent from the surviving container. | Required fields, unreserved or reused numbers, moved labels or fields, and removed types, services and RPCs, even with the native option set. |
 
 ## Notice and failure gate
 
