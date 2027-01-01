@@ -158,14 +158,26 @@ partial def Side.hops (s : Side) (name : String) : List J :=
       | _ => []
   loop [name] (s.target name)
 
-/-- `DocResolver::bounds_of`: the keywords of `e` in force at the top of the component
-`name`, whether they say all, and whether it is a reference itself. -/
-def Side.boundsOf (s : Side) (name : String) (e : Bounds.End) : List (String × J) × Bool × Bool :=
+/-- Carry the reading in separate schema objects through aliases, even when the
+next hop writes no limit of its own (`InForce::with_siblings`). -/
+def withSiblings (e : Bounds.End) (own below : List (String × J))
+    (apart : Option (List (String × J))) :=
+  let (laid, all, other) := inForce e own below
+  match apart with
+  | none => (laid, all, other)
+  | some separate =>
+    let (kvs, _, alt) := inForce e own separate
+    let strict := alt.getD kvs
+    (laid, all, if strict == laid then none else some strict)
+
+/-- `DocResolver::bounds_of`: both readings of the limit, whether it says all,
+and whether the component is itself a reference. -/
+def Side.boundsOf (s : Side) (name : String) (e : Bounds.End) :=
   let hops := s.hops name
-  let (kvs, all) := hops.foldr (fun hop (kvs, all) => match hop with
-    | .obj own => let (kvs, a, _) := inForce e own kvs; (kvs, all && a)
-    | _ => (kvs, all)) ([], true)
-  (kvs, all, hops.length > 1)
+  let (kvs, all, apart) := hops.foldr (fun hop (kvs, all, apart) => match hop with
+    | .obj own => let (kvs, a, alt) := withSiblings e own kvs apart; (kvs, all && a, alt)
+    | _ => (kvs, all, apart)) ([], true, none)
+  (kvs, all, decide (hops.length > 1), apart)
 
 /-- One end of a bound where two references have siblings (`pair::BoundPair`). -/
 structure BoundPair where
@@ -182,10 +194,10 @@ structure BoundPair where
 /-- `PairResolver::bounds_in_force`. -/
 def boundPair (os ns : Side) (x y : String) (so sn : List (String × J)) (e : Bounds.End) :
     BoundPair :=
-  let (ot, oAll, oChain) := os.boundsOf x e
-  let (nt, nAll, nChain) := ns.boundsOf y e
-  let (o, oa, oApart) := inForce e so ot
-  let (n, na, nApart) := inForce e sn nt
+  let (ot, oAll, oChain, otApart) := os.boundsOf x e
+  let (nt, nAll, nChain, ntApart) := ns.boundsOf y e
+  let (o, oa, oApart) := withSiblings e so ot otApart
+  let (n, na, nApart) := withSiblings e sn nt ntApart
   let asIgnored := !oChain && !nChain &&
     let ofTargets := (movesOf e ot nt).1
     (ofTargets == .same || movesOf e o n == (ofTargets, ofTargets))
@@ -201,7 +213,7 @@ def boundPair (os ns : Side) (x y : String) (so sn : List (String × J)) (e : Bo
       apart == laid && (os.siblingsApply && ns.siblingsApply || asIgnored)
     isOpen := disagree laid apart }
 
-/-- `doc::said_more`: whether the keywords `below` say more of a change from or to
+/-- `doc::says_more`: whether the keywords `below` say more of a change from or to
 `other` than `beside` do. -/
 def saidMore (e : Bounds.End) (below beside other : List (String × J)) (isOld : Bool) : Bool :=
   let rank : Move → Nat

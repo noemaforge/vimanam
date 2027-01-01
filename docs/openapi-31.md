@@ -1194,6 +1194,13 @@ Rows that need their reasoning restated:
 
 ## Bounds
 
+When migrating from OpenAPI 3.0 to 3.1, moving a bound out of a two-member
+`allOf` and placing it beside a `$ref` can produce a breaking request change.
+For example, `allOf: [{$ref: '#/components/schemas/Score'}, {maximum: 100}]`
+and `{$ref: '#/components/schemas/Score', maximum: 100}` can accept the same
+values. The comparison sees a new root `maximum` and does not prove these
+two forms equivalent.
+
 `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `minLength`,
 `maxLength`, `minItems`, `maxItems`, `minProperties`, `maxProperties`,
 `uniqueItems`, `multipleOf` and `pattern` say which values are refused. Until 2.9.0

@@ -774,6 +774,19 @@ pub(crate) struct InForce {
 }
 
 impl InForce {
+    /// Keep the reading in separate schema objects all the way up an alias
+    /// chain. A boolean exclusive flag can affect a limit on another hop
+    /// only when the two objects are overlaid.
+    pub(crate) fn with_siblings(&self, end: End, siblings: &Map<String, Value>) -> Self {
+        let mut laid = in_force(end, siblings, &self.keywords);
+        if let Some(below) = &self.apart {
+            let separate = in_force(end, siblings, below);
+            let limit = separate.apart.unwrap_or(separate.keywords);
+            laid.apart = (limit != laid.keywords).then_some(limit);
+        }
+        laid
+    }
+
     pub(crate) fn apart(&self) -> &Map<String, Value> {
         self.apart.as_ref().unwrap_or(&self.keywords)
     }

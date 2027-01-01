@@ -219,7 +219,7 @@ pub(super) fn schema_type_label(schema: &Schema) -> impl fmt::Display + '_ {
         }
 
         // Nullable suffix.
-        if schema.nullable.unwrap_or(false) {
+        if schema.nullable.unwrap_or(false) && schema.schema_type.as_deref() != Some("null") {
             f.write_str(" | null")?;
         }
 
@@ -253,4 +253,19 @@ pub(crate) fn short_schema_reference(reference: &str) -> String {
         .next()
         .map(|token| decode_json_pointer_token(token).into_owned())
         .unwrap_or_else(|| reference.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn null_type_does_not_repeat_the_nullable_suffix() {
+        let schema = Schema {
+            schema_type: Some("null".into()),
+            nullable: Some(true),
+            ..Schema::default()
+        };
+        assert_eq!(schema_type_label(&schema).to_string(), "null");
+    }
 }

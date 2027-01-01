@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 
 use crate::diff::align::{Members, Place, align_collapsed, aligned_members, paired_lists};
 use crate::diff::bounds::{
-    End, InForce, KEYWORDS, Laid, Move, disagree, in_force, is_bound, moves_of, note, unreported,
+    End, InForce, KEYWORDS, Laid, Move, disagree, is_bound, moves_of, note, unreported,
 };
 use crate::diff::{
     FailClosed, ValueChange, ValueChangeKind, diff_set_member, pointer_of, set_member_rewritten,
@@ -254,6 +254,9 @@ pub(crate) struct RefEdge {
     /// in the target under one of them is invisible through this edge.
     /// Empty almost always.
     pub(crate) mask: Vec<String>,
+    /// A sibling bound still constrains a union when both it and the target's
+    /// bound must remain visible (for instance, two different patterns).
+    pub(crate) visible_bound: bool,
     /// Whether the reference sits at or beneath a `not` keyword of the
     /// walked schema. `not` reverses every compatibility direction, so a
     /// change reached through it is Review, as one written under it is.
@@ -1115,6 +1118,7 @@ impl PairResolver<'_> {
         walk.edges.push(RefEdge {
             names: (old_name.clone(), new_name.clone()),
             at,
+            visible_bound: !refused && bounds.iter().any(|bound| !bound.hides_target),
             mask: if refused {
                 Vec::new()
             } else {
@@ -1225,7 +1229,7 @@ impl PairResolver<'_> {
     }
 
     /// The `ends` that the siblings of two references write a keyword of, as they are in
-    /// force on each side ([`in_force`]). Nothing of the targets' own is said by them if
+    /// force on each side ([`InForce::with_siblings`]). Nothing of the targets' own is said by them if
     /// the edge hides it (`boundPair` in RefDiffBounds.lean).
     #[inline(never)]
     fn bounds_in_force(
@@ -1242,8 +1246,8 @@ impl PairResolver<'_> {
         ends.iter()
             .map(|&end| {
                 let (old_target, new_target) = (old_bounds.at(end), new_bounds.at(end));
-                let old = in_force(end, before, &old_target.keywords);
-                let new = in_force(end, after, &new_target.keywords);
+                let old = old_target.with_siblings(end, before);
+                let new = new_target.with_siblings(end, after);
                 // Where the siblings are ignored, what became of the targets is what
                 // counts, and the worse of the two verdicts is the one to show.
                 let as_ignored = || {

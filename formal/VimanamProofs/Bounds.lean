@@ -628,7 +628,7 @@ inductive End
   | uniqueItems | multipleOf | pattern
   deriving DecidableEq, Repr
 
-/-- `bounds::End::of_keyword`. -/
+/-- `diff::value::RespelledRule::of_keyword for bounds`. -/
 def endOf? : String → Option End
   | "minimum" | "exclusiveMinimum" => some .lower
   | "maximum" | "exclusiveMaximum" => some .upper

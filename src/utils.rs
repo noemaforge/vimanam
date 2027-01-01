@@ -360,10 +360,11 @@ pub(crate) fn resolve_schema_reference_merged<'a>(
             // `type: [string, "null"]` is read as `string` with `nullable`, so a `type`
             // beside the `$ref` replaces only half of it. From OpenAPI 3.1 on both
             // hold, and the target's `null` is refused.
-            let named = sibling.schema_type.as_deref();
+            use crate::diff::align::{NULL, types_of_name};
+            let named = sibling.schema_type.as_deref().and_then(types_of_name);
             if doc.source.siblings_apply()
                 && sibling.nullable != Some(true)
-                && named.is_some_and(|name| name != "null")
+                && named.is_some_and(|types| types & NULL == 0)
             {
                 merged.nullable = None;
             }
@@ -1006,6 +1007,8 @@ mod tests {
             doc.source = SourceText::new("{}", SourceSyntax::Json, false, version);
             for (beside, expected) in [
                 (json!({"type": "string"}), !applies),
+                (json!({"type": "custom"}), true),
+                (json!({"type": "null"}), true),
                 (json!({"type": ["string", "null"]}), true),
                 (json!({"minLength": 1}), true),
             ] {

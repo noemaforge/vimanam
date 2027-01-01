@@ -431,6 +431,7 @@ mod tests {
                 names: ("C".into(), "C".into()),
                 at: None,
                 mask: vec!["type".into()],
+                visible_bound: false,
                 negated: false,
                 may_overlap: false,
                 siblings_unclear: true,

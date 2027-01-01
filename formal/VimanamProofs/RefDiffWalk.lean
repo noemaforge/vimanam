@@ -114,6 +114,8 @@ structure Hop where
   old : String
   new : String
   mask : List String
+  /-- A bound constrains the target without hiding its own keyword. -/
+  visibleBound : Bool
   /-- In a member of a `oneOf` that may overlap another (`RefEdge::may_overlap`). -/
   mayOverlap : Bool := false
   /-- In a member of a composition, whatever `at_` says: the member a schema is
@@ -613,13 +615,14 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
     -- of the targets (no mask).
     let hides := (sortDedup overlay).filter fun k =>
       !bounds.any fun b => !b.hidesTarget && b.end_.keywords.contains k
+    let visibleBound := bounds.any (!·.hidesTarget)
     let isOpen := !overlay.isEmpty && areUnclear os ns x y so sn
     let outerUnclear := (← get).siblingsUnclear
     let nested := (← get).filled && !overlay.isEmpty
     if nested && (chain.any fun (_, a, b) => a == o && b == n) then
       modify fun out => { out with
         hops := out.hops.push
-          ⟨p, x, y, hides, out.mayOverlap, out.inMember, out.siblingsUnclear || isOpen⟩
+          ⟨p, x, y, hides, visibleBound, out.mayOverlap, out.inMember, out.siblingsUnclear || isOpen⟩
         cuts := out.cuts.push p }
       return
     let refused ← if nested then spent chain else pure false
@@ -677,7 +680,7 @@ partial def go (os ns : Side) (chain : List (Pointer × J × J)) (node : Node) (
       filled := outer
       siblingsUnclear := outerUnclear
       hops := out.hops.push
-        ⟨p, x, y, if refused then [] else hides, out.mayOverlap, out.inMember, out.siblingsUnclear⟩ }
+        ⟨p, x, y, if refused then [] else hides, !refused && visibleBound, out.mayOverlap, out.inMember, out.siblingsUnclear⟩ }
   | some (x, so), none =>
     if n.isObj then
       if ← spent chain then

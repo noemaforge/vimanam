@@ -1312,3 +1312,67 @@ fn what_decides_is_part_of_the_id() {
     let rated = |severity: &str| seen.iter().filter(|(_, rated)| rated == severity).count();
     assert_eq!((rated("breaking"), rated("review")), (2, 2), "{seen:?}");
 }
+
+#[test]
+fn visible_sibling_bound_still_prevents_union_collapse() {
+    let pattern = string(json!({"pattern": "^a"}));
+    let expanded = json!({"oneOf": [pattern, string(json!({"pattern": "^ab"}))]});
+    for version in BOTH {
+        for alias in [false, true] {
+            let doc = |schema: &Value| {
+                let mut components = json!({"A":schema,"Alias":r("A")});
+                if !alias {
+                    components.as_object_mut().unwrap().remove("Alias");
+                }
+                let mut use_site = r(if alias { "Alias" } else { "A" });
+                use_site["pattern"] = json!("z$");
+                let mut doc = spec(false, &use_site, &components);
+                doc["openapi"] = json!(version);
+                doc
+            };
+            // "abz" now matches both branches and is rejected.
+            assert_eq!(
+                diff(&doc(&pattern), &doc(&expanded), &[]).0,
+                Some(3),
+                "{version}, alias={alias}"
+            );
+        }
+    }
+    let doc = |schema: Value| {
+        spec(
+            true,
+            &a(json!({"pattern":"z$"})),
+            &json!({
+                "A":schema, "B":{"type":["string","null"],"pattern":"^a"}
+            }),
+        )
+    };
+    // null used to match both branches. Now the response can return it.
+    let before = doc(json!({"oneOf":[r("B"),{"type":["integer","null"]}]}));
+    assert_eq!(diff(&before, &doc(r("B")), &[]).0, Some(3));
+}
+
+#[test]
+fn visible_sibling_bound_preserves_separate_limits_across_aliases() {
+    for version in BOTH {
+        for (limit, exclusive) in [
+            ("minimum", "exclusiveMinimum"),
+            ("maximum", "exclusiveMaximum"),
+        ] {
+            let mut components =
+                json!({"B":number(json!({limit:5})), "A":{"$ref":r("B")["$ref"],exclusive:true}});
+            for name in ["A", "Alias"] {
+                if name == "Alias" {
+                    components["Alias"] = r("A");
+                }
+                let mut tightened = r(name);
+                tightened[exclusive] = json!(5);
+                let found = verdicts(version, (&r(name), &components), (&tightened, &components));
+                assert!(
+                    found.iter().any(|v| v.starts_with("breaking ")),
+                    "{version} {name} {limit}: {found:?}"
+                );
+            }
+        }
+    }
+}

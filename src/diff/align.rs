@@ -291,13 +291,18 @@ fn type_named(name: &str) -> Option<Types> {
     })
 }
 
+/// The normalized representation used by the typed schema model.
+pub(crate) fn types_of_name(union: &str) -> Option<Types> {
+    union
+        .split(TYPE_UNION_SEPARATOR)
+        .try_fold(0, |types, name| Some(types | type_named(name)?))
+}
+
 /// The types the value of a `type` keyword names: the model's `"a | b"`, or a
 /// JSON Schema array. `None` when a name is not one of the seven.
 pub(crate) fn types_of_keyword(value: &Value) -> Option<Types> {
     match value {
-        Value::String(union) => union
-            .split(TYPE_UNION_SEPARATOR)
-            .try_fold(0, |types, name| Some(types | type_named(name)?)),
+        Value::String(union) => types_of_name(union),
         Value::Array(names) if !names.is_empty() => names
             .iter()
             .try_fold(0, |types, name| Some(types | type_named(name.as_str()?)?)),

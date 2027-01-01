@@ -372,7 +372,7 @@ impl DocResolver<'_> {
             };
             for hop in hops.iter().rev() {
                 let is_all = found.is_all;
-                found = in_force(end, hop, &found.keywords);
+                found = found.with_siblings(end, hop);
                 found.is_all &= is_all;
             }
             (end, found)

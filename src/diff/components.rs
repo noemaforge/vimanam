@@ -237,7 +237,10 @@ impl<'r, 'a> Components<'r, 'a> {
         let intern = |edge: RefEdge, pairs: &mut IndexSet<(String, String)>| Target {
             to: pairs.insert_full(edge.names).0,
             at: edge.at,
-            mask: edge.mask,
+            mask: Mask {
+                hidden: edge.mask,
+                visible_bound: edge.visible_bound,
+            },
             negated: edge.negated,
             open: Open {
                 may_overlap: edge.may_overlap,
@@ -514,10 +517,10 @@ impl Seen {
         only_open: false,
     };
 
-    fn through(self, mask: &[String]) -> bool {
+    fn through(self, mask: &Mask) -> bool {
         match self.collapsed {
-            Some(collapsed) if !RespelledRule::Collapsed.voided_by(mask) => collapsed,
-            _ if self.rule.is_some_and(|rule| rule.voided_by(mask)) => self.off,
+            Some(collapsed) if !mask.constrains() => collapsed,
+            _ if self.rule.is_some_and(|rule| rule.voided_by(&mask.hidden)) => self.off,
             _ => self.on,
         }
     }
@@ -713,11 +716,29 @@ pub(crate) fn weight_of<'c>(changes: impl IntoIterator<Item = &'c ValueChange>) 
         .sum()
 }
 
+/// What reaches the next component through an alias. Only hidden keys
+/// suppress changes. A visible bound still prevents union collapse.
+#[derive(Clone, Default, Hash, PartialEq, Eq)]
+struct Mask {
+    hidden: Vec<String>,
+    visible_bound: bool,
+}
+
+impl Mask {
+    fn is_empty(&self) -> bool {
+        self.hidden.is_empty() && !self.visible_bound
+    }
+
+    fn constrains(&self) -> bool {
+        self.visible_bound || RespelledRule::Collapsed.voided_by(&self.hidden)
+    }
+}
+
 /// One edge as the reachability search sees it (see [`RefEdge`]).
 struct Target {
     to: usize,
     at: Option<String>,
-    mask: Vec<String>,
+    mask: Mask,
     negated: bool,
     open: Open,
     root: RootUnion,
@@ -799,7 +820,7 @@ enum Reach {
         use_sources: Vec<Vec<(usize, bool)>>,
     },
     /// Per pair, each reaching path with the mask it arrives with.
-    Forward(Vec<Vec<(Path, Vec<String>)>>),
+    Forward(Vec<Vec<(Path, Mask)>>),
 }
 
 impl Reach {
@@ -835,10 +856,10 @@ impl Reach {
                 use_sources,
             };
         }
-        let mut reached: Vec<Vec<(Path, Vec<String>)>> = vec![Vec::new(); pairs.len()];
+        let mut reached: Vec<Vec<(Path, Mask)>> = vec![Vec::new(); pairs.len()];
         for (from, targets) in use_targets.iter().enumerate() {
-            let mut seen: HashSet<(usize, Vec<String>, bool, Open)> = HashSet::new();
-            let mut stack: Vec<(usize, Vec<String>, bool, Open)> = targets
+            let mut seen: HashSet<(usize, Mask, bool, Open)> = HashSet::new();
+            let mut stack: Vec<(usize, Mask, bool, Open)> = targets
                 .iter()
                 .map(|target| {
                     let mask = target.mask.clone();
@@ -852,7 +873,7 @@ impl Reach {
                 for target in &pair_targets[pair] {
                     // The comparison that found the edge is not the one a use
                     // with such an overlay sees.
-                    let voided = RespelledRule::Collapsed.voided_by(&mask);
+                    let voided = mask.constrains();
                     if voided && target.root == RootUnion::Collapsed
                         || !voided && target.root == RootUnion::Refused
                     {
@@ -860,14 +881,15 @@ impl Reach {
                     }
                     let next = match &target.at {
                         // Under a masked key the overlay replaced it.
-                        Some(key) if mask.contains(key) => continue,
+                        Some(key) if mask.hidden.contains(key) => continue,
                         Some(_) => target.mask.clone(),
                         // An alias passes the overlay on to its target.
                         None => {
                             let mut next = mask.clone();
-                            next.extend(target.mask.iter().cloned());
-                            next.sort();
-                            next.dedup();
+                            next.visible_bound |= target.mask.visible_bound;
+                            next.hidden.extend(target.mask.hidden.iter().cloned());
+                            next.hidden.sort();
+                            next.hidden.dedup();
                             next
                         }
                     };
@@ -895,7 +917,9 @@ impl Reach {
     fn uses_of(&self, target: usize, pointer: &str, seen: Seen) -> Vec<Path> {
         match self {
             // No overlay anywhere: nothing is seen through one.
-            Reach::Reverse { .. } if seen.only_open || !seen.through(&[]) => Vec::new(),
+            Reach::Reverse { .. } if seen.only_open || !seen.through(&Mask::default()) => {
+                Vec::new()
+            }
             Reach::Reverse {
                 pair_sources,
                 use_sources,
@@ -904,7 +928,7 @@ impl Reach {
                 let key = top_key(pointer);
                 let mut uses: Vec<Path> = reached[target]
                     .iter()
-                    .filter(|(_, mask)| key.as_ref().is_none_or(|key| !mask.contains(key)))
+                    .filter(|(_, mask)| key.as_ref().is_none_or(|key| !mask.hidden.contains(key)))
                     .filter(|(_, mask)| seen.through(mask))
                     .filter(|(path, mask)| {
                         !seen.only_open || path.open.siblings_unclear && !mask.is_empty()
