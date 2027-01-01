@@ -1,0 +1,39 @@
+#!/bin/sh
+set -eu
+
+# Tests create their own repositories. Don't leak Git's hook environment.
+git_vars=$(git rev-parse --local-env-vars)
+# shellcheck disable=SC2086
+unset $git_vars
+
+# Collect the tips before any test can consume Git's stdin. Ignore deletions.
+read_tips() {
+    while read -r _local_ref oid _remote_ref _remote_oid; do
+        case "$oid" in
+            *[!0]*) git rev-parse --verify "$oid^{commit}" || exit 1 ;;
+        esac
+    done
+}
+tips=$(read_tips)
+[ -n "$tips" ] || exit 0
+root=$(git rev-parse --show-toplevel)
+head=$(git rev-parse HEAD)
+seen=" "
+for tip in $tips; do
+    case "$seen" in *" $tip "*) continue ;; esac
+    seen="$seen$tip "
+    echo "Checking $tip before push"
+    if [ "$tip" = "$head" ] && [ -z "$(git status --porcelain)" ]; then
+        sh scripts/check-local.sh
+    else
+        # Check what is being pushed without stashing or editing local files.
+        (
+            tmp=$(mktemp -d "${TMPDIR:-/tmp}/vimanam-check.XXXXXXXX")
+            trap 'git -C "$root" worktree remove --force "$tmp/tree" || true; rmdir "$tmp"' EXIT
+            git worktree add --quiet --detach "$tmp/tree" "$tip"
+            cd "$tmp/tree"
+            export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target}"
+            sh "$root/scripts/check-local.sh"
+        )
+    fi
+done

@@ -504,13 +504,7 @@ entry too, because the manifest check and the axiom audit both scan
 not exempt: it has an entry with `rust = []`, whose digest is the digest of
 no refs.
 `scripts/formal/check-model-drift.py` recomputes it; the `model-drift`
-workflow runs it on every change to `src/diff/`, `src/resolve/`,
-`src/utils.rs`, `src/models/`, `src/markdown/schema/`, `src/parser.rs`, the
-OpenAPI adapter (`src/contract/openapi/`) and the protobuf adapter
-(`src/contract/protobuf.rs`, `src/contract/mod.rs`, `src/cli/config.rs`,
-`src/cli/mod.rs`, `src/cli/removal_policy.rs`), `formal/` or
-`scripts/formal/`
-and annotates the changed Rust with a warning when a model
+workflow runs it during release validation and annotates the changed Rust with a warning when a model
 has drifted, one annotation per changed file. The warning names only the refs
 that changed since the state the digest was taken at: `read_against` when it
 is that state, otherwise the newest of the last 100 commits touching the
@@ -575,8 +569,7 @@ change that moved them.
 
 ## CI
 
-`.github/workflows/lean.yml` runs when `formal/`, `scripts/formal/`, `src/`
-or `Cargo.*` changes: it installs the pinned Lean release (checked by SHA-256), builds
+During release validation `.github/workflows/lean.yml` runs the proofs. First it installs the pinned Lean release (checked by SHA-256), builds
 with `--wfail`, rejects `sorry` and `admit`, runs the axiom audit
 (`scripts/formal/check-axiom-audit.sh`: every theorem has a `#print axioms`
 line, every answer names only `propext`, `Quot.sound`, `Classical.choice`),

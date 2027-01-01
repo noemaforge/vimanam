@@ -14,7 +14,7 @@ ci = "github"
 # The helper adds the pre-plan guard and preserves crates.io prereleases.
 # CI checks the complete output with scripts/generate-release.py --check.
 allow-dirty = ["ci"]
-# PR packaging checks live in CI and run only for release/configuration changes.
+# The release workflow alone runs packaging checks.
 pr-run-mode = "skip"
 # The installers to generate for each app
 installers = ["shell", "powershell", "homebrew"]
